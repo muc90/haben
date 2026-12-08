@@ -5,7 +5,8 @@ set -eu
 
 # Als root nur die Volumes dem Benutzer bun geben und dann als bun weiter (Volumes gehören sonst root oder einer alten ID)
 if [ "$(id -u)" = 0 ]; then
-  for dir in /app/node_modules /app/apps/*/node_modules /app/packages/*/node_modules /home/bun/.cache; do
+  # /daten: Volume für die Fotos der Kunden (BETRIEB_DATEIEN), sonst kann der Dev-Server dort nichts anlegen
+  for dir in /app/node_modules /app/apps/*/node_modules /app/packages/*/node_modules /home/bun/.cache /daten; do
     if mountpoint -q "$dir" && [ "$(stat -c %u:%g "$dir")" != "$(id -u bun):$(id -g bun)" ]; then chown -R bun:bun "$dir"; fi
   done
   HOME=/home/bun exec setpriv --reuid=bun --regid=bun --init-groups sh "$0" "$@"

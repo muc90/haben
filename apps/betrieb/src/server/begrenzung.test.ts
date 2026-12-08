@@ -54,4 +54,16 @@ describe("begrenzer", () => {
     expect(b.erlaubt(`ip-${MAX_EINTRAEGE + 49}`)).toBe(false);
     expect(b.groesse()).toBe(MAX_EINTRAEGE);
   });
+
+  it("meldet mit voll(), ob der Schlüssel ausgeschöpft ist, ohne mitzuzählen", () => {
+    const b = begrenzer({ fenster: 1000, max: 2 });
+    expect(b.voll("a")).toBe(false);
+    b.erlaubt("a");
+    expect(b.voll("a")).toBe(false);
+    b.erlaubt("a");
+    expect([b.voll("a"), b.voll("a"), b.voll("b")]).toEqual([true, true, false]);
+    vi.advanceTimersByTime(1000);
+    expect(b.voll("a")).toBe(false);
+    expect(b.erlaubt("a")).toBe(true);
+  });
 });

@@ -2,7 +2,15 @@
 export const MAX_EINTRAEGE = 10_000;
 
 /** Festes Zeitfenster je Schlüssel (z. B. IP), im Speicher dieses Prozesses; nach einem Neustart zählt es von vorn */
-export function begrenzer({ fenster, max }: { fenster: number; max: number }): { erlaubt(schluessel: string): boolean; groesse(): number } {
+export type Begrenzer = {
+  /** Zählt den Versuch und sagt, ob er noch erlaubt ist */
+  erlaubt(schluessel: string): boolean;
+  /** Ist der Schlüssel im laufenden Fenster ausgeschöpft? Zählt nicht mit */
+  voll(schluessel: string): boolean;
+  groesse(): number;
+};
+
+export function begrenzer({ fenster, max }: { fenster: number; max: number }): Begrenzer {
   // Die Karte behält die Einfügereihenfolge, und alle Fenster sind gleich lang: Der erste Eintrag läuft als Erster ab
   const zaehler = new Map<string, { ende: number; anzahl: number }>();
   let letzteRaeumung = Date.now();
@@ -35,6 +43,10 @@ export function begrenzer({ fenster, max }: { fenster: number; max: number }): {
       if (eintrag.anzahl >= max) return false;
       eintrag.anzahl += 1;
       return true;
+    },
+    voll(schluessel) {
+      const eintrag = zaehler.get(schluessel);
+      return eintrag !== undefined && eintrag.ende > Date.now() && eintrag.anzahl >= max;
     },
     groesse() {
       return zaehler.size;
