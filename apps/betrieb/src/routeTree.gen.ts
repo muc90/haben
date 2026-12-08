@@ -18,6 +18,7 @@ import { Route as KIndexRouteImport } from './routes/k/index'
 import { Route as InnenEinstellungenIndexRouteImport } from './routes/_innen/einstellungen/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiKundeAnfrageRouteImport } from './routes/api/kunde/anfrage'
+import { Route as KFTokenRouteImport } from './routes/k/f/$token'
 import { Route as InnenEinstellungenLeistungenSchluesselRouteImport } from './routes/_innen/einstellungen/leistungen.$schluessel'
 import { Route as ApiKundeFotosTokenRouteImport } from './routes/api/kunde/fotos/$token'
 import { Route as ApiKundeFotosTokenAbschickenRouteImport } from './routes/api/kunde/fotos/$token.abschicken'
@@ -70,6 +71,11 @@ const ApiKundeAnfrageRoute = ApiKundeAnfrageRouteImport.update({
   path: '/api/kunde/anfrage',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KFTokenRoute = KFTokenRouteImport.update({
+  id: '/k/f/$token',
+  path: '/k/f/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InnenEinstellungenLeistungenSchluesselRoute =
   InnenEinstellungenLeistungenSchluesselRouteImport.update({
     id: '/einstellungen/leistungen/$schluessel',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/k/': typeof KIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
+  '/k/f/$token': typeof KFTokenRoute
   '/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/k': typeof KIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
+  '/k/f/$token': typeof KFTokenRoute
   '/einstellungen': typeof InnenEinstellungenIndexRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/k/': typeof KIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
+  '/k/f/$token': typeof KFTokenRoute
   '/_innen/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/_innen/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
@@ -174,6 +183,7 @@ export interface FileRouteTypes {
     | '/k/'
     | '/api/auth/$'
     | '/api/kunde/anfrage'
+    | '/k/f/$token'
     | '/einstellungen/'
     | '/einstellungen/leistungen/$schluessel'
     | '/api/kunde/fotos/$token'
@@ -191,6 +201,7 @@ export interface FileRouteTypes {
     | '/k'
     | '/api/auth/$'
     | '/api/kunde/anfrage'
+    | '/k/f/$token'
     | '/einstellungen'
     | '/einstellungen/leistungen/$schluessel'
     | '/api/kunde/fotos/$token'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/k/'
     | '/api/auth/$'
     | '/api/kunde/anfrage'
+    | '/k/f/$token'
     | '/_innen/einstellungen/'
     | '/_innen/einstellungen/leistungen/$schluessel'
     | '/api/kunde/fotos/$token'
@@ -227,6 +239,7 @@ export interface RootRouteChildren {
   KIndexRoute: typeof KIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiKundeAnfrageRoute: typeof ApiKundeAnfrageRoute
+  KFTokenRoute: typeof KFTokenRoute
   ApiKundeFotosTokenRoute: typeof ApiKundeFotosTokenRouteWithChildren
 }
 
@@ -293,6 +306,13 @@ declare module '@tanstack/react-router' {
       path: '/api/kunde/anfrage'
       fullPath: '/api/kunde/anfrage'
       preLoaderRoute: typeof ApiKundeAnfrageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/k/f/$token': {
+      id: '/k/f/$token'
+      path: '/k/f/$token'
+      fullPath: '/k/f/$token'
+      preLoaderRoute: typeof KFTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_innen/einstellungen/leistungen/$schluessel': {
@@ -401,6 +421,7 @@ const rootRouteChildren: RootRouteChildren = {
   KIndexRoute: KIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiKundeAnfrageRoute: ApiKundeAnfrageRoute,
+  KFTokenRoute: KFTokenRoute,
   ApiKundeFotosTokenRoute: ApiKundeFotosTokenRouteWithChildren,
 }
 export const routeTree = rootRouteImport
