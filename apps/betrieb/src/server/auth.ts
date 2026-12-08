@@ -54,7 +54,7 @@ function createAuth() {
       hooks: {
         before: createAuthMiddleware(async (ctx) => {
           if (ctx.path.startsWith("/sign-up/")) await anlegenPruefen(ctx);
-          await passkeyRegeln(ctx);
+          return passkeyRegeln(ctx);
         }),
       },
       databaseHooks: {

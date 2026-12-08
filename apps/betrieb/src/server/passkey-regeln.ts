@@ -11,8 +11,8 @@ import { db, schema } from "./db/index.ts";
  * ein Passkey, sonst wäre das Konto verschlossen.
  */
 
-/** Meldung wie in Haben, wenn der Trigger passkey_minimum das Entfernen ablehnt */
-export const PASSKEY_MINIMUM_MELDUNG = "Solange die Anmeldung nur mit Passkey geht, bleiben mindestens zwei Passkeys";
+/** Meldung, wenn der letzte Passkey ohne Passwort entfernt werden soll (Haben meldet hier die Mindestzahl zwei, die es in Betrieb nicht gibt) */
+export const PASSKEY_MINIMUM_MELDUNG = "Das ist dein einziger Passkey und es gibt kein Passwort. Lege zuerst einen weiteren Passkey an.";
 
 const NAME_PFADE = new Set(["/passkey/update-passkey", "/passkey/verify-registration"]);
 
@@ -21,6 +21,11 @@ function namePruefen(ctx: GenericEndpointContext) {
   const meldung = passkeyNameError(ctx.body?.name);
   if (meldung) throw new APIError("BAD_REQUEST", { code: "PASSKEY_NAME", message: meldung });
 }
+
+/*
+ * Nebenläufigkeit: Die Prüfung und das Löschen sind zwei Schritte. Haben sichert das mit einem DB-Trigger ab; hier nicht, denn Betrieb
+ * kann das Passwort nicht entfernen (nur ein Eingriff in der Datenbank), das Fenster ist also nur theoretisch und wird hingenommen.
+ */
 
 /** Der letzte Passkey geht nur, solange ein Passwort bleibt; ohne Sitzung entscheidet Better Auth (401) */
 async function letztenPasskeyPruefen(ctx: GenericEndpointContext) {
@@ -42,8 +47,21 @@ async function letztenPasskeyPruefen(ctx: GenericEndpointContext) {
   if (!passwort) throw new APIError("BAD_REQUEST", { code: "PASSKEY_MINIMUM", message: PASSKEY_MINIMUM_MELDUNG });
 }
 
-/** Hook vor jedem Aufruf von Better Auth */
-export async function passkeyRegeln(ctx: GenericEndpointContext): Promise<void> {
+/**
+ * Im Schlüsselbund des Systems steht beim Passkey die E-Mail des Kontos (wie in Haben, passkeyUserName in server/auth.ts):
+ * generate-register-options nähme sonst die Query `name` des Clients als WebAuthn-userName. Ohne Sitzung bleibt die Query, wie sie
+ * ist, und Better Auth lehnt ab.
+ */
+async function passkeyUserName(ctx: GenericEndpointContext) {
+  if (ctx.path !== "/passkey/generate-register-options") return;
+  const sitzung = await getSessionFromCtx(ctx, { disableCookieCache: true, disableRefresh: true });
+  if (!sitzung) return;
+  return { context: { query: { ...ctx.query, name: sitzung.user.email } } };
+}
+
+/** Hook vor jedem Aufruf von Better Auth; liefert bei Bedarf einen geänderten Kontext zurück */
+export async function passkeyRegeln(ctx: GenericEndpointContext) {
   namePruefen(ctx);
   await letztenPasskeyPruefen(ctx);
+  return passkeyUserName(ctx);
 }

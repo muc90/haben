@@ -4,7 +4,7 @@ import type { BetriebTestDb } from "./db/test-db.ts";
 const CODE = "TEST-CODE-0042";
 const BASIS = "http://localhost:3100";
 const PASSWORT = "ein-sehr-langes-passwort";
-const NUR_PASSKEY = "Solange die Anmeldung nur mit Passkey geht, bleiben mindestens zwei Passkeys";
+const NUR_PASSKEY = "Das ist dein einziger Passkey und es gibt kein Passwort. Lege zuerst einen weiteren Passkey an.";
 
 let nummer = 0;
 /** Anfrage an /api/auth/<pfad>; jede von einer eigenen Adresse, damit das Rate-Limit die Tests nicht ausbremst */
@@ -72,6 +72,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Passkeys des Inhabers", () => {
     expect(ohne.status).toBe(401);
   });
 
+  it("der Passkey trägt im Schlüsselbund die E-Mail des Kontos, auch wenn der Client einen anderen Namen schickt", async () => {
+    const antwort = await handleAuth(anfrage("/passkey/generate-register-options?name=Betrieb", undefined, cookie));
+    expect(antwort.status).toBe(200);
+    expect(((await antwort.json()) as { user: { name: string } }).user.name).toBe("inhaber@example.de");
+  });
+
   it("lehnt einen Namen über 60 Zeichen oder ohne Zeichen beim Umbenennen ab", async () => {
     await einfuegen("p1");
     expect((await handleAuth(anfrage("/passkey/update-passkey", { id: "p1", name: "x".repeat(61) }, cookie))).status).toBe(400);
@@ -86,7 +92,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Passkeys des Inhabers", () => {
     expect(await passkeys()).toEqual([]);
   });
 
-  it("lehnt das Entfernen des letzten Passkeys ohne Passwort ab, mit der Meldung wie in Haben", async () => {
+  it("lehnt das Entfernen des letzten Passkeys ohne Passwort ab, mit Meldung", async () => {
     await testDb.sql("eigentuemer")`update innen.account set password = null where provider_id = 'credential'`;
     await einfuegen("p1");
     const antwort = await entfernen("p1");
