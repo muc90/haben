@@ -10,6 +10,15 @@ export const Route = createFileRoute("/_innen/anfragen/neu")({
   component: NeueAnfrage,
 });
 
+/**
+ * Der Server schickt nur Meldungen für den Inhaber (fehlerMiddleware): Eingabefehler wörtlich, sonst „Interner Fehler“ mit
+ * Fehler-ID. Kommt keine Antwort an (TypeError von fetch), steht hier eine eigene Meldung statt des englischen Browsertexts.
+ */
+function fehlerText(e: unknown): string {
+  if (e instanceof TypeError) return "Der Server antwortet nicht. Bitte prüfe die Verbindung und versuche es noch einmal.";
+  return e instanceof Error && e.message ? e.message : "Das Anlegen hat nicht geklappt.";
+}
+
 /** Seitenkopf mit „Anlegen“ rechts (Desktop); am Handy steht der Knopf in der Leiste unten (ActionBar wie in Haben) */
 function NeueAnfrage() {
   const navigate = useNavigate();
@@ -23,7 +32,7 @@ function NeueAnfrage() {
       const { id } = await anfrageAnlegenFn({ data: eingabe });
       await navigate({ to: "/anfragen/$id", params: { id } });
     } catch (e) {
-      setFehler(e instanceof Error ? e.message : "Das Anlegen hat nicht geklappt.");
+      setFehler(fehlerText(e));
       setBusy(false);
     }
   }

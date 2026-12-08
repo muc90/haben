@@ -32,11 +32,14 @@ const TITEL: Record<EingangGruppe, string> = {
 const REIHENFOLGE: readonly EingangGruppe[] = ["neu", "wartet_auf_fotos", "fotos_da", "ohne_fotos", "besichtigung", "archiv"];
 const ARCHIVIERT = ["abgesagt", "erledigt"];
 
-/** Stand des Foto-Links; ein gesperrter gilt als gesperrt, auch wenn er schon erledigt war */
+/**
+ * Stand des Foto-Links. Erledigt geht vor: Hat der Kunde abgeschickt, liegen die Fotos vor, auch wenn der Inhaber den Link danach
+ * gesperrt hat oder er inzwischen abgelaufen ist. Gesperrt und abgelaufen gelten nur für Links, die nicht erledigt sind.
+ */
 export function linkStandAus(l: { gueltigBis: Date; erledigtAm: Date | null; gesperrtAm: Date | null } | null, jetzt = new Date()): LinkStand {
   if (!l) return "kein";
-  if (l.gesperrtAm) return "gesperrt";
   if (l.erledigtAm) return "erledigt";
+  if (l.gesperrtAm) return "gesperrt";
   return l.gueltigBis.getTime() <= jetzt.getTime() ? "abgelaufen" : "offen";
 }
 
@@ -72,12 +75,21 @@ export async function eingangLaden(db: Db, optionen: { archiv?: boolean } = {}):
       .groupBy(foto.anfrageId, foto.quelle),
   ]);
 
+  // Je Anfrage und Zweck gibt es höchstens einen Link (link_anfrage_zweck); die Abfrage nimmt nur den Zweck „fotos“
+  const linkJeAnfrage = new Map(links.map((l) => [l.anfrageId, l]));
+  const fotosJeAnfrage = new Map<string, { alle: number; inhaber: number }>();
+  for (const f of fotos) {
+    const summe = fotosJeAnfrage.get(f.anfrageId) ?? { alle: 0, inhaber: 0 };
+    summe.alle += f.anzahl;
+    if (f.quelle === "inhaber") summe.inhaber += f.anzahl;
+    fotosJeAnfrage.set(f.anfrageId, summe);
+  }
+
   const jetzt = new Date();
   const zeilen = new Map<EingangGruppe, AnfrageZeile[]>();
   for (const a of anfragen) {
-    const stand = linkStandAus(links.find((l) => l.anfrageId === a.id) ?? null, jetzt);
-    const eigene = fotos.filter((f) => f.anfrageId === a.id);
-    const inhaber = eigene.find((f) => f.quelle === "inhaber")?.anzahl ?? 0;
+    const stand = linkStandAus(linkJeAnfrage.get(a.id) ?? null, jetzt);
+    const { alle, inhaber } = fotosJeAnfrage.get(a.id) ?? { alle: 0, inhaber: 0 };
     const gruppe = gruppeVon(a.status, a.gelesenAm !== null, stand, inhaber);
     const liste = zeilen.get(gruppe) ?? [];
     liste.push({
@@ -87,7 +99,7 @@ export async function eingangLaden(db: Db, optionen: { archiv?: boolean } = {}):
       leistungen: a.leistungen,
       kanal: a.kanal,
       erstelltAm: a.erstelltAm,
-      fotos: eigene.reduce((summe, f) => summe + f.anzahl, 0),
+      fotos: alle,
       linkStand: stand,
       gelesen: a.gelesenAm !== null,
     });

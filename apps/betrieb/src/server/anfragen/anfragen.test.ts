@@ -148,6 +148,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen im Innenteil", () => {
       expect(eingang.linkStandAus({ gueltigBis: bis, erledigtAm: jetzt, gesperrtAm: null }, jetzt)).toBe("erledigt");
       expect(eingang.linkStandAus({ gueltigBis: bis, erledigtAm: null, gesperrtAm: jetzt }, jetzt)).toBe("gesperrt");
       expect(eingang.linkStandAus({ gueltigBis: new Date("2026-12-01T00:00:00Z"), erledigtAm: null, gesperrtAm: null }, jetzt)).toBe("abgelaufen");
+      // Erledigt geht vor gesperrt und abgelaufen
+      expect(eingang.linkStandAus({ gueltigBis: new Date("2026-12-01T00:00:00Z"), erledigtAm: jetzt, gesperrtAm: jetzt }, jetzt)).toBe("erledigt");
+    });
+
+    async function mitLink(name: string, link: { erledigt?: boolean; gesperrt?: boolean; abgelaufen?: boolean; zweck?: string }, gelesen = true) {
+      const sql = testDb.sql("eigentuemer");
+      const id = crypto.randomUUID();
+      await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, gelesen_am) values (${id}, 'website', ${name}, 'Bonn', ${["fenster"]}, ${gelesen ? new Date() : null})`;
+      await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id, erledigt_am, gesperrt_am) values (
+        ${`hash-${id}`}, ${link.zweck ?? "fotos"}, ${new Date(Date.now() + (link.abgelaufen ? -1 : 10) * tag)}, ${id},
+        ${link.erledigt ? new Date() : null}, ${link.gesperrt ? new Date() : null})`;
+      return id;
+    }
+
+    it("ordnet einen erledigten Link „Bereit zur Kalkulation“ zu, auch wenn er danach gesperrt wurde oder abgelaufen ist", async () => {
+      const id = await mitLink("Gesperrt nach Abschicken", { erledigt: true, gesperrt: true, abgelaufen: true });
+      const { gruppen } = await eingang.eingangLaden(db);
+      expect(gruppen.map((g) => g.schluessel)).toEqual(["fotos_da"]);
+      expect(gruppen[0]?.anfragen[0]).toMatchObject({ id, linkStand: "erledigt" });
+    });
+
+    it("lässt einen abgelaufenen, nicht erledigten Link unter „Wartet auf Fotos“ mit Hinweis", async () => {
+      await mitLink("Abgelaufen", { abgelaufen: true });
+      await mitLink("Gesperrt", { gesperrt: true });
+      const { gruppen } = await eingang.eingangLaden(db);
+      expect(gruppen.map((g) => g.schluessel)).toEqual(["wartet_auf_fotos"]);
+      expect(gruppen[0]?.anfragen.map((a) => a.linkStand).sort()).toEqual(["abgelaufen", "gesperrt"]);
+    });
+
+    it("lässt ungelesene vorgehen, auch mit erledigtem Link", async () => {
+      await mitLink("Ungelesen", { erledigt: true }, false);
+      expect((await eingang.eingangLaden(db)).gruppen.map((g) => g.schluessel)).toEqual(["neu"]);
+    });
+
+    it("beachtet nur den Link für Fotos, nicht einen mit anderem Zweck", async () => {
+      await mitLink("Anderer Zweck", { zweck: "angebot", erledigt: true });
+      const { gruppen } = await eingang.eingangLaden(db);
+      expect(gruppen.map((g) => g.schluessel)).toEqual(["ohne_fotos"]);
+      expect(gruppen[0]?.anfragen[0]?.linkStand).toBe("kein");
     });
   });
 

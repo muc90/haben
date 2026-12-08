@@ -87,7 +87,9 @@ html:has(.action-bar) { scroll-padding-bottom: 80px; }
 @media (min-width: 480px) { .anfrage-ort { grid-template-columns: 120px minmax(0, 1fr); } }
 .anfrage-leistungen { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 480px) { .anfrage-leistungen { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; } }
+/* Schmales Handy: Die Knöpfe füllen die Zeile und wachsen nach ihrem Text, so hat „WhatsApp“ mehr Platz als „E-Mail“;
+   Innenabstand 8 px wie bei schmalen Segmented in Haben (.design-logo-row) */
 @media (max-width: 480px) {
   .anfrage-form .segmented { display: flex; }
-  .anfrage-form .segmented .btn { flex: 1 1 0; padding-inline: 4px; }
+  .anfrage-form .segmented .btn { flex: 1 1 auto; padding-inline: 8px; font-size: 13px; white-space: nowrap; }
 }
