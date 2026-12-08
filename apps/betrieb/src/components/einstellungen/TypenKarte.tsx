@@ -43,30 +43,34 @@ function TypZeile(props: { typ: LeistungTyp; speichern: Speichern }) {
       </th>
       <td data-label="Einheit">{einheit}</td>
       <td data-label="Preis" className="typ-feld">
-        <MitEinheit einheit={`€ je ${einheit}`}>
-          <input
-            inputMode="decimal"
-            aria-label={`Preis für ${typ.name} in Euro je ${einheit}`}
-            aria-invalid={preisCent === null}
-            value={preis}
-            onChange={(e) => setPreis(e.target.value)}
-            onBlur={beimVerlassen}
-          />
-        </MitEinheit>
-        {preisCent === null ? <small role="alert">Bitte einen Betrag wie 4,50 eingeben</small> : null}
+        <div className="feld">
+          <MitEinheit einheit={`€ je ${einheit}`}>
+            <input
+              inputMode="decimal"
+              aria-label={`Preis für ${typ.name} in Euro je ${einheit}`}
+              aria-invalid={preisCent === null}
+              value={preis}
+              onChange={(e) => setPreis(e.target.value)}
+              onBlur={beimVerlassen}
+            />
+          </MitEinheit>
+          {preisCent === null ? <small role="alert">Bitte einen Betrag wie 4,50 eingeben</small> : null}
+        </div>
       </td>
       <td data-label="Minuten je 10" className="typ-feld">
-        <MitEinheit einheit="Min.">
-          <input
-            inputMode="numeric"
-            aria-label={`Minuten je 10 ${einheit} für ${typ.name}`}
-            aria-invalid={minutenWert === null}
-            value={minuten}
-            onChange={(e) => setMinuten(e.target.value)}
-            onBlur={beimVerlassen}
-          />
-        </MitEinheit>
-        {minutenWert === null ? <small role="alert">Bitte eine ganze Zahl ab 0 eingeben</small> : null}
+        <div className="feld">
+          <MitEinheit einheit="Min.">
+            <input
+              inputMode="numeric"
+              aria-label={`Minuten je 10 ${einheit} für ${typ.name}`}
+              aria-invalid={minutenWert === null}
+              value={minuten}
+              onChange={(e) => setMinuten(e.target.value)}
+              onBlur={beimVerlassen}
+            />
+          </MitEinheit>
+          {minutenWert === null ? <small role="alert">Bitte eine ganze Zahl ab 0 eingeben</small> : null}
+        </div>
       </td>
       <td data-label="Aktiv" className="typ-aktiv">
         <input
@@ -106,7 +110,7 @@ export function TypenKarte(props: { typen: LeistungTyp[] }) {
   return (
     <section className="card raster-voll-breit" aria-labelledby="typen-titel">
       <h2 id="typen-titel">Preise je Typ</h2>
-      <p className="muted typen-text">Jede Änderung wird gespeichert, sobald Sie das Feld verlassen. Die Typen sind fest vorgegeben.</p>
+      <p className="muted typen-text">Jede Änderung wird gespeichert, sobald du das Feld verlässt. Die Typen sind fest vorgegeben.</p>
       {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
       {status ? <Meldung art="ok">{status}</Meldung> : null}
       <table className="tabelle typen-tabelle">
@@ -114,12 +118,8 @@ export function TypenKarte(props: { typen: LeistungTyp[] }) {
           <tr>
             <th scope="col">Typ</th>
             <th scope="col">Einheit</th>
-            <th scope="col" className="num">
-              Preis
-            </th>
-            <th scope="col" className="num">
-              Minuten je 10
-            </th>
+            <th scope="col">Preis</th>
+            <th scope="col">Minuten je 10</th>
             <th scope="col">Aktiv</th>
           </tr>
         </thead>

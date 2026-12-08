@@ -248,13 +248,12 @@ h1 { font-size: 24px; line-height: 32px; }
 .typen-text { margin: 0; }
 .typ-hinweis { display: block; font-weight: 400; }
 .typen-tabelle .typ-feld { min-width: 190px; }
-.typen-tabelle .typ-feld small { display: block; margin-top: 4px; color: var(--danger-ink); }
 .typen-tabelle .typ-aktiv { text-align: left; }
 .typen-tabelle .typ-aktiv input { width: 20px; height: 20px; }
 @media (max-width: 899px) {
   .typen-tabelle { padding: 0; }
   .typen-tabelle td.typ-feld { align-items: center; }
-  .typen-tabelle td.typ-feld > span { flex: 0 1 220px; }
+  .typen-tabelle td.typ-feld > .feld { flex: 0 1 220px; }
 }
 .feld-gitter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 480px) { .feld-gitter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

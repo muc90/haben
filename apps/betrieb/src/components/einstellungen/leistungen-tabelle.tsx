@@ -5,7 +5,9 @@ import type { LeistungMitArtikel } from "../../server/einstellungen/leistungen.t
 export type TabellenLeistung = Pick<
   LeistungMitArtikel,
   "id" | "schluessel" | "name" | "aktiv" | "artikel" | "habenArtikelId" | "mindestpreisCent" | "minutenJe10Einheiten" | "erinnerungMonate"
->;
+> & { eingabeEinheit?: string; typen?: { preisCent: number; aktiv: boolean }[] };
+
+const nachTypen = (l: TabellenLeistung) => l.eingabeEinheit === "typen";
 
 function artikelName(l: TabellenLeistung): string {
   if (typeof l.artikel === "string") return "Nicht abrufbar";
@@ -15,6 +17,11 @@ function artikelName(l: TabellenLeistung): string {
 
 /** „4,50 €/m²“; „–“ ohne Artikel oder wenn Haben den Preis nicht liefert (der Grund steht einmal über der Tabelle, nicht in der Zahlenspalte) */
 export function grundpreisText(l: TabellenLeistung): string {
+  if (nachTypen(l)) {
+    // Spanne der gesetzten Preise (ab 1 Cent) der aktiven Typen; ohne Preise „nach Typen“
+    const preise = (l.typen ?? []).filter((t) => t.aktiv && t.preisCent > 0).map((t) => t.preisCent);
+    return preise.length > 0 ? `${centZuEuro(Math.min(...preise))}–${centZuEuro(Math.max(...preise))} € je Typ` : "nach Typen";
+  }
   if (typeof l.artikel === "object" && l.artikel) return `${centZuEuro(l.artikel.unitPrice)} €/${l.artikel.unit}`;
   return "–";
 }
@@ -60,7 +67,7 @@ export function LeistungenTabelle(props: { leistungen: TabellenLeistung[]; verwe
               {centZuEuro(l.mindestpreisCent)} €
             </td>
             <td data-label="Zeit je 10 Einheiten" className="num">
-              {l.minutenJe10Einheiten} Min.
+              {nachTypen(l) ? "–" : `${l.minutenJe10Einheiten} Min.`}
             </td>
             <td data-label="Erinnerung" className="num">
               {l.erinnerungMonate === null ? "–" : `${l.erinnerungMonate} ${l.erinnerungMonate === 1 ? "Monat" : "Monate"}`}
