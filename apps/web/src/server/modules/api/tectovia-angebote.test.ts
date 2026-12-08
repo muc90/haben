@@ -125,6 +125,27 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
       expect((await second.json()).number).toBe(first.number);
     });
 
+    it("lehnt Entwürfe einer anderen API-Quelle ab", async () => {
+      const response = await call(entwuerfe, "/angebote", {
+        contactId,
+        validUntil: "2099-12-31",
+        lines: [line()],
+        externalSource: "andere-anbindung",
+        externalId: "x-1",
+      });
+      const id = ((await response.json()) as { id: string }).id;
+      expect((await call(fest, `/angebote/${id}/festschreiben`, {})).status).toBe(403);
+      expect((await stored(id)).status).toBe("draft");
+    });
+
+    it("liefert bei zwei gleichzeitigen Aufrufen zweimal 200 mit derselben Nummer", async () => {
+      const id = await apiDraft();
+      const [a, b] = await Promise.all([call(fest, `/angebote/${id}/festschreiben`, {}), call(fest, `/angebote/${id}/festschreiben`, {})]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      const [ja, jb] = (await Promise.all([a.json(), b.json()])) as { number: string }[];
+      expect(ja!.number).toBe(jb!.number);
+    });
+
     it("lehnt von Hand angelegte Entwürfe ab", async () => {
       const id = await manualDraft();
       const response = await call(fest, `/angebote/${id}/festschreiben`, {});
@@ -184,6 +205,16 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
       const second = await answer(id, { decision: "angenommen", choices: [2] });
       expect(second.status).toBe(200);
       expect(await second.json()).toMatchObject({ listStatus: "angenommen", choices: [2] });
+    });
+
+    it("lässt den Zeitpunkt der Annahme bei einer Wiederholung unverändert", async () => {
+      const id = await finalQuote();
+      await answer(id, { decision: "angenommen", choices: [2] });
+      const first = (await stored(id)).decidedAt;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect((await answer(id, { decision: "angenommen", choices: [2] })).status).toBe(200);
+      expect((await answer(id, { decision: "angenommen" })).status).toBe(200);
+      expect((await stored(id)).decidedAt).toEqual(first);
     });
 
     it("nimmt die Antwort zurück", async () => {

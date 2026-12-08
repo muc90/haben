@@ -14,6 +14,9 @@ import { requestSchemas } from "./schemas.ts";
 
 const QUOTE_NOT_FOUND = "Angebot nicht gefunden.";
 
+/** Externe Quelle von Betrieb: Nur deren Entwürfe schreibt das Recht angebote:festschreiben fest, wie bei Rechnungen je Quelle */
+export const BETRIEB_SOURCE = "betrieb";
+
 const finalizeRequestSchema = z.object({}).strict().register(requestSchemas, { id: "TectoviaQuoteFinalize" });
 
 async function festschreibenHandler(request: ApiRequest): Promise<ApiResult> {
@@ -22,8 +25,10 @@ async function festschreibenHandler(request: ApiRequest): Promise<ApiResult> {
   const id = request.params.id!;
   const data = await getQuote(id);
   if (!data) return notFound(QUOTE_NOT_FOUND);
+  if (data.quote.externalSource !== BETRIEB_SOURCE) {
+    return fail("forbidden", `Nur Angebote mit der externen Quelle „${BETRIEB_SOURCE}“ lassen sich über die API festschreiben.`);
+  }
   if (data.quote.status === "final") return getQuoteHandler(request);
-  if (data.quote.externalSource === null) return fail("forbidden", "Nur Entwürfe aus der API lassen sich über die API festschreiben.");
   const issues = await quoteIssues(id);
   if (issues.length > 0) {
     return fail("unprocessable", `Noch nicht bereit: ${issues.join(", ")}.`, { issues: issues.map((message) => ({ path: "", message })) });
@@ -31,8 +36,10 @@ async function festschreibenHandler(request: ApiRequest): Promise<ApiResult> {
   try {
     await finalizeQuote(request.actor, id);
   } catch (error) {
-    if (error instanceof QuoteError) return fail("conflict", error.message);
-    throw error;
+    if (!(error instanceof QuoteError)) throw error;
+    // Gleichzeitiger Aufruf: Der andere hat zuerst gesperrt und festgeschrieben; dann gilt auch dieser als erfolgreich
+    if ((await getQuote(id))?.quote.status === "final") return getQuoteHandler(request);
+    return fail("conflict", error.message);
   }
   return getQuoteHandler(request);
 }
@@ -57,7 +64,10 @@ async function antwortHandler(request: ApiRequest): Promise<ApiResult> {
   const parsed = validate(decisionRequestSchema, request.body);
   if ("failure" in parsed) return parsed.failure;
   const id = request.params.id!;
-  if (!(await getQuote(id))) return notFound(QUOTE_NOT_FOUND);
+  const data = await getQuote(id);
+  if (!data) return notFound(QUOTE_NOT_FOUND);
+  // Wiederholung mit gleichem Inhalt ändert nichts, auch nicht den Zeitpunkt der Annahme (steht auf der Auftragsbestätigung)
+  if (unchanged(data.quote.decision, data.choices, parsed.data)) return getQuoteHandler(request);
   try {
     await setQuoteDecision(request.actor, id, parsed.data.decision, parsed.data.choices ?? null);
   } catch (error) {
@@ -68,6 +78,13 @@ async function antwortHandler(request: ApiRequest): Promise<ApiResult> {
   return getQuoteHandler(request);
 }
 
+function unchanged(decision: string | null, choices: number[], wanted: { decision: "angenommen" | "abgelehnt" | null; choices?: number[] }): boolean {
+  if (decision !== wanted.decision) return false;
+  if (wanted.choices === undefined) return true;
+  const sorted = [...new Set(wanted.choices)].sort((a, b) => a - b);
+  return sorted.length === choices.length && sorted.every((p, i) => p === choices[i]);
+}
+
 export const TECTOVIA_QUOTE_ROUTES: ApiRoute[] = [
   {
     method: "POST",
@@ -76,12 +93,12 @@ export const TECTOVIA_QUOTE_ROUTES: ApiRoute[] = [
     tag: "Angebote",
     summary: "Angebotsentwurf festschreiben (Tectovia)",
     description:
-      "Wie „Festschreiben“ am Angebot in Haben: Nummer, PDF und Sperre. Nur Entwürfe mit externer Referenz, also aus der API. " +
+      "Wie „Festschreiben“ am Angebot in Haben: Nummer, PDF und Sperre. Nur Entwürfe mit der externen Quelle „betrieb“. " +
       "Idempotent: Ein festgeschriebenes Angebot kommt unverändert zurück.",
     requestBody: "TectoviaQuoteFinalize",
     responses: { 200: { schema: "Quote", description: "Festgeschrieben (oder schon festgeschrieben)" } },
     errors: {
-      403: "Dem Token fehlt das Recht angebote:festschreiben, oder der Entwurf wurde nicht über die API angelegt",
+      403: "Dem Token fehlt das Recht angebote:festschreiben, oder das Angebot hat nicht die externe Quelle „betrieb“",
       409: "Das Angebot lässt sich nicht festschreiben, etwa wegen einer doppelten Kundennummer bei Zähler je Kunde",
       422: "Nicht bereit (Hinweise wie im Editor in issues); der Entwurf bleibt unverändert",
     },
