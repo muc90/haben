@@ -17,17 +17,33 @@ const UNLESBAR = "Dieses Foto lässt sich nicht lesen. Bitte versuchen Sie es mi
 
 type Art = "jpeg" | "png" | "webp" | "heif";
 
-/** Marken im ftyp-Kasten von HEIF-Dateien (HEIC vom iPhone und verwandte) */
-const HEIF_MARKEN = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1"]);
+/** Hauptmarken im ftyp-Kasten von HEIF mit HEVC (HEIC vom iPhone und verwandte) */
+const HEIC_MARKEN = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs"]);
+const AVIF_MARKEN = new Set(["avif", "avis"]);
+/** Allgemeine Marken: Was drin ist, sagen die kompatiblen Marken */
+const ALLGEMEINE_MARKEN = new Set(["mif1", "msf1"]);
 
 const ascii = (b: Uint8Array, von: number, bis: number) => String.fromCharCode(...b.subarray(von, bis));
 
+/** Art einer ISO-BMFF-Datei mit ftyp-Kasten nach der Hauptmarke, bei mif1/msf1 nach den kompatiblen Marken */
+function bmffArt(b: Uint8Array): "heif" | "avif" | null {
+  const haupt = ascii(b, 8, 12);
+  if (HEIC_MARKEN.has(haupt)) return "heif";
+  if (AVIF_MARKEN.has(haupt)) return "avif";
+  if (!ALLGEMEINE_MARKEN.has(haupt)) return null;
+  const groesse = Math.min(((b[0] ?? 0) << 24) | ((b[1] ?? 0) << 16) | ((b[2] ?? 0) << 8) | (b[3] ?? 0), b.length);
+  const kompatibel: string[] = [];
+  for (let i = 16; i + 4 <= groesse; i += 4) kompatibel.push(ascii(b, i, i + 4));
+  if (kompatibel.some((m) => AVIF_MARKEN.has(m)) && !kompatibel.some((m) => HEIC_MARKEN.has(m))) return "avif";
+  return "heif";
+}
+
 /** Format nach den ersten Bytes, nie nach Name oder Content-Type. SVG, HTML, GIF, TIFF und alles andere ergibt null. */
-export function artNachInhalt(b: Uint8Array): Art | null {
+export function artNachInhalt(b: Uint8Array): Art | "avif" | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
   if (b.length >= 8 && b[0] === 0x89 && ascii(b, 1, 4) === "PNG" && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return "png";
   if (b.length >= 12 && ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WEBP") return "webp";
-  if (b.length >= 12 && ascii(b, 4, 8) === "ftyp" && HEIF_MARKEN.has(ascii(b, 8, 12))) return "heif";
+  if (b.length >= 12 && ascii(b, 4, 8) === "ftyp") return bmffArt(b);
   return null;
 }
 
@@ -39,7 +55,8 @@ export type BildErgebnis = { jpeg: Uint8Array; breite: number; hoehe: number } |
  */
 export async function bildVerarbeiten(eingabe: Uint8Array): Promise<BildErgebnis> {
   const art = artNachInhalt(eingabe);
-  if (!art) return { fehler: KEIN_FOTO };
+  // AVIF ist kein erlaubtes Format, aber auch kein HEIC
+  if (!art || art === "avif") return { fehler: KEIN_FOTO };
   // HEVC kann libvips in sharp nicht dekodieren; HEIC erreicht sharp deshalb nie
   if (art === "heif") return { fehler: HEIC };
   try {

@@ -30,3 +30,23 @@ export function drossel({ gleichzeitig, maxWartend }: { gleichzeitig: number; ma
     },
   };
 }
+
+export type PlaetzeJeSchluessel = { belegen(schluessel: string): boolean; freigeben(schluessel: string): void };
+
+/** Höchstens `max` gleichzeitige Plätze je Schlüssel (z. B. je Link); leere Einträge werden sofort entfernt */
+export function plaetzeJeSchluessel(max: number): PlaetzeJeSchluessel {
+  const belegt = new Map<string, number>();
+  return {
+    belegen(schluessel) {
+      const anzahl = belegt.get(schluessel) ?? 0;
+      if (anzahl >= max) return false;
+      belegt.set(schluessel, anzahl + 1);
+      return true;
+    },
+    freigeben(schluessel) {
+      const anzahl = (belegt.get(schluessel) ?? 0) - 1;
+      if (anzahl > 0) belegt.set(schluessel, anzahl);
+      else belegt.delete(schluessel);
+    },
+  };
+}

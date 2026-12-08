@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { bildVerarbeiten } from "./bild.ts";
+import { artNachInhalt, bildVerarbeiten } from "./bild.ts";
 
 const farbe = { r: 40, g: 120, b: 200 };
 const bild = (breite: number, hoehe: number) => sharp({ create: { width: breite, height: hoehe, channels: 3, background: farbe } });
@@ -118,5 +118,19 @@ describe("bildVerarbeiten", () => {
     expect(new TextDecoder().decode(avif.subarray(4, 12))).toBe("ftypavif");
     avif.set(new TextEncoder().encode("heic"), 8);
     expect(await bildVerarbeiten(avif)).toEqual({ fehler: expect.stringContaining("JPEG") });
+  });
+
+  it("unterscheidet HEIF und AVIF an der Hauptmarke: AVIF ist nicht erlaubt, gilt aber nicht als HEIC", async () => {
+    const avif = new Uint8Array(await bild(20, 20).avif().toBuffer());
+    expect(artNachInhalt(avif)).toBe("avif");
+    const e = await bildVerarbeiten(avif);
+    expect(e).toEqual({ fehler: expect.any(String) });
+    expect((e as { fehler: string }).fehler).not.toContain("HEIC");
+    const ftyp = (marke: string, kompatibel: string[]) =>
+      new Uint8Array([0, 0, 0, 16 + 4 * kompatibel.length, ...new TextEncoder().encode(`ftyp${marke}\0\0\0\0${kompatibel.join("")}`), 9, 9, 9, 9]);
+    for (const marke of ["heic", "heix", "hevc", "hevx"]) expect(artNachInhalt(ftyp(marke, ["mif1"]))).toBe("heif");
+    expect(artNachInhalt(ftyp("mif1", ["heic"]))).toBe("heif");
+    expect(artNachInhalt(ftyp("mif1", ["avif"]))).toBe("avif");
+    expect(artNachInhalt(ftyp("avis", ["msf1"]))).toBe("avif");
   });
 });

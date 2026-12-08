@@ -142,4 +142,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Foto-Schnitt
     for (let i = 0; i < 30; i++) await senden({ uploadsJeLink });
     expect((await antwort.standAntwort(u.tokenA, a())).status).toBe(200);
   });
+
+  it("antwortet mit 408, wenn der Upload tröpfelt, und gibt den Lese-Platz wieder frei", async () => {
+    const { drossel } = await import("../fotos/drossel.ts");
+    const leser = drossel({ gleichzeitig: 1, maxWartend: 0 });
+    let abgebrochen = false;
+    const steht = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new Uint8Array([0xff, 0xd8, 0xff]));
+      },
+      cancel() {
+        abgebrochen = true;
+      },
+    });
+    const zeitlimits = { stillstandMs: 50, gesamtMs: 5000 };
+    const r = await antwort.hochladenAntwort(
+      new Request(`${BASIS}/${u.tokenA}/foto?schritt=hausseiten`, { method: "POST", body: steht, duplex: "half" } as RequestInit),
+      u.tokenA,
+      { ...a(), leser, zeitlimits },
+    );
+    expect(await json(r)).toEqual({ status: 408, body: { meldung: "Das Hochladen hat zu lange gedauert. Bitte versuchen Sie es noch einmal." } });
+    expect(abgebrochen).toBe(true);
+    const danach = await antwort.hochladenAntwort(
+      new Request(`${BASIS}/${u.tokenA}/foto?schritt=hausseiten`, { method: "POST", body: await jpeg() }),
+      u.tokenA,
+      { ...a(), leser, zeitlimits },
+    );
+    expect(danach.status).toBe(201);
+  });
 });

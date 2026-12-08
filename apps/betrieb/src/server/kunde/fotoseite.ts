@@ -13,7 +13,7 @@ import { type GueltigerLink, linkLesen } from "../links.ts";
 
 export type FotoUmgebung = { db: Db; dateien: string };
 
-export type Fehler = { ok: false; status: 400 | 404 | 409 | 413 | 415 | 429 | 503; meldung: string; linkUngueltig?: true; retryAfter?: number };
+export type Fehler = { ok: false; status: 400 | 404 | 408 | 409 | 413 | 415 | 429 | 503; meldung: string; linkUngueltig?: true; retryAfter?: number };
 export type Ergebnis<T> = { ok: true; wert: T } | Fehler;
 
 export const LINK_UNGUELTIG = "Dieser Link ist ungültig oder abgelaufen.";

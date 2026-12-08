@@ -5,7 +5,7 @@ import { foto } from "../db/schema.ts";
 import { fotoDatei, fotoEntfernen, fotoLesen, fotoSpeichern, istUuid } from "../fotos/ablage.ts";
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { bildVerarbeiten } from "../fotos/bild.ts";
-import { type Drossel, drossel, VOLL } from "../fotos/drossel.ts";
+import { type Drossel, drossel, type PlaetzeJeSchluessel, plaetzeJeSchluessel, VOLL } from "../fotos/drossel.ts";
 import { benutzt, type Ergebnis, type FotoUmgebung, fehler, linkFuer, NICHT_GEFUNDEN, unterSperre } from "./fotoseite.ts";
 
 /** Größte Datei vor dem Verkleinern */
@@ -16,21 +16,30 @@ const ZU_GROSS = "Dieses Foto ist zu groß. Bitte wählen Sie ein Foto mit höch
 const UPLOAD_FENSTER_S = 600;
 const BESCHAEFTIGT_S = 30;
 const ZU_VIELE_UPLOADS = "Zu viele Fotos in kurzer Zeit. Bitte warten Sie zehn Minuten und versuchen Sie es dann noch einmal.";
+const GLEICHZEITIG_S = 10;
+const NACHEINANDER = "Bitte laden Sie Ihre Fotos nacheinander hoch, höchstens zwei gleichzeitig.";
+const ZU_LANGSAM = "Das Hochladen hat zu lange gedauert. Bitte versuchen Sie es noch einmal.";
 const BESCHAEFTIGT = "Gerade werden sehr viele Fotos verarbeitet. Bitte versuchen Sie es in einer halben Minute noch einmal.";
 
 /**
  * Schutz des öffentlichen Prozesses, auch gegen einen weitergegebenen Link:
- * - je Link 100 Uploads in 10 Minuten, die bis zum Body kommen (auch abgelehnte: jeder kostet Lesen und Dekodieren)
+ * - je Link höchstens 2 Uploads gleichzeitig, damit ein Link nicht alle Lese-Plätze belegt (Zeitgrenzen beim Lesen: Route)
+ * - je Link 100 Uploads in 10 Minuten, die bis zum Body kommen (auch abgelehnte: jeder kostet Lesen und Dekodieren);
+ *   gezählt erst mit einem Lese-Platz, eine volle Lese-Drossel verbraucht also kein Kontingent
  * - höchstens 8 Bodies werden gleichzeitig gelesen (je bis 21 MB im Speicher)
  * - höchstens 2 Bilder werden gleichzeitig dekodiert, 8 dürfen warten; mehr ergibt 503
  */
 const standard = {
+  gleichzeitigJeLink: plaetzeJeSchluessel(2),
   uploadsJeLink: begrenzer({ fenster: UPLOAD_FENSTER_S * 1000, max: 100 }),
   leser: drossel({ gleichzeitig: 8, maxWartend: 0 }),
   drossel: drossel({ gleichzeitig: 2, maxWartend: 8 }),
 };
 
-export type UploadOptionen = { uploadsJeLink?: Begrenzer; leser?: Drossel; drossel?: Drossel };
+export type UploadOptionen = { gleichzeitigJeLink?: PlaetzeJeSchluessel; uploadsJeLink?: Begrenzer; leser?: Drossel; drossel?: Drossel };
+
+/** Liest den Body: null = zu groß, "zeit" = zu langsam (Stillstand oder Gesamtzeit) */
+export type BodyLeser = () => Promise<Uint8Array | null | "zeit">;
 
 const ZU_VIELE = `Sie haben bereits ${MAX_FOTOS} Fotos hochgeladen. Mehr sind nicht möglich; bitte löschen Sie zuerst ein Foto.`;
 
@@ -54,11 +63,12 @@ export async function fotoHochladen(
   { db, dateien }: FotoUmgebung,
   token: string,
   schritt: string,
-  bytes: Uint8Array | (() => Promise<Uint8Array | null>),
+  bytes: Uint8Array | BodyLeser,
   optionen: UploadOptionen = {},
 ): Promise<Ergebnis<Hochgeladen>> {
   // Nicht mit Spread: Ein ausdrücklich übergebenes undefined soll den Standard nicht ersetzen
   const o = {
+    gleichzeitigJeLink: optionen.gleichzeitigJeLink ?? standard.gleichzeitigJeLink,
     uploadsJeLink: optionen.uploadsJeLink ?? standard.uploadsJeLink,
     leser: optionen.leser ?? standard.leser,
     drossel: optionen.drossel ?? standard.drossel,
@@ -69,11 +79,23 @@ export async function fotoHochladen(
   if (!l.wert.schritte.some((s) => s.schluessel === schritt && s.fotos)) return fehler(400, "Zu diesem Schritt gehören keine Fotos.");
   if ((await anzahlFotos(db, anfrageId)) >= MAX_FOTOS) return fehler(409, ZU_VIELE);
 
-  if (!o.uploadsJeLink.erlaubt(l.wert.id)) return { ...fehler(429, ZU_VIELE_UPLOADS), retryAfter: UPLOAD_FENSTER_S };
-  const roh = await o.leser.ausfuehren(async () => (typeof bytes === "function" ? bytes() : bytes));
+  const linkId = l.wert.id;
+  if (!o.gleichzeitigJeLink.belegen(linkId)) return { ...fehler(429, NACHEINANDER), retryAfter: GLEICHZEITIG_S };
+  let roh: Awaited<ReturnType<BodyLeser>> | typeof VOLL | "kontingent";
+  try {
+    roh = await o.leser.ausfuehren(async () => {
+      if (!o.uploadsJeLink.erlaubt(linkId)) return "kontingent" as const;
+      return typeof bytes === "function" ? bytes() : bytes;
+    });
+  } finally {
+    o.gleichzeitigJeLink.freigeben(linkId);
+  }
+  if (roh === "kontingent") return { ...fehler(429, ZU_VIELE_UPLOADS), retryAfter: UPLOAD_FENSTER_S };
   if (roh === VOLL) return { ...fehler(503, BESCHAEFTIGT), retryAfter: BESCHAEFTIGT_S };
+  if (roh === "zeit") return fehler(408, ZU_LANGSAM);
   if (!roh || roh.byteLength > MAX_FOTO_BYTES) return fehler(413, ZU_GROSS);
-  const bild = await o.drossel.ausfuehren(() => bildVerarbeiten(roh));
+  const daten = roh;
+  const bild = await o.drossel.ausfuehren(() => bildVerarbeiten(daten));
   if (bild === VOLL) return { ...fehler(503, BESCHAEFTIGT), retryAfter: BESCHAEFTIGT_S };
   if ("fehler" in bild) return fehler(415, bild.fehler);
 

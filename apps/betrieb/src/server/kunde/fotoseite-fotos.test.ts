@@ -234,5 +234,51 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Seite: Fotos", { timeout: 
       freigeben();
       await belegt;
     });
+
+    it("lässt je Link höchstens zwei Uploads gleichzeitig lesen; der dritte bekommt 429, und der Platz wird wieder frei", async () => {
+      const haengend: (() => void)[] = [];
+      const langsam = () => new Promise<Uint8Array | null>((r) => haengend.push(() => r(null)));
+      const erster = fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", langsam);
+      const zweiter = fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", langsam);
+      while (haengend.length < 2) await new Promise((r) => setTimeout(r, 5));
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg())).toEqual({
+        ok: false,
+        status: 429,
+        retryAfter: 10,
+        meldung: expect.stringContaining("nacheinander"),
+      });
+      // Ein anderer Link ist davon unberührt
+      expect(await fotos.fotoHochladen(umg(), u.tokenB, "hausseiten", await jpeg())).toMatchObject({ ok: true });
+      for (const f of haengend) f();
+      expect(await erster).toMatchObject({ status: 413 });
+      expect(await zweiter).toMatchObject({ status: 413 });
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg())).toMatchObject({ ok: true });
+    });
+
+    it("gibt den Platz je Link auch frei, wenn das Lesen wirft", async () => {
+      for (let i = 0; i < 3; i++) {
+        await expect(fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", async () => Promise.reject(new Error("abgerissen")))).rejects.toThrow();
+      }
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg())).toMatchObject({ ok: true });
+    });
+
+    it("antwortet mit 408, wenn das Lesen zu lange dauert", async () => {
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", async () => "zeit" as const)).toEqual({
+        ok: false,
+        status: 408,
+        meldung: "Das Hochladen hat zu lange gedauert. Bitte versuchen Sie es noch einmal.",
+      });
+    });
+
+    it("verbraucht kein Upload-Kontingent, wenn die Lese-Drossel voll ist", async () => {
+      const uploadsJeLink = begrenzung.begrenzer({ fenster: 600_000, max: 1 });
+      const leser = drosselModul.drossel({ gleichzeitig: 1, maxWartend: 0 });
+      let freigeben = () => {};
+      const belegt = leser.ausfuehren(() => new Promise<void>((r) => (freigeben = r)));
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg(), { leser, uploadsJeLink })).toMatchObject({ status: 503 });
+      freigeben();
+      await belegt;
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg(), { leser, uploadsJeLink })).toMatchObject({ ok: true });
+    });
   });
 });

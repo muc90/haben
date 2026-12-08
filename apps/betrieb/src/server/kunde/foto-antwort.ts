@@ -4,13 +4,15 @@
  * 10 Minuten antworten alle Routen dieser IP mit 429, auch für gültige Tokens, bis das Fenster abläuft.
  */
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
-import { readBodyLimited } from "../body-limit.ts";
+import { readBodyLimited, readBodyZeitlich, type Zeitlimits } from "../body-limit.ts";
 import { fotoBild, fotoHochladen, fotoLoeschen, type UploadOptionen } from "./fotoseite-fotos.ts";
 import { abschicken, angabenSpeichern, type Ergebnis, type FotoUmgebung, stand } from "./fotoseite.ts";
 
 const FENSTER_MS = 10 * 60_000;
 /** Body des Uploads; das Foto selbst darf höchstens 20 MB haben (fotoseite-fotos.ts) */
 export const UPLOAD_BODY_LIMIT = 21 * 1024 * 1024;
+/** Ohne neues Stück 20 s, insgesamt 3 Minuten: Ein tröpfelnder Upload hält seinen Lese-Platz nicht ewig */
+const UPLOAD_ZEITLIMITS: Zeitlimits = { stillstandMs: 20_000, gesamtMs: 180_000 };
 const ANGABEN_BODY_LIMIT = 64 * 1024;
 
 const standardFehlversuche = begrenzer({ fenster: FENSTER_MS, max: 30 });
@@ -20,6 +22,8 @@ export type FotoAntwortAbhaengigkeiten = {
   /** Ermittelt mit clientIpVon, nie aus einem Header des Clients */
   ip: string | null;
   fehlversuche?: Begrenzer;
+  /** Nur für Tests kürzer */
+  zeitlimits?: Zeitlimits;
 } & UploadOptionen;
 
 const meldung = (status: number, text: string, kopf: Record<string, string> = {}) => Response.json({ meldung: text }, { status, headers: kopf });
@@ -74,8 +78,12 @@ export function hochladenAntwort(request: Request, token: string, a: FotoAntwort
     () => {
       const schritt = new URL(request.url).searchParams.get("schritt") ?? "";
       // null ergibt 413; eine zu große Content-Length wird gar nicht erst gelesen
-      const lesen = async () => (Number(request.headers.get("content-length") ?? 0) > UPLOAD_BODY_LIMIT ? null : readBodyLimited(request, UPLOAD_BODY_LIMIT));
-      return fotoHochladen(a.umgebung, token, schritt, lesen, { uploadsJeLink: a.uploadsJeLink, leser: a.leser, drossel: a.drossel });
+      const lesen = async () => {
+        if (Number(request.headers.get("content-length") ?? 0) > UPLOAD_BODY_LIMIT) return null;
+        const bytes = await readBodyZeitlich(request, UPLOAD_BODY_LIMIT, a.zeitlimits ?? UPLOAD_ZEITLIMITS);
+        return bytes === "zu_gross" ? null : bytes;
+      };
+      return fotoHochladen(a.umgebung, token, schritt, lesen, a);
     },
     (wert) => Response.json(wert, { status: 201 }),
   );
