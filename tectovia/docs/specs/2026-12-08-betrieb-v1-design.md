@@ -11,11 +11,22 @@ von außen**, meist vom Boden mit Teleskopstange und Osmosewasser. Der Kunde mus
 
 Leistungen (Quelle: `tectovia-website/src/content/leistungen/`):
 
-1. Fensterreinigung (außen, mit Rahmen und Fensterbänken, Glasgeländern und Vordächern)
+1. Fensterreinigung (außen, mit Rahmen und Fensterbänken, Glasgeländern und Vordächern; Preis nach Fenstertypen, siehe unten)
 2. Wintergartenreinigung (Glasdach und Seitenwände außen, Profile und Rinne optional)
 3. Solaranlagenreinigung (bis etwa 12 m)
 4. Steinreinigung (Terrassen, Wege, Treppen; Verfugen und Imprägnieren optional)
 5. Dachrinnenreinigung (vom Boden aus mit Sauger)
+
+**Fenstertypen (Entscheidung vom 08.12.2026):** Fenster werden **nach Stück** in Typen berechnet, nicht nach m²,
+weil Kunden Fenster zählen, aber kaum ausmessen können, und der Aufwand eher an der Zahl der Scheiben hängt. Typen
+je Stück: Fenster klein (bis ca. 0,6 m²), Fenster normal (bis ca. 1,5 m², z. B. 0,80 × 1,20 m), Fenster groß /
+bodentief (bis ca. 3 m²), Balkon- oder Terrassentür, Hebeschiebetür / große Schiebetür, Dachfenster. **Nach m²**
+innerhalb der Fensterreinigung: Glasgeländer, Vordach, Schaufenster und alles, was in keinen Typ passt.
+Wintergarten und große Glasflächen bleiben eigene Leistung nach m². Sprossen und schwer erreichbare Stellen sind
+Zuschläge. Die Typen sind Preisregeln in Betrieb (je Typ Einheit Stück oder m², Preis, Zeitschätzung); in Haben bleibt
+es ein Artikel „Fensterreinigung“, das Angebot zeigt weiter **eine Zeile** mit Festpreis und dem Umfang in der
+Beschreibung (z. B. „8 × Fenster normal, 2 × Terrassentür, 6 m² Glasgeländer“). Das Anfrageformular fragt die
+Anzahl je Typ ab. Betrieb braucht dafür die Einheit **Stück**.
 
 Das Versprechen der Website ist **„Festpreis nach Fotos, ohne Besichtigung“**. Betrieb soll genau das tragen: Der
 Kunde schickt Fotos, der Inhaber berechnet am Schreibtisch einen Festpreis, der Kunde nimmt online an, wählt einen
@@ -90,7 +101,7 @@ Software für Fensterputzer und Außendienst (Jobber, Squeegee) und sollen **ein
 | Begriff | Bedeutung | Liegt in |
 |---|---|---|
 | **Leistung** | Eine der fünf Leistungsarten: Bezeichnung, Beschreibungstext, Einheit, Grundpreis, Steuersatz, Vorgabe für § 35a EStG | Haben (Artikelkatalog) |
-| **Preisregeln** | Pro Leistung: Eingabegrößen (z. B. m², Anzahl Module, Meter Rinne), Zuschläge (Höhe, Verschmutzung, Erschwernis, Erstreinigung) als % oder €, Mindestpreis; dazu Anfahrtspauschale ab 20 km | Betrieb (Einstellungen) |
+| **Preisregeln** | Pro Leistung: Eingabegrößen (z. B. m², Anzahl Module, Meter Rinne, bei Fenstern Stück je Fenstertyp), Zuschläge (Höhe, Verschmutzung, Erschwernis, Erstreinigung) als % oder €, Mindestpreis; dazu Anfahrtspauschale ab 20 km | Betrieb (Einstellungen) |
 | **Kunde** | Kontakt mit Name, Rechnungsadresse, E-Mail, Telefon, Kundennummer | Haben (Kontakte). Betrieb speichert nur die ID. |
 | **Interessent** | Kontaktdaten aus einer Anfrage, solange es noch keinen Kunden in Haben gibt | Betrieb |
 | **Objekt** | Einsatzort eines Kunden: Adresse, Zugang und Hinweise (Tor, Hund, Wasser, Parken), Fotos | Betrieb |
