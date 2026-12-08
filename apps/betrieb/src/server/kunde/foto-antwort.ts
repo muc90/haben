@@ -1,10 +1,12 @@
 /**
  * HTTP-Schicht der Foto-Schnittstelle (Routen unter /api/kunde/fotos/$token…). Fehler kommen als JSON `{ meldung }`.
  * Ein ungültiger Token (unbekannt, abgelaufen, gesperrt) ergibt 404 und zählt als Fehlversuch der IP. Nach 30 Fehlversuchen in
- * 10 Minuten antworten alle Routen dieser IP mit 429, auch für gültige Tokens, bis das Fenster abläuft.
+ * 10 Minuten antworten alle Routen dieser IP mit 429, auch für gültige Tokens, bis das Fenster abläuft. Ein unerwarteter Fehler
+ * ergibt 500 mit Fehler-ID (fehler.ts, kundenFehlerAntwort).
  */
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { clientIpVon } from "../client-ip.ts";
+import { kundenFehlerAntwort } from "../fehler.ts";
 import { readBodyLimited, readBodyZeitlich, type Zeitlimits } from "../body-limit.ts";
 import { fotoBild, fotoHochladen, fotoLoeschen, type UploadOptionen } from "./fotoseite-fotos.ts";
 import { abschicken, angabenSpeichern, type Ergebnis, type FotoUmgebung, stand } from "./fotoseite.ts";
@@ -36,10 +38,15 @@ async function antworten<T>(a: FotoAntwortAbhaengigkeiten, arbeit: () => Promise
   if (fehlversuche.voll(ip)) {
     return meldung(429, "Zu viele ungültige Aufrufe. Bitte versuchen Sie es in zehn Minuten noch einmal.", { "Retry-After": String(FENSTER_MS / 1000) });
   }
-  const e = await arbeit();
-  if (e.ok) return ok(e.wert);
-  if (e.linkUngueltig) fehlversuche.erlaubt(ip);
-  return meldung(e.status, e.meldung, e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {});
+  try {
+    const e = await arbeit();
+    if (e.ok) return ok(e.wert);
+    if (e.linkUngueltig) fehlversuche.erlaubt(ip);
+    return meldung(e.status, e.meldung, e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {});
+  } catch (error) {
+    // Auch für das Rendern der Seite (standFuerSeite): nie den ganzen Fehler ins Log, immer eine Antwort mit allen Kopfzeilen
+    return kundenFehlerAntwort(error);
+  }
 }
 
 /** GET …/$token: Stand der Seite, auch bei erledigtem Link */

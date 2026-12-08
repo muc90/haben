@@ -3,6 +3,7 @@ import { LEISTUNGEN, type LeistungSchluessel } from "../../lib/katalog.ts";
 import { begrenzer as neuerBegrenzer } from "../begrenzung.ts";
 import { readBodyLimited } from "../body-limit.ts";
 import type { Db } from "../db/index.ts";
+import { kundenFehlerAntwort } from "../fehler.ts";
 import { anfrage } from "../db/schema.ts";
 import { linkNeu } from "../links.ts";
 import type { TurnstilePruefung } from "./turnstile.ts";
@@ -109,9 +110,19 @@ export type FormularAbhaengigkeiten = {
 
 const meldung = (status: number, text: string, kopf: Record<string, string> = {}) => Response.json({ meldung: text }, { status, headers: kopf });
 
-/** POST und OPTIONS des Endpunkts; CORS-Kopfzeilen nur, wenn die Origin die erlaubte ist */
+/** POST und OPTIONS des Endpunkts; CORS-Kopfzeilen nur, wenn die Origin die erlaubte ist. Unerwartete Fehler ergeben 500 mit Fehler-ID. */
 export async function formularAntwort(request: Request, a: FormularAbhaengigkeiten): Promise<Response> {
   if (!a.erlaubteHerkunft) return meldung(404, "Nicht gefunden");
+  const erlaubt = request.headers.get("origin") === a.erlaubteHerkunft;
+  try {
+    return await formularBehandeln(request, { ...a, erlaubteHerkunft: a.erlaubteHerkunft });
+  } catch (error) {
+    // Mit CORS-Kopf, damit die Website die Meldung lesen kann
+    return kundenFehlerAntwort(error, { Vary: "Origin", ...(erlaubt ? { "Access-Control-Allow-Origin": a.erlaubteHerkunft } : {}) });
+  }
+}
+
+async function formularBehandeln(request: Request, a: FormularAbhaengigkeiten & { erlaubteHerkunft: string }): Promise<Response> {
   const herkunft = request.headers.get("origin");
   const erlaubt = herkunft === a.erlaubteHerkunft;
   const cors: Record<string, string> = { Vary: "Origin", ...(erlaubt ? { "Access-Control-Allow-Origin": a.erlaubteHerkunft } : {}) };

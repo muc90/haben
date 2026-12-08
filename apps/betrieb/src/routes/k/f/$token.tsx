@@ -22,8 +22,8 @@ async function standLaden(token: string): Promise<Geladen> {
   if (res.status === 404) return { art: "ungueltig" };
   const daten = (await res.json().catch(() => null)) as (FotoStand & { meldung?: string }) | null;
   if (res.ok && daten) return { art: "stand", stand: daten };
-  // 429 nach zu vielen ungültigen Aufrufen: die Meldung des Servers; alles andere landet auf der Fehlerseite
-  if (res.status === 429 && typeof daten?.meldung === "string") return { art: "fehler", meldung: daten.meldung };
+  // 429 nach zu vielen ungültigen Aufrufen, 500 mit Fehler-ID: die Meldung des Servers; alles andere landet auf der Fehlerseite
+  if ((res.status === 429 || res.status === 500) && typeof daten?.meldung === "string") return { art: "fehler", meldung: daten.meldung };
   throw new Error(`Stand der Foto-Seite: HTTP ${res.status}`);
 }
 
