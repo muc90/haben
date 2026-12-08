@@ -1,0 +1,63 @@
+# Betrieb
+
+Eigene App für Anfragen, Angebote und Termine eines kleinen Reinigungsbetriebs. Sie spricht über die REST-API mit Haben.
+Ein Build läuft in zwei Teilen, gewählt mit `BETRIEB_TEIL`:
+
+- `innen`: Oberfläche für den Betrieb, mit Zugriff auf Haben (`HABEN_API_TOKEN`).
+- `kunde`: Seiten für Kunden aus dem Internet. Er kennt weder `HABEN_API_TOKEN` noch `BETRIEB_AUTH_SECRET` und startet nicht,
+  wenn eine der beiden gesetzt ist.
+
+## Start in der Entwicklung
+
+Die Dienste stehen in `compose.override.yml` im Hauptordner und nutzen das Dev-Image von Haben:
+
+```sh
+docker compose up -d betrieb-innen betrieb-kunde
+curl -s localhost:3100/gesund   # {"ok":true,"teil":"innen"}
+curl -s localhost:3101/gesund   # {"ok":true,"teil":"kunde"}
+```
+
+Der Innenteil läuft auf `127.0.0.1:3100`, der Kundenteil auf `127.0.0.1:3101`, Haben auf `3000`. Den Dev-Start übernimmt
+`dev-start.sh` (ohne Haben-Migrationen). Der Kundenteil wartet, bis der Innenteil `bun install` beendet hat.
+
+Das echte Haben-Token gehört in `apps/betrieb/.env` (steht nicht im Repository, `.env` ist in `.gitignore`):
+
+```
+HABEN_API_TOKEN=haben_...
+```
+
+Ohne diese Datei setzt der Innenteil einen Platzhalter, mit dem er startet, aber Haben nicht erreicht.
+
+## Datenbank
+
+Die Datenbank `betrieb` liegt auf dem Dienst `db`. Beim ersten Mal anlegen:
+
+```sh
+docker compose exec db psql -U haben -d haben -c "create database betrieb"
+```
+
+Schemata, Tabellen und Rollen (`betrieb_innen`, `betrieb_kunde`) kommen mit der Datenbank-Aufgabe. Rollen legt der Betreiber
+an, nicht die App.
+
+## Rollen anlegen
+
+Kommt mit der Anmeldung (Einrichtungscode `BETRIEB_SETUP_CODE`, optional, nur Innenteil).
+
+## Einbindung in Haben als „Eigene Seite“
+
+Haben kann externe Seiten im Menü zeigen. Betrieb trägt man dort als „Eigene Seite“ mit der Adresse des Innenteils ein
+(Entwicklung `http://localhost:3100`). Die Seite erscheint in Haben in einem eingebetteten Rahmen; die Anmeldung bleibt die
+von Betrieb.
+
+## Umgebungsvariablen
+
+| Variable | Teil | Bedeutung |
+| --- | --- | --- |
+| `BETRIEB_TEIL` | beide | `innen` oder `kunde` |
+| `BETRIEB_DATABASE_URL` | beide | Datenbank `betrieb`, mit der Rolle des Teils |
+| `BETRIEB_MIGRATION_DATABASE_URL` | nur Migrationen | Eigentümer der Datenbank |
+| `BETRIEB_AUTH_URL` | beide | Öffentliche Adresse des Teils |
+| `BETRIEB_AUTH_SECRET` | nur innen | mindestens 32 Zeichen |
+| `HABEN_API_URL` | nur innen | Adresse der Haben-API |
+| `HABEN_API_TOKEN` | nur innen | API-Token aus Haben |
+| `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung |
