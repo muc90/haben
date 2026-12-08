@@ -1,5 +1,5 @@
 /**
- * HTTP-Schicht für Fotos im Innenteil: Bild anzeigen (GET /dateien/fotos/$id) und selbst hochladen
+ * HTTP-Schicht für Fotos im Innenteil: Bild anzeigen (GET /dateien/fotos/$id), eigenes löschen (DELETE /dateien/fotos/$id) und selbst hochladen
  * (POST /dateien/anfragen/$id/fotos?schritt=…). Beide nur mit Sitzung des Inhabers; der Kundenteil liefert /dateien nie aus (teil.ts).
  */
 import { eq } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { readBodyZeitlich, type Zeitlimits } from "../body-limit.ts";
 import { foto } from "../db/schema.ts";
 import { fotoLesen, istUuid } from "../fotos/ablage.ts";
 import type { FotoUmgebung } from "../kunde/fotoseite.ts";
-import { type InhaberUploadOptionen, inhaberFotoHochladen } from "./inhaber-fotos.ts";
+import { type InhaberUploadOptionen, inhaberFotoHochladen, inhaberFotoLoeschen } from "./inhaber-fotos.ts";
 
 export type DateiAbhaengigkeiten = FotoUmgebung & {
   /** sitzung() aus auth.ts; Tests geben eine eigene mit */
@@ -54,4 +54,12 @@ export async function inhaberHochladenAntwort(request: Request, anfrageId: strin
   const e = await inhaberFotoHochladen(a, anfrageId, schritt, lesen, a);
   if (!e.ok) return meldung(e.status, e.meldung);
   return Response.json(e.wert, { status: 201 });
+}
+
+/** Löscht ein eigenes Foto (quelle = inhaber); Fotos des Kunden ergeben 404. Die CSRF-Prüfung (start.ts) gilt auch für DELETE. */
+export async function fotoLoeschenAntwort(request: Request, id: string, a: DateiAbhaengigkeiten): Promise<Response> {
+  if (!(await a.sitzung(request))) return meldung(401, NICHT_ANGEMELDET);
+  const e = await inhaberFotoLoeschen(a, id);
+  if (!e.ok) return meldung(e.status, e.meldung);
+  return Response.json({ ok: true });
 }

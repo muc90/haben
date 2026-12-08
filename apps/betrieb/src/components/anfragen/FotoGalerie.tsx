@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { bildVerkleinern } from "../../lib/bild-verkleinern.ts";
+import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import type { FotoGruppe } from "../../server/anfragen/detail.ts";
 import { type AnsichtFoto, Bildansicht, fotoUrl } from "./Bildansicht.tsx";
 
@@ -20,6 +21,18 @@ async function fotoSenden(anfrageId: string, schritt: string, datei: File): Prom
     if (res.ok) return null;
     const daten = (await res.json().catch(() => null)) as { meldung?: unknown } | null;
     return typeof daten?.meldung === "string" ? daten.meldung : `Das Hochladen hat nicht geklappt (${res.status}).`;
+  } catch {
+    return OHNE_VERBINDUNG;
+  }
+}
+
+/** Löscht ein eigenes Foto; null bei Erfolg, sonst die Meldung */
+async function fotoLoeschen(id: string): Promise<string | null> {
+  try {
+    const res = await fetch(fotoUrl(id), { method: "DELETE", credentials: "same-origin" });
+    if (res.ok) return null;
+    const daten = (await res.json().catch(() => null)) as { meldung?: unknown } | null;
+    return typeof daten?.meldung === "string" ? daten.meldung : `Das Löschen hat nicht geklappt (${res.status}).`;
   } catch {
     return OHNE_VERBINDUNG;
   }
@@ -70,7 +83,7 @@ function Hochladen(props: { anfrageId: string; schritt: string; titel: string; g
 
 /**
  * „Fotos“ nach Schritt als Raster; ein Klick öffnet das Foto groß (Bildansicht). Ohne Upload stehen nur Schritte mit Fotos da;
- * mit `hochladen` (Besichtigung oder ohne Link) jeder Schritt mit dem Knopf „Fotos hochladen“.
+ * mit `hochladen` (Besichtigung oder ohne Link) jeder Schritt mit dem Knopf „Fotos hochladen“. Eigene Fotos haben „Löschen“.
  */
 export function FotoGalerie(props: {
   anfrageId: string;
@@ -78,8 +91,12 @@ export function FotoGalerie(props: {
   hochladen: boolean;
   gesperrt: boolean;
   onHochgeladen: (e: UploadErgebnis) => void;
+  /** Nach dem Löschen eines eigenen Fotos: null = gelöscht, sonst die Meldung */
+  onGeloescht: (fehler: string | null) => void;
 }) {
   const [offen, setOffen] = useState<number | null>(null);
+  const [loeschen, setLoeschen] = useState<{ id: string; titel: string } | null>(null);
+  const [loescht, setLoescht] = useState(false);
   const alle: AnsichtFoto[] = props.gruppen.flatMap((g) => g.fotos.map((f) => ({ id: f.id, titel: g.titel, vonDir: f.quelle === "inhaber" })));
   const sichtbar = props.gruppen.filter((g) => g.fotos.length > 0 || (props.hochladen && g.schluessel !== "_weitere"));
   const anzahl = alle.length;
@@ -110,6 +127,17 @@ export function FotoGalerie(props: {
                       <img src={fotoUrl(f.id)} alt={`${g.titel}, Foto ${i + 1}${f.quelle === "inhaber" ? ", von dir" : ""}`} loading="lazy" decoding="async" />
                       {f.quelle === "inhaber" ? <span className="foto-marke">von dir</span> : null}
                     </button>
+                    {f.quelle === "inhaber" ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm foto-loeschen"
+                        disabled={loescht || props.gesperrt}
+                        aria-label={`${g.titel}, Foto ${i + 1} löschen`}
+                        onClick={() => setLoeschen({ id: f.id, titel: `${g.titel}, Foto ${i + 1}` })}
+                      >
+                        Löschen
+                      </button>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -120,6 +148,24 @@ export function FotoGalerie(props: {
         );
       })}
       <Bildansicht fotos={alle} index={offen} onIndex={setOffen} onClose={() => setOffen(null)} />
+      <ConfirmDialog
+        open={loeschen !== null}
+        title="Eigenes Foto löschen?"
+        confirmLabel="Löschen"
+        danger
+        facts={loeschen ? [{ label: "Foto", value: loeschen.titel }] : undefined}
+        onConfirm={() => {
+          if (!loeschen) return;
+          setLoescht(true);
+          void fotoLoeschen(loeschen.id).then((fehler) => {
+            setLoescht(false);
+            props.onGeloescht(fehler);
+          });
+        }}
+        onClose={() => setLoeschen(null)}
+      >
+        <p>Das Foto wird endgültig gelöscht. Fotos des Kunden lassen sich nicht löschen.</p>
+      </ConfirmDialog>
     </section>
   );
 }

@@ -4,7 +4,7 @@ import { ConfirmDialog } from "../ConfirmDialog.tsx";
 
 /**
  * Status-Aktionen der Anfrage: offen → „Besichtigung nötig“ und „Absagen“; Besichtigung → „Wieder öffnen“ und „Absagen“;
- * abgesagt oder erledigt → „Wieder öffnen“. Absagen fragt vorher nach (ConfirmDialog wie in Haben).
+ * abgesagt oder erledigt → „Wieder öffnen“. Absagen fragt vorher nach (ConfirmDialog wie in Haben) und sperrt den Foto-Link.
  */
 export function StatusAktionen(props: { status: string; name: string; busy: boolean; onSetzen: (status: StatusWahl) => void }) {
   const [frage, setFrage] = useState(false);
@@ -35,7 +35,10 @@ export function StatusAktionen(props: { status: string; name: string; busy: bool
         onConfirm={() => props.onSetzen("abgesagt")}
         onClose={() => setFrage(false)}
       >
-        <p>Die Anfrage wandert ins Archiv des Eingangs. Mit „Wieder öffnen“ holst du sie zurück. Ein offener Foto-Link bleibt gültig, bis du ihn sperrst.</p>
+        <p>
+          Die Anfrage wandert ins Archiv des Eingangs. Der Foto-Link wird gesperrt. Mit „Wieder öffnen“ holst du die Anfrage zurück; einen neuen Foto-Link
+          erstellst du dann bei Bedarf.
+        </p>
       </ConfirmDialog>
     </>
   );

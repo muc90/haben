@@ -2,11 +2,11 @@
  * Fotos, die der Inhaber selbst hochlädt (etwa bei der Besichtigung): dieselbe Verarbeitung wie im Kundenteil (bild.ts, ohne
  * Metadaten), mit quelle = 'inhaber'. Höchstens 80 Fotos je Anfrage, Kunde und Inhaber zusammen.
  */
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { schritteFuer } from "../../lib/foto-schritte.ts";
 import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, foto } from "../db/schema.ts";
+import { anfrage, foto, link } from "../db/schema.ts";
 import { fotoDatei, fotoEntfernen, fotoSpeichern, istUuid } from "../fotos/ablage.ts";
 import { bildVerarbeiten } from "../fotos/bild.ts";
 import { type Drossel, drossel, VOLL } from "../fotos/drossel.ts";
@@ -19,6 +19,8 @@ export const MAX_FOTOS_JE_ANFRAGE = 80;
 const fehler = (status: 400 | 404 | 408 | 409 | 413 | 415 | 503, meldung: string): Ergebnis<never> => ({ ok: false, status, meldung });
 
 const GIBT_ES_NICHT = "Diese Anfrage gibt es nicht.";
+const NICHT_JETZT = "Eigene Fotos gehen nur bei „Besichtigung nötig“ oder solange es keinen Foto-Link gibt.";
+const FOTO_GIBT_ES_NICHT = "Dieses Foto gibt es nicht oder es ist nicht von dir.";
 const FALSCHER_SCHRITT = "Zu diesem Schritt gehören keine Fotos.";
 const ZU_VIELE = `Diese Anfrage hat schon ${MAX_FOTOS_JE_ANFRAGE} Fotos. Mehr sind nicht möglich.`;
 const ZU_GROSS = "Dieses Foto ist zu groß, höchstens 20 MB.";
@@ -53,8 +55,16 @@ export async function inhaberFotoHochladen(
   optionen: InhaberUploadOptionen = {},
 ): Promise<Ergebnis<{ id: string; schritt: string }>> {
   if (!istUuid(anfrageId)) return fehler(404, GIBT_ES_NICHT);
-  const [a] = await db.select({ leistungen: anfrage.leistungen }).from(anfrage).where(eq(anfrage.id, anfrageId));
+  const [a] = await db.select({ leistungen: anfrage.leistungen, status: anfrage.status }).from(anfrage).where(eq(anfrage.id, anfrageId));
   if (!a) return fehler(404, GIBT_ES_NICHT);
+  // Dieselbe Regel wie auf der Seite: Sonst liefert der Kunde die Fotos über seinen Link
+  if (a.status !== "besichtigung") {
+    const [l] = await db
+      .select({ id: link.id })
+      .from(link)
+      .where(and(eq(link.anfrageId, anfrageId), eq(link.zweck, "fotos")));
+    if (l) return fehler(409, NICHT_JETZT);
+  }
   if (!schritteFuer(a.leistungen as LeistungSchluessel[]).some((s) => s.schluessel === schritt && s.fotos)) return fehler(400, FALSCHER_SCHRITT);
   if ((await anzahlFotos(db, anfrageId)) >= MAX_FOTOS_JE_ANFRAGE) return fehler(409, ZU_VIELE);
 
@@ -94,4 +104,16 @@ export async function inhaberFotoHochladen(
   }
   if (!ergebnis.ok) await fotoEntfernen(dateien, anfrageId, id);
   return ergebnis;
+}
+
+/** Nur Fotos mit quelle = 'inhaber'. Erst die Zeile, dann die Datei: Eine verwaiste Datei schadet nicht, eine Zeile ohne Datei schon */
+export async function inhaberFotoLoeschen({ db, dateien }: FotoUmgebung, fotoId: string): Promise<Ergebnis<null>> {
+  if (!istUuid(fotoId)) return fehler(404, FOTO_GIBT_ES_NICHT);
+  const [geloescht] = await db
+    .delete(foto)
+    .where(and(eq(foto.id, fotoId), eq(foto.quelle, "inhaber")))
+    .returning({ anfrageId: foto.anfrageId });
+  if (!geloescht) return fehler(404, FOTO_GIBT_ES_NICHT);
+  await fotoEntfernen(dateien, geloescht.anfrageId, fotoId);
+  return { ok: true, wert: null };
 }

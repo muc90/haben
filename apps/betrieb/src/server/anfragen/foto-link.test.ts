@@ -8,6 +8,8 @@ import type { MailNachricht } from "../mail/versand.ts";
 const MIT_MAIL = "11111111-1111-4111-8111-111111111111";
 const OHNE_MAIL = "22222222-2222-4222-8222-222222222222";
 
+const VORHER = { ...process.env };
+
 function umgebung(smtp: boolean) {
   vi.resetModules();
   Object.assign(process.env, {
@@ -40,6 +42,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     db = drizzle(testDb.sql("innen"), { schema }) as unknown as Db;
   }, 60_000);
   afterAll(async () => {
+    for (const name of Object.keys(process.env)) if (!(name in VORHER)) delete process.env[name];
+    Object.assign(process.env, VORHER);
     await testDb?.close();
   });
   beforeEach(async () => {
@@ -82,8 +86,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     expect(gesendet[0]?.text.trim().endsWith("Tectovia")).toBe(true);
   });
 
+  const zurueckdatieren = () => testDb.sql("eigentuemer")`update kunde.link set erstellt_am = now() - interval '1 minute' where anfrage_id = ${MIT_MAIL}`;
+
+  it("zweimal kurz hintereinander: Der zweite wird abgelehnt, der erste Link gilt weiter", async () => {
+    const erster = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
+    await expect(fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false })).rejects.toThrow(
+      "Der Foto-Link wurde gerade erst erstellt. Bitte warte einen Moment.",
+    );
+    expect(await links.linkLesen(db, tokenAus(erster.adresse), "fotos")).not.toBeNull();
+  });
+
+  it("wirft der Mailteil unerwartet, kommt die Adresse trotzdem zurück", async () => {
+    vi.resetModules();
+    vi.doMock("../mail/texte.ts", () => ({
+      fotoLinkText: () => {
+        throw new Error("Vorlage kaputt");
+      },
+    }));
+    try {
+      const modul = await import("./foto-link.ts");
+      const r = await modul.fotoLinkSenden(db, MIT_MAIL, { perMail: true }, kaputt);
+      expect(r.adresse).toContain("/k/f/");
+      expect(r.mail).toEqual({ ok: false, grund: expect.any(String) });
+      expect(await links.linkLesen(db, tokenAus(r.adresse), "fotos")).not.toBeNull();
+    } finally {
+      vi.doUnmock("../mail/texte.ts");
+    }
+  });
+
   it("zweimal senden: Der erste Link ist danach ungültig", async () => {
     const erster = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
+    await zurueckdatieren();
     const zweiter = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
     expect(erster.mail).toBeNull();
     expect(await links.linkLesen(db, tokenAus(erster.adresse), "fotos")).toBeNull();

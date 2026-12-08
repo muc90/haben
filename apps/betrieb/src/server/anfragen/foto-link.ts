@@ -1,8 +1,8 @@
 /** Foto-Link einer Anfrage: erstellen bzw. erneuern, per Mail schicken, sperren (nur Innenteil) */
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, leistung, leistungTyp } from "../db/schema.ts";
+import { anfrage, leistung, leistungTyp, link } from "../db/schema.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { env } from "../env.ts";
 import { linkAdresse, linkErzeugen, linkSperren } from "../links.ts";
@@ -12,6 +12,9 @@ import { GIBT_ES_NICHT } from "./detail.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OHNE_EMAIL = "Diese Anfrage hat keine E-Mail-Adresse. Erstelle den Link ohne Mail und schick ihn selbst.";
+const ZU_FRUEH = "Der Foto-Link wurde gerade erst erstellt. Bitte warte einen Moment.";
+/** So lange nach dem Erstellen gilt ein zweites Senden als Doppelklick oder zweiter Tab */
+const SPERRFRIST_MS = 30_000;
 export const FOTO_LINK_BETREFF = "Fotos für Ihr Angebot";
 
 export type FotoLinkErgebnis = {
@@ -44,22 +47,38 @@ export async function fotoLinkSenden(db: Db, id: string, { perMail }: { perMail:
   if (perMail && !a.email) throw new EingabeFehler(OHNE_EMAIL);
 
   const anrede = `Guten Tag ${a.name}`;
-  const { token, gueltigBis } = await linkErzeugen(db, {
-    anfrageId: id,
-    zweck: "fotos",
-    inhalt: { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen: await aktiveFenstertypen(db) },
+  const fenstertypen = await aktiveFenstertypen(db);
+  // Unter derselben Sperre je Anfrage wie die Uploads: Zwei gleichzeitige Klicks erzeugen nicht zwei Links und zwei Mails
+  const { token, gueltigBis } = await db.transaction(async (roh) => {
+    const tx = roh as unknown as Db;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`betrieb.anfrage.${id}`}, 0))`);
+    const [bisher] = await tx
+      .select({ erstelltAm: link.erstelltAm })
+      .from(link)
+      .where(and(eq(link.anfrageId, id), eq(link.zweck, "fotos")));
+    if (bisher && Date.now() - bisher.erstelltAm.getTime() < SPERRFRIST_MS) throw new EingabeFehler(ZU_FRUEH);
+    return linkErzeugen(tx, { anfrageId: id, zweck: "fotos", inhalt: { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen } });
   });
   const adresse = linkAdresse(token);
   if (!perMail || !a.email) return { adresse, gueltigBis, mail: null };
+  return { adresse, gueltigBis, mail: await mailSicher(db, { id, an: a.email, anrede, adresse, gueltigBis }, transport) };
+}
 
-  const e = env();
-  const absender = absenderName(e.teil === "innen" ? (e.mailAbsender ?? "") : "");
-  const mail = await mailSenden(
-    db,
-    { anfrageId: id, art: "foto_link", an: a.email, betreff: FOTO_LINK_BETREFF, text: fotoLinkText({ anrede, adresse, gueltigBis, absender }) },
-    transport,
-  );
-  return { adresse, gueltigBis, mail };
+/** Der Link besteht schon: Was beim Mailen auch schiefgeht, die Adresse muss zurück an die Seite, der Fehler steht in `mail` */
+async function mailSicher(
+  db: Db,
+  m: { id: string; an: string; anrede: string; adresse: string; gueltigBis: Date },
+  transport?: MailTransport,
+): Promise<MailErgebnis> {
+  try {
+    const e = env();
+    const absender = absenderName(e.teil === "innen" ? (e.mailAbsender ?? "") : "");
+    const text = fotoLinkText({ anrede: m.anrede, adresse: m.adresse, gueltigBis: m.gueltigBis, absender });
+    return await mailSenden(db, { anfrageId: m.id, art: "foto_link", an: m.an, betreff: FOTO_LINK_BETREFF, text }, transport);
+  } catch (error) {
+    console.error("Foto-Link: Mail nicht vorbereitet", { anfrageId: m.id, fehler: error instanceof Error ? error.name : typeof error });
+    return { ok: false, grund: "Die Mail ließ sich nicht vorbereiten (Details im Server-Log)" };
+  }
 }
 
 export async function fotoLinkSperren(db: Db, id: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { Link, createFileRoute, notFound, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Angaben } from "../../../components/anfragen/Angaben.tsx";
 import { FotoGalerie, type UploadErgebnis } from "../../../components/anfragen/FotoGalerie.tsx";
 import { FotoLinkKarte, type NeuerLink } from "../../../components/anfragen/FotoLinkKarte.tsx";
@@ -13,7 +13,7 @@ import { formatDatumZeit } from "../../../lib/datum.ts";
 import { leistungenKurz } from "../../../lib/katalog.ts";
 import { useAktion } from "../../../lib/use-aktion.ts";
 import type { StatusWahl } from "../../../server/anfragen/detail.ts";
-import { anfrageDetailFn, fotoLinkSendenFn, fotoLinkSperrenFn, notizSpeichernFn, statusSetzenFn } from "../../../server/functions/anfragen.ts";
+import { alsGelesenFn, anfrageDetailFn, fotoLinkSendenFn, fotoLinkSperrenFn, notizSpeichernFn, statusSetzenFn } from "../../../server/functions/anfragen.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -46,6 +46,12 @@ function AnfrageSeite() {
   const router = useRouter();
   const { busy, meldung, setMeldung, run } = useAktion();
   const [neu, setNeu] = useState<NeuerLink | null>(null);
+
+  // Erst beim Anzeigen als gelesen markieren, nicht im Loader: Den ruft der Router schon beim Überfahren im Eingang auf
+  const ungelesen = a.gelesenAm === null;
+  useEffect(() => {
+    if (ungelesen) void alsGelesenFn({ data: a.id }).catch(() => {});
+  }, [a.id, ungelesen]);
 
   const linkSenden = (perMail: boolean) =>
     void run(async () => {
@@ -119,6 +125,10 @@ function AnfrageSeite() {
             hochladen={a.status === "besichtigung" || a.link === null}
             gesperrt={busy}
             onHochgeladen={hochgeladen}
+            onGeloescht={(fehler) => {
+              void router.invalidate();
+              setMeldung(fehler ? { ton: "danger", text: fehler } : { ton: "ok", text: "Foto gelöscht." });
+            }}
           />
         </div>
         <div className="anfrage-seite">

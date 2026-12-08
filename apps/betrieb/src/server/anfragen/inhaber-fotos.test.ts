@@ -72,6 +72,43 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Fotos des Inhabers und Datei-Ro
     expect(await dateienListe()).toEqual([]);
   });
 
+  it("nur bei Besichtigung oder ohne Foto-Link", async () => {
+    const sql = testDb.sql("eigentuemer");
+    await sql`update kunde.anfrage set status = 'offen' where id = ${ID}`;
+    // Ohne Link erlaubt
+    expect((await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg())).ok).toBe(true);
+    await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('h', 'fotos', ${new Date(Date.now() + 86_400_000)}, ${ID})`;
+    expect(await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg())).toMatchObject({ ok: false, status: 409 });
+    expect(await zeilen()).toHaveLength(1);
+    await sql`update kunde.anfrage set status = 'besichtigung' where id = ${ID}`;
+    expect((await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg())).ok).toBe(true);
+  });
+
+  it("löscht nur eigene Fotos: erst die Zeile, dann die Datei", async () => {
+    const e = await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg());
+    if (!e.ok) throw new Error(e.meldung);
+    const kundeId = crypto.randomUUID();
+    await testDb.sql(
+      "eigentuemer",
+    )`insert into kunde.foto (id, anfrage_id, schritt, datei, breite, hoehe, bytes, quelle) values (${kundeId}, ${ID}, 'solar', ${`fotos/${ID}/${kundeId}.jpg`}, 1, 1, 1, 'kunde')`;
+    expect(await fotos.inhaberFotoLoeschen(umg(), kundeId)).toMatchObject({ ok: false, status: 404 });
+    expect(await fotos.inhaberFotoLoeschen(umg(), "kein-uuid")).toMatchObject({ ok: false, status: 404 });
+    expect(await fotos.inhaberFotoLoeschen(umg(), e.wert.id)).toEqual({ ok: true, wert: null });
+    expect((await zeilen()).map((z) => z.id)).toEqual([kundeId]);
+    expect(await dateienListe()).toEqual([]);
+    expect(await fotos.inhaberFotoLoeschen(umg(), e.wert.id)).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("Lösch-Route: ohne Sitzung 401, mit Sitzung 200", async () => {
+    const e = await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg());
+    if (!e.ok) throw new Error(e.meldung);
+    const anfrage = new Request(`http://innen/dateien/fotos/${e.wert.id}`, { method: "DELETE" });
+    expect((await routen.fotoLoeschenAntwort(anfrage, e.wert.id, { ...umg(), sitzung: abgemeldet })).status).toBe(401);
+    expect(await zeilen()).toHaveLength(1);
+    expect((await routen.fotoLoeschenAntwort(anfrage, e.wert.id, { ...umg(), sitzung: angemeldet })).status).toBe(200);
+    expect(await zeilen()).toHaveLength(0);
+  });
+
   it("höchstens 80 Fotos je Anfrage, Kunde und Inhaber zusammen", async () => {
     const sql = testDb.sql("eigentuemer");
     for (let i = 0; i < 80; i++) {

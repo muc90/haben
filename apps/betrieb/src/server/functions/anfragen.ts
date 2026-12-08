@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen/anfragen.ts";
-import { STATUS_WAHL, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
+import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
 import { eingangLaden, startStand } from "../anfragen/eingang.ts";
 import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
 import { db } from "../db/index.ts";
@@ -27,7 +27,7 @@ export const startStandFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .handler(async () => startStand(db));
 
-/** Alles für die Seite der Anfrage; null, wenn es sie nicht gibt. Das erste Öffnen setzt gelesen_am. */
+/** Alles für die Seite der Anfrage; null, wenn es sie nicht gibt. Ohne Nebenwirkung, der Router lädt beim Überfahren vor. */
 export const anfrageDetailFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .validator(z.guid())
@@ -35,6 +35,12 @@ export const anfrageDetailFn = createServerFn({ method: "GET" })
     const detail = await anfrageDetail(db, id);
     return detail ? { ...detail, mailEingerichtet: mailEingerichtet() } : null;
   });
+
+/** Die Seite ist wirklich offen: gelesen_am setzen, nur beim ersten Mal */
+export const alsGelesenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.guid())
+  .handler(async ({ data: id }) => alsGelesen(db, id));
 
 /** Erstellt oder erneuert den Foto-Link; scheitert die Mail, kommt die Adresse trotzdem zurück und der Grund in `mail` */
 export const fotoLinkSendenFn = createServerFn({ method: "POST" })

@@ -46,7 +46,7 @@ export type AnfrageDetail = {
   nachricht: string | null;
   notiz: string | null;
   erstelltAm: Date;
-  /** Stand vor diesem Öffnen; null = war ungelesen */
+  /** null = ungelesen; die Seite ruft dann alsGelesen auf */
   gelesenAm: Date | null;
   /** Mengen je Leistung, nur ausgefüllte */
   angaben: AngabenGruppe[];
@@ -59,19 +59,13 @@ export type AnfrageDetail = {
 };
 
 /**
- * Alles für die Seite einer Anfrage, null wenn es sie nicht gibt. Beim ersten Öffnen setzt das `gelesen_am`; geliefert wird der
- * Stand davor, damit die Seite weiß, dass sie neu war.
+ * Alles für die Seite einer Anfrage, null wenn es sie nicht gibt. Ohne Nebenwirkung: Der Router lädt die Seite schon beim
+ * Überfahren eines Eintrags im Eingang vor. Als gelesen markiert erst alsGelesen, wenn die Seite wirklich offen ist.
  */
 export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail | null> {
   if (!UUID.test(id)) return null;
   const [a] = await db.select().from(anfrage).where(eq(anfrage.id, id));
   if (!a) return null;
-  if (!a.gelesenAm) {
-    await db
-      .update(anfrage)
-      .set({ gelesenAm: new Date() })
-      .where(and(eq(anfrage.id, id), isNull(anfrage.gelesenAm)));
-  }
   const [angaben, fotos, [l], mails] = await Promise.all([
     db.select().from(angabe).where(eq(angabe.anfrageId, id)),
     db
@@ -157,14 +151,39 @@ export type StatusWahl = (typeof STATUS_WAHL)[number];
 const statusEingabe = z.enum(STATUS_WAHL, { error: "Diesen Status gibt es nicht" });
 const notizEingabe = z.string().trim().max(2000, "Die Notiz ist zu lang (höchstens 2000 Zeichen)");
 
+/** Setzt gelesen_am, wenn es noch leer ist; true, wenn sie dadurch gelesen wurde */
+export async function alsGelesen(db: Db, id: string): Promise<boolean> {
+  if (!UUID.test(id)) throw new EingabeFehler(GIBT_ES_NICHT);
+  const geaendert = await db
+    .update(anfrage)
+    .set({ gelesenAm: new Date() })
+    .where(and(eq(anfrage.id, id), isNull(anfrage.gelesenAm)))
+    .returning({ id: anfrage.id });
+  if (geaendert.length > 0) return true;
+  const [vorhanden] = await db.select({ id: anfrage.id }).from(anfrage).where(eq(anfrage.id, id));
+  if (!vorhanden) throw new EingabeFehler(GIBT_ES_NICHT);
+  return false;
+}
+
 async function aendern(db: Db, id: string, werte: Partial<typeof anfrage.$inferInsert>): Promise<void> {
   if (!UUID.test(id)) throw new EingabeFehler(GIBT_ES_NICHT);
   const geaendert = await db.update(anfrage).set(werte).where(eq(anfrage.id, id)).returning({ id: anfrage.id });
   if (geaendert.length === 0) throw new EingabeFehler(GIBT_ES_NICHT);
 }
 
+/** Absagen sperrt auch den Foto-Link, in derselben Transaktion; „Wieder öffnen“ entsperrt ihn nicht (ein neuer Link geht immer) */
 export async function statusSetzen(db: Db, id: string, status: StatusWahl): Promise<void> {
-  await aendern(db, id, { status: pruefe(statusEingabe, status) });
+  const neu = pruefe(statusEingabe, status);
+  await db.transaction(async (roh) => {
+    const tx = roh as unknown as Db;
+    await aendern(tx, id, { status: neu });
+    if (neu === "abgesagt") {
+      await tx
+        .update(link)
+        .set({ gesperrtAm: new Date() })
+        .where(and(eq(link.anfrageId, id), eq(link.zweck, "fotos"), isNull(link.gesperrtAm)));
+    }
+  });
 }
 
 /** Leer löscht die Notiz */

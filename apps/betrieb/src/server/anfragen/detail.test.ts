@@ -30,20 +30,38 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Seite der Anfrage", () => {
     testDb.sql("eigentuemer")`insert into kunde.foto (id, anfrage_id, schritt, datei, breite, hoehe, bytes, quelle)
       values (${id}, ${ID}, ${schritt}, ${`fotos/${ID}/${id}.jpg`}, 80, 60, 1000, ${quelle})`;
 
-  it("setzt gelesen_am nur beim ersten Öffnen", async () => {
-    const erstes = await detail.anfrageDetail(db, ID);
-    const [{ gelesen_am: zuerst }] = (await testDb.sql("eigentuemer")`select gelesen_am from kunde.anfrage where id = ${ID}`) as unknown as [
-      { gelesen_am: Date },
-    ];
+  const gelesenAm = async () =>
+    ((await testDb.sql("eigentuemer")`select gelesen_am from kunde.anfrage where id = ${ID}`) as unknown as [{ gelesen_am: Date | null }])[0].gelesen_am;
+
+  it("Laden ändert nichts: gelesen_am bleibt leer (Vorladen beim Überfahren im Eingang)", async () => {
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.gelesenAm).toBeNull();
+    await detail.anfrageDetail(db, ID);
+    expect(await gelesenAm()).toBeNull();
+  });
+
+  it("alsGelesen setzt gelesen_am nur beim ersten Mal", async () => {
+    expect(await detail.alsGelesen(db, ID)).toBe(true);
+    const zuerst = await gelesenAm();
     expect(zuerst).toBeInstanceOf(Date);
-    expect(erstes?.gelesenAm).toBeNull();
     await new Promise((r) => setTimeout(r, 20));
-    const zweites = await detail.anfrageDetail(db, ID);
-    const [{ gelesen_am: danach }] = (await testDb.sql("eigentuemer")`select gelesen_am from kunde.anfrage where id = ${ID}`) as unknown as [
-      { gelesen_am: Date },
-    ];
-    expect(danach.getTime()).toBe(zuerst.getTime());
-    expect(zweites?.gelesenAm?.getTime()).toBe(zuerst.getTime());
+    expect(await detail.alsGelesen(db, ID)).toBe(false);
+    expect((await gelesenAm())?.getTime()).toBe(zuerst?.getTime());
+    expect((await detail.anfrageDetail(db, ID))?.gelesenAm?.getTime()).toBe(zuerst?.getTime());
+    await expect(detail.alsGelesen(db, crypto.randomUUID())).rejects.toThrow("Diese Anfrage gibt es nicht");
+  });
+
+  it("Absagen sperrt den Foto-Link, Wieder öffnen entsperrt ihn nicht", async () => {
+    const sql = testDb.sql("eigentuemer");
+    await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('h2', 'fotos', ${new Date(Date.now() + 86_400_000)}, ${ID})`;
+    await detail.statusSetzen(db, ID, "abgesagt");
+    let d = await detail.anfrageDetail(db, ID);
+    expect(d?.status).toBe("abgesagt");
+    expect(d?.link?.stand).toBe("gesperrt");
+    await detail.statusSetzen(db, ID, "offen");
+    d = await detail.anfrageDetail(db, ID);
+    expect(d?.status).toBe("offen");
+    expect(d?.link?.stand).toBe("gesperrt");
   });
 
   it("null für eine unbekannte Anfrage oder eine ID, die keine UUID ist", async () => {
