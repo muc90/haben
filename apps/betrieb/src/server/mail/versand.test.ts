@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Db } from "../db/index.ts";
@@ -74,10 +75,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("mailSenden", () => {
     const fk = await versand.mailSenden(db, { ...basis, anfrageId: "99999999-9999-4999-8999-999999999999" }, { sendMail: async () => undefined });
     expect(fk).toEqual({ ok: true });
     expect(fehler).toHaveBeenCalled();
-    const geloggt = JSON.stringify(fehler.mock.calls);
+    expect(fehler.mock.calls[0]?.[1]).toEqual({ art: "foto_link", anfrageId: undefined, fehler: "Error", code: "23503" });
+    // inspect zeigt auch Meldung und Stack, die JSON.stringify bei Errors auslässt
+    const geloggt = fehler.mock.calls
+      .flat()
+      .map((a) => inspect(a, { depth: 5 }))
+      .join("\n");
     expect(geloggt).not.toContain("kunde@example.org");
     expect(geloggt).not.toContain("Fotos");
-    expect(geloggt).toContain("23503");
     fehler.mockRestore();
   });
 
