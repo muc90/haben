@@ -65,7 +65,14 @@ async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an:
   try {
     await db.insert(mailVersand).values({ anfrageId: m.anfrageId ?? null, art: m.art, an: m.an, ok: ergebnis.ok, fehler: ergebnis.ok ? null : ergebnis.grund });
   } catch (error) {
-    console.error("Mailprotokoll konnte nicht geschrieben werden:", error);
+    // Nur Metadaten: Ein Datenbankfehler kann Empfänger und Betreff als Parameter enthalten
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
+    console.error("Mailprotokoll konnte nicht geschrieben werden", {
+      art: m.art,
+      anfrageId: m.anfrageId,
+      fehler: error instanceof Error ? error.name : typeof error,
+      code,
+    });
   }
 }
 

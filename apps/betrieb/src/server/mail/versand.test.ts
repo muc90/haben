@@ -67,12 +67,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("mailSenden", () => {
   it("Protokoll scheitert nach erfolgreichem Versand: kein Wurf, ok true", async () => {
     umgebung(true);
     versand = await import("./versand.ts");
-    const kaputt = { insert: () => ({ values: () => Promise.reject(new Error("DB weg")) }) } as unknown as Db;
+    const pgFehler = Object.assign(new Error('insert ... params: kunde@example.org, "Fotos"'), { code: "23503" });
+    const kaputt = { insert: () => ({ values: () => Promise.reject(pgFehler) }) } as unknown as Db;
     const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(versand.mailSenden(kaputt, basis, { sendMail: async () => undefined })).resolves.toEqual({ ok: true });
     const fk = await versand.mailSenden(db, { ...basis, anfrageId: "99999999-9999-4999-8999-999999999999" }, { sendMail: async () => undefined });
     expect(fk).toEqual({ ok: true });
     expect(fehler).toHaveBeenCalled();
+    const geloggt = JSON.stringify(fehler.mock.calls);
+    expect(geloggt).not.toContain("kunde@example.org");
+    expect(geloggt).not.toContain("Fotos");
+    expect(geloggt).toContain("23503");
     fehler.mockRestore();
   });
 
