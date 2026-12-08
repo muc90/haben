@@ -3,11 +3,12 @@ import { db, schema } from "../db/index.ts";
 import { type HabenGrund, habenMeldung } from "../../lib/haben-grund.ts";
 import { type HabenArtikel, habenClient } from "../haben/client.ts";
 import { grundAus } from "../haben/grund.ts";
-import { EingabeFehler, type LeistungEingabe, type ZuschlagEingabe, leistungEingabe, pruefe, zuschlagEingabe } from "./schema.ts";
+import { EingabeFehler, type LeistungEingabe, type TypEingabe, type ZuschlagEingabe, leistungEingabe, pruefe, typEingabe, zuschlagEingabe } from "./schema.ts";
 
 export type Leistung = typeof schema.leistung.$inferSelect;
 export type Zuschlag = typeof schema.zuschlag.$inferSelect;
-export type LeistungMitArtikel = Leistung & { zuschlaege: Zuschlag[]; artikel: HabenArtikel | null | HabenGrund };
+export type LeistungTyp = typeof schema.leistungTyp.$inferSelect;
+export type LeistungMitArtikel = Leistung & { zuschlaege: Zuschlag[]; typen: LeistungTyp[]; artikel: HabenArtikel | null | HabenGrund };
 
 /** Artikel zur Leistung: null ohne Verknüpfung oder wenn es ihn in Haben nicht mehr gibt, den Grund (nicht_erreichbar, token_ungueltig, rechte_fehlen, unbekannt) bei jedem anderen Fehler */
 async function artikelZu(leistung: Leistung): Promise<LeistungMitArtikel["artikel"]> {
@@ -21,14 +22,16 @@ async function artikelZu(leistung: Leistung): Promise<LeistungMitArtikel["artike
 
 /** Alle Leistungen in Reihenfolge, mit Zuschlägen und dem Artikel aus Haben (der Grundpreis steht nur dort) */
 export async function leistungenLaden(): Promise<LeistungMitArtikel[]> {
-  const [leistungen, zuschlaege] = await Promise.all([
+  const [leistungen, zuschlaege, typen] = await Promise.all([
     db.select().from(schema.leistung).orderBy(asc(schema.leistung.reihenfolge)),
     db.select().from(schema.zuschlag).orderBy(asc(schema.zuschlag.reihenfolge), asc(schema.zuschlag.name)),
+    db.select().from(schema.leistungTyp).orderBy(asc(schema.leistungTyp.reihenfolge), asc(schema.leistungTyp.name)),
   ]);
   return Promise.all(
     leistungen.map(async (leistung) => ({
       ...leistung,
       zuschlaege: zuschlaege.filter((z) => z.leistungId === leistung.id),
+      typen: typen.filter((t) => t.leistungId === leistung.id),
       artikel: await artikelZu(leistung),
     })),
   );
@@ -60,6 +63,13 @@ export async function leistungSpeichern(schluessel: string, eingabe: LeistungEin
     .update(schema.leistung)
     .set({ ...rest, ...(habenArtikelId === undefined ? {} : { habenArtikelId }) })
     .where(eq(schema.leistung.id, leistung.id));
+}
+
+/** Ändert Preis, Zeit und Aktiv eines Typs; Typen gibt es fest (lib/katalog.ts), sie werden weder angelegt noch gelöscht */
+export async function typSpeichern(id: string, eingabe: TypEingabe): Promise<void> {
+  const werte = pruefe(typEingabe, eingabe);
+  const geaendert = await db.update(schema.leistungTyp).set(werte).where(eq(schema.leistungTyp.id, id)).returning({ id: schema.leistungTyp.id });
+  if (geaendert.length === 0) throw new EingabeFehler("Den Typ gibt es nicht");
 }
 
 /** Legt einen Zuschlag an (ohne `id`) oder ändert ihn; neue Zuschläge kommen ans Ende ihrer Gruppe */

@@ -9,7 +9,7 @@ const betrag = z
 const name = z.string().trim().min(1, "Der Name braucht 1 bis 60 Zeichen").max(60, "Der Name braucht 1 bis 60 Zeichen");
 const artikelId = z.guid("Die Artikel-ID ist ungültig");
 
-export const EINHEITEN = ["m2", "modul", "meter", "pauschale"] as const;
+export const EINHEITEN = ["m2", "modul", "meter", "pauschale", "typen"] as const;
 export const GRUPPEN = ["hoehe", "verschmutzung", "erschwernis", "erstreinigung"] as const;
 export const ARTEN = ["prozent", "cent_je_einheit", "cent_fest"] as const;
 
@@ -28,6 +28,9 @@ export const leistungEingabe = z.object({
   aktiv: z.boolean().optional(),
 });
 export type LeistungEingabe = z.infer<typeof leistungEingabe>;
+
+export const typEingabe = z.object({ preisCent: betrag, minutenJe10Einheiten: betrag, aktiv: z.boolean({ error: "Aktiv muss ja oder nein sein" }) });
+export type TypEingabe = z.infer<typeof typEingabe>;
 
 export const zuschlagEingabe = z
   .object({

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
@@ -121,9 +121,32 @@ export const leistung = innen.table(
     reihenfolge: integer("reihenfolge").notNull().default(0),
   },
   (t) => [
-    check("leistung_einheit", sql`${t.eingabeEinheit} in ('m2', 'modul', 'meter', 'pauschale')`),
+    check("leistung_einheit", sql`${t.eingabeEinheit} in ('m2', 'modul', 'meter', 'pauschale', 'typen')`),
     check("leistung_nicht_negativ", sql`${t.mindestpreisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0 and ${t.ruestzeitMinuten} >= 0`),
     check("leistung_erinnerung", sql`${t.erinnerungMonate} is null or ${t.erinnerungMonate} > 0`),
+  ],
+);
+
+/** Typen einer Leistung mit eigenem Preis je Stück oder m² (bisher nur die Fensterreinigung); die Liste ist fest, siehe lib/katalog.ts */
+export const leistungTyp = innen.table(
+  "leistung_typ",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    leistungId: uuid("leistung_id")
+      .notNull()
+      .references(() => leistung.id, { onDelete: "cascade" }),
+    schluessel: text("schluessel").notNull(),
+    name: text("name").notNull(),
+    einheit: text("einheit").notNull(),
+    preisCent: integer("preis_cent").notNull().default(0),
+    minutenJe10Einheiten: integer("minuten_je_10_einheiten").notNull().default(0),
+    aktiv: boolean("aktiv").notNull().default(true),
+    reihenfolge: integer("reihenfolge").notNull().default(0),
+  },
+  (t) => [
+    unique("leistung_typ_schluessel").on(t.leistungId, t.schluessel),
+    check("leistung_typ_einheit", sql`${t.einheit} in ('stueck', 'm2')`),
+    check("leistung_typ_nicht_negativ", sql`${t.preisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0`),
   ],
 );
 

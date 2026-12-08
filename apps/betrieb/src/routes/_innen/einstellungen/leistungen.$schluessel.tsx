@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { LEISTUNG_FORM_ID, LeistungFormular } from "../../../components/einstellungen/leistung-formular.tsx";
 import { LeistungKopf } from "../../../components/einstellungen/LeistungKopf.tsx";
 import { EINHEIT_EINZAHL } from "../../../components/einstellungen/zuschlag-format.ts";
+import { TypenKarte } from "../../../components/einstellungen/TypenKarte.tsx";
 import { Zuschlaege } from "../../../components/einstellungen/zuschlaege.tsx";
 import { RouterVerweis } from "../../../components/verweis.tsx";
 import { leistungDetail } from "../../../server/functions/einstellungen.ts";
@@ -25,6 +26,7 @@ function LeistungSeite() {
       <LeistungKopf name={leistung.name} aktiv={leistung.aktiv} formId={LEISTUNG_FORM_ID} verweis={RouterVerweis} />
       <div className="leistung-raster">
         <LeistungFormular key={leistung.id} leistung={leistung} artikelListe={artikelListe} habenGrund={habenGrund} />
+        {leistung.eingabeEinheit === "typen" ? <TypenKarte key={leistung.id} typen={leistung.typen} /> : null}
         <Zuschlaege schluessel={leistung.schluessel} zuschlaege={leistung.zuschlaege} einheit={einheit} />
       </div>
     </>

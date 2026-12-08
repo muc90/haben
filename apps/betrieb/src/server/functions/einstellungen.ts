@@ -8,11 +8,12 @@ import {
   type LeistungMitArtikel,
   leistungenLaden,
   leistungSpeichern,
+  typSpeichern,
   zuschlagLoeschen,
   zuschlagSpeichern,
   zuschlagVerschieben,
 } from "../einstellungen/leistungen.ts";
-import type { AnfahrtEingabe, LeistungEingabe, ZuschlagEingabe } from "../einstellungen/schema.ts";
+import type { AnfahrtEingabe, LeistungEingabe, TypEingabe, ZuschlagEingabe } from "../einstellungen/schema.ts";
 
 /** Prüfung und Fehlermeldungen liegen in der Logik (einstellungen/); die Server Functions reichen die Eingabe nur durch */
 const durchreichen = <T>(daten: T) => daten;
@@ -47,6 +48,11 @@ export const leistungSpeichernFn = createServerFn({ method: "POST" })
   .middleware([inhaberMiddleware])
   .validator(durchreichen<{ schluessel: string; eingabe: LeistungEingabe }>)
   .handler(async ({ data }) => leistungSpeichern(data.schluessel, data.eingabe));
+
+export const typSpeichernFn = createServerFn({ method: "POST" })
+  .middleware([inhaberMiddleware])
+  .validator(durchreichen<{ id: string; eingabe: TypEingabe }>)
+  .handler(async ({ data }) => typSpeichern(data.id, data.eingabe));
 
 export const zuschlagSpeichernFn = createServerFn({ method: "POST" })
   .middleware([inhaberMiddleware])

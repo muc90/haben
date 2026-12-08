@@ -59,6 +59,13 @@ describe("Karte Preis aus Haben", () => {
     expect(html(createElement(ArtikelFakten, { artikel: { ...artikel, arbeitskosten: false } }))).not.toContain("§ 35a");
   });
 
+  it("zeigt bei Leistungen mit Typen den Hinweis statt des Grundpreises", () => {
+    const h = karte({ nachTypen: true });
+    expect(h).toContain("Für Text und Steuersatz im Angebot; die Preise kommen aus den Typen.");
+    expect(h).not.toContain("Grundpreis");
+    expect(h).toContain("19 %");
+  });
+
   it.each([
     ["token_ungueltig", "API-Schlüssel für Haben ist ungültig"],
     ["rechte_fehlen", "fehlen Rechte"],
