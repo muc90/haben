@@ -359,8 +359,9 @@ Zwei zusätzliche Endpunkte der REST-API, vom Inhaber so entschieden:
 1. **Antwort des Kunden setzen:** ein Angebot auf „angenommen“ (mit der Auswahl optionaler Positionen) oder
    „abgelehnt“ setzen. Neues Recht, z. B. `angebote:antwort`.
 2. **Angebot festschreiben:** einen Angebotsentwurf festschreiben, wie der Knopf in Haben. Neues Recht, z. B.
-   `angebote:festschreiben`. Nur für Entwürfe, die über die API angelegt wurden, analog zu den Regeln für
-   Rechnungen.
+   `angebote:festschreiben`. Nur für Entwürfe mit der externen Quelle `betrieb` (fest im Fork; bei Rechnungen wählt man
+   die Quelle am Token). Gleichzeitige und wiederholte Aufrufe liefern das festgeschriebene Angebot; eine wiederholte
+   Antwort mit gleichem Inhalt ändert nichts, auch nicht den Zeitpunkt der Annahme.
 
 Regeln, damit Updates aus dem Original-Projekt möglich bleiben:
 - Beide Endpunkte rufen die **vorhandenen Funktionen** der Haben-Module auf (dieselben wie die Knöpfe in Haben). Keine
