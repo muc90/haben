@@ -1,0 +1,118 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import { db, schema } from "../db/index.ts";
+import { type HabenArtikel, habenClient } from "../haben/client.ts";
+import { EingabeFehler, type LeistungEingabe, type ZuschlagEingabe, leistungEingabe, pruefe, zuschlagEingabe } from "./schema.ts";
+
+export type Leistung = typeof schema.leistung.$inferSelect;
+export type Zuschlag = typeof schema.zuschlag.$inferSelect;
+export type LeistungMitArtikel = Leistung & { zuschlaege: Zuschlag[]; artikel: HabenArtikel | null | "nicht_erreichbar" };
+
+const NICHT_ERREICHBAR = "Haben ist gerade nicht erreichbar";
+
+/** Artikel zur Leistung: null ohne Verknüpfung oder wenn es ihn in Haben nicht mehr gibt, "nicht_erreichbar" bei jedem anderen Fehler */
+async function artikelZu(leistung: Leistung): Promise<LeistungMitArtikel["artikel"]> {
+  if (!leistung.habenArtikelId) return null;
+  try {
+    return await habenClient().artikel.lesen(leistung.habenArtikelId);
+  } catch {
+    return "nicht_erreichbar";
+  }
+}
+
+/** Alle Leistungen in Reihenfolge, mit Zuschlägen und dem Artikel aus Haben (der Grundpreis steht nur dort) */
+export async function leistungenLaden(): Promise<LeistungMitArtikel[]> {
+  const [leistungen, zuschlaege] = await Promise.all([
+    db.select().from(schema.leistung).orderBy(asc(schema.leistung.reihenfolge)),
+    db.select().from(schema.zuschlag).orderBy(asc(schema.zuschlag.reihenfolge), asc(schema.zuschlag.name)),
+  ]);
+  return Promise.all(
+    leistungen.map(async (leistung) => ({
+      ...leistung,
+      zuschlaege: zuschlaege.filter((z) => z.leistungId === leistung.id),
+      artikel: await artikelZu(leistung),
+    })),
+  );
+}
+
+async function leistungMitSchluessel(schluessel: string): Promise<Leistung> {
+  const [leistung] = await db.select().from(schema.leistung).where(eq(schema.leistung.schluessel, schluessel));
+  if (!leistung) throw new EingabeFehler("Die Leistung gibt es nicht");
+  return leistung;
+}
+
+/** Nur eine geänderte Artikelverknüpfung wird in Haben geprüft; alles andere lässt sich auch ohne Haben speichern */
+async function artikelPruefen(id: string): Promise<void> {
+  let artikel: HabenArtikel | null;
+  try {
+    artikel = await habenClient().artikel.lesen(id);
+  } catch {
+    throw new EingabeFehler(NICHT_ERREICHBAR);
+  }
+  if (!artikel) throw new EingabeFehler("Artikel gibt es in Haben nicht");
+}
+
+export async function leistungSpeichern(schluessel: string, eingabe: LeistungEingabe): Promise<void> {
+  const werte = pruefe(leistungEingabe, eingabe);
+  const leistung = await leistungMitSchluessel(schluessel);
+  const { habenArtikelId, ...rest } = werte;
+  if (habenArtikelId && habenArtikelId !== leistung.habenArtikelId) await artikelPruefen(habenArtikelId);
+  await db
+    .update(schema.leistung)
+    .set({ ...rest, ...(habenArtikelId === undefined ? {} : { habenArtikelId }) })
+    .where(eq(schema.leistung.id, leistung.id));
+}
+
+/** Legt einen Zuschlag an (ohne `id`) oder ändert ihn; neue Zuschläge kommen ans Ende ihrer Gruppe */
+export async function zuschlagSpeichern(leistungSchluessel: string, eingabe: ZuschlagEingabe): Promise<{ id: string }> {
+  const { id, ...werte } = pruefe(zuschlagEingabe, eingabe);
+  const leistung = await leistungMitSchluessel(leistungSchluessel);
+  if (id) {
+    const geaendert = await db
+      .update(schema.zuschlag)
+      .set(werte)
+      .where(and(eq(schema.zuschlag.id, id), eq(schema.zuschlag.leistungId, leistung.id)))
+      .returning({ id: schema.zuschlag.id });
+    if (geaendert.length === 0) throw new EingabeFehler("Den Zuschlag gibt es nicht");
+    return { id };
+  }
+  const [neu] = await db
+    .insert(schema.zuschlag)
+    .values({
+      ...werte,
+      leistungId: leistung.id,
+      reihenfolge: sql`(select coalesce(max(reihenfolge), 0) + 1 from innen.zuschlag where leistung_id = ${leistung.id} and gruppe = ${werte.gruppe})`,
+    })
+    .returning({ id: schema.zuschlag.id });
+  if (!neu) throw new Error("Der Zuschlag wurde nicht gespeichert");
+  return { id: neu.id };
+}
+
+export async function zuschlagLoeschen(id: string): Promise<void> {
+  await db.delete(schema.zuschlag).where(eq(schema.zuschlag.id, id));
+}
+
+/** Tauscht den Zuschlag mit seinem Nachbarn in derselben Gruppe derselben Leistung */
+export async function zuschlagVerschieben(id: string, richtung: "hoch" | "runter"): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [zuschlag] = await tx.select().from(schema.zuschlag).where(eq(schema.zuschlag.id, id));
+    if (!zuschlag) throw new EingabeFehler("Den Zuschlag gibt es nicht");
+    const gruppe = await tx
+      .select()
+      .from(schema.zuschlag)
+      .where(and(eq(schema.zuschlag.leistungId, zuschlag.leistungId), eq(schema.zuschlag.gruppe, zuschlag.gruppe)))
+      .orderBy(asc(schema.zuschlag.reihenfolge), asc(schema.zuschlag.name));
+    const stelle = gruppe.findIndex((z) => z.id === id);
+    const nachbar = gruppe[richtung === "hoch" ? stelle - 1 : stelle + 1];
+    if (!nachbar) return;
+    // Neu durchnummerieren, damit gleiche Werte (Altdaten) die Reihenfolge nicht verklemmen
+    const reihenfolge = gruppe.map((z) => z.id);
+    reihenfolge[stelle] = nachbar.id;
+    reihenfolge[richtung === "hoch" ? stelle - 1 : stelle + 1] = id;
+    for (const [index, zuschlagId] of reihenfolge.entries()) {
+      await tx
+        .update(schema.zuschlag)
+        .set({ reihenfolge: index + 1 })
+        .where(eq(schema.zuschlag.id, zuschlagId));
+    }
+  });
+}

@@ -29,6 +29,20 @@
       "when": 1796734757330,
       "tag": "0003_anmeldung",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796737055166,
+      "tag": "0004_einstellungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796737060939,
+      "tag": "0005_einstellungen_startdaten",
+      "breakpoints": true
     }
   ]
 }
