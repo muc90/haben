@@ -1,0 +1,105 @@
+// Portiert aus apps/web/src/routes/_app.tsx (Haben): useRailState, useNavTipEscape, useMobileMenuEscape; und aus
+// apps/web/src/lib/use-einklapp-kuerzel.ts. Ohne Flyouts, Firmen und Schnellsuche, die Betrieb nicht hat.
+import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
+import type { FlyoutWeg } from "./flyout-logik.ts";
+import { readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "./nav-rail.ts";
+import { EINKLAPP_KUERZEL, passtTaste } from "./tastatur.ts";
+
+/** Ab dieser Breite steht die Seitenleiste neben der Seite (innen.css) */
+export const DESKTOP_MEDIA = "(min-width: 861px)";
+const FELD = 'input, select, textarea, [contenteditable], [role="combobox"]';
+
+/** Zustand der eingeklappten Leiste; welche Fassung zu sehen ist, entscheidet allein CSS ([data-nav] und die Breite) */
+export function useEingeklappt(): boolean {
+  return useSyncExternalStore(subscribeNavCollapsed, readNavCollapsed, () => false);
+}
+
+/** Welches Gruppen-Flyout offen ist (höchstens eins); beim Ausklappen der Leiste und beim Wechsel zum Handy schließt es */
+export function useFlyoutZustand(eingeklappt: boolean) {
+  const [openFlyout, setOpenFlyout] = useState<{ key: string; weg: FlyoutWeg } | null>(null);
+  useEffect(() => {
+    if (!eingeklappt) setOpenFlyout(null);
+    const mq = window.matchMedia(DESKTOP_MEDIA);
+    const zu = () => setOpenFlyout(null);
+    mq.addEventListener("change", zu);
+    return () => mq.removeEventListener("change", zu);
+  }, [eingeklappt]);
+  return {
+    openFlyout,
+    onFlyoutOpen: (key: string, weg: FlyoutWeg) => setOpenFlyout({ key, weg }),
+    onFlyoutClose: (key: string) => setOpenFlyout((offen) => (offen?.key === key ? null : offen)),
+  };
+}
+
+/**
+ * Strg+B bzw. ⌘+B klappt am Desktop die Seitenleiste ein und aus; nicht in Feldern (dort ist es Fett).
+ * Verschwindet die Fassung mit dem Fokus, geht er auf den Knopf der sichtbaren (WCAG 2.4.3).
+ */
+export function useEinklappKuerzel(): void {
+  useEffect(() => {
+    const desktop = window.matchMedia(DESKTOP_MEDIA);
+    function taste(event: KeyboardEvent) {
+      if (!desktop.matches || !passtTaste(event, EINKLAPP_KUERZEL)) return;
+      if (event.target instanceof Element && event.target.closest(FELD)) return;
+      event.preventDefault();
+      const eingeklappt = !readNavCollapsed();
+      const fokusInFassung = document.activeElement?.closest(".nav-variante");
+      saveNavCollapsed(eingeklappt);
+      if (fokusInFassung) document.querySelector<HTMLElement>(`.nav-variante-${eingeklappt ? "rail" : "voll"} .nav-collapse-btn`)?.focus();
+    }
+    window.addEventListener("keydown", taste);
+    return () => window.removeEventListener("keydown", taste);
+  }, []);
+}
+
+/** Esc blendet den Hinweis eines Symbols der eingeklappten Leiste aus (WCAG 1.4.13); er kommt zurück, wenn der Zeiger das Symbol verlässt */
+export function useNavTipEscape(): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    const desktop = window.matchMedia("not all and (max-width: 860px)");
+    let ausgeblendet: Element[] = [];
+    const taste = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || root.dataset.navTip === "aus" || !root.dataset.nav || !desktop.matches) return;
+      const anker = [...document.querySelectorAll(".nav-tip-anker:is(:hover, :focus-visible)")];
+      if (anker.length === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      ausgeblendet = anker;
+      root.dataset.navTip = "aus";
+    };
+    const wieder = () => {
+      ausgeblendet = [];
+      delete root.dataset.navTip;
+    };
+    const zeigerRaus = (event: PointerEvent) => {
+      const ziel = event.relatedTarget as Node | null;
+      if (ausgeblendet.some((anker) => anker.contains(ziel) || anker.matches(":focus-visible"))) return;
+      wieder();
+    };
+    window.addEventListener("keydown", taste, true);
+    document.addEventListener("focusin", wieder);
+    document.addEventListener("pointerout", zeigerRaus);
+    return () => {
+      window.removeEventListener("keydown", taste, true);
+      document.removeEventListener("focusin", wieder);
+      document.removeEventListener("pointerout", zeigerRaus);
+    };
+  }, []);
+}
+
+/** Esc schließt das Menü am Handy und gibt den Fokus an den Knopf zurück */
+export function useMobileMenuEscape(menuOpen: boolean, onClose: () => void, toggle: RefObject<HTMLButtonElement | null>): void {
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+      toggle.current?.focus();
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [menuOpen, onClose, toggle]);
+}
+
+export { saveNavCollapsed };

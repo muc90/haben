@@ -3,7 +3,9 @@ import { type FormEvent, useState } from "react";
 import { basispunkteZuProzent, centZuEuro, euroZuCent, prozentZuBasispunkte } from "../../lib/geld.ts";
 import type { Zuschlag } from "../../server/einstellungen/leistungen.ts";
 import { zuschlagLoeschenFn, zuschlagSpeichernFn, zuschlagVerschiebenFn } from "../../server/functions/einstellungen.ts";
+import { abbrechen, bestaetigen, fragen, keineRueckfrage } from "../../lib/rueckfrage.ts";
 import { Auswahl } from "../Auswahl.tsx";
+import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Meldung } from "./felder.tsx";
 
 const GRUPPEN = [
@@ -27,11 +29,15 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
   const router = useRouter();
   const [fehler, setFehler] = useState<string | null>(null);
   const [bearbeite, setBearbeite] = useState<string | "neu" | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [frage, setFrage] = useState(keineRueckfrage<Zuschlag>());
 
-  async function ausfuehren(aktion: () => Promise<unknown>) {
+  async function ausfuehren(aktion: () => Promise<unknown>, erfolg?: string) {
     setFehler(null);
+    setStatus(null);
     try {
       await aktion();
+      if (erfolg) setStatus(erfolg);
       await router.invalidate();
       return true;
     } catch (e) {
@@ -48,8 +54,9 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
     const wert = art === "prozent" ? prozentZuBasispunkte(roh) : euroZuCent(roh);
     if (wert === null) return setFehler(art === "prozent" ? "Bitte einen Prozentwert wie 20 oder 12,5 eingeben" : "Bitte einen Betrag wie 4,50 eingeben");
     const gruppe = String(daten.get("gruppe")) as (typeof GRUPPEN)[number][0];
-    const ok = await ausfuehren(() =>
-      zuschlagSpeichernFn({ data: { schluessel: props.schluessel, eingabe: { id, gruppe, name: String(daten.get("name") ?? ""), art, wert } } }),
+    const ok = await ausfuehren(
+      () => zuschlagSpeichernFn({ data: { schluessel: props.schluessel, eingabe: { id, gruppe, name: String(daten.get("name") ?? ""), art, wert } } }),
+      "Zuschlag gespeichert.",
     );
     if (ok) setBearbeite(null);
   }
@@ -58,6 +65,7 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
     <section className="stack" aria-labelledby="zuschlaege-titel">
       <h2 id="zuschlaege-titel">Zuschläge</h2>
       {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
+      {status ? <Meldung art="ok">{status}</Meldung> : null}
       {GRUPPEN.map(([gruppe, titel]) => {
         const liste = props.zuschlaege.filter((z) => z.gruppe === gruppe);
         return (
@@ -96,12 +104,8 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
                         <button type="button" className="btn" onClick={() => setBearbeite(z.id)}>
                           Ändern
                         </button>
-                        <button
-                          type="button"
-                          className="btn"
-                          onClick={() => window.confirm(`Zuschlag „${z.name}“ löschen?`) && ausfuehren(() => zuschlagLoeschenFn({ data: z.id }))}
-                        >
-                          Löschen
+                        <button type="button" className="btn" onClick={() => setFrage(fragen(z))}>
+                          Entfernen
                         </button>
                       </span>
                     </>
@@ -119,6 +123,16 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
           Zuschlag hinzufügen
         </button>
       )}
+      <ConfirmDialog
+        open={frage.objekt !== null}
+        title={`Zuschlag „${frage.objekt?.name ?? ""}“ entfernen?`}
+        confirmLabel="Entfernen"
+        danger
+        onClose={() => setFrage(abbrechen)}
+        onConfirm={() => setFrage(bestaetigen(frage, (z) => void ausfuehren(() => zuschlagLoeschenFn({ data: z.id }), "Zuschlag entfernt.")))}
+      >
+        <p>Der Zuschlag fällt aus künftigen Preisberechnungen weg. Bereits erstellte Angebote ändern sich nicht.</p>
+      </ConfirmDialog>
     </section>
   );
 }

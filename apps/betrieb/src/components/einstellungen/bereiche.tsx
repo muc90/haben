@@ -1,0 +1,46 @@
+import type { ReactNode } from "react";
+
+export const BEREICHE = [
+  { id: "verbindung", name: "Verbindung", text: "Haben-Verbindung, Status", titel: "Verbindung zu Haben" },
+  { id: "leistungen", name: "Leistungen", text: "Preise, Zuschläge, Zeitschätzung", titel: "Leistungen" },
+  { id: "anfahrt", name: "Anfahrt", text: "Startort, Kilometer, Pauschale", titel: "Anfahrt" },
+] as const;
+export type BereichId = (typeof BEREICHE)[number]["id"];
+export const STANDARD_BEREICH: BereichId = "leistungen";
+
+/** Aus dem Suchparameter `?bereich=…`; Unbekanntes gilt als nicht gesetzt */
+export function bereichAus(wert: unknown): BereichId | undefined {
+  return BEREICHE.find((b) => b.id === wert)?.id;
+}
+
+/**
+ * Einstellungen nach DESIGN.md: Am Desktop (ab 900 px) stehen die Bereiche links neben dem Inhalt; darunter ist die Liste eine eigene Seite
+ * (ohne `?bereich`) und ein Bereich öffnet mit „‹ Einstellungen“ als Zurück. Beides regelt die CSS über `data-ansicht`.
+ */
+export function Bereiche(props: { bereich: BereichId | undefined; children?: ReactNode }) {
+  const aktiv = props.bereich ?? STANDARD_BEREICH;
+  const titel = BEREICHE.find((b) => b.id === aktiv)?.titel;
+  return (
+    <div className="einst" data-ansicht={props.bereich ? "bereich" : "liste"}>
+      <nav aria-label="Bereiche der Einstellungen" className="einst-liste">
+        <ul>
+          {BEREICHE.map((b) => (
+            <li key={b.id}>
+              <a href={`/einstellungen?bereich=${b.id}`} aria-current={b.id === aktiv ? "page" : undefined}>
+                <span className="einst-name">{b.name}</span>
+                <span className="einst-text">{b.text}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <section className="einst-inhalt" aria-labelledby="bereich-titel">
+        <a className="einst-zurueck" href="/einstellungen">
+          ‹ Einstellungen
+        </a>
+        <h2 id="bereich-titel">{titel}</h2>
+        {props.children}
+      </section>
+    </div>
+  );
+}

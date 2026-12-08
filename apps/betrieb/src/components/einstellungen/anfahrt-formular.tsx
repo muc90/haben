@@ -28,8 +28,7 @@ export function AnfahrtFormular(props: { anfahrt: Anfahrt }) {
   }
 
   return (
-    <form className="stack" onSubmit={speichern} aria-labelledby="anfahrt-titel">
-      <h2 id="anfahrt-titel">Anfahrt</h2>
+    <form className="raster-form" onSubmit={speichern} aria-label="Anfahrt">
       <label className="feld">
         Startort
         <input value={startort} onChange={(e) => setStartort(e.target.value)} maxLength={120} required />
@@ -42,9 +41,11 @@ export function AnfahrtFormular(props: { anfahrt: Anfahrt }) {
         hinweis="Gilt, sobald die Strecke über die inklusiven Kilometer hinausgeht"
       />
       <EuroFeld label="Euro je Kilometer darüber" cent={props.anfahrt.centJeKmDarueber} onChange={setJeKm} />
-      {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
-      {gespeichert ? <Meldung art="ok">Gespeichert.</Meldung> : null}
-      <button type="submit" className="btn btn-primary">
+      <div className="raster-voll">
+        {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
+        {gespeichert ? <Meldung art="ok">Gespeichert.</Meldung> : null}
+      </div>
+      <button type="submit" className="btn btn-primary raster-voll">
         Speichern
       </button>
     </form>

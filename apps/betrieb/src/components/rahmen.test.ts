@@ -1,30 +1,84 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { fokusNachEscape, weiter, wegNachKlick } from "../lib/flyout-logik.ts";
 import { Auswahl } from "./Auswahl.tsx";
 import { InnenRahmen } from "./InnenRahmen.tsx";
+import { ConfirmDialogInhalt } from "./ConfirmDialog.tsx";
+import { Meldung } from "./einstellungen/felder.tsx";
+import { NavVarianten, type VerweisKomponente, aktiverBereich } from "./NavLeiste.tsx";
 import { KundeRahmen } from "./KundeRahmen.tsx";
 import { UngueltigerLink } from "./UngueltigerLink.tsx";
 
 const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
 
+const Verweis: VerweisKomponente = ({ to, children }) => createElement("a", { href: to }, children);
+
 describe("InnenRahmen", () => {
   const html = renderToStaticMarkup(
     createElement(InnenRahmen, { habenUrl: "http://haben.test", pfad: "/einstellungen", onAbmelden: () => {} }, createElement("p", null, "Inhalt")),
   );
+  const voll = html.slice(html.indexOf("nav-variante-voll"), html.indexOf("nav-variante-rail"));
+  const rail = html.slice(html.indexOf("nav-variante-rail"));
 
-  it("enthält die Navigation mit Start und Einstellungen und markiert die aktuelle Seite", () => {
-    expect(html).toContain("<nav");
-    expect(html).toContain(">Start</a>");
-    expect(html).toMatch(/<a [^>]*href="\/einstellungen"[^>]*aria-current="page"[^>]*>Einstellungen<\/a>/);
+  it("zeigt Marke, Start und Einstellungen und markiert die aktuelle Seite", () => {
+    expect(html).toContain('<nav class="nav" aria-label="Hauptnavigation">');
+    expect(html).toContain('<span class="brand-text">Betrieb</span>');
+    // Gruppe Einstellungen mit Bereichen; ohne ?bereich ist Leistungen aktiv
+    expect(voll).toContain('role="group" aria-label="Einstellungen"');
+    expect(voll).toMatch(/<a href="\/einstellungen\?bereich=leistungen" class="nav-link" data-status="active" aria-current="page">Leistungen<\/a>/);
+    expect(voll).toContain('href="/einstellungen?bereich=verbindung"');
+    expect(voll).toContain('href="/einstellungen?bereich=anfahrt"');
+    expect(voll).toContain("Start</a>");
+    expect(voll.match(/aria-current/g)).toHaveLength(1);
+    expect(html).toContain("Inhalt");
   });
 
-  it("verlinkt Haben und bietet Abmelden an", () => {
+  it("verlinkt Haben und bietet Abmelden an, ausgeklappt mit Text", () => {
     expect(links(html)).toContain("http://haben.test");
-    expect(html).toContain(">Zu Haben</a>");
-    expect(html).toContain(">Abmelden</button>");
-    expect(html).toContain("Inhalt");
+    expect(voll).toContain("Zu Haben</a>");
+    expect(voll).toContain("Abmelden</button>");
+  });
+
+  it("hat eine eingeklappte Fassung mit Namen und Hinweisen je Symbol", () => {
+    for (const name of ["Start", "Zu Haben", "Abmelden"]) {
+      expect(rail).toContain(`aria-label="${name}"`);
+      expect(rail).toContain(`<span class="nav-tip" aria-hidden="true">${name}</span>`);
+    }
+  });
+
+  it("hat eingeklappt für Einstellungen ein Flyout: Symbol mit aria-expanded/aria-controls, Bereiche als Links, zu", () => {
+    expect(rail).toMatch(/<button[^>]*class="nav-link nav-rail-trigger"[^>]*aria-expanded="false"[^>]*aria-label="Einstellungen"/);
+    expect(rail).toMatch(/<div id="[^"]*" class="nav-flyout" role="group" aria-label="Einstellungen" hidden="">/);
+    const flyout = rail.slice(rail.indexOf("nav-flyout"));
+    for (const bereich of ["verbindung", "leistungen", "anfahrt"]) expect(flyout).toContain(`href="/einstellungen?bereich=${bereich}"`);
+  });
+
+  it("hat den Einklappknopf mit aria-expanded, Kürzel und Namen für die ausgeklappte Leiste", () => {
+    expect(voll).toMatch(/<button[^>]*aria-expanded="true"[^>]*aria-keyshortcuts="Control\+B Meta\+B"/);
+    expect(voll).toContain("<kbd>Strg</kbd><kbd>B</kbd>");
+  });
+
+  it("beschriftet den Knopf eingeklappt mit „Seitenleiste ausklappen“ und zeigt das Kürzel im Hinweis", () => {
+    const eingeklappt = renderToStaticMarkup(
+      createElement(NavVarianten, {
+        pfad: "/",
+        eingeklappt: true,
+        onToggleCollapse: () => {},
+        onAbmelden: () => {},
+        Verweis,
+      }),
+    );
+    expect(eingeklappt).toContain('aria-label="Seitenleiste ausklappen"');
+    expect(eingeklappt).toContain('Seitenleiste ausklappen <span class="kuerzel"><kbd>Strg</kbd><kbd>B</kbd></span>');
+    expect(eingeklappt).toMatch(/aria-expanded="false"/);
+  });
+
+  it("hat am Handy den Menü-Knopf mit aria-expanded und aria-controls auf die Liste", () => {
+    expect(html).toMatch(/<button[^>]*class="nav-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="hauptmenue"/);
+    expect(html).toContain('id="hauptmenue"');
+    expect(html).toContain("Menü</button>");
   });
 });
 
@@ -72,5 +126,62 @@ describe("Ansprache im Kundenteil", () => {
     const text = [renderToStaticMarkup(createElement(UngueltigerLink)), renderToStaticMarkup(createElement(KundeRahmen, { titel: "Titel" }))].join(" ");
     expect(text).not.toMatch(/\b(du|dich|dir|dein\w*)\b/i);
     expect(text).toContain("Bitte melden Sie sich bei mir");
+  });
+});
+
+describe("Rückfragen und Rückmeldungen", () => {
+  it("Rückfrage zum Entfernen: Frage mit Objekt, Abbrechen zuerst, Aktion rot und benannt", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        ConfirmDialogInhalt,
+        { title: "Zuschlag „2. OG“ entfernen?", confirmLabel: "Entfernen", danger: true, onConfirm: () => {}, onClose: () => {} },
+        createElement("p", null, "Folgen"),
+      ),
+    );
+    expect(html).toContain("<h2");
+    expect(html).toContain("Zuschlag „2. OG“ entfernen?");
+    expect(html.indexOf("Abbrechen")).toBeLessThan(html.indexOf("Entfernen"));
+    expect(html).toContain('class="btn btn-destructive"');
+    expect(html).not.toContain(">OK<");
+  });
+
+  it("zeigt „Gespeichert.“ als Status-Banner mit Symbol, Fehler als Hinweis; kein Toast", () => {
+    const ok = renderToStaticMarkup(createElement(Meldung, { art: "ok" }, "Gespeichert."));
+    expect(ok).toMatch(/<div role="status" class="banner banner-ok"><svg.*<\/svg><span>Gespeichert\.<\/span><\/div>/);
+    expect(renderToStaticMarkup(createElement(Meldung, { art: "fehler" }, "Fehler"))).toContain('role="alert" class="banner banner-danger"');
+  });
+});
+
+describe("Flyout-Zustand (Logik von NavFlyout)", () => {
+  it("Klick auf das Symbol öffnet, ein zweiter schließt; ein überfahrenes Flyout heftet der Klick an", () => {
+    expect(wegNachKlick(null, 1)).toBe("klick");
+    expect(wegNachKlick(null, 0)).toBe("tastatur");
+    expect(wegNachKlick("klick", 1)).toBeNull();
+    expect(wegNachKlick("zeiger", 1)).toBe("klick");
+    expect(wegNachKlick("zeiger", 0)).toBe("tastatur");
+  });
+
+  it("Esc legt den Fokus zurück auf das Symbol, wenn er im Flyout lag", () => {
+    expect(fokusNachEscape(true)).toBe("symbol");
+    expect(fokusNachEscape(false)).toBe("bleibt");
+  });
+
+  it("Pfeiltasten wandern im Kreis von Link zu Link", () => {
+    const fokus: string[] = [];
+    const el = (name: string) => ({ focus: () => fokus.push(name) }) as unknown as HTMLElement;
+    const liste = [el("a"), el("b"), el("c")];
+    vi.stubGlobal("document", { activeElement: liste[2] });
+    weiter(liste, 1);
+    vi.stubGlobal("document", { activeElement: liste[0] });
+    weiter(liste, -1);
+    vi.unstubAllGlobals();
+    expect(fokus).toEqual(["a", "c"]);
+  });
+
+  it("markiert den aktiven Bereich der Einstellungen genau einmal", () => {
+    expect(aktiverBereich("/einstellungen", "anfahrt")).toBe("anfahrt");
+    expect(aktiverBereich("/einstellungen", undefined)).toBe("leistungen");
+    expect(aktiverBereich("/einstellungen/leistungen/fenster", undefined)).toBe("leistungen");
+    expect(aktiverBereich("/", undefined)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { Icon } from "../Icon.tsx";
 import { centZuEuro, euroZuCent } from "../../lib/geld.ts";
 
 /** Betragsfeld in Euro; meldet ganze Cent oder null, solange die Eingabe kein Betrag ist */
@@ -52,10 +53,13 @@ export function ZahlFeld(props: {
   );
 }
 
-export function Meldung(props: { art: "fehler" | "ok"; children: ReactNode }) {
+/** Ergebnis einer Aktion auf der Seite, nah am Formular (DESIGN.md, Banner): „Gespeichert.“ als Status, Fehler als Hinweis; kein Toast */
+export function Meldung(props: { art: "fehler" | "ok"; children?: ReactNode }) {
+  const fehler = props.art === "fehler";
   return (
-    <p role={props.art === "fehler" ? "alert" : "status"} className={props.art === "fehler" ? "meldung meldung-fehler" : "meldung"}>
-      {props.children}
-    </p>
+    <div role={fehler ? "alert" : "status"} className={fehler ? "banner banner-danger" : "banner banner-ok"}>
+      <Icon name={fehler ? "alert" : "check"} />
+      <span>{props.children}</span>
+    </div>
   );
 }

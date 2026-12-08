@@ -1,3 +1,5 @@
+@import "./nav.css";
+
 /* Innenteil: Gestaltung nach DESIGN.md von Haben (schlichtes CSS mit Variablen, Farbe nur mit Bedeutung, keine Verläufe,
    Leuchteffekte oder Endlos-Animationen). Werte aus apps/web/src/styles.css, Farbthema „Ozean“, kopiert statt importiert.
    Hell und dunkel über prefers-color-scheme. Abstände im 4px-Raster. Schrift: Systemschrift. */
@@ -13,6 +15,7 @@
   --line-soft: #edf0f4;
   --line-strong: #c6cfda;
   --control-border: #858f9c;
+  --nav-ink-strong: #fff; --nav: #131c2b; --nav-active: #24324a; --nav-ink: #b6c2d4; --brand: #4a90d9;
   --accent: #1d5fa8;
   --accent-hover: #164a84;
   --accent-ink: #174d8a;
@@ -26,6 +29,8 @@
   --hover: var(--line-soft);
   --fade: 0.15s ease;
   --control-h: 40px;
+  --main-pad-x: 40px;
+  --nav-height: 0px;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (pointer: coarse) {
@@ -35,6 +40,7 @@
   :root {
     --ink: #f4f4f5; --ink-2: #d4d4d8; --muted: #a1a1aa; --ground: #111113; --surface: #1a1a1d;
     --line: #2c2c31; --line-soft: #232327; --line-strong: #3f3f46; --control-border: #66666b;
+    --nav: #111113; --nav-active: #232327; --nav-ink: #b4b4bb;
     --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-ink: #93bdf0; --accent-soft: #1b2d47; --accent-fg: #111113;
     --link: var(--accent-ink); --link-hover: var(--ink);
     --danger-ink: #f2a8a8; --danger-soft: #371d1e;
@@ -54,20 +60,6 @@ small { font-size: 12px; }
 .muted { color: var(--muted); }
 
 /* Rahmen */
-.kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.kopf-name { font-size: 16px; }
-.kopf-nav { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px; }
-.kopf-nav a { display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 12px; border-radius: 8px; color: var(--ink-2); text-decoration: none; }
-.kopf-nav a:hover { background: var(--hover); color: var(--ink); }
-/* Aktuelle Seite: Tönung und Unterstreichung, kein farbiger Balken an der Seite */
-.kopf-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-.kopf-extern { margin-left: auto; }
-.inhalt { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
-.auth { max-width: 440px; margin: 0 auto; padding: 48px 16px; }
-@media (min-width: 860px) {
-  .kopf { padding: 12px 40px; }
-  .inhalt { padding: 32px 40px 64px; }
-}
 
 /* Aufbau */
 .stack { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
@@ -106,12 +98,100 @@ small { font-size: 12px; }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Meldungen: Farbe trägt die Bedeutung, dazu immer Text */
-.meldung { padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--accent-soft); color: var(--ink); }
-.meldung-fehler { border-color: var(--danger-ink); background: var(--danger-soft); color: var(--danger-ink); }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
-@media (forced-colors: active) {
-  .kopf-nav a[aria-current="page"] { outline: 1px solid Highlight; }
+
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.stack.seite { align-items: stretch; gap: 24px; }
+.zurueck, .einst-zurueck { width: fit-content; text-decoration: none; }
+.feld { max-width: 480px; }
+
+/* Einstellungen: Bereiche links neben dem Inhalt (ab 900 px), darunter Liste als eigene Seite */
+.einst { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; align-items: start; }
+.einst-liste ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.einst-liste a { display: flex; flex-direction: column; gap: 0; padding: 8px 12px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.einst-liste a:hover { background: var(--hover); }
+.einst-liste a[aria-current="page"] { background: var(--accent-soft); }
+.einst-liste a[aria-current="page"] .einst-name { color: var(--accent-ink); }
+.einst-name { font-weight: 500; }
+.einst-text { color: var(--muted); font-size: 13px; }
+.einst-inhalt { display: flex; flex-direction: column; align-items: stretch; gap: 16px; min-width: 0; }
+.einst-zurueck { display: none; }
+
+/* Tabelle der Leistungen */
+.tabelle { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.tabelle th, .tabelle td { padding: 8px 12px; border-top: 1px solid var(--line-soft); text-align: left; font-weight: 400; vertical-align: middle; min-height: 52px; }
+.tabelle thead th { border-top: 0; font-size: 13px; color: var(--muted); }
+.tabelle thead .num, .tabelle td.num { text-align: right; }
+.tabelle .tabelle-name { font-weight: 500; }
+.tabelle-ende { text-align: right; white-space: nowrap; }
+.tabelle-ende a { text-decoration: none; }
+
+/* Formulare im Raster: mehrere Spalten am Desktop, eine am Handy; Speichern links am Rand der Felder */
+.raster-form { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.raster-form .feld { max-width: none; }
+.raster-voll { grid-column: 1 / -1; justify-self: start; }
+@media (min-width: 640px) { .raster-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .raster-form { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Leistung: Grundangaben links, Zuschläge rechts (ab 1100 px), darunter untereinander */
+.zwei-spalten { display: grid; grid-template-columns: 1fr; gap: 32px; align-items: start; }
+@media (min-width: 1100px) { .zwei-spalten { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* Handy und Tablet bis 899 px */
+@media (max-width: 899px) {
+  .einst { grid-template-columns: 1fr; gap: 16px; }
+  .einst[data-ansicht="liste"] .einst-inhalt, .einst[data-ansicht="bereich"] .einst-liste { display: none; }
+  .seite:has(.einst[data-ansicht="bereich"]) .einst-titel { display: none; }
+  .einst-liste ul { gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+  .einst-liste li + li { border-top: 1px solid var(--line-soft); }
+  .einst-liste a { position: relative; min-height: 56px; justify-content: center; padding: 8px 40px 8px 16px; border-radius: 0; }
+  .einst-liste a::after { content: "›"; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 20px; }
+  .einst-liste a[aria-current="page"] { background: none; }
+  .einst-liste a[aria-current="page"] .einst-name { color: var(--ink); }
+  .einst-zurueck { display: inline-block; }
+
+  /* Tabelle als gestapelte Zeilen: Name oben, Angaben darunter, kein seitliches Rollen */
+  .tabelle, .tabelle tbody, .tabelle tr, .tabelle th, .tabelle td { display: block; }
+  .tabelle thead { display: none; }
+  .tabelle { border: 0; background: none; }
+  .tabelle tr { margin-bottom: 8px; padding: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .tabelle th, .tabelle td { border-top: 0; padding: 4px 16px; }
+  .tabelle td[data-label] { display: flex; justify-content: space-between; gap: 16px; }
+  .tabelle td[data-label]::before { content: attr(data-label); color: var(--muted); }
+  .tabelle td.num { text-align: right; }
+  .tabelle-ende { text-align: left; }
+}
+
+.auth { max-width: 440px; margin: 48px auto; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+@media (max-width: 860px) { .auth { margin: 16px; max-width: none; } }
+
+/* Banner (Haben): Ergebnis einer Aktion nah am Formular, mit Symbol; Farbe trägt die Bedeutung, dazu immer Text */
+.banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: 10px; font-size: 14px; background: var(--accent-soft); color: var(--accent-ink); }
+.banner-ok { background: var(--accent-soft); color: var(--accent-ink); }
+.banner-danger { background: var(--danger-soft); color: var(--danger-ink); }
+.btn-destructive { background: var(--danger-ink); border-color: var(--danger-ink); color: var(--surface); }
+.btn-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-ink) 85%, var(--ink)); border-color: color-mix(in srgb, var(--danger-ink) 85%, var(--ink)); color: var(--surface); }
+
+/* Rückfrage (ConfirmDialog, wie in Haben); am Handy ein Blatt von unten mit der Aktion über „Abbrechen“ */
+.confirm-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
+.confirm-dialog[open] { display: flex; flex-direction: column; }
+.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.confirm-dialog > h2 { flex: none; margin: 0; padding: 24px 24px 8px; font-size: 18px; }
+.confirm-dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 24px 24px; font-size: 14px; }
+.confirm-dialog-body p { margin: 0; }
+.confirm-dialog-facts { margin: 0 0 4px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; border-radius: 8px; background: var(--ground); }
+.confirm-dialog-facts > div { display: flex; justify-content: space-between; gap: 16px; }
+.confirm-dialog-facts dt { flex: none; color: var(--muted); }
+.confirm-dialog-facts dd { margin: 0; min-width: 0; text-align: right; font-weight: 500; }
+.confirm-dialog-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); }
+.confirm-dialog-actions .btn:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .confirm-dialog { width: 100%; max-width: none; margin: auto 0 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
+  .confirm-dialog > h2 { padding: 16px 16px 8px; }
+  .confirm-dialog-body { padding: 0 16px 16px; }
+  .confirm-dialog-actions { flex-direction: column-reverse; gap: 8px; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); border-top: 0; }
+  .confirm-dialog-actions .btn { width: 100%; }
 }

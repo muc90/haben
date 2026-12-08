@@ -56,9 +56,7 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
 
   return (
     <form className="stack" onSubmit={speichern}>
-      {props.artikelListe === null ? (
-        <Meldung art="fehler">Haben ist gerade nicht erreichbar. Der Artikel lässt sich jetzt nicht ändern, alle anderen Felder schon.</Meldung>
-      ) : (
+      {props.artikelListe === null ? null : (
         <Auswahl
           label="Artikel aus Haben (Grundpreis)"
           value={artikelId}

@@ -1,34 +1,80 @@
-import type { ReactNode } from "react";
+// Rahmen des Innenteils nach apps/web/src/routes/_app.tsx (Haben): Navigation links, am Handy oben mit „Menü“
+import { type ReactNode, useRef, useState } from "react";
+import { saveNavCollapsed, useEingeklappt, useEinklappKuerzel, useFlyoutZustand, useMobileMenuEscape, useNavTipEscape } from "../lib/navigation-zustand.ts";
+import { Icon } from "./Icon.tsx";
+import { NavVarianten, type VerweisKomponente, symbolWechseln } from "./NavLeiste.tsx";
 
-const SEITEN = [
-  ["/", "Start"],
-  ["/einstellungen", "Einstellungen"],
-] as const;
+export type { VerweisKomponente };
 
-/** Rahmen des Innenteils: Kopf mit Navigation, Link zu Haben und Abmelden. Die Seiten selbst haben keinen Rahmen. */
-export function InnenRahmen(props: { children?: ReactNode; habenUrl?: string; pfad: string; onAbmelden: () => void; abmeldenBusy?: boolean }) {
-  const aktuell = (href: string) => (href === "/" ? props.pfad === "/" : props.pfad === href || props.pfad.startsWith(`${href}/`));
+const EinfacherVerweis: VerweisKomponente = ({ to, children, ...rest }) => (
+  <a href={to} {...rest}>
+    {children}
+  </a>
+);
+
+/**
+ * Feste Seitenleiste am Desktop (über 860 px, auf 64 px einklappbar mit Strg+B), Leiste oben mit dem Knopf „Menü“ bis 860 px.
+ * habenUrl ist die Adresse von Haben im Browser; ohne sie gibt es keinen Link „Zu Haben“.
+ */
+export function InnenRahmen(props: {
+  children?: ReactNode;
+  habenUrl?: string;
+  pfad: string;
+  /** Suchparameter `bereich` der Einstellungen */
+  bereich?: string;
+  onAbmelden: () => void;
+  abmeldenBusy?: boolean;
+  verweis?: VerweisKomponente;
+}) {
+  const Verweis = props.verweis ?? EinfacherVerweis;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const eingeklappt = useEingeklappt();
+  const flyouts = useFlyoutZustand(eingeklappt);
+  useNavTipEscape();
+  useEinklappKuerzel();
+  useMobileMenuEscape(menuOpen, () => setMenuOpen(false), toggle);
+
   return (
-    <div className="innen">
-      <header className="kopf">
-        <strong className="kopf-name">Betrieb</strong>
-        <nav aria-label="Hauptnavigation" className="kopf-nav">
-          {SEITEN.map(([href, text]) => (
-            <a key={href} href={href} aria-current={aktuell(href) ? "page" : undefined}>
-              {text}
-            </a>
-          ))}
-          {props.habenUrl ? (
-            <a href={props.habenUrl} className="kopf-extern">
-              Zu Haben
-            </a>
-          ) : null}
-        </nav>
-        <button type="button" className="btn" onClick={props.onAbmelden} disabled={props.abmeldenBusy}>
-          Abmelden
+    <div className="shell">
+      <a href="#inhalt" className="skip-link">
+        Zum Inhalt springen
+      </a>
+      <nav className={`nav${menuOpen ? " open" : ""}`} aria-label="Hauptnavigation" onKeyDown={symbolWechseln}>
+        <Verweis to="/" className="brand nav-tip-anker">
+          <span className="brand-mark" aria-hidden="true">
+            B
+          </span>
+          <span className="brand-text">Betrieb</span>
+        </Verweis>
+        <button
+          type="button"
+          ref={toggle}
+          className="nav-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="hauptmenue"
+          onClick={() => setMenuOpen((offen) => !offen)}
+        >
+          <Icon name={menuOpen ? "close" : "menu"} /> Menü
         </button>
-      </header>
-      <main className="inhalt">{props.children}</main>
+        {/* Am Handy schließt ein Klick auf einen Link das Menü */}
+        <div className="nav-body" id="hauptmenue" onClick={(event) => (event.target as HTMLElement).closest("a") && setMenuOpen(false)}>
+          <NavVarianten
+            pfad={props.pfad}
+            bereich={props.bereich}
+            {...flyouts}
+            eingeklappt={eingeklappt}
+            onToggleCollapse={() => saveNavCollapsed(!eingeklappt)}
+            onAbmelden={props.onAbmelden}
+            abmeldenBusy={props.abmeldenBusy}
+            habenUrl={props.habenUrl}
+            Verweis={Verweis}
+          />
+        </div>
+      </nav>
+      <main className="main" id="inhalt" tabIndex={-1}>
+        {props.children}
+      </main>
     </div>
   );
 }
