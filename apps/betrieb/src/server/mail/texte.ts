@@ -8,7 +8,7 @@ export function datumLang(datum: Date): string {
 }
 
 /** Mail an den Kunden, Sie-Form, Inhaber in Ich-Form */
-export function fotoLinkText(a: { anrede: string; adresse: string; gueltigBis: Date }): string {
+export function fotoLinkText(a: { anrede: string; adresse: string; gueltigBis: Date; absender: string }): string {
   return [
     `${a.anrede},`,
     "",
@@ -22,6 +22,7 @@ export function fotoLinkText(a: { anrede: string; adresse: string; gueltigBis: D
     "Bei Fragen antworten Sie einfach auf diese Mail.",
     "",
     "Freundliche Grüße",
+    a.absender,
   ].join("\n");
 }
 

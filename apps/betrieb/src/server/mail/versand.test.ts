@@ -64,10 +64,104 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("mailSenden", () => {
     expect(zeilen.find((x) => x.an === "ok@example.org")?.ok).toBe(true);
   });
 
+  it("Protokoll scheitert nach erfolgreichem Versand: kein Wurf, ok true", async () => {
+    umgebung(true);
+    versand = await import("./versand.ts");
+    const kaputt = { insert: () => ({ values: () => Promise.reject(new Error("DB weg")) }) } as unknown as Db;
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(versand.mailSenden(kaputt, basis, { sendMail: async () => undefined })).resolves.toEqual({ ok: true });
+    const fk = await versand.mailSenden(db, { ...basis, anfrageId: "99999999-9999-4999-8999-999999999999" }, { sendMail: async () => undefined });
+    expect(fk).toEqual({ ok: true });
+    expect(fehler).toHaveBeenCalled();
+    fehler.mockRestore();
+  });
+
+  it.each([
+    ["an mit Zeilenumbruch", { an: "a@example.org\r\nBcc: x@example.org" }],
+    ["an mit zwei Adressen (Komma)", { an: "a@example.org, b@example.org" }],
+    ["an mit zwei Adressen (Semikolon)", { an: "a@example.org;b@example.org" }],
+    ["Betreff mit Zeilenumbruch", { betreff: "Hallo\nBcc: x@example.org" }],
+  ])("lehnt ab und protokolliert: %s", async (_name, abweichung) => {
+    umgebung(true);
+    versand = await import("./versand.ts");
+    let aufgerufen = false;
+    const r = await versand.mailSenden(
+      db,
+      { ...basis, an: "ablehnung@example.org", ...abweichung },
+      {
+        sendMail: async () => {
+          aufgerufen = true;
+        },
+      },
+    );
+    expect(r.ok).toBe(false);
+    expect(aufgerufen).toBe(false);
+    expect(r.ok ? "" : r.grund).toMatch(/Adresse|Betreff/);
+    const zeilen = await db.select().from(schema.mailVersand);
+    expect(zeilen.some((x) => !x.ok && x.fehler?.match(/Adresse|Betreff/))).toBe(true);
+  });
+
+  it("mailEingerichtet braucht Host und Absender", async () => {
+    umgebung(true);
+    delete process.env.BETRIEB_MAIL_ABSENDER;
+    versand = await import("./versand.ts");
+    expect(versand.mailEingerichtet()).toBe(false);
+  });
+
+  it("absenderName", async () => {
+    umgebung(true);
+    versand = await import("./versand.ts");
+    expect(versand.absenderName("Tectovia <info@tectovia.de>")).toBe("Tectovia");
+    expect(versand.absenderName("info@tectovia.de")).toBe("info@tectovia.de");
+  });
+
   it("ohne Host: ok false, kein Zugang eingerichtet", async () => {
     umgebung(false);
     versand = await import("./versand.ts");
     expect(versand.mailEingerichtet()).toBe(false);
     expect(await versand.mailSenden(db, basis)).toEqual({ ok: false, grund: "Kein E-Mail-Zugang eingerichtet" });
+  });
+});
+
+describe("transportBauen", () => {
+  const optionen: Record<string, unknown>[] = [];
+  const bauen = async (smtp: Record<string, unknown>) => {
+    optionen.length = 0;
+    vi.resetModules();
+    vi.doMock("nodemailer", () => ({
+      default: {
+        createTransport: (o: Record<string, unknown>) => {
+          optionen.push(o);
+          return { sendMail: async () => undefined };
+        },
+      },
+    }));
+    const m = await import("./versand.ts");
+    m.transportBauen(smtp as never);
+    vi.doUnmock("nodemailer");
+    return optionen[0] as Record<string, unknown>;
+  };
+
+  it("keine: ohne Verschlüsselung, mit Zeitgrenzen", async () => {
+    const o = await bauen({ host: "mailpit", port: 1025, sicherheit: "keine" });
+    expect(o).toMatchObject({ host: "mailpit", port: 1025, secure: false, ignoreTLS: true, connectionTimeout: 15_000, socketTimeout: 30_000 });
+    expect(o.requireTLS).toBeUndefined();
+  });
+
+  it("tls: secure, mit Zeitgrenzen und Anmeldung", async () => {
+    const o = await bauen({ host: "smtp.example.org", port: 465, sicherheit: "tls", benutzer: "u", passwort: "p" });
+    expect(o).toMatchObject({
+      secure: true,
+      requireTLS: false,
+      ignoreTLS: false,
+      connectionTimeout: 15_000,
+      socketTimeout: 30_000,
+      auth: { user: "u", pass: "p" },
+    });
+  });
+
+  it("starttls: requireTLS", async () => {
+    const o = await bauen({ host: "smtp.example.org", port: 587, sicherheit: "starttls" });
+    expect(o).toMatchObject({ secure: false, requireTLS: true, ignoreTLS: false, connectionTimeout: 15_000, socketTimeout: 30_000 });
   });
 });

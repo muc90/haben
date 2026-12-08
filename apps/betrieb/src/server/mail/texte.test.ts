@@ -5,16 +5,22 @@ const DU = /\b(du|dein|deine|deinen|deinem|dir|dich)\b/i;
 
 describe("Mailtexte", () => {
   it("Foto-Link: Adresse, Datum lang, Sie-Form, Antwort möglich", () => {
-    const text = fotoLinkText({ anrede: "Guten Tag Frau Muster", adresse: "http://x/k/abc", gueltigBis: new Date("2027-01-07T10:00:00Z") });
+    const text = fotoLinkText({
+      anrede: "Guten Tag Frau Muster",
+      adresse: "http://x/k/abc",
+      gueltigBis: new Date("2027-01-07T10:00:00Z"),
+      absender: "Tectovia",
+    });
     expect(text).toContain("http://x/k/abc");
     expect(text).toContain("7. Januar 2027");
     expect(text).toContain("Guten Tag Frau Muster");
     expect(text).toMatch(/antworten Sie/i);
+    expect(text.trimEnd().endsWith("Freundliche Grüße\nTectovia")).toBe(true);
     expect(text).not.toMatch(DU);
   });
 
   it("Datum in Europe/Berlin: kurz nach Mitternacht Ortszeit", () => {
-    const text = fotoLinkText({ anrede: "Guten Tag", adresse: "a", gueltigBis: new Date("2027-01-06T23:30:00Z") });
+    const text = fotoLinkText({ anrede: "Guten Tag", adresse: "a", gueltigBis: new Date("2027-01-06T23:30:00Z"), absender: "Tectovia" });
     expect(text).toContain("7. Januar 2027");
   });
 

@@ -24,10 +24,24 @@ function innenEnv() {
 
 /** Ohne SMTP-Host verschickt Betrieb nichts */
 export function mailEingerichtet(): boolean {
-  return innenEnv()?.smtp !== undefined;
+  const e = innenEnv();
+  return e?.smtp !== undefined && e.mailAbsender !== undefined;
 }
 
-function transportBauen(smtp: SmtpEinstellung): MailTransport {
+/** Anzeigename aus `Name <adresse>`; ohne Namen die Adresse selbst */
+export function absenderName(absender: string): string {
+  return absender.match(/^(.+?)\s*<[^<>]+>$/)?.[1] ?? absender;
+}
+
+/** Verhindert Header-Einschleusung und mehrere Empfänger; liefert den Grund oder nichts */
+function pruefen(mail: { an: string; betreff: string }): string | undefined {
+  if (/[\r\n]/.test(mail.an)) return "Ungültige Adresse: Zeilenumbruch";
+  if (/[,;]/.test(mail.an)) return "Ungültige Adresse: nur ein Empfänger erlaubt";
+  if (/[\r\n]/.test(mail.betreff)) return "Ungültiger Betreff: Zeilenumbruch";
+  return undefined;
+}
+
+export function transportBauen(smtp: SmtpEinstellung): MailTransport {
   const zugang = { host: smtp.host, port: smtp.port, user: smtp.benutzer, password: smtp.passwort };
   const grenzen = { connectMs: 15_000, socketMs: 30_000 };
   if (smtp.sicherheit === "keine") {
@@ -46,8 +60,13 @@ function transportBauen(smtp: SmtpEinstellung): MailTransport {
   return nodemailer.createTransport(smtpOptions({ ...zugang, security: smtp.sicherheit }, grenzen));
 }
 
+/** Ein gescheitertes Protokoll darf das Ergebnis nicht ändern: Die Mail ist dann schon raus */
 async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an: string }, ergebnis: MailErgebnis): Promise<void> {
-  await db.insert(mailVersand).values({ anfrageId: m.anfrageId ?? null, art: m.art, an: m.an, ok: ergebnis.ok, fehler: ergebnis.ok ? null : ergebnis.grund });
+  try {
+    await db.insert(mailVersand).values({ anfrageId: m.anfrageId ?? null, art: m.art, an: m.an, ok: ergebnis.ok, fehler: ergebnis.ok ? null : ergebnis.grund });
+  } catch (error) {
+    console.error("Mailprotokoll konnte nicht geschrieben werden:", error);
+  }
 }
 
 /** Verschickt eine Mail und protokolliert jeden Versuch in innen.mail_versand. Wirft nicht bei Mailfehlern. */
@@ -58,8 +77,11 @@ export async function mailSenden(
 ): Promise<MailErgebnis> {
   const e = innenEnv();
   let ergebnis: MailErgebnis;
+  const ungueltig = pruefen(mail);
   if (!e?.smtp || !e.mailAbsender) {
     ergebnis = { ok: false, grund: KEIN_ZUGANG };
+  } else if (ungueltig) {
+    ergebnis = { ok: false, grund: ungueltig };
   } else {
     try {
       await (transport ?? transportBauen(e.smtp)).sendMail({ from: e.mailAbsender, to: mail.an, subject: mail.betreff, text: mail.text });
