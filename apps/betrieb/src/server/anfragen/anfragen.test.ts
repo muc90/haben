@@ -190,15 +190,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen im Innenteil", () => {
     });
   });
 
-  describe("anfrageName", () => {
-    it("findet den Namen und gibt bei fremder oder kaputter ID null", async () => {
-      const { id } = await anfragen.anfrageAnlegen(db, eingabe);
-      expect(await eingang.anfrageName(db, id)).toEqual({ id, name: "Erika Muster" });
-      expect(await eingang.anfrageName(db, crypto.randomUUID())).toBeNull();
-      expect(await eingang.anfrageName(db, "kein-uuid")).toBeNull();
-    });
-  });
-
   describe("startStand", () => {
     it("zählt neue Anfragen erst, wenn eine Leistung einen Artikel in Haben hat", async () => {
       await anfragen.anfrageAnlegen(db, eingabe);

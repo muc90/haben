@@ -124,12 +124,3 @@ export async function startStand(db: Db): Promise<{ eingerichtet: boolean; neu: 
   ]);
   return { eingerichtet: (verknuepft?.anzahl ?? 0) > 0, neu: ungelesen?.anzahl ?? 0 };
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Name einer Anfrage oder null, auch bei einer ID, die keine UUID ist */
-export async function anfrageName(db: Db, id: string): Promise<{ id: string; name: string } | null> {
-  if (!UUID.test(id)) return null;
-  const [zeile] = await db.select({ id: anfrage.id, name: anfrage.name }).from(anfrage).where(eq(anfrage.id, id));
-  return zeile ?? null;
-}

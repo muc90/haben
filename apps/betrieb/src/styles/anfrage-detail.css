@@ -1,0 +1,86 @@
+/* Seite einer Anfrage. Aufbau wie die Detailseiten in Haben (.grid-main: breit links, schmal rechts, ab 1100 px eine Spalte).
+   Darunter eine Spalte in der Reihenfolge fürs Handy: Kontakt, Foto-Link, Angaben, Fotos, Nachricht, Notiz, Status-Aktionen.
+   Dazu fallen die beiden Spalten weg (display: contents), und `order` stellt die Karten um. */
+
+.anfrage-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.anfrage-haupt, .anfrage-seite { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.kopf-zeile { overflow-wrap: anywhere; }
+.vorformatiert { white-space: pre-line; overflow-wrap: anywhere; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.fehler-text { color: var(--danger-ink); }
+.card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+
+/* Nur Handy bzw. nur breiter (Status-Aktionen, WhatsApp, große Kontakt-Knöpfe) */
+@media (min-width: 761px) { .nur-handy, .kontakt-knoepfe { display: none !important; } }
+@media (max-width: 760px) { .nur-desktop { display: none !important; } }
+
+@media (max-width: 1100px) {
+  .anfrage-detail { display: flex; flex-direction: column; }
+  .anfrage-haupt, .anfrage-seite { display: contents; }
+  .anfrage-kontakt { order: 1; }
+  .anfrage-link { order: 2; }
+  .anfrage-angaben { order: 3; }
+  .anfrage-fotos { order: 4; }
+  .anfrage-nachricht { order: 5; }
+  .anfrage-notiz { order: 6; }
+  .anfrage-status { order: 7; }
+}
+
+/* Kontakt: Zeilen Name → Wert; am Handy darüber zwei große Knöpfe */
+.kontakt-liste { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.kontakt-liste > div { display: flex; flex-direction: column; gap: 2px; }
+.kontakt-liste dt { color: var(--muted); font-size: 13px; }
+.kontakt-liste dd { margin: 0; overflow-wrap: anywhere; }
+.kontakt-knoepfe { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+.kontakt-knoepfe .btn { min-height: 48px; }
+
+/* Foto-Link: Stand als Zeilen, der neue Link im Feld, die letzten Mails klein darunter */
+.fakten-zeilen { flex-direction: column; gap: 4px; }
+.fakten-zeilen > div { flex-direction: row; justify-content: space-between; gap: 16px; }
+.fakten-zeilen dd { text-align: right; font-weight: 400; }
+.neuer-link { gap: 8px; padding: 12px; border-radius: 8px; background: var(--accent-soft); }
+.neuer-link input { width: 100%; }
+.link-mails { display: flex; flex-direction: column; gap: 4px; }
+.link-mails ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+
+/* Angaben: kleine Tabelle je Leistung, bleibt auch am Handy eine Tabelle (drei kurze Spalten) */
+.angaben-gruppe { display: flex; flex-direction: column; gap: 4px; }
+.angaben-gruppe + .angaben-gruppe { margin-top: 8px; }
+.mengen { width: 100%; border-collapse: collapse; }
+.mengen th, .mengen td { padding: 8px 12px 8px 0; border-top: 1px solid var(--line-soft); text-align: left; font-weight: 400; }
+.mengen thead th { border-top: 0; font-size: 13px; color: var(--muted); }
+.mengen .num { text-align: right; font-variant-numeric: tabular-nums; }
+.mengen td:last-child, .mengen th:last-child { padding-right: 0; padding-left: 12px; width: 25%; }
+
+/* Fotos: Raster je Schritt, ein Klick öffnet die Bildansicht; am Handy zwei Spalten */
+.foto-gruppe { display: flex; flex-direction: column; gap: 8px; }
+.foto-gruppe + .foto-gruppe { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.foto-gruppe-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.foto-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 760px) { .foto-raster { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.foto-kachel { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); overflow: hidden; cursor: zoom-in; }
+.foto-kachel img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.foto-kachel:hover img { opacity: 0.9; }
+.foto-marke { position: absolute; left: 6px; bottom: 6px; padding: 0 6px; border-radius: 4px; background: var(--surface); color: var(--ink-2); font-size: 12px; }
+.foto-hochladen { display: flex; align-items: center; gap: 8px; }
+.foto-hochladen label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.foto-hochladen .gesperrt { opacity: 0.55; cursor: not-allowed; }
+
+/* Status-Aktionen am Ende (Handy): Knöpfe füllen die Breite */
+.anfrage-status .actions { flex-direction: column; }
+.anfrage-status .btn { width: 100%; }
+
+/* Bildansicht: Foto groß auf dunkler Fläche, Kopf mit Titel und Schließen, Fuß mit Blättern */
+.bildansicht { width: min(1200px, calc(100vw - 32px)); height: calc(100dvh - 32px); max-width: none; max-height: none; padding: 0; border: 0; border-radius: 12px; background: #111; color: #f4f4f5; overflow: hidden; }
+.bildansicht[open] { display: flex; flex-direction: column; }
+.bildansicht::backdrop { background: rgb(0 0 0 / 0.75); }
+.bildansicht-kopf, .bildansicht-fuss { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }
+.bildansicht-kopf .muted { color: #a1a1aa; }
+.bildansicht-kopf .btn { color: #f4f4f5; }
+.bildansicht-bild { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 8px; }
+.bildansicht-bild img { max-width: 100%; max-height: 100%; object-fit: contain; }
+@media (max-width: 760px) {
+  .bildansicht { width: 100vw; height: 100dvh; border-radius: 0; }
+  .bildansicht-fuss { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .bildansicht-fuss .btn { flex: 1 1 0; }
+}

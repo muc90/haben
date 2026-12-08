@@ -1,0 +1,119 @@
+import { drizzle } from "drizzle-orm/postgres-js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Db } from "../db/index.ts";
+import * as schema from "../db/schema.ts";
+import type { BetriebTestDb } from "../db/test-db.ts";
+import type { MailNachricht } from "../mail/versand.ts";
+
+const MIT_MAIL = "11111111-1111-4111-8111-111111111111";
+const OHNE_MAIL = "22222222-2222-4222-8222-222222222222";
+
+function umgebung(smtp: boolean) {
+  vi.resetModules();
+  Object.assign(process.env, {
+    BETRIEB_TEIL: "innen",
+    BETRIEB_DATABASE_URL: "postgres://localhost/betrieb",
+    BETRIEB_AUTH_URL: "http://localhost:3100",
+    BETRIEB_AUTH_SECRET: "x".repeat(32),
+    HABEN_API_URL: "http://localhost:3000",
+    HABEN_API_TOKEN: "t",
+    BETRIEB_DATEIEN: "/tmp/betrieb-test",
+    BETRIEB_KUNDE_URL: "https://kunde.example.org/",
+    BETRIEB_MAIL_ABSENDER: "Tectovia <info@tectovia.de>",
+  });
+  if (smtp) process.env.BETRIEB_SMTP_HOST = "smtp.example.org";
+  else delete process.env.BETRIEB_SMTP_HOST;
+}
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
+  let testDb: BetriebTestDb;
+  let db: Db;
+  let fotoLink: typeof import("./foto-link.ts");
+  let links: typeof import("../links.ts");
+
+  const tokenAus = (adresse: string) => adresse.split("/k/f/")[1] ?? "";
+  const kaputt = { sendMail: async () => Promise.reject(new Error("connect ECONNREFUSED 10.0.0.1:587")) };
+
+  beforeAll(async () => {
+    const { betriebTestDb } = await import("../db/test-db.ts");
+    testDb = await betriebTestDb();
+    db = drizzle(testDb.sql("innen"), { schema }) as unknown as Db;
+  }, 60_000);
+  afterAll(async () => {
+    await testDb?.close();
+  });
+  beforeEach(async () => {
+    umgebung(true);
+    fotoLink = await import("./foto-link.ts");
+    links = await import("../links.ts");
+    const sql = testDb.sql("eigentuemer");
+    await sql`delete from kunde.anfrage`;
+    await sql`update innen.leistung_typ set aktiv = true`;
+    await sql`insert into kunde.anfrage (id, kanal, name, email, ort, leistungen) values (${MIT_MAIL}, 'website', 'Maria Huber', 'maria@example.org', 'Hausham', ${["fenster", "solar"]})`;
+    await sql`insert into kunde.anfrage (id, kanal, name, telefon, ort, leistungen) values (${OHNE_MAIL}, 'telefon', 'Max Berger', '0171 1', 'Miesbach', ${["solar"]})`;
+  });
+
+  it("SMTP fällt aus: Die Adresse kommt trotzdem zurück, mail.ok ist false mit Grund", async () => {
+    const r = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: true }, kaputt);
+    expect(r.adresse).toMatch(/^https:\/\/kunde\.example\.org\/k\/f\/[A-Za-z0-9_-]{43}$/);
+    expect(r.mail).toEqual({ ok: false, grund: expect.stringContaining("ECONNREFUSED") });
+    // Die Anfrage bleibt, der Link gilt
+    expect(await links.linkLesen(db, tokenAus(r.adresse), "fotos")).not.toBeNull();
+    const [protokoll] = await testDb.sql("eigentuemer")`select art, an, ok from innen.mail_versand where anfrage_id = ${MIT_MAIL}`;
+    expect(protokoll).toEqual({ art: "foto_link", an: "maria@example.org", ok: false });
+  });
+
+  it("ohne E-Mail-Zugang: Link da, Grund „Kein E-Mail-Zugang eingerichtet“", async () => {
+    umgebung(false);
+    fotoLink = await import("./foto-link.ts");
+    const r = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: true });
+    expect(r.adresse).toContain("/k/f/");
+    expect(r.mail).toEqual({ ok: false, grund: "Kein E-Mail-Zugang eingerichtet" });
+  });
+
+  it("verschickt die Mail mit Anrede, Adresse und Absender", async () => {
+    const gesendet: MailNachricht[] = [];
+    const r = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: true }, { sendMail: async (n) => gesendet.push(n) });
+    expect(r.mail).toEqual({ ok: true });
+    expect(gesendet).toHaveLength(1);
+    expect(gesendet[0]?.to).toBe("maria@example.org");
+    expect(gesendet[0]?.text).toContain("Guten Tag Maria Huber,");
+    expect(gesendet[0]?.text).toContain(r.adresse);
+    expect(gesendet[0]?.text.trim().endsWith("Tectovia")).toBe(true);
+  });
+
+  it("zweimal senden: Der erste Link ist danach ungültig", async () => {
+    const erster = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
+    const zweiter = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
+    expect(erster.mail).toBeNull();
+    expect(await links.linkLesen(db, tokenAus(erster.adresse), "fotos")).toBeNull();
+    expect(await links.linkLesen(db, tokenAus(zweiter.adresse), "fotos")).not.toBeNull();
+  });
+
+  it("per Mail ohne E-Mail-Adresse: Meldung, kein Link", async () => {
+    await expect(fotoLink.fotoLinkSenden(db, OHNE_MAIL, { perMail: true })).rejects.toThrow("keine E-Mail-Adresse");
+    const zeilen = await testDb.sql("eigentuemer")`select 1 from kunde.link where anfrage_id = ${OHNE_MAIL}`;
+    expect(zeilen).toHaveLength(0);
+  });
+
+  it("unbekannte Anfrage: Meldung", async () => {
+    await expect(fotoLink.fotoLinkSenden(db, crypto.randomUUID(), { perMail: false })).rejects.toThrow("Diese Anfrage gibt es nicht");
+  });
+
+  it("schreibt Anrede, Leistungen und nur die aktiven Fenstertypen in den Link", async () => {
+    await testDb.sql("eigentuemer")`update innen.leistung_typ set aktiv = false where schluessel in ('dach', 'vordach')`;
+    const r = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
+    const l = await links.linkLesen(db, tokenAus(r.adresse), "fotos");
+    expect(l?.inhalt.anrede).toBe("Guten Tag Maria Huber");
+    expect(l?.inhalt.leistungen).toEqual(["fenster", "solar"]);
+    expect(l?.inhalt.fenstertypen).toContain("normal");
+    expect(l?.inhalt.fenstertypen).not.toContain("dach");
+    expect(l?.inhalt.fenstertypen).not.toContain("vordach");
+  });
+
+  it("sperren: Der Link gilt nicht mehr", async () => {
+    const r = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
+    await fotoLink.fotoLinkSperren(db, MIT_MAIL);
+    expect(await links.linkLesen(db, tokenAus(r.adresse), "fotos")).toBeNull();
+  });
+});

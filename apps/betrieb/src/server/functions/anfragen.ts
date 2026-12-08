@@ -1,9 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen/anfragen.ts";
-import { anfrageName, eingangLaden, startStand } from "../anfragen/eingang.ts";
+import { STATUS_WAHL, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
+import { eingangLaden, startStand } from "../anfragen/eingang.ts";
+import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
 import { db } from "../db/index.ts";
 import { pruefe } from "../einstellungen/schema.ts";
+import { mailEingerichtet } from "../mail/versand.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
 
 /** Zuerst die Sitzung, dann übersetzt fehlerMiddleware jeden Fehler aus Validator und Handler für den Browser (wie in Haben) */
@@ -24,8 +27,33 @@ export const startStandFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .handler(async () => startStand(db));
 
-/** Name einer Anfrage für die vorläufige Seite der Anfrage (Task 9 ersetzt sie); null, wenn es sie nicht gibt */
-export const anfrageKurzFn = createServerFn({ method: "GET" })
+/** Alles für die Seite der Anfrage; null, wenn es sie nicht gibt. Das erste Öffnen setzt gelesen_am. */
+export const anfrageDetailFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .validator(z.guid())
-  .handler(async ({ data: id }) => anfrageName(db, id));
+  .handler(async ({ data: id }) => {
+    const detail = await anfrageDetail(db, id);
+    return detail ? { ...detail, mailEingerichtet: mailEingerichtet() } : null;
+  });
+
+/** Erstellt oder erneuert den Foto-Link; scheitert die Mail, kommt die Adresse trotzdem zurück und der Grund in `mail` */
+export const fotoLinkSendenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ id: z.guid(), perMail: z.boolean() }))
+  .handler(async ({ data }) => fotoLinkSenden(db, data.id, { perMail: data.perMail }));
+
+export const fotoLinkSperrenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.guid())
+  .handler(async ({ data: id }) => fotoLinkSperren(db, id));
+
+export const statusSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ id: z.guid(), status: z.enum(STATUS_WAHL) }))
+  .handler(async ({ data }) => statusSetzen(db, data.id, data.status));
+
+/** Die Länge prüft notizSpeichern mit deutscher Meldung */
+export const notizSpeichernFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ id: z.guid(), text: z.string() }))
+  .handler(async ({ data }) => notizSpeichern(db, data.id, data.text));

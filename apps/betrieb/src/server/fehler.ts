@@ -26,6 +26,33 @@ function validatorMeldung(fehler: unknown): string | undefined {
   return undefined;
 }
 
+type Kennung = { name?: string; code?: string; constraint?: string };
+
+/** Name, Code und Constraint eines Fehlers (Postgres: code, constraint_name); nie die Meldung, sie kann Parameter enthalten */
+function kennung(fehler: unknown): Kennung {
+  if (typeof fehler !== "object" || fehler === null) return { name: typeof fehler };
+  const f = fehler as { name?: unknown; code?: unknown; constraint_name?: unknown; constraint?: unknown };
+  const text = (wert: unknown) => (typeof wert === "string" || typeof wert === "number" ? String(wert) : undefined);
+  return { name: text(f.name), code: text(f.code), constraint: text(f.constraint_name) ?? text(f.constraint) };
+}
+
+/** Nur die Zeilen „at …“ des Stacks: Die erste Zeile wiederholt die Meldung, und die kann Daten von Kunden enthalten */
+function stelle(fehler: unknown): string | undefined {
+  if (!(fehler instanceof Error) || !fehler.stack) return undefined;
+  const zeilen = fehler.stack.split("\n").filter((z) => /^\s+at /.test(z));
+  return zeilen.length > 0 ? zeilen.slice(0, 10).join("\n") : undefined;
+}
+
+/**
+ * Was über einen unerwarteten Fehler ins Log geht: Fehler-ID, Name, Code, Constraint, dieselben Angaben zur Ursache (Drizzle
+ * verpackt den Fehler von Postgres in `cause`) und die Stelle im Code. Meldung und Parameter einer Abfrage fehlen absichtlich:
+ * Sie können Name, Telefon oder Adresse eines Kunden enthalten.
+ */
+export function logDaten(fehlerId: string, fehler: unknown): Record<string, unknown> {
+  const ursache = fehler instanceof Error && fehler.cause !== undefined ? kennung(fehler.cause) : undefined;
+  return { fehlerId, ...kennung(fehler), ...(ursache ? { ursache } : {}), stelle: stelle(fehler) };
+}
+
 /**
  * Übersetzt einen Fehler aus Validator oder Handler für den Browser: EingabeFehler mit ihrer Meldung, eine gescheiterte Prüfung
  * des Validators als „Die Eingabe ist ungültig.“, alles andere als „Interner Fehler“ mit Fehler-ID; die Einzelheiten stehen im Log.
@@ -36,6 +63,6 @@ export function fuerBrowser(fehler: unknown, log: (text: string, daten: unknown)
   const ungueltig = validatorMeldung(fehler);
   if (ungueltig) return browserFehler(ungueltig);
   const fehlerId = neueFehlerId();
-  log("Unerwarteter Fehler in einer Server Function", { fehlerId, fehler });
+  log("Unerwarteter Fehler in einer Server Function", logDaten(fehlerId, fehler));
   return browserFehler(internerFehler(fehlerId));
 }
