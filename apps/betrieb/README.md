@@ -30,18 +30,15 @@ Ohne diese Datei setzt der Innenteil einen Platzhalter, mit dem er startet, aber
 
 ## Datenbank
 
-Die Datenbank `betrieb` liegt auf dem Dienst `db`. Beim ersten Mal anlegen:
+Die Datenbank `betrieb` liegt auf dem Dienst `db`, mit den Schemata `innen` (nur Innenteil) und `kunde` (beide Teile). Rollen
+legt der Betreiber an, nicht die App. In der Entwicklung einmal:
 
 ```sh
-docker compose exec db psql -U haben -d haben -c "create database betrieb"
+docker compose run --rm -u bun app bun apps/betrieb/scripts/rollen-dev.ts   # Rollen betrieb_innen, betrieb_kunde (Passwort betrieb) und Datenbank
+docker compose run --rm -u bun -e BETRIEB_MIGRATION_DATABASE_URL=postgres://haben:haben@db:5432/betrieb app bun run --cwd apps/betrieb db:migrate
 ```
 
-Schemata, Tabellen und Rollen (`betrieb_innen`, `betrieb_kunde`) kommen mit der Datenbank-Aufgabe. Rollen legt der Betreiber
-an, nicht die App.
-
-## Rollen anlegen
-
-Rollen und Datenbank richtet Task 2 ein; siehe Abschnitt Datenbank.
+Die Rechte stehen in `drizzle/0001_rechte.sql`; die Rollen müssen vorher existieren. Neue Migrationen: `bun run db:generate`.
 
 ## Einbindung in Haben als „Eigene Seite“
 

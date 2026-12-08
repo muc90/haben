@@ -49,7 +49,7 @@ services:
       BETRIEB_PORT: "3100"
       # Nur dieser Dienst führt bun install aus
       BETRIEB_INSTALL: "1"
-      BETRIEB_DATABASE_URL: postgres://haben:haben@db:5432/betrieb
+      BETRIEB_DATABASE_URL: postgres://betrieb_innen:betrieb@db:5432/betrieb
       BETRIEB_AUTH_URL: http://localhost:3100
       # Nur für die Entwicklung; mindestens 32 Zeichen
       BETRIEB_AUTH_SECRET: ${BETRIEB_AUTH_SECRET:-entwicklung-nur-lokal-0123456789abcdef}
@@ -73,7 +73,7 @@ services:
     environment:
       BETRIEB_TEIL: kunde
       BETRIEB_PORT: "3101"
-      BETRIEB_DATABASE_URL: postgres://haben:haben@db:5432/betrieb
+      BETRIEB_DATABASE_URL: postgres://betrieb_kunde:betrieb@db:5432/betrieb
       BETRIEB_AUTH_URL: http://localhost:3101
     ports:
       - "127.0.0.1:3101:3101"
