@@ -4,6 +4,7 @@ import type { LeistungMitArtikel } from "../../server/einstellungen/leistungen.t
 import { leistungSpeichernFn } from "../../server/functions/einstellungen.ts";
 import type { HabenArtikel } from "../../server/haben/client.ts";
 import { artikelText } from "./artikel.ts";
+import { Auswahl } from "../Auswahl.tsx";
 import { EuroFeld, Meldung, ZahlFeld } from "./felder.tsx";
 
 /** Artikel, Mindestpreis, Zeitschätzung und Erinnerung einer Leistung */
@@ -58,18 +59,12 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
       {props.artikelListe === null ? (
         <Meldung art="fehler">Haben ist gerade nicht erreichbar. Der Artikel lässt sich jetzt nicht ändern, alle anderen Felder schon.</Meldung>
       ) : (
-        <label className="feld">
-          Artikel aus Haben (Grundpreis)
-          {/* biome-ignore lint/plugin: Das Label umschließt die Auswahlliste; Field aus Haben kommt mit der Gestaltung (Task 7) */}
-          <select value={artikelId} onChange={(e) => setArtikelId(e.target.value)}>
-            <option value="">Kein Artikel gewählt</option>
-            {props.artikelListe.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.description} ({a.number})
-              </option>
-            ))}
-          </select>
-        </label>
+        <Auswahl
+          label="Artikel aus Haben (Grundpreis)"
+          value={artikelId}
+          onChange={setArtikelId}
+          optionen={[["", "Kein Artikel gewählt"], ...props.artikelListe.map((a) => [a.id, `${a.description} (${a.number})`] as const)]}
+        />
       )}
       <p className="muted">
         {gewaehlt

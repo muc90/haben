@@ -1,0 +1,117 @@
+/* Innenteil: Gestaltung nach DESIGN.md von Haben (schlichtes CSS mit Variablen, Farbe nur mit Bedeutung, keine Verläufe,
+   Leuchteffekte oder Endlos-Animationen). Werte aus apps/web/src/styles.css, Farbthema „Ozean“, kopiert statt importiert.
+   Hell und dunkel über prefers-color-scheme. Abstände im 4px-Raster. Schrift: Systemschrift. */
+
+:root {
+  color-scheme: light dark;
+  --ink: #152030;
+  --ink-2: #3c4859;
+  --muted: #546173;
+  --ground: #f3f5f8;
+  --surface: #ffffff;
+  --line: #dbe1e8;
+  --line-soft: #edf0f4;
+  --line-strong: #c6cfda;
+  --control-border: #858f9c;
+  --accent: #1d5fa8;
+  --accent-hover: #164a84;
+  --accent-ink: #174d8a;
+  --accent-soft: #e4eefa;
+  --accent-fg: #fff;
+  --link: var(--accent);
+  --link-hover: var(--accent-hover);
+  --danger-ink: #9b1c1c;
+  --danger-soft: #fbe4e4;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
+  --hover: var(--line-soft);
+  --fade: 0.15s ease;
+  --control-h: 40px;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (pointer: coarse) {
+  :root { --control-h: 44px; }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f4f4f5; --ink-2: #d4d4d8; --muted: #a1a1aa; --ground: #111113; --surface: #1a1a1d;
+    --line: #2c2c31; --line-soft: #232327; --line-strong: #3f3f46; --control-border: #66666b;
+    --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-ink: #93bdf0; --accent-soft: #1b2d47; --accent-fg: #111113;
+    --link: var(--accent-ink); --link-hover: var(--ink);
+    --danger-ink: #f2a8a8; --danger-soft: #371d1e;
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.5; }
+h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; }
+h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--link); }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+small { font-size: 12px; }
+.muted { color: var(--muted); }
+
+/* Rahmen */
+.kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.kopf-name { font-size: 16px; }
+.kopf-nav { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px; }
+.kopf-nav a { display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 12px; border-radius: 8px; color: var(--ink-2); text-decoration: none; }
+.kopf-nav a:hover { background: var(--hover); color: var(--ink); }
+/* Aktuelle Seite: Tönung und Unterstreichung, kein farbiger Balken an der Seite */
+.kopf-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.kopf-extern { margin-left: auto; }
+.inhalt { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+.auth { max-width: 440px; margin: 0 auto; padding: 48px 16px; }
+@media (min-width: 860px) {
+  .kopf { padding: 12px 40px; }
+  .inhalt { padding: 32px 40px 64px; }
+}
+
+/* Aufbau */
+.stack { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.stack > .stack, .stack > form, .stack > .liste, .stack > .feld, .stack > .meldung { align-self: stretch; }
+.aktionen, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.liste { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.liste > li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; }
+.liste > li + li { border-top: 1px solid var(--line-soft); }
+
+/* Felder */
+.feld { display: flex; flex-direction: column; align-items: stretch; gap: 4px; color: var(--ink-2); font-weight: 500; }
+.feld-name { font-size: 13px; width: fit-content; }
+.feld-hinweis { color: var(--muted); font-size: 12px; font-weight: 400; }
+.feld-fehler, .field-error { color: var(--danger-ink); font-size: 13px; font-weight: 400; }
+.feld input:not([type="checkbox"], [type="radio"]), .feld select {
+  min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit; font-weight: 400;
+}
+.feld input[aria-invalid="true"], .feld select[aria-invalid="true"] { border-color: var(--danger-ink); }
+.feld-haken { flex-direction: row; align-items: center; gap: 8px; }
+.feld-haken input { width: 16px; height: 16px; accent-color: var(--accent); }
+@media (pointer: coarse) {
+  .feld input:not([type="checkbox"], [type="radio"]), .feld select { font-size: 16px; }
+}
+
+/* Knöpfe */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control-h); padding: 0 16px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 500;
+  text-decoration: none; cursor: pointer; box-shadow: var(--shadow-xs);
+  transition: background-color var(--fade), border-color var(--fade), color var(--fade);
+}
+.btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-fg); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Meldungen: Farbe trägt die Bedeutung, dazu immer Text */
+.meldung { padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--accent-soft); color: var(--ink); }
+.meldung-fehler { border-color: var(--danger-ink); background: var(--danger-soft); color: var(--danger-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (forced-colors: active) {
+  .kopf-nav a[aria-current="page"] { outline: 1px solid Highlight; }
+}

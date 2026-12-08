@@ -1,12 +1,16 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 
-// Platzhalter für die Übersicht des Innenteils (kommt mit den Fachmodulen)
 export const Route = createFileRoute("/_innen/")({
-  head: () => ({ meta: [{ title: "Übersicht · Betrieb" }] }),
+  head: () => ({ meta: [{ title: "Start · Betrieb" }] }),
   component: () => (
     <section className="stack">
-      <h1>Übersicht</h1>
-      <p className="muted">Du bist angemeldet.</p>
+      <h1>Start</h1>
+      <p>Betrieb ist eingerichtet. Als Nächstes: Leistungen und Preise festlegen.</p>
+      <p>
+        <Link to="/einstellungen" className="btn btn-primary">
+          Zu den Einstellungen
+        </Link>
+      </p>
     </section>
   ),
 });

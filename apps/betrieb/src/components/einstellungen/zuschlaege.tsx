@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { basispunkteZuProzent, centZuEuro, euroZuCent, prozentZuBasispunkte } from "../../lib/geld.ts";
 import type { Zuschlag } from "../../server/einstellungen/leistungen.ts";
 import { zuschlagLoeschenFn, zuschlagSpeichernFn, zuschlagVerschiebenFn } from "../../server/functions/einstellungen.ts";
+import { Auswahl } from "../Auswahl.tsx";
 import { Meldung } from "./felder.tsx";
 
 const GRUPPEN = [
@@ -127,32 +128,12 @@ function ZuschlagFormular(props: { zuschlag?: Zuschlag; onSubmit: (e: FormEvent<
   const [art, setArt] = useState<string>(z?.art ?? "prozent");
   return (
     <form className="stack" onSubmit={props.onSubmit}>
-      <label className="feld">
-        Gruppe
-        {/* biome-ignore lint/plugin: Das Label umschließt die Auswahlliste; Field aus Haben kommt mit der Gestaltung (Task 7) */}
-        <select name="gruppe" defaultValue={z?.gruppe ?? "hoehe"}>
-          {GRUPPEN.map(([wert, titel]) => (
-            <option key={wert} value={wert}>
-              {titel}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Auswahl label="Gruppe" name="gruppe" defaultValue={z?.gruppe ?? "hoehe"} optionen={GRUPPEN} />
       <label className="feld">
         Name
         <input name="name" required maxLength={60} defaultValue={z?.name ?? ""} placeholder="z. B. 2. OG" />
       </label>
-      <label className="feld">
-        Art
-        {/* biome-ignore lint/plugin: Das Label umschließt die Auswahlliste; Field aus Haben kommt mit der Gestaltung (Task 7) */}
-        <select name="art" value={art} onChange={(e) => setArt(e.target.value)}>
-          {ARTEN.map(([wert, titel]) => (
-            <option key={wert} value={wert}>
-              {titel}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Auswahl label="Art" name="art" value={art} onChange={setArt} optionen={ARTEN} />
       <label className="feld">
         {art === "prozent" ? "Wert in Prozent (0 bis 500)" : "Wert in Euro"}
         <input name="wert" required inputMode="decimal" defaultValue={z ? (z.art === "prozent" ? basispunkteZuProzent(z.wert) : centZuEuro(z.wert)) : ""} />

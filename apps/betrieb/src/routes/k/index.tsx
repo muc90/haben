@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { KundeRahmen } from "../../components/KundeRahmen.tsx";
+import { kundeLinks } from "../../styles/links.ts";
 
-// Platzhalter im Erscheinungsbild des Kundenteils (Farben aus tectovia-website); das Kundengerüst kommt mit Task 7
+// Platzhalter, bis die Kundenseiten kommen: ohne gültigen Link gibt es hier nichts zu sehen
 export const Route = createFileRoute("/k/")({
+  head: () => ({ meta: [{ title: "Tectovia" }], links: kundeLinks }),
   component: () => (
-    <main style={{ background: "#f7f6f2", color: "#13222e", minHeight: "100vh", padding: "4rem 1.5rem", fontFamily: "system-ui, sans-serif" }}>
-      <p style={{ maxWidth: "32rem", margin: "0 auto", borderLeft: "4px solid #d9a05b", paddingLeft: "1rem" }}>Dieser Link ist ungültig oder abgelaufen.</p>
-    </main>
+    <KundeRahmen titel="Dieser Link ist ungültig">
+      <p>Der Link ist abgelaufen oder nicht vollständig. Bitte melde dich bei uns, wir schicken dir gern einen neuen.</p>
+    </KundeRahmen>
   ),
 });

@@ -2,6 +2,7 @@ import { Link, createFileRoute, redirect, useRouter } from "@tanstack/react-rout
 import { type FormEvent, useState } from "react";
 import { authClient, fehlertext } from "../lib/auth-client.ts";
 import { anmeldestatus } from "../server/functions/anmeldestatus.ts";
+import { innenLinks } from "../styles/links.ts";
 
 // Kopfzeile wie SETUP_CODE_HEADER in server/setup-code.ts; hier als Text, damit der Browser das Servermodul nicht lädt
 const SETUP_CODE_HEADER = "x-betrieb-setup-code";
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/einrichten")({
     if (status.eingerichtet && !status.angemeldet) throw redirect({ to: "/anmelden" });
     return { status };
   },
-  head: () => ({ meta: [{ title: "Einrichten · Betrieb" }] }),
+  head: () => ({ meta: [{ title: "Einrichten · Betrieb" }], links: innenLinks }),
   component: EinrichtenSeite,
 });
 

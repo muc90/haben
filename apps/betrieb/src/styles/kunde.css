@@ -1,0 +1,70 @@
+/* Kundenteil: Erscheinungsbild der Tectovia-Website (tectovia-website, src/styles/global.css), mobil zuerst.
+   Schriften Figtree und Bricolage Grotesque (SIL OFL 1.1, Lizenztexte neben den Dateien in fonts/); sie liegen unter
+   /assets/, weil der Kundenteil nur diesen Pfad für Dateien ausliefert. */
+
+@font-face {
+  font-family: "Figtree"; font-style: normal; font-display: swap; font-weight: 300 900;
+  src: url("./fonts/figtree-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Figtree"; font-style: normal; font-display: swap; font-weight: 300 900;
+  src: url("./fonts/figtree-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Bricolage Grotesque"; font-style: normal; font-display: swap; font-weight: 700;
+  src: url("./fonts/bricolage-grotesque-latin-700.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --ink: #13222e;
+  --lake: #1f4e6b;
+  --water: #3d7393;
+  --mist: #dce8ef;
+  --snow: #f7f6f2;
+  --foehn: #d9a05b;
+  --line: #c9d6de;
+  --font-titel: "Bricolage Grotesque", "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--snow); color: var(--ink); font-family: var(--font-sans); font-size: 1rem; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+@media (min-width: 640px) {
+  body { font-size: 1.125rem; }
+}
+h1 { margin: 0 0 1rem; font-family: var(--font-titel); font-size: 2.25rem; line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
+@media (min-width: 768px) {
+  h1 { font-size: 3.5rem; }
+}
+p { margin: 0 0 1rem; text-wrap: pretty; }
+a { color: var(--lake); }
+a:hover { color: var(--water); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--snow); border-radius: 6px; }
+::selection { background: var(--mist); color: var(--ink); }
+
+.kunde { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.kunde-kopf { padding: 1rem 1.25rem; background: var(--ink); color: var(--snow); }
+.kunde-logo { font-family: var(--font-titel); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+.kunde-inhalt { flex: 1; width: 100%; max-width: 42rem; margin: 0 auto; padding: 2.5rem 1.25rem 3rem; }
+.kunde-fuss { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; padding: 1.5rem 1.25rem; background: var(--mist); font-size: 0.875rem; }
+.kunde-fuss a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--lake); }
+
+/* Knopf der Website in Foehn, ohne Verlauf */
+.kunde .btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.75rem 1.5rem; border: 0; border-radius: 0.75rem;
+  background: var(--foehn); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.kunde .btn:hover { background: #c48a43; color: var(--ink); }
+
+@media (min-width: 640px) {
+  .kunde-kopf { padding: 1.25rem 2rem; }
+  .kunde-inhalt { padding: 4rem 2rem 4rem; }
+  .kunde-fuss { padding: 1.5rem 2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

@@ -2,6 +2,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { authClient, fehlertext } from "../lib/auth-client.ts";
 import { anmeldestatus } from "../server/functions/anmeldestatus.ts";
+import { innenLinks } from "../styles/links.ts";
 
 /** Anmeldung des Inhabers: Passkey, sonst E-Mail und Passwort */
 export const Route = createFileRoute("/anmelden")({
@@ -10,7 +11,7 @@ export const Route = createFileRoute("/anmelden")({
     if (!status.eingerichtet) throw redirect({ to: "/einrichten" });
     if (status.angemeldet) throw redirect({ to: "/" });
   },
-  head: () => ({ meta: [{ title: "Anmelden · Betrieb" }] }),
+  head: () => ({ meta: [{ title: "Anmelden · Betrieb" }], links: innenLinks }),
   component: AnmeldenSeite,
 });
 
