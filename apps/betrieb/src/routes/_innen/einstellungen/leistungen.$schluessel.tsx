@@ -1,4 +1,5 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { LEISTUNG_FORM_ID, LeistungFormular } from "../../../components/einstellungen/leistung-formular.tsx";
 import { LeistungKopf } from "../../../components/einstellungen/LeistungKopf.tsx";
 import { EINHEIT_EINZAHL } from "../../../components/einstellungen/zuschlag-format.ts";
@@ -14,7 +15,17 @@ export const Route = createFileRoute("/_innen/einstellungen/leistungen/$schluess
     return { leistung: daten.leistung, artikelListe: daten.artikelListe, habenGrund: daten.habenGrund };
   },
   head: () => ({ meta: [{ title: "Leistung · Betrieb" }] }),
-  notFoundComponent: () => <p>Diese Leistung gibt es nicht.</p>,
+  notFoundComponent: () => (
+    <InnenNichtGefunden
+      titel="Leistung nicht gefunden"
+      text="Diese Leistung gibt es nicht."
+      zurueck={
+        <Link to="/einstellungen" className="btn">
+          Zu den Einstellungen
+        </Link>
+      }
+    />
+  ),
   component: LeistungSeite,
 });
 

@@ -290,6 +290,9 @@ h1 { font-size: 24px; line-height: 32px; }
 .menue-punkt:disabled { color: var(--muted); cursor: default; }
 .menue-punkt-danger { color: var(--danger-ink); }
 .fehlerseite { max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+/* „Nicht gefunden“ im Rahmen einer Seite, wie .fehlerseite in Haben */
+.nicht-gefunden { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 0; }
+.nicht-gefunden h1, .nicht-gefunden p { margin: 0; }
 
 /* Einstellungen › Konto (Passkeys wie in Haben): Zeilen mit Name und Knöpfen; am Handy stehen die Knöpfe unter dem Namen */
 .konto { max-width: 720px; }

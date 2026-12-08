@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Icon } from "./Icon.tsx";
 import { KundeRahmen } from "./KundeRahmen.tsx";
 
@@ -13,6 +14,20 @@ export function InnenFehler(props: { onNeuLaden: () => void }) {
           Erneut versuchen
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * „Nicht gefunden“ im Innenteil, im Rahmen der Seite (wie NichtGefunden in Haben, apps/web/src/components/Fehlerseiten.tsx):
+ * Überschrift, Erklärung und ein Knopf zurück, etwa zum Eingang.
+ */
+export function InnenNichtGefunden(props: { titel: string; text: string; zurueck: ReactNode }) {
+  return (
+    <div className="nicht-gefunden">
+      <h1>{props.titel}</h1>
+      <p className="muted">{props.text}</p>
+      <div className="actions">{props.zurueck}</div>
     </div>
   );
 }

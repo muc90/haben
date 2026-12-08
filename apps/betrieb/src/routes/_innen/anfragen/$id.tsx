@@ -6,6 +6,7 @@ import { FotoLinkKarte, type NeuerLink } from "../../../components/anfragen/Foto
 import { Kontakt } from "../../../components/anfragen/Kontakt.tsx";
 import { Notiz } from "../../../components/anfragen/Notiz.tsx";
 import { StatusAktionen } from "../../../components/anfragen/StatusAktionen.tsx";
+import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { KANAL_TEXT } from "../../../lib/anfrage.ts";
 import { STATUS_TEXT } from "../../../lib/anfrage-seite.ts";
@@ -26,7 +27,17 @@ export const Route = createFileRoute("/_innen/anfragen/$id")({
     return anfrage;
   },
   head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.name ?? "Anfrage"} · Betrieb` }] }),
-  notFoundComponent: () => <p>Diese Anfrage gibt es nicht.</p>,
+  notFoundComponent: () => (
+    <InnenNichtGefunden
+      titel="Anfrage nicht gefunden"
+      text="Diese Anfrage gibt es nicht, oder sie wurde gelöscht."
+      zurueck={
+        <Link to="/eingang" className="btn">
+          Zum Eingang
+        </Link>
+      }
+    />
+  ),
   component: AnfrageSeite,
 });
 

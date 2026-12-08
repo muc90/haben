@@ -146,15 +146,21 @@ describe("Dateien, Kundenadresse und Mail", () => {
 
   it("nimmt tls und Port 465 als Standard, starttls mit 587", () => {
     expect(parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "smtp.example.org" })).toMatchObject({ smtp: { port: 465, sicherheit: "tls" } });
-    expect(parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "smtp.example.org", BETRIEB_SMTP_SICHERHEIT: "starttls" })).toMatchObject({ smtp: { port: 587 } });
+    expect(parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "smtp.example.org", BETRIEB_SMTP_SICHERHEIT: "starttls" })).toMatchObject({
+      smtp: { port: 587 },
+    });
   });
 
   it("lässt keine Verschlüsselung nur bei mailpit und localhost zu", () => {
-    expect(() => parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "smtp.example.org", BETRIEB_SMTP_SICHERHEIT: "keine" })).toThrow(/BETRIEB_SMTP_SICHERHEIT/);
+    expect(() => parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "smtp.example.org", BETRIEB_SMTP_SICHERHEIT: "keine" })).toThrow(
+      /BETRIEB_SMTP_SICHERHEIT/,
+    );
     expect(parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "mailpit", BETRIEB_SMTP_PORT: "1025", BETRIEB_SMTP_SICHERHEIT: "keine" })).toMatchObject({
       smtp: { host: "mailpit", port: 1025, sicherheit: "keine" },
     });
-    expect(parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "localhost", BETRIEB_SMTP_SICHERHEIT: "keine" })).toMatchObject({ smtp: { sicherheit: "keine" } });
+    expect(parseEnv({ ...innen, ...ABSENDER, BETRIEB_SMTP_HOST: "localhost", BETRIEB_SMTP_SICHERHEIT: "keine" })).toMatchObject({
+      smtp: { sicherheit: "keine" },
+    });
   });
 
   it("weist ungültige Sicherheit und ungültigen Port ab", () => {

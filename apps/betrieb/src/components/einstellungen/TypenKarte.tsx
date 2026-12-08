@@ -54,7 +54,11 @@ function TypZeile(props: { typ: LeistungTyp; speichern: Speichern }) {
               onBlur={beimVerlassen}
             />
           </MitEinheit>
-          {preisCent === null ? <small role="alert">Bitte einen Betrag wie 4,50 eingeben</small> : null}
+          {preisCent === null ? (
+            <small className="feld-fehler" role="alert">
+              Bitte einen Betrag wie 4,50 eingeben
+            </small>
+          ) : null}
         </div>
       </td>
       <td data-label="Minuten je 10" className="typ-feld">
@@ -69,7 +73,11 @@ function TypZeile(props: { typ: LeistungTyp; speichern: Speichern }) {
               onBlur={beimVerlassen}
             />
           </MitEinheit>
-          {minutenWert === null ? <small role="alert">Bitte eine ganze Zahl ab 0 eingeben</small> : null}
+          {minutenWert === null ? (
+            <small className="feld-fehler" role="alert">
+              Bitte eine ganze Zahl ab 0 eingeben
+            </small>
+          ) : null}
         </div>
       </td>
       <td data-label="Aktiv" className="typ-aktiv">
