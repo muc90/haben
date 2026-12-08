@@ -37,6 +37,8 @@ export const TOKEN_SCOPES = [
   "rechnungen:vorlagen-bearbeiten",
   "angebote:lesen",
   "angebote:entwuerfe",
+  "angebote:festschreiben", // Tectovia-Fork, siehe tectovia/FORK-AENDERUNGEN.md
+  "angebote:antwort", // Tectovia-Fork
   "auftragsbestaetigungen:lesen",
   "auftragsbestaetigungen:anlegen",
   "belege:lesen",
@@ -62,6 +64,8 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "rechnungen:vorlagen-bearbeiten": "API: Pausierte Vorlagen ändern und Vorlagen ohne erzeugte Rechnungen löschen",
   "angebote:lesen": "API: Angebote und Entwürfe lesen",
   "angebote:entwuerfe": "API: Angebote lesen, Entwürfe anlegen, ändern und löschen",
+  "angebote:festschreiben": "API: Angebotsentwürfe aus der API festschreiben",
+  "angebote:antwort": "API: Antwort des Kunden auf ein Angebot festhalten",
   "auftragsbestaetigungen:lesen": "API: Auftragsbestätigungen und ihre PDFs lesen",
   "auftragsbestaetigungen:anlegen": "API: Auftragsbestätigungen festschreiben und lesen",
   "belege:lesen": "API: Belege lesen",
@@ -79,6 +83,8 @@ const IMPLIED: Partial<Record<TokenScope, TokenScope>> = {
   "rechnungen:entwuerfe": "rechnungen:lesen",
   "rechnungen:festschreiben": "rechnungen:lesen",
   "angebote:entwuerfe": "angebote:lesen",
+  "angebote:festschreiben": "angebote:lesen",
+  "angebote:antwort": "angebote:lesen",
   "auftragsbestaetigungen:anlegen": "auftragsbestaetigungen:lesen",
   "belege:anlegen": "belege:lesen",
   "artikel:schreiben": "artikel:lesen",

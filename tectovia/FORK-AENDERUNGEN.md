@@ -5,3 +5,4 @@ eingebunden werden müssen. Bei Konflikten nach einem Update aus dem Original-Pr
 
 | Datei | Änderung | Grund | Seit |
 | --- | --- | --- | --- |
+| `apps/web/src/server/modules/mcp/tokens.ts` | Rechte `angebote:festschreiben` und `angebote:antwort` in `TOKEN_SCOPES`, `TOKEN_SCOPE_LABELS` und `IMPLIED` (je zwei Zeilen) | Betrieb schreibt Angebote fest und hält die Online-Annahme fest | 2026-12-08 |
