@@ -4,6 +4,7 @@ import { APIError, betterAuth, type GenericEndpointContext } from "better-auth";
 import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { limitAuthBody } from "./body-limit.ts";
 import { CLIENT_IP_HEADER, mitClientIp } from "./client-ip.ts";
 import { db, schema } from "./db/index.ts";
 import { env } from "./env.ts";
@@ -88,7 +89,8 @@ const textAntwort = (status: number, text: string) => new Response(text, { statu
  */
 export async function handleAuth(original: Request): Promise<Response> {
   try {
-    const request = mitClientIp(original);
+    const request = await limitAuthBody(mitClientIp(original));
+    if (!request) return textAntwort(413, "Anfrage zu groß");
     const anlegen = request.method === "POST" && new URL(request.url).pathname.replace(/\/+$/, "") === "/api/auth/sign-up/email";
     const antwort = await auth().handler(request);
     if (anlegen && antwort.status === 422 && (await eingerichtet())) return Response.json({ message: BEREITS_EINGERICHTET }, { status: 403 });

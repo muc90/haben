@@ -101,6 +101,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anmeldung des Inhabers", () => 
     expect(await sitzung(new Request(BASIS, { headers: { cookie } }))).toEqual({ userId: expect.any(String) });
   });
 
+  it("lehnt zu große Bodys an /api/auth mit 413 ab", async () => {
+    const gross = { email: "inhaber@example.de", password: "x".repeat(70 * 1024) };
+    expect((await handleAuth(anfrage("/sign-in/email", gross))).status).toBe(413);
+  });
+
   it("Server Function hinter inhaberMiddleware: ohne Cookie 401, mit Cookie 200", async () => {
     expect(await serverFunction(new Headers())).toBe(401);
     expect(await serverFunction(new Headers({ cookie: "better-auth.session_token=erfunden" }))).toBe(401);
