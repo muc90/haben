@@ -330,14 +330,23 @@ Die Technik hat der Inhaber dem Bauenden überlassen. Folgende Entscheidungen ha
 - **Ort:** `apps/betrieb` im Haben-Fork, eigener Container, eigene Postgres-Datenbank, in derselben `compose.yml`.
 - **Zwei Teile von Betrieb** (gleicher Code, zwei getrennte Container): der **Kundenteil** (öffentlich, nur Seiten hinter
   persönlichen Links und der Formular-Endpunkt, **ohne** Haben-Token, ohne Zugriff auf fremde Kunden) und der
-  **Innenteil** (privat, alle übrigen Funktionen und die Verbindung zu Haben). Der Innenteil holt Annahmen,
-  Bestätigungen und Fotos beim Kundenteil ab und erledigt die Aufrufe an Haben. *(Entscheidung des Bauenden)*
+  **Innenteil** (privat, alle übrigen Funktionen und die Verbindung zu Haben). Getrennt über die Datenbank: Beide
+  nutzen dieselbe Datenbank von Betrieb, der Kundenteil aber mit einer Rolle, die nur das Schema `kunde` sieht (Links,
+  hochgeladene Fotos, Annahmen, Bestätigungen). Der Innenteil liest von dort und erledigt die Aufrufe an Haben.
+  *(Entscheidung des Bauenden, 08.12.2026 präzisiert im Plan für Phase 2)*
 - Der Innenteil ist in Haben über „Eigene Seiten“ eingebunden. Weil der Rahmen in Haben eingeschränkt ist und Passkeys
   darin vermutlich nicht funktionieren, öffnet der Menüeintrag Betrieb **in einem neuen Tab**. Vom Entwurf in Betrieb
   führt ein Link direkt zum Entwurf in Haben und zurück.
 - **Anmeldung:** ein Konto (Inhaber) mit Passkey. SSO erst mit dem ersten Mitarbeiter.
 - **Kundenseiten:** öffentlich, nur über zufällige, nicht erratbare Token pro Zweck, mit Ablaufdatum. Begrenzung von
   Anfragen und Uploads, Spam-Schutz am Website-Formular (die Website nutzt bereits Turnstile).
+- **Persönliche Links (vom Inhaber am 08.12.2026 bestätigt):** 32 zufällige Bytes (base64url, 43 Zeichen), gespeichert nur
+  als SHA-256; ein Link je Zweck; nach Erledigung nur noch Ansicht des Ergebnisses; in Betrieb sperrbar; `noindex`,
+  `Referrer-Policy: no-referrer`; Begrenzung der Fehlversuche je IP. Gültigkeit als Einstellung mit den Startwerten:
+  Fotos 30 Tage, Angebot bis „Gültig bis“, Nachtrag und Abnahme 14 Tage, Termin neu wählen bis zum ersten möglichen
+  Termin. Kein zusätzlicher E-Mail-Code in Version 1.
+- **Anmeldung des Inhabers:** Haben und Betrieb haben je eine eigene Passkey-Anmeldung mit langer Sitzung (30 Tage je
+  Gerät) und verlinken sich gegenseitig; gemeinsame Anmeldung (SSO) erst mit dem ersten Mitarbeiter.
 - **Fotos:** auf dem Server verkleinert und ohne Standortdaten (EXIF) gespeichert, im Dateispeicher von Betrieb, im
   Backup enthalten.
 - **Haben-Anbindung:** eine Zwischenschicht (`src/haben/`), erzeugt aus `/api/v1/openapi.json`. Das Token liegt nur

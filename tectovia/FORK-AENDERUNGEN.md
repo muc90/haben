@@ -8,6 +8,8 @@ eingebunden werden müssen. Bei Konflikten nach einem Update aus dem Original-Pr
 | `apps/web/src/server/modules/mcp/tokens.ts` | Rechte `angebote:festschreiben` und `angebote:antwort` in `TOKEN_SCOPES`, `TOKEN_SCOPE_LABELS` und `IMPLIED` (je zwei Zeilen) | Betrieb schreibt Angebote fest und hält die Online-Annahme fest | 2026-12-08 |
 | `apps/web/src/server/modules/api/routes.ts` | Import und `...TECTOVIA_QUOTE_ROUTES` nach `...QUOTE_INVOICE_ROUTES` (zwei Zeilen) | Bindet `tectovia-angebote.ts` ein | 2026-12-08 |
 | `apps/web/src/server/modules/api/api.test.ts` | Der OpenAPI-Test filtert die Tectovia-Pfade aus der Liste aller Pfade (ein Ausdruck vor `.sort()`) | Unsere Pfade prüft `tectovia-angebote.test.ts`; so entstehen keine Konflikte, wenn das Original-Projekt neue Pfade in die Liste einträgt | 2026-12-08 |
+| `compose.override.yml` (neue Datei im Hauptordner) | Dienste `betrieb-innen` und `betrieb-kunde`, Volume `node_modules_betrieb` (auch für `app`), `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=app` am Dienst `app` | Dev-Umgebung von Betrieb; Docker Compose liest die Datei von selbst | 2026-12-08 |
+| `bun.lock` | Eintrag für den neuen Workspace `apps/betrieb` | Neuer Workspace; Konflikte löst `bun install` | 2026-12-08 |
 
 ## Eigene Dateien (ohne Konfliktgefahr)
 
@@ -15,4 +17,6 @@ eingebunden werden müssen. Bei Konflikten nach einem Update aus dem Original-Pr
 - `apps/web/src/server/modules/api/tectovia-angebote.test.ts`: Tests beider Endpunkte und ihrer OpenAPI-Beschreibung
 - `apps/web/src/server/modules/api/tectovia-vertrag.test.ts`: Vertragstests für alles, was Betrieb von der API braucht
 - `apps/web/src/server/modules/mcp/tectovia-rechte.test.ts`: Tests der zwei Rechte
+- `apps/betrieb/`: die App Betrieb (Workspace `@tectovia/betrieb`); README mit Start, Rollen, Migrationen, Token-Rechten und Einbindung in Haben
+- `apps/betrieb/haben-api/`: aus der laufenden Haben-Instanz erzeugte Typen (`haben:typen`), nach einem Update neu erzeugen
 - `tectovia/`: Dokumente des Forks

@@ -1,0 +1,80 @@
+// Rahmen des Innenteils nach apps/web/src/routes/_app.tsx (Haben): Navigation links, am Handy oben mit „Menü“
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { uebernehmeNavZustand } from "../lib/nav-rail.ts";
+import { uebernehmeModus } from "../lib/theme.ts";
+import { saveNavCollapsed, useEingeklappt, useEinklappKuerzel, useFlyoutZustand, useMobileMenuEscape, useNavTipEscape } from "../lib/navigation-zustand.ts";
+import { Icon } from "./Icon.tsx";
+import { NavVarianten, symbolWechseln } from "./NavLeiste.tsx";
+import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
+
+/**
+ * Feste Seitenleiste am Desktop (über 860 px, auf 64 px einklappbar mit Strg+B), Leiste oben mit dem Knopf „Menü“ bis 860 px.
+ * habenUrl ist die Adresse von Haben im Browser; ohne sie gibt es keinen Link „Zu Haben“.
+ */
+export function InnenRahmen(props: {
+  children?: ReactNode;
+  habenUrl?: string;
+  pfad: string;
+  /** Suchparameter `bereich` der Einstellungen */
+  bereich?: string;
+  onAbmelden: () => void;
+  abmeldenBusy?: boolean;
+  verweis?: VerweisKomponente;
+}) {
+  const Verweis = props.verweis ?? EinfacherVerweis;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const eingeklappt = useEingeklappt();
+  const flyouts = useFlyoutZustand(eingeklappt);
+  // Das Skript im <head> läuft nur beim Laden der Seite; nach einer Navigation im Browser (etwa der Anmeldung) übernimmt das hier den Zustand
+  useEffect(() => {
+    uebernehmeNavZustand();
+    uebernehmeModus();
+  }, []);
+  useNavTipEscape();
+  useEinklappKuerzel();
+  useMobileMenuEscape(menuOpen, () => setMenuOpen(false), toggle);
+
+  return (
+    <div className="shell">
+      <a href="#inhalt" className="skip-link">
+        Zum Inhalt springen
+      </a>
+      <nav className={`nav${menuOpen ? " open" : ""}`} aria-label="Hauptnavigation" onKeyDown={symbolWechseln}>
+        <Verweis to="/" className="brand nav-tip-anker">
+          <span className="brand-mark" aria-hidden="true">
+            B
+          </span>
+          <span className="brand-text">Betrieb</span>
+        </Verweis>
+        <button
+          type="button"
+          ref={toggle}
+          className="nav-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="hauptmenue"
+          onClick={() => setMenuOpen((offen) => !offen)}
+        >
+          <Icon name={menuOpen ? "close" : "menu"} /> Menü
+        </button>
+        {/* Am Handy schließt ein Klick auf einen Link das Menü */}
+        <div className="nav-body" id="hauptmenue" onClick={(event) => (event.target as HTMLElement).closest("a") && setMenuOpen(false)}>
+          <NavVarianten
+            pfad={props.pfad}
+            bereich={props.bereich}
+            {...flyouts}
+            eingeklappt={eingeklappt}
+            onToggleCollapse={() => saveNavCollapsed(!eingeklappt)}
+            onAbmelden={props.onAbmelden}
+            abmeldenBusy={props.abmeldenBusy}
+            habenUrl={props.habenUrl}
+            Verweis={Verweis}
+          />
+        </div>
+      </nav>
+      <main className="main" id="inhalt" tabIndex={-1}>
+        {props.children}
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,70 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { Bereiche, bereichAus } from "./bereiche.tsx";
+import { LeistungenTabelle, type TabellenLeistung, grundpreisText } from "./leistungen-tabelle.tsx";
+
+const leistung = (extra: Partial<TabellenLeistung> = {}): TabellenLeistung => ({
+  id: "1",
+  schluessel: "fenster",
+  name: "Fensterreinigung",
+  aktiv: true,
+  habenArtikelId: "a1",
+  artikel: { id: "a1", number: "A-1", description: "Fensterreinigung", unit: "m²", unitPrice: 450, priceIncludesTax: false } as TabellenLeistung["artikel"],
+  mindestpreisCent: 8000,
+  minutenJe10Einheiten: 12,
+  erinnerungMonate: 6,
+  ...extra,
+});
+
+describe("Bereiche", () => {
+  it("zeigt die drei Bereiche mit Untertext und markiert den aktiven", () => {
+    const html = renderToStaticMarkup(createElement(Bereiche, { bereich: "anfahrt" }, "Inhalt"));
+    for (const name of ["Verbindung", "Leistungen", "Anfahrt"]) expect(html).toContain(`<span class="einst-name">${name}</span>`);
+    expect(html).toContain("Startort, Kilometer, Pauschale");
+    expect(html).toMatch(/<a href="\/einstellungen\?bereich=anfahrt" aria-current="page">/);
+    expect(html.match(/aria-current/g)).toHaveLength(1);
+    expect(html).toContain('data-ansicht="bereich"');
+  });
+
+  it("ohne ?bereich: Leistungen ist Standard, Listenansicht fürs Handy mit Zurück-Link im Bereich", () => {
+    const html = renderToStaticMarkup(createElement(Bereiche, { bereich: undefined }, "Inhalt"));
+    expect(html).toMatch(/href="\/einstellungen\?bereich=leistungen" aria-current="page"/);
+    expect(html).toContain('data-ansicht="liste"');
+    expect(html).toContain("‹ Einstellungen");
+  });
+
+  it("kennt nur die drei Bereiche", () => {
+    expect(bereichAus("anfahrt")).toBe("anfahrt");
+    expect(bereichAus("quatsch")).toBeUndefined();
+  });
+});
+
+describe("LeistungenTabelle", () => {
+  const html = renderToStaticMarkup(
+    createElement(LeistungenTabelle, {
+      leistungen: [leistung(), leistung({ id: "2", schluessel: "x", artikel: null, habenArtikelId: null, erinnerungMonate: null })],
+    }),
+  );
+
+  it("hat die Spaltenköpfe", () => {
+    for (const kopf of ["Leistung", "Artikel in Haben", "Grundpreis", "Mindestpreis", "Zeit je 10 Einheiten", "Erinnerung"])
+      expect(html).toContain(`>${kopf}</th>`);
+  });
+
+  it("zeigt Preise rechtsbündig mit Beschriftung für die gestapelte Ansicht", () => {
+    expect(html).toContain('<td data-label="Grundpreis" class="num">4,50 €/m²</td>');
+    expect(html).toContain('<td data-label="Mindestpreis" class="num">80,00 €</td>');
+    expect(html).toContain("12 Min.");
+    expect(html).toContain("6 Monate");
+    expect(renderToStaticMarkup(createElement(LeistungenTabelle, { leistungen: [leistung({ erinnerungMonate: 1 })] }))).toContain("1 Monat<");
+    expect(html).toContain('href="/einstellungen/leistungen/fenster"');
+  });
+
+  it("zeigt ohne Artikel oder bei Haben-Fehler einen Strich", () => {
+    expect(grundpreisText(leistung({ artikel: null }))).toBe("–");
+    // Der Grund steht einmal über der Tabelle, nicht in der Zahlenspalte
+    expect(grundpreisText(leistung({ artikel: "token_ungueltig" }))).toBe("–");
+    expect(grundpreisText(leistung({ artikel: "nicht_erreichbar" }))).toBe("–");
+  });
+});

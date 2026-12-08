@@ -1,0 +1,48 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796733985593,
+      "tag": "0000_schemata",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796733985892,
+      "tag": "0001_rechte",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796734193959,
+      "tag": "0002_rechte_knapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796734757330,
+      "tag": "0003_anmeldung",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796737055166,
+      "tag": "0004_einstellungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796737060939,
+      "tag": "0005_einstellungen_startdaten",
+      "breakpoints": true
+    }
+  ]
+}

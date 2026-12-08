@@ -1,0 +1,87 @@
+# Fork Tectovia: Betrieb (apps/betrieb) für die Entwicklung. Docker Compose liest diese Datei zusammen mit compose.yml.
+#
+#   docker compose up -d betrieb-innen betrieb-kunde
+#   Innenteil  http://localhost:3100/gesund
+#   Kundenteil http://localhost:3101/gesund
+#
+# Dieselbe Quelle und dasselbe Dev-Image wie `app`, aber ein eigener Start (apps/betrieb/dev-start.sh): Nicht start.sh, das
+# Haben migriert und startet, sondern bun install und der Dev-Server von Betrieb. Die Datenbank `betrieb` liegt auf dem
+# Dienst `db` (siehe apps/betrieb/README.md).
+name: haben-dev
+
+x-betrieb: &betrieb
+  build:
+    context: deploy/dev
+    dockerfile: Containerfile
+    args:
+      UID: ${HABEN_DEV_UID:-1000}
+      GID: ${HABEN_DEV_GID:-1000}
+  entrypoint: ["sh", "/app/apps/betrieb/dev-start.sh"]
+  volumes:
+    - .:/app
+    - node_modules:/app/node_modules
+    - node_modules_web:/app/apps/web/node_modules
+    - node_modules_betrieb:/app/apps/betrieb/node_modules
+    - node_modules_elster_helfer:/app/apps/elster-helfer/node_modules
+    - node_modules_firmenportal:/app/apps/firmenportal/node_modules
+    - node_modules_core:/app/packages/core/node_modules
+    - node_modules_dokumente:/app/packages/dokumente/node_modules
+    - node_modules_elster:/app/packages/elster/node_modules
+    - node_modules_import:/app/packages/import/node_modules
+    - cache:/home/bun/.cache
+
+services:
+  # Auch Haben braucht das Volume, sonst legt bun install dort node_modules im Projektordner an
+  app:
+    volumes:
+      - node_modules_betrieb:/app/apps/betrieb/node_modules
+    environment:
+      # Haben (Vite) lehnt sonst Anfragen mit dem Hostnamen `app` ab (403), also auch die von Betrieb; siehe docs/entwicklung.md
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: app
+
+  betrieb-innen:
+    <<: *betrieb
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: apps/betrieb/.env
+        required: false
+    environment:
+      BETRIEB_TEIL: innen
+      BETRIEB_PORT: "3100"
+      # Nur dieser Dienst führt bun install aus
+      BETRIEB_INSTALL: "1"
+      BETRIEB_DATABASE_URL: postgres://betrieb_innen:betrieb@db:5432/betrieb
+      BETRIEB_AUTH_URL: http://localhost:3100
+      # Nur für die Entwicklung; mindestens 32 Zeichen
+      BETRIEB_AUTH_SECRET: ${BETRIEB_AUTH_SECRET:-entwicklung-nur-lokal-0123456789abcdef}
+      HABEN_API_URL: http://app:3000
+      # Adresse von Haben im Browser (HABEN_API_URL gilt nur im Compose-Netz); für den Link „Zu Haben“
+      HABEN_OEFFENTLICHE_URL: http://localhost:3000
+    ports:
+      - "127.0.0.1:3100:3100"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3100/gesund').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 3s
+      retries: 100
+
+  betrieb-kunde:
+    <<: *betrieb
+    # Wartet auf den Innenteil, der installiert; zwei Installationen gleichzeitig würden sich in den Volumes stören
+    depends_on:
+      db:
+        condition: service_healthy
+      betrieb-innen:
+        condition: service_healthy
+    # Bewusst ohne env_file, HABEN_API_TOKEN und BETRIEB_AUTH_SECRET: Mit ihnen startet der Kundenteil nicht
+    environment:
+      BETRIEB_TEIL: kunde
+      BETRIEB_PORT: "3101"
+      BETRIEB_DATABASE_URL: postgres://betrieb_kunde:betrieb@db:5432/betrieb
+      BETRIEB_AUTH_URL: http://localhost:3101
+    ports:
+      - "127.0.0.1:3101:3101"
+
+volumes:
+  node_modules_betrieb:
