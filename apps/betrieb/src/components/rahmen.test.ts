@@ -50,7 +50,7 @@ describe("InnenRahmen", () => {
     }
   });
 
-  it("zeigt die Gruppe ausgeklappt als Zeile mit Symbol, Name und Pfeil; offen, wenn sie die aktuelle Seite enthält", () => {
+  it("zeigt die Gruppe ausgeklappt als Zeile mit Symbol, Name und Pfeil; offen, wenn sie die aktuelle Seite enthält (gewollte Abweichung von Haben)", () => {
     expect(voll).toMatch(
       /<button type="button" class="nav-link nav-gruppe-knopf" aria-expanded="true"[^>]*><svg[^>]*data-icon="settings".*?nav-gruppe-text">Einstellungen<\/span><svg[^>]*data-icon="chevron-down"/,
     );
@@ -60,7 +60,9 @@ describe("InnenRahmen", () => {
   });
 
   it("hat die Darstellung (System, Hell, Dunkel) ausgeklappt als Knopf und eingeklappt als Flyout", () => {
-    expect(voll).toContain("Darstellung · System");
+    expect(voll).toMatch(/class="nav-theme-label">Darstellung<\/span>/);
+    expect(voll).toMatch(/class="modus-text">System<\/span>/);
+    expect(voll).not.toContain("Darstellung ·");
     expect(voll).toMatch(/nav-theme-knopf" aria-expanded="false"/);
     expect(rail).toMatch(/aria-label="Darstellung"[^>]*>/);
     expect(rail).toContain('role="listbox"');

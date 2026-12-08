@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -78,6 +79,24 @@ describe("Felder mit Einheit", () => {
     );
     expect(html(createElement(ZahlFeld, { label: "Zeit", wert: 12, onChange: () => {}, einheit: "Min." }))).toContain(">Min.<");
     expect(html(createElement(MitEinheit, {}, createElement("input")))).toBe("<input/>");
+  });
+});
+
+describe("Einheit im Feld (CSS-Vertrag)", () => {
+  const css = readFileSync(new URL("../../styles/innen.css", import.meta.url), "utf8");
+  const regel = (selektor: string) => new RegExp(`${selektor.replace(/[.[\]]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+
+  it("legt die Einheit neben den Wert im Fluss, nie darüber (Wert bleibt auch bei langen Zahlen lesbar)", () => {
+    expect(regel(".mit-einheit")).toContain("display: flex");
+    expect(regel(".mit-einheit .einheit")).not.toContain("position: absolute");
+    expect(regel(".mit-einheit .einheit")).toContain("white-space: nowrap");
+    // Das Feld darin schrumpft (min-width: 0) statt die Einheit zu überdecken, und steht rahmenlos im Rahmen des Umschlags
+    expect(css).toMatch(/\.feld \.mit-einheit > input[^{]*\{[^}]*min-width: 0[^}]*border: 0/s);
+  });
+
+  it("zeigt die Einheit hinter dem Feld im Markup", () => {
+    const h = html(createElement(EuroFeld, { label: "Mindestpreis", cent: 1234567, onChange: () => {}, einheit: "€" }));
+    expect(h).toMatch(/<span class="mit-einheit"><input[^>]*value="12345,67"[^>]*\/><span class="einheit" aria-hidden="true">€<\/span><\/span>/);
   });
 });
 

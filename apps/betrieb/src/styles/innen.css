@@ -242,9 +242,12 @@ h1 { font-size: 24px; line-height: 32px; }
 .fakten dd { margin: 0; font-weight: 500; }
 .feld-gitter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 480px) { .feld-gitter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.mit-einheit { position: relative; display: flex; align-items: center; }
-.mit-einheit input { flex: 1; min-width: 0; padding-right: 64px; text-align: right; font-variant-numeric: tabular-nums; }
-.mit-einheit .einheit { position: absolute; right: 12px; color: var(--muted); pointer-events: none; }
+/* Einheit hinter dem Wert im selben Rahmen, im Fluss und nicht darüber gelegt: Der Wert bleibt auch bei langen Zahlen und schmalen Feldern sichtbar */
+.mit-einheit { display: flex; align-items: center; min-width: 0; min-height: var(--control-h); border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); }
+.mit-einheit:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mit-einheit:has(input[aria-invalid="true"]) { border-color: var(--danger-ink); }
+.feld .mit-einheit > input:not([type="checkbox"], [type="radio"]) { flex: 1 1 0; min-width: 0; min-height: calc(var(--control-h) - 2px); padding: 0 8px 0 12px; border: 0; outline: none; background: transparent; text-align: right; font-variant-numeric: tabular-nums; }
+.mit-einheit .einheit { flex: none; padding-right: 12px; color: var(--muted); white-space: nowrap; }
 .feld small { font-size: 12px; font-weight: 400; }
 .feld-hinweis { margin: 0; }
 

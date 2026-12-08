@@ -107,7 +107,10 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Gruppe der ausgeklappten Leiste als Zeile: Symbol, Name, Pfeil; der Pfeil dreht sich beim Aufklappen (wie „Firma wechseln“ in Haben) */
 .nav-gruppe-knopf { min-height: 36px; }
-.nav-gruppe-text, .modus-text { flex: 1; min-width: 0; }
+.nav-gruppe-text { flex: 1; min-width: 0; }
+/* Die Navigation trennt keine Wörter */
+.nav, .nav * { hyphens: none; }
+.modus-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-gruppe-knopf > svg:last-child { transition: transform var(--fade); }
 .nav-gruppe-knopf[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
 .nav-gruppe-knopf[aria-expanded="true"] { color: var(--nav-ink-strong); }
@@ -118,5 +121,6 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 .nav-gruppe-links .nav-link { min-height: 36px; padding-left: 44px; }
 .nav-theme { display: flex; flex-direction: column; gap: 2px; }
 .nav-theme-knopf[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.nav-theme-label { padding: 0 12px; font-size: 12px; font-weight: 500; color: var(--nav-ink); opacity: 0.7; }
 .modus-liste { display: flex; flex-direction: column; gap: 2px; }
 .modus-liste .nav-link[aria-selected="true"] { color: var(--nav-ink-strong); }

@@ -43,7 +43,7 @@ export function ModusListe(props: { modus: ModeId; onWahl: (modus: ModeId) => vo
   );
 }
 
-/** Knopf „Darstellung · System“, der die Liste im Fluss aufklappt; Esc und Klick daneben schließen, der Fokus kehrt zum Knopf zurück */
+/** Beschriftung „Darstellung“ über einem Knopf mit dem Modus, der die Liste im Fluss aufklappt; Esc und Klick daneben schließen, der Fokus kehrt zum Knopf zurück */
 export function ThemeWahl() {
   const modus = useSyncExternalStore(subscribeMode, readMode, () => DEFAULT_MODE);
   const [offen, setOffen] = useState(false);
@@ -71,16 +71,23 @@ export function ThemeWahl() {
   };
   return (
     <div ref={wurzel} className="nav-theme">
+      {/* Wie in Haben: „Darstellung“ als Beschriftung über dem Feld, das den gewählten Modus zeigt */}
+      <span id={`${listeId}-label`} className="nav-theme-label">
+        Darstellung
+      </span>
       <button
         ref={knopf}
         type="button"
         className="nav-link nav-foot-link nav-theme-knopf"
         aria-expanded={offen}
         aria-controls={listeId}
+        aria-labelledby={`${listeId}-label ${listeId}-wert`}
         onClick={() => setOffen(!offen)}
       >
         <Icon name={MODE_ICON[modus]} />
-        <span className="modus-text">Darstellung · {MODES.find((m) => m.id === modus)?.label}</span>
+        <span id={`${listeId}-wert`} className="modus-text">
+          {MODES.find((m) => m.id === modus)?.label}
+        </span>
         <Icon name="chevron-down" />
       </button>
       <div id={listeId} hidden={!offen}>
