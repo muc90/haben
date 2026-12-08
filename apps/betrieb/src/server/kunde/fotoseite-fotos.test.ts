@@ -156,6 +156,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Seite: Fotos", { timeout: 
       await hochladen(u.tokenB);
     });
 
+    it("80 Fotos je Anfrage zählen Kunde und Inhaber zusammen: 79 vom Inhaber, eins vom Kunden geht, das nächste nicht", async () => {
+      for (let i = 0; i < 79; i++) {
+        const id = crypto.randomUUID();
+        await u.admin`insert into kunde.foto (id, anfrage_id, schritt, datei, breite, hoehe, bytes, quelle)
+          values (${id}, ${ANFRAGE_A}, 'hausseiten', ${`fotos/${ANFRAGE_A}/${id}.jpg`}, 1, 1, 1, 'inhaber')`;
+      }
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg())).toMatchObject({ ok: true });
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg())).toMatchObject({ ok: false, status: 409 });
+      expect(await zeilen(ANFRAGE_A)).toHaveLength(80);
+      expect(await u.dateienListe()).toHaveLength(1);
+    });
+
     it("lässt parallel höchstens 80 Fotos zu", async () => {
       for (let i = 0; i < 78; i++) {
         const id = crypto.randomUUID();

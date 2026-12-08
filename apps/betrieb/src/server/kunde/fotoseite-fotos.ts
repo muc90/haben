@@ -1,16 +1,16 @@
-/** Fotos der Foto-Seite: Hochladen, Löschen, Anzeigen. Immer über die anfrage_id des Links und nur Fotos mit quelle = 'kunde'. */
-import { and, count, eq } from "drizzle-orm";
+/** Fotos der Foto-Seite: Hochladen, Löschen, Anzeigen. Immer über die anfrage_id des Links; zeigen und löschen nur Fotos mit quelle = 'kunde', die Grenze von 80 zählt alle. */
+import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { foto } from "../db/schema.ts";
 import { fotoDatei, fotoEntfernen, fotoLesen, fotoSpeichern, istUuid } from "../fotos/ablage.ts";
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { bildVerarbeiten } from "../fotos/bild.ts";
+import { grenzeErreicht, MAX_FOTOS_JE_ANFRAGE } from "../fotos/grenze.ts";
 import { type Drossel, drossel, type PlaetzeJeSchluessel, plaetzeJeSchluessel, VOLL } from "../fotos/drossel.ts";
 import { benutzt, type Ergebnis, type FotoUmgebung, fehler, linkFuer, NICHT_GEFUNDEN, unterSperre } from "./fotoseite.ts";
 
 /** Größte Datei vor dem Verkleinern */
 export const MAX_FOTO_BYTES = 20 * 1024 * 1024;
-export const MAX_FOTOS = 80;
 
 const ZU_GROSS = "Dieses Foto ist zu groß. Bitte wählen Sie ein Foto mit höchstens 20 MB.";
 const UPLOAD_FENSTER_S = 600;
@@ -41,15 +41,8 @@ export type UploadOptionen = { gleichzeitigJeLink?: PlaetzeJeSchluessel; uploads
 /** Liest den Body: null = zu groß, "zeit" = zu langsam (Stillstand oder Gesamtzeit) */
 export type BodyLeser = () => Promise<Uint8Array | null | "zeit">;
 
-const ZU_VIELE = `Sie haben bereits ${MAX_FOTOS} Fotos hochgeladen. Mehr sind nicht möglich; bitte löschen Sie zuerst ein Foto.`;
-
-async function anzahlFotos(db: Db, anfrageId: string): Promise<number> {
-  const [zeile] = await db
-    .select({ anzahl: count() })
-    .from(foto)
-    .where(and(eq(foto.anfrageId, anfrageId), eq(foto.quelle, "kunde")));
-  return zeile?.anzahl ?? 0;
-}
+/** Die Grenze zählt auch Fotos des Inhabers (grenze.ts); löschen kann der Kunde nur seine eigenen */
+const ZU_VIELE = `Zu Ihrer Anfrage gibt es bereits ${MAX_FOTOS_JE_ANFRAGE} Fotos. Mehr sind nicht möglich; bitte löschen Sie zuerst eines Ihrer Fotos.`;
 
 export type Hochgeladen = { id: string; schritt: string; breite: number; hoehe: number };
 
@@ -77,7 +70,7 @@ export async function fotoHochladen(
   if (!l.ok) return l;
   const { anfrageId } = l.wert;
   if (!l.wert.schritte.some((s) => s.schluessel === schritt && s.fotos)) return fehler(400, "Zu diesem Schritt gehören keine Fotos.");
-  if ((await anzahlFotos(db, anfrageId)) >= MAX_FOTOS) return fehler(409, ZU_VIELE);
+  if (await grenzeErreicht(db, anfrageId)) return fehler(409, ZU_VIELE);
 
   const linkId = l.wert.id;
   if (!o.gleichzeitigJeLink.belegen(linkId)) return { ...fehler(429, NACHEINANDER), retryAfter: GLEICHZEITIG_S };
@@ -106,7 +99,7 @@ export async function fotoHochladen(
     ergebnis = await unterSperre(db, token, async (tx, gesperrt) => {
       // Der Link kann inzwischen ersetzt worden sein; die Datei liegt unter der Anfrage des ersten Lesens
       if (gesperrt.anfrageId !== anfrageId) return fehler(409, "Bitte laden Sie die Seite neu.");
-      if ((await anzahlFotos(tx, anfrageId)) >= MAX_FOTOS) return fehler(409, ZU_VIELE);
+      if (await grenzeErreicht(tx, anfrageId)) return fehler(409, ZU_VIELE);
       await tx.insert(foto).values({
         id,
         anfrageId,

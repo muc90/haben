@@ -1,20 +1,20 @@
 /**
  * Fotos, die der Inhaber selbst hochlädt (etwa bei der Besichtigung): dieselbe Verarbeitung wie im Kundenteil (bild.ts, ohne
- * Metadaten), mit quelle = 'inhaber'. Höchstens 80 Fotos je Anfrage, Kunde und Inhaber zusammen.
+ * Metadaten), mit quelle = 'inhaber'. Höchstens 80 Fotos je Anfrage, Kunde und Inhaber zusammen (grenze.ts).
  */
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { schritteFuer } from "../../lib/foto-schritte.ts";
 import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, foto, link } from "../db/schema.ts";
 import { fotoDatei, fotoEntfernen, fotoSpeichern, istUuid } from "../fotos/ablage.ts";
 import { bildVerarbeiten } from "../fotos/bild.ts";
+import { grenzeErreicht, MAX_FOTOS_JE_ANFRAGE } from "../fotos/grenze.ts";
 import { type Drossel, drossel, VOLL } from "../fotos/drossel.ts";
 import type { BodyLeser } from "../kunde/fotoseite-fotos.ts";
 import type { Ergebnis, FotoUmgebung } from "../kunde/fotoseite.ts";
 
 export const MAX_FOTO_BYTES = 20 * 1024 * 1024;
-export const MAX_FOTOS_JE_ANFRAGE = 80;
 
 const fehler = (status: 400 | 404 | 408 | 409 | 413 | 415 | 503, meldung: string): Ergebnis<never> => ({ ok: false, status, meldung });
 
@@ -36,11 +36,6 @@ const KEIN_FOTO = "Diese Datei ist kein Foto. Lade ein Foto als JPEG, PNG oder W
 const standard = { leser: drossel({ gleichzeitig: 2, maxWartend: 4 }), drossel: drossel({ gleichzeitig: 2, maxWartend: 8 }) };
 
 export type InhaberUploadOptionen = { leser?: Drossel; drossel?: Drossel };
-
-async function anzahlFotos(db: Db, anfrageId: string): Promise<number> {
-  const [zeile] = await db.select({ anzahl: count() }).from(foto).where(eq(foto.anfrageId, anfrageId));
-  return zeile?.anzahl ?? 0;
-}
 
 /**
  * `bytes` darf eine Lesefunktion sein: Die Route liest den Body erst, wenn Anfrage, Schritt und Anzahl stimmen (null = zu groß,
@@ -66,7 +61,7 @@ export async function inhaberFotoHochladen(
     if (l) return fehler(409, NICHT_JETZT);
   }
   if (!schritteFuer(a.leistungen as LeistungSchluessel[]).some((s) => s.schluessel === schritt && s.fotos)) return fehler(400, FALSCHER_SCHRITT);
-  if ((await anzahlFotos(db, anfrageId)) >= MAX_FOTOS_JE_ANFRAGE) return fehler(409, ZU_VIELE);
+  if (await grenzeErreicht(db, anfrageId)) return fehler(409, ZU_VIELE);
 
   const roh = await (optionen.leser ?? standard.leser).ausfuehren(async () => (typeof bytes === "function" ? bytes() : bytes));
   if (roh === VOLL) return fehler(503, BESCHAEFTIGT);
@@ -85,7 +80,7 @@ export async function inhaberFotoHochladen(
       const tx = roh as unknown as Db;
       // Dieselbe Sperre wie im Kundenteil (fotoseite.ts, unterSperre): Uploads derselben Anfrage zählen nacheinander
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`betrieb.anfrage.${anfrageId}`}, 0))`);
-      if ((await anzahlFotos(tx, anfrageId)) >= MAX_FOTOS_JE_ANFRAGE) return fehler(409, ZU_VIELE);
+      if (await grenzeErreicht(tx, anfrageId)) return fehler(409, ZU_VIELE);
       await tx.insert(foto).values({
         id,
         anfrageId,

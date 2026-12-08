@@ -119,6 +119,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Fotos des Inhabers und Datei-Ro
     expect(await dateienListe()).toEqual([]);
   });
 
+  it("79 Fotos vom Kunden: eins vom Inhaber geht, das nächste nicht", async () => {
+    const sql = testDb.sql("eigentuemer");
+    for (let i = 0; i < 79; i++) {
+      const id = crypto.randomUUID();
+      await sql`insert into kunde.foto (id, anfrage_id, schritt, datei, breite, hoehe, bytes, quelle) values (${id}, ${ID}, 'hausseiten', ${`fotos/${ID}/${id}.jpg`}, 1, 1, 1, 'kunde')`;
+    }
+    expect(await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg())).toMatchObject({ ok: true });
+    expect(await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg())).toMatchObject({ ok: false, status: 409 });
+    expect(await zeilen()).toHaveLength(80);
+  });
+
   it("Datei-Route: ohne Sitzung 401, sonst das JPEG mit privatem Cache", async () => {
     const e = await fotos.inhaberFotoHochladen(umg(), ID, "solar", await jpeg());
     if (!e.ok) throw new Error(e.meldung);
