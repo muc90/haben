@@ -23,6 +23,8 @@ describe("schritteFuer", () => {
     const fenster = schritteFuer(["fenster"]).find((s) => s.schluessel === "fenster");
     expect(fenster?.angaben).toHaveLength(9);
     expect(fenster?.angaben[0]).toEqual({ schluessel: "fenster.klein", name: "Fenster klein", hinweis: "z. B. Bad oder Keller", einheit: "stueck" });
+    expect(fenster?.fotoHinweis).toBe("Ein Foto je Fensterart, aus der Nähe");
+    expect(schritteFuer(["solar"]).every((s) => s.fotoHinweis === undefined)).toBe(true);
     expect(fenster?.angaben.filter((a) => a.einheit === "m2").map((a) => a.schluessel)).toEqual(["fenster.gelaender", "fenster.vordach", "fenster.sonstiges"]);
   });
 

@@ -103,4 +103,20 @@ describe("bildVerarbeiten", () => {
     expect(gross.byteLength).toBeLessThan(2_000_000);
     expect(await bildVerarbeiten(gross)).toEqual({ fehler: expect.any(String) });
   });
+
+  it("entfernt ein ICC-Profil (Display P3)", async () => {
+    const eingabe = await bild(40, 30).withIccProfile("p3").jpeg().toBuffer();
+    expect((await sharp(eingabe).metadata()).icc).toBeDefined();
+    const e = await bildVerarbeiten(eingabe);
+    if (istFehler(e)) throw new Error(e.fehler);
+    expect((await sharp(e.jpeg).metadata()).icc).toBeUndefined();
+  });
+
+  it("weist HEIF/HEIC ab, bevor sharp es liest, auch wenn sharp es lesen könnte", async () => {
+    // AVIF kann sharp lesen; mit der Marke heic gilt die Datei als HEIC und darf sharp nie erreichen
+    const avif = new Uint8Array(await bild(20, 20).avif().toBuffer());
+    expect(new TextDecoder().decode(avif.subarray(4, 12))).toBe("ftypavif");
+    avif.set(new TextEncoder().encode("heic"), 8);
+    expect(await bildVerarbeiten(avif)).toEqual({ fehler: expect.stringContaining("JPEG") });
+  });
 });

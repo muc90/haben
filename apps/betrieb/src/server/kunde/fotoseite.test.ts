@@ -100,6 +100,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Seite: Stand, Angaben, Abs
       ]);
       expect(await angaben(ANFRAGE_A)).toEqual([]);
       expect(await seite.angabenSpeichern(umg(), u.tokenA, [{ schluessel: "fenster.gelaender", menge: 9999 }])).toMatchObject({ ok: true });
+      // Gerundet wird vor der Grenze: 9999,96 ergäbe 10000,0 und 9999,06 ergäbe 9999,1
+      for (const menge of [9999.96, 9999.06]) {
+        expect(await seite.angabenSpeichern(umg(), u.tokenA, [{ schluessel: "fenster.gelaender", menge }])).toMatchObject({ ok: false, status: 400 });
+      }
+      expect(await seite.angabenSpeichern(umg(), u.tokenA, [{ schluessel: "fenster.gelaender", menge: 9999.04 }])).toMatchObject({ ok: true });
+      expect(await angaben(ANFRAGE_A)).toEqual([{ schluessel: "fenster.gelaender", menge: 9999, text: null }]);
     });
 
     it("lehnt Angaben bei ungültigem Link mit 404 und bei erledigtem mit 409 ab", async () => {

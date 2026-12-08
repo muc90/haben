@@ -3,8 +3,13 @@ import sharp from "sharp";
 /** Lange Seite nach dem Verkleinern */
 export const MAX_KANTE = 2560;
 const QUALITAET = 82;
-/** Schutz vor Dekompressionsbomben: Handykameras liefern bis etwa 50 MP */
+/** Schutz vor Dekompressionsbomben: Handykameras liefern bis etwa 50 MP (z. B. 8160 × 6120), mehr wird nicht dekodiert */
 const MAX_PIXEL = 50_000_000;
+
+// Kein Zwischenspeicher für dekodierte Bilder und ein Thread je Bild: Der Speicher bleibt klein, die Drossel (drossel.ts)
+// bestimmt, wie viele Bilder gleichzeitig laufen
+sharp.cache(false);
+sharp.concurrency(1);
 
 const KEIN_FOTO = "Diese Datei ist kein Foto. Bitte laden Sie ein Foto als JPEG, PNG oder WebP hoch.";
 const HEIC = "Dieses Foto im HEIC-Format kann ich leider nicht lesen. Bitte laden Sie es als JPEG hoch.";
@@ -35,11 +40,13 @@ export type BildErgebnis = { jpeg: Uint8Array; breite: number; hoehe: number } |
 export async function bildVerarbeiten(eingabe: Uint8Array): Promise<BildErgebnis> {
   const art = artNachInhalt(eingabe);
   if (!art) return { fehler: KEIN_FOTO };
+  // HEVC kann libvips in sharp nicht dekodieren; HEIC erreicht sharp deshalb nie
+  if (art === "heif") return { fehler: HEIC };
   try {
     // Nur die erste Seite (animiertes WebP); sharp liest das Format selbst noch einmal, es muss zur Prüfung oben passen
     const quelle = () => sharp(eingabe, { limitInputPixels: MAX_PIXEL, failOn: "error", pages: 1 });
     const meta = await quelle().metadata();
-    if (meta.format !== art) return { fehler: art === "heif" ? HEIC : KEIN_FOTO };
+    if (meta.format !== art) return { fehler: KEIN_FOTO };
     const { data, info } = await quelle()
       .rotate()
       .resize({ width: MAX_KANTE, height: MAX_KANTE, fit: "inside", withoutEnlargement: true })
@@ -47,6 +54,6 @@ export async function bildVerarbeiten(eingabe: Uint8Array): Promise<BildErgebnis
       .toBuffer({ resolveWithObject: true });
     return { jpeg: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), breite: info.width, hoehe: info.height };
   } catch {
-    return { fehler: art === "heif" ? HEIC : UNLESBAR };
+    return { fehler: UNLESBAR };
   }
 }

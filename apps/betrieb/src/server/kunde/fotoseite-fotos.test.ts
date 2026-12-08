@@ -19,6 +19,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Seite: Fotos", { timeout: 
   let u: FotoTestumgebung;
   let fotos: typeof import("./fotoseite-fotos.ts");
   let seite: typeof import("./fotoseite.ts");
+  let begrenzung: typeof import("../begrenzung.ts");
+  let drosselModul: typeof import("../fotos/drossel.ts");
   const umg = () => ({ db: u.db, dateien: u.dateien });
   const zeilen = (id: string) => u.admin`select * from kunde.foto where anfrage_id = ${id}`;
 
@@ -33,6 +35,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Seite: Fotos", { timeout: 
     u = await fotoTestumgebung();
     fotos = await import("./fotoseite-fotos.ts");
     seite = await import("./fotoseite.ts");
+    begrenzung = await import("../begrenzung.ts");
+    drosselModul = await import("../fotos/drossel.ts");
   }, 60_000);
   afterAll(async () => {
     await u?.schliessen();
@@ -172,5 +176,63 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Seite: Fotos", { timeout: 
       expect(await fotos.fotoHochladen(umg(), u.tokenA, schritt, await jpeg())).toMatchObject({ ok: false, status: 400 });
     }
     expect(await zeilen(ANFRAGE_A)).toHaveLength(0);
+  });
+
+  describe("Drosselung der Bildverarbeitung", () => {
+    it("zählt je Link jeden Upload, der bis zum Body kommt, auch abgelehnte, und antwortet danach mit 429", async () => {
+      const uploadsJeLink = begrenzung.begrenzer({ fenster: 600_000, max: 2 });
+      const o = { uploadsJeLink };
+      // Vor dem Body abgelehnt: zählt nicht
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hinweise", await jpeg(), o)).toMatchObject({ status: 400 });
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg(), o)).toMatchObject({ ok: true });
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", new TextEncoder().encode("<html>"), o)).toMatchObject({ status: 415 });
+      let gelesen = false;
+      const lesen = async () => {
+        gelesen = true;
+        return jpeg();
+      };
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", lesen, o)).toEqual({
+        ok: false,
+        status: 429,
+        retryAfter: 600,
+        meldung: expect.stringContaining("Zu viele Fotos"),
+      });
+      expect(gelesen).toBe(false);
+      expect(await zeilen(ANFRAGE_A)).toHaveLength(1);
+      // Ein anderer Link ist davon unberührt
+      expect(await fotos.fotoHochladen(umg(), u.tokenB, "hausseiten", await jpeg(), o)).toMatchObject({ ok: true });
+    });
+
+    it("antwortet mit 503, wenn zu viele Bilder auf die Verarbeitung warten, ohne Datei und Zeile", async () => {
+      const d = drosselModul.drossel({ gleichzeitig: 1, maxWartend: 0 });
+      let freigeben = () => {};
+      const belegt = d.ausfuehren(() => new Promise<void>((r) => (freigeben = r)));
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg(), { drossel: d })).toEqual({
+        ok: false,
+        status: 503,
+        retryAfter: 30,
+        meldung: expect.any(String),
+      });
+      expect(await zeilen(ANFRAGE_A)).toHaveLength(0);
+      expect(await u.dateienListe()).toEqual([]);
+      freigeben();
+      await belegt;
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", await jpeg(), { drossel: d })).toMatchObject({ ok: true });
+    });
+
+    it("liest keinen Body, wenn schon zu viele gleichzeitig gelesen werden (503)", async () => {
+      const leser = drosselModul.drossel({ gleichzeitig: 1, maxWartend: 0 });
+      let freigeben = () => {};
+      const belegt = leser.ausfuehren(() => new Promise<void>((r) => (freigeben = r)));
+      let gelesen = false;
+      const lesen = async () => {
+        gelesen = true;
+        return jpeg();
+      };
+      expect(await fotos.fotoHochladen(umg(), u.tokenA, "hausseiten", lesen, { leser })).toMatchObject({ ok: false, status: 503, retryAfter: 30 });
+      expect(gelesen).toBe(false);
+      freigeben();
+      await belegt;
+    });
   });
 });

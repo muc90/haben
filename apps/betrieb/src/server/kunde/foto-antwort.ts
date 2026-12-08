@@ -5,7 +5,7 @@
  */
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { readBodyLimited } from "../body-limit.ts";
-import { fotoBild, fotoHochladen, fotoLoeschen } from "./fotoseite-fotos.ts";
+import { fotoBild, fotoHochladen, fotoLoeschen, type UploadOptionen } from "./fotoseite-fotos.ts";
 import { abschicken, angabenSpeichern, type Ergebnis, type FotoUmgebung, stand } from "./fotoseite.ts";
 
 const FENSTER_MS = 10 * 60_000;
@@ -20,7 +20,7 @@ export type FotoAntwortAbhaengigkeiten = {
   /** Ermittelt mit clientIpVon, nie aus einem Header des Clients */
   ip: string | null;
   fehlversuche?: Begrenzer;
-};
+} & UploadOptionen;
 
 const meldung = (status: number, text: string, kopf: Record<string, string> = {}) => Response.json({ meldung: text }, { status, headers: kopf });
 
@@ -34,7 +34,7 @@ async function antworten<T>(a: FotoAntwortAbhaengigkeiten, arbeit: () => Promise
   const e = await arbeit();
   if (e.ok) return ok(e.wert);
   if (e.linkUngueltig) fehlversuche.erlaubt(ip);
-  return meldung(e.status, e.meldung);
+  return meldung(e.status, e.meldung, e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {});
 }
 
 /** GET …/$token: Stand der Seite, auch bei erledigtem Link */
@@ -75,7 +75,7 @@ export function hochladenAntwort(request: Request, token: string, a: FotoAntwort
       const schritt = new URL(request.url).searchParams.get("schritt") ?? "";
       // null ergibt 413; eine zu große Content-Length wird gar nicht erst gelesen
       const lesen = async () => (Number(request.headers.get("content-length") ?? 0) > UPLOAD_BODY_LIMIT ? null : readBodyLimited(request, UPLOAD_BODY_LIMIT));
-      return fotoHochladen(a.umgebung, token, schritt, lesen);
+      return fotoHochladen(a.umgebung, token, schritt, lesen, { uploadsJeLink: a.uploadsJeLink, leser: a.leser, drossel: a.drossel });
     },
     (wert) => Response.json(wert, { status: 201 }),
   );

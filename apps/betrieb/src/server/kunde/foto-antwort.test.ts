@@ -118,4 +118,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Foto-Schnitt
     expect((await antwort.standAntwort(u.tokenA, a())).status).toBe(200);
     expect((await antwort.bildAntwort(u.tokenA, id, a())).status).toBe(200);
   });
+
+  it("begrenzt Uploads je Link (429) und meldet eine volle Verarbeitung (503), jeweils mit Retry-After", async () => {
+    const mit = (extra: Record<string, unknown>) => ({ ...a(), ...extra });
+    const uploadsJeLink = begrenzung.begrenzer({ fenster: 600_000, max: 1 });
+    const senden = async (extra: Record<string, unknown>) =>
+      antwort.hochladenAntwort(new Request(`${BASIS}/${u.tokenA}/foto?schritt=hausseiten`, { method: "POST", body: await jpeg() }), u.tokenA, mit(extra));
+    expect((await senden({ uploadsJeLink })).status).toBe(201);
+    const zuViele = await senden({ uploadsJeLink });
+    expect(zuViele.status).toBe(429);
+    expect(zuViele.headers.get("retry-after")).toBe("600");
+
+    const { drossel } = await import("../fotos/drossel.ts");
+    const d = drossel({ gleichzeitig: 1, maxWartend: 0 });
+    let freigeben = () => {};
+    const belegt = d.ausfuehren(() => new Promise<void>((r) => (freigeben = r)));
+    const voll = await senden({ drossel: d });
+    expect(voll.status).toBe(503);
+    expect(voll.headers.get("retry-after")).toBe("30");
+    freigeben();
+    await belegt;
+    // Weder 429 je Link noch 503 sind Fehlversuche der IP
+    for (let i = 0; i < 30; i++) await senden({ uploadsJeLink });
+    expect((await antwort.standAntwort(u.tokenA, a())).status).toBe(200);
+  });
 });

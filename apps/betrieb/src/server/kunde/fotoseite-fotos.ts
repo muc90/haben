@@ -3,7 +3,9 @@ import { and, count, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { foto } from "../db/schema.ts";
 import { fotoDatei, fotoEntfernen, fotoLesen, fotoSpeichern, istUuid } from "../fotos/ablage.ts";
+import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { bildVerarbeiten } from "../fotos/bild.ts";
+import { type Drossel, drossel, VOLL } from "../fotos/drossel.ts";
 import { benutzt, type Ergebnis, type FotoUmgebung, fehler, linkFuer, NICHT_GEFUNDEN, unterSperre } from "./fotoseite.ts";
 
 /** Größte Datei vor dem Verkleinern */
@@ -11,6 +13,25 @@ export const MAX_FOTO_BYTES = 20 * 1024 * 1024;
 export const MAX_FOTOS = 80;
 
 const ZU_GROSS = "Dieses Foto ist zu groß. Bitte wählen Sie ein Foto mit höchstens 20 MB.";
+const UPLOAD_FENSTER_S = 600;
+const BESCHAEFTIGT_S = 30;
+const ZU_VIELE_UPLOADS = "Zu viele Fotos in kurzer Zeit. Bitte warten Sie zehn Minuten und versuchen Sie es dann noch einmal.";
+const BESCHAEFTIGT = "Gerade werden sehr viele Fotos verarbeitet. Bitte versuchen Sie es in einer halben Minute noch einmal.";
+
+/**
+ * Schutz des öffentlichen Prozesses, auch gegen einen weitergegebenen Link:
+ * - je Link 100 Uploads in 10 Minuten, die bis zum Body kommen (auch abgelehnte: jeder kostet Lesen und Dekodieren)
+ * - höchstens 8 Bodies werden gleichzeitig gelesen (je bis 21 MB im Speicher)
+ * - höchstens 2 Bilder werden gleichzeitig dekodiert, 8 dürfen warten; mehr ergibt 503
+ */
+const standard = {
+  uploadsJeLink: begrenzer({ fenster: UPLOAD_FENSTER_S * 1000, max: 100 }),
+  leser: drossel({ gleichzeitig: 8, maxWartend: 0 }),
+  drossel: drossel({ gleichzeitig: 2, maxWartend: 8 }),
+};
+
+export type UploadOptionen = { uploadsJeLink?: Begrenzer; leser?: Drossel; drossel?: Drossel };
+
 const ZU_VIELE = `Sie haben bereits ${MAX_FOTOS} Fotos hochgeladen. Mehr sind nicht möglich; bitte löschen Sie zuerst ein Foto.`;
 
 async function anzahlFotos(db: Db, anfrageId: string): Promise<number> {
@@ -24,7 +45,8 @@ async function anzahlFotos(db: Db, anfrageId: string): Promise<number> {
 export type Hochgeladen = { id: string; schritt: string; breite: number; hoehe: number };
 
 /**
- * `bytes` darf eine Lesefunktion sein: Die Route liest den Body erst, wenn Link, Schritt und Anzahl stimmen (null = zu groß).
+ * `bytes` darf eine Lesefunktion sein: Die Route liest den Body erst, wenn Link, Schritt, Anzahl und die Begrenzung je Link
+ * stimmen (null = zu groß).
  * Ablauf: prüfen, verarbeiten, Datei schreiben, dann unter der Sperre der Anfrage erneut prüfen und die Zeile anlegen.
  * Scheitert das, wird die Datei wieder gelöscht; es bleibt weder Datei noch Zeile zurück.
  */
@@ -33,16 +55,26 @@ export async function fotoHochladen(
   token: string,
   schritt: string,
   bytes: Uint8Array | (() => Promise<Uint8Array | null>),
+  optionen: UploadOptionen = {},
 ): Promise<Ergebnis<Hochgeladen>> {
+  // Nicht mit Spread: Ein ausdrücklich übergebenes undefined soll den Standard nicht ersetzen
+  const o = {
+    uploadsJeLink: optionen.uploadsJeLink ?? standard.uploadsJeLink,
+    leser: optionen.leser ?? standard.leser,
+    drossel: optionen.drossel ?? standard.drossel,
+  };
   const l = await linkFuer(db, token, true);
   if (!l.ok) return l;
   const { anfrageId } = l.wert;
   if (!l.wert.schritte.some((s) => s.schluessel === schritt && s.fotos)) return fehler(400, "Zu diesem Schritt gehören keine Fotos.");
   if ((await anzahlFotos(db, anfrageId)) >= MAX_FOTOS) return fehler(409, ZU_VIELE);
 
-  const roh = typeof bytes === "function" ? await bytes() : bytes;
+  if (!o.uploadsJeLink.erlaubt(l.wert.id)) return { ...fehler(429, ZU_VIELE_UPLOADS), retryAfter: UPLOAD_FENSTER_S };
+  const roh = await o.leser.ausfuehren(async () => (typeof bytes === "function" ? bytes() : bytes));
+  if (roh === VOLL) return { ...fehler(503, BESCHAEFTIGT), retryAfter: BESCHAEFTIGT_S };
   if (!roh || roh.byteLength > MAX_FOTO_BYTES) return fehler(413, ZU_GROSS);
-  const bild = await bildVerarbeiten(roh);
+  const bild = await o.drossel.ausfuehren(() => bildVerarbeiten(roh));
+  if (bild === VOLL) return { ...fehler(503, BESCHAEFTIGT), retryAfter: BESCHAEFTIGT_S };
   if ("fehler" in bild) return fehler(415, bild.fehler);
 
   const id = crypto.randomUUID();

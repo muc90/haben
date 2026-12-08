@@ -13,7 +13,7 @@ import { type GueltigerLink, linkLesen } from "../links.ts";
 
 export type FotoUmgebung = { db: Db; dateien: string };
 
-export type Fehler = { ok: false; status: 400 | 404 | 409 | 413 | 415; meldung: string; linkUngueltig?: true };
+export type Fehler = { ok: false; status: 400 | 404 | 409 | 413 | 415 | 429 | 503; meldung: string; linkUngueltig?: true; retryAfter?: number };
 export type Ergebnis<T> = { ok: true; wert: T } | Fehler;
 
 export const LINK_UNGUELTIG = "Dieser Link ist ungültig oder abgelaufen.";
@@ -92,7 +92,7 @@ const MAX_MENGE = 9999;
 const eintragSchema = z
   .object({
     schluessel: z.string().max(64),
-    menge: z.number().finite().min(0).max(MAX_MENGE).nullable().optional(),
+    menge: z.number().finite().min(0).nullable().optional(),
     text: z.string().max(4000).nullable().optional(),
   })
   .strict();
@@ -114,8 +114,10 @@ function zeileAus(schritte: FotoSchritt[], e: z.infer<typeof eintragSchema>): Ze
   const menge = e.menge ?? null;
   if (menge === null) return { schluessel: a.schluessel, menge: null, text: null };
   if (a.einheit === "stueck" && !Number.isInteger(menge)) return null;
-  // numeric(8,1): eine Nachkommastelle
-  return { schluessel: a.schluessel, menge: Math.round(menge * 10) / 10, text: null };
+  // numeric(8,1): eine Nachkommastelle; erst runden, dann die Grenze prüfen (9999,96 ergäbe sonst 10000,0)
+  const gerundet = Math.round(menge * 10) / 10;
+  if (gerundet > MAX_MENGE) return null;
+  return { schluessel: a.schluessel, menge: gerundet, text: null };
 }
 
 /**

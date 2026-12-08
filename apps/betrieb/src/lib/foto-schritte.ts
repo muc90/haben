@@ -11,6 +11,8 @@ export type FotoSchritt = {
   /** Kurzer Name für die Fortschrittsliste */
   kurz: string;
   text: string;
+  /** Hinweis über den Fotos des Schritts, z. B. „Ein Foto je Fensterart, aus der Nähe“ */
+  fotoHinweis?: string;
   angaben: FotoAngabe[];
   pflicht: boolean;
   /** false: nur Angaben, keine Fotos (Zugang und Hinweise) */
@@ -25,6 +27,7 @@ const LEISTUNGS_SCHRITTE: readonly { leistung: LeistungSchluessel; schritt: Omit
       titel: "Ihre Fenster",
       kurz: "Fenster",
       text: "Wie viele gibt es von jeder Art? Ungefähr genügt, ich sehe es auf den Fotos nach.",
+      fotoHinweis: "Ein Foto je Fensterart, aus der Nähe",
     },
   },
   {
