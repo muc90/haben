@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { begrenzer } from "./begrenzung.ts";
+import { MAX_EINTRAEGE, begrenzer } from "./begrenzung.ts";
 
 describe("begrenzer", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -36,11 +36,22 @@ describe("begrenzer", () => {
     expect(b.erlaubt("a")).toBe(true);
   });
 
-  it("räumt abgelaufene Einträge auf, damit der Speicher nicht wächst", () => {
+  it("räumt abgelaufene Einträge beim nächsten Aufruf auf, damit der Speicher nicht wächst", () => {
     const b = begrenzer({ fenster: 1000, max: 1 });
     for (let i = 0; i < 100; i++) b.erlaubt(`ip-${i}`);
+    expect(b.groesse()).toBe(100);
     vi.advanceTimersByTime(2000);
     b.erlaubt("neu");
     expect(b.groesse()).toBe(1);
+  });
+
+  it("hält die Obergrenze ein und verdrängt den ältesten Eintrag", () => {
+    const b = begrenzer({ fenster: 60_000, max: 1 });
+    for (let i = 0; i < MAX_EINTRAEGE + 50; i++) b.erlaubt(`ip-${i}`);
+    expect(b.groesse()).toBe(MAX_EINTRAEGE);
+    // Der verdrängte Schlüssel beginnt von vorn, ein neuerer bleibt gezählt
+    expect(b.erlaubt("ip-0")).toBe(true);
+    expect(b.erlaubt(`ip-${MAX_EINTRAEGE + 49}`)).toBe(false);
+    expect(b.groesse()).toBe(MAX_EINTRAEGE);
   });
 });

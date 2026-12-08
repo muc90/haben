@@ -28,6 +28,7 @@ export async function linkErzeugen(
   db: Db,
   { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: { anfrageId: string; zweck: LinkZweck; inhalt: LinkInhalt; gueltigTage?: number },
 ): Promise<{ token: string; gueltigBis: Date }> {
+  if (!Number.isInteger(gueltigTage) || gueltigTage < 1) throw new Error("gueltigTage muss eine positive ganze Zahl sein");
   const token = neuesToken();
   const gueltigBis = new Date(Date.now() + gueltigTage * 86_400_000);
   const werte = { tokenHash: hashVon(token), gueltigBis, inhalt, erstelltAm: new Date(), gesperrtAm: null, erledigtAm: null, zuletztBenutztAm: null };

@@ -46,6 +46,16 @@ function pflicht(raw: Record<string, string | undefined>, name: string, pruefung
   return ergebnis.data;
 }
 
+const EINFACHE_ADRESSE = /^[^\s<>@"',;]+@[^\s<>@"',;]+\.[^\s<>@"',;]+$/;
+const ADRESSE_MIT_NAMEN = /^[^<>\r\n]+ <([^\s<>@"',;]+@[^\s<>@"',;]+\.[^\s<>@"',;]+)>$/;
+
+/** Eine Adresse, beim Absender auch `Name <adresse>`; Zeilenumbrüche und mehrere Adressen schließt das aus (Header-Einschleusung) */
+function mailAdresse(raw: Record<string, string | undefined>, name: string, mitNamen: boolean): string {
+  const wert = pflicht(raw, name);
+  if (EINFACHE_ADRESSE.test(wert) || (mitNamen && ADRESSE_MIT_NAMEN.test(wert))) return wert;
+  throw new Error(`${name} ist ungültig: keine gültige E-Mail-Adresse${mitNamen ? ", auch Name <adresse> ist möglich" : ""}`);
+}
+
 function smtpLesen(raw: Record<string, string | undefined>): SmtpEinstellung | undefined {
   const host = raw.BETRIEB_SMTP_HOST;
   if (host === undefined) {
@@ -98,8 +108,8 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     dateien,
     kundeUrl: pflicht(raw, "BETRIEB_KUNDE_URL", webAdresse),
     smtp: smtpLesen(raw),
-    mailAbsender: raw.BETRIEB_MAIL_ABSENDER,
-    mailInhaber: raw.BETRIEB_MAIL_INHABER,
+    mailAbsender: raw.BETRIEB_MAIL_ABSENDER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_ABSENDER", true),
+    mailInhaber: raw.BETRIEB_MAIL_INHABER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_INHABER", false),
   };
 }
 

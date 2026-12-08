@@ -142,6 +142,15 @@ describe("Dateien, Kundenadresse und Mail", () => {
     expect(() => parseEnv({ ...innen, BETRIEB_SMTP_HOST: "h", BETRIEB_SMTP_BENUTZER: "info" })).toThrow(/BETRIEB_SMTP_PASSWORT/);
   });
 
+  it("prüft das Format von Absender und Empfänger", () => {
+    expect(parseEnv({ ...innen, BETRIEB_MAIL_ABSENDER: "info@tectovia.de" })).toMatchObject({ mailAbsender: "info@tectovia.de" });
+    expect(() => parseEnv({ ...innen, BETRIEB_MAIL_ABSENDER: "Tectovia info@tectovia.de" })).toThrow(/BETRIEB_MAIL_ABSENDER ist ungültig/);
+    expect(() => parseEnv({ ...innen, BETRIEB_MAIL_ABSENDER: "Tectovia <info@tectovia>" })).toThrow(/BETRIEB_MAIL_ABSENDER/);
+    expect(() => parseEnv({ ...innen, BETRIEB_MAIL_ABSENDER: "Evil\r\nBcc: x@y.de <a@b.de>" })).toThrow(/BETRIEB_MAIL_ABSENDER/);
+    expect(() => parseEnv({ ...innen, BETRIEB_MAIL_INHABER: "keine-adresse" })).toThrow("BETRIEB_MAIL_INHABER ist ungültig: keine gültige E-Mail-Adresse");
+    expect(() => parseEnv({ ...innen, BETRIEB_MAIL_INHABER: "Chef <chef@tectovia.de>" })).toThrow(/BETRIEB_MAIL_INHABER/);
+  });
+
   it.each(["BETRIEB_SMTP_HOST", "BETRIEB_SMTP_PORT", "BETRIEB_SMTP_SICHERHEIT", "BETRIEB_SMTP_BENUTZER", "BETRIEB_SMTP_PASSWORT"])(
     "verbietet im Kundenteil %s",
     (name) => {

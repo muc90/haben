@@ -120,4 +120,8 @@ einbetten. Der Kundenteil sendet `frame-ancestors 'none'` und `X-Frame-Options: 
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
 Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
-deutschen Meldung ab. Gebaut wird mit `bun run build`, gestartet mit `bun run start` (`.output/server/index.mjs`, Port über `PORT`).
+deutschen Meldung ab. **Keine `.env` im Kundenteil.** `apps/betrieb/.env` (Geheimnisse des Innenteils) darf der Kundenteil nie laden. In der Entwicklung
+verhindern das drei Dinge: Der Dienst `betrieb-kunde` legt in `compose.override.yml` eine leere Datei (`tectovia/leere.env`) über
+die `.env` (Nitro lädt sie im Dev-Server selbst), `bunfig.toml` schaltet Buns Laden von `.env` ab, und `bun run start` ruft
+`bun --no-env-file` auf. Im Betrieb kommt die Umgebung allein von außen (Dienstverwaltung, Compose), nie aus einer Datei neben der App.
+Gebaut wird mit `bun run build`, gestartet mit `bun run start` (`.output/server/index.mjs`, Port über `PORT`).

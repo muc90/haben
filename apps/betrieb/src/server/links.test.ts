@@ -101,6 +101,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
     expect(neu.gueltigBis.getTime()).toBeGreaterThan(alt.gueltigBis.getTime());
   });
 
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])("weist gueltigTage=%s ab", async (tage) => {
+    await expect(links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "fotos", inhalt, gueltigTage: tage })).rejects.toThrow(/gueltigTage/);
+    expect(await zeilen()).toHaveLength(0);
+  });
+
   it("baut die Adresse aus BETRIEB_KUNDE_URL", () => {
     expect(links.linkAdresse("abc")).toBe("http://localhost:3101/k/f/abc");
   });

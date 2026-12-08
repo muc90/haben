@@ -79,15 +79,29 @@ services:
         condition: service_healthy
       betrieb-innen:
         condition: service_healthy
-    # Bewusst ohne env_file, HABEN_API_TOKEN und BETRIEB_AUTH_SECRET: Mit ihnen startet der Kundenteil nicht
+    # Bewusst ohne env_file, HABEN_API_TOKEN und BETRIEB_AUTH_SECRET: Mit ihnen startet der Kundenteil nicht.
+    # Auch apps/betrieb/.env (Geheimnisse des Innenteils) darf er nicht sehen: Nitro lädt sie im Dev-Server selbst aus dem
+    # Ordner der App, Bun ebenfalls (bunfig.toml). Darum liegt über der Datei eine leere.
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+      - node_modules_web:/app/apps/web/node_modules
+      - node_modules_betrieb:/app/apps/betrieb/node_modules
+      - node_modules_elster_helfer:/app/apps/elster-helfer/node_modules
+      - node_modules_firmenportal:/app/apps/firmenportal/node_modules
+      - node_modules_core:/app/packages/core/node_modules
+      - node_modules_dokumente:/app/packages/dokumente/node_modules
+      - node_modules_elster:/app/packages/elster/node_modules
+      - node_modules_import:/app/packages/import/node_modules
+      - cache:/home/bun/.cache
+      - betrieb_dateien:/daten
+      - ./tectovia/leere.env:/app/apps/betrieb/.env:ro
     environment:
       BETRIEB_TEIL: kunde
       BETRIEB_PORT: "3101"
       BETRIEB_DATABASE_URL: postgres://betrieb_kunde:betrieb@db:5432/betrieb
       BETRIEB_AUTH_URL: http://localhost:3101
       BETRIEB_DATEIEN: /daten
-      # Bun liest apps/betrieb/.env im Ordner der App auch im Kundenteil; leere Werte gelten als nicht gesetzt und gehen vor
-      HABEN_API_TOKEN: ""
     ports:
       - "127.0.0.1:3101:3101"
 
