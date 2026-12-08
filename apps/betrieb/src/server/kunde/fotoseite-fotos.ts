@@ -1,6 +1,5 @@
 /** Fotos der Foto-Seite: Hochladen, Löschen, Anzeigen. Immer über die anfrage_id des Links; zeigen und löschen nur Fotos mit quelle = 'kunde', die Grenze von 80 zählt alle. */
 import { and, eq } from "drizzle-orm";
-import type { Db } from "../db/index.ts";
 import { foto } from "../db/schema.ts";
 import { fotoDatei, fotoEntfernen, fotoLesen, fotoSpeichern, istUuid } from "../fotos/ablage.ts";
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
