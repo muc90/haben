@@ -439,5 +439,5 @@ Regeln, damit Updates aus dem Original-Projekt möglich bleiben:
 - Der Leistungstag lässt sich bei Rechnungen aus einem Angebot nicht über die API setzen; der Inhaber trägt ihn bei
   Klick 2 ein. Betrieb zeigt ihn dafür gut sichtbar neben dem Link nach Haben an.
 - ~~Ob `POST /rechnungen` eine Lieferanschrift annimmt~~: ja, `deliveryAddress` (API-Doku).
-- Ob Anhänge an Rechnungsentwürfen aus einem Angebot möglich sind (siehe 6.7).
+- ~~Ob Anhänge an Rechnungsentwürfen aus einem Angebot möglich sind~~: ja, geprüft am 08.12.2026 durch `tectovia-vertrag.test.ts`. Der Ausweichweg in 6.7 wird nicht gebraucht.
 - Konkrete Grundpreise und Zuschläge: Das entscheidet der Inhaber vor dem Start; Betrieb braucht nur die Regeln.
