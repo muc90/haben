@@ -112,6 +112,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Seite der Anfrage", () => {
     expect(d?.mails).toEqual([expect.objectContaining({ art: "foto_link", an: "maria@example.org", ok: false, fehler: "Kein E-Mail-Zugang eingerichtet" })]);
   });
 
+  it("die Foto-Link-Karte zeigt nur Foto-Link-Mails, keine Benachrichtigungen an den Inhaber", async () => {
+    const sql = testDb.sql("eigentuemer");
+    await sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler) values (${ID}, 'neue_anfrage', 'chef@example.org', false, 'connect ECONNREFUSED')`;
+    await sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler) values (${ID}, 'fotos_da', 'chef@example.org', false, 'connect ECONNREFUSED')`;
+    await sql`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${ID}, 'foto_link', 'maria@example.org', true)`;
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.mails.map((m) => m.art)).toEqual(["foto_link"]);
+  });
+
   it("Status setzen und Notiz speichern", async () => {
     await detail.statusSetzen(db, ID, "besichtigung");
     await detail.notizSpeichern(db, ID, "  Leiter mitnehmen  ");

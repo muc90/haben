@@ -7,7 +7,7 @@ import { EingabeFehler } from "../einstellungen/schema.ts";
 import { env } from "../env.ts";
 import { linkAdresse, linkErzeugen, linkSperren } from "../links.ts";
 import { absenderName, type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
-import { fotoLinkText } from "../mail/texte.ts";
+import { fotoLinkNachfassText, fotoLinkText } from "../mail/texte.ts";
 import { GIBT_ES_NICHT } from "./detail.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,7 +57,9 @@ export async function fotoLinkSenden(db: Db, id: string, { perMail }: { perMail:
       .from(link)
       .where(and(eq(link.anfrageId, id), eq(link.zweck, "fotos")));
     if (bisher && Date.now() - bisher.erstelltAm.getTime() < SPERRFRIST_MS) throw new EingabeFehler(ZU_FRUEH);
-    return linkErzeugen(tx, { anfrageId: id, zweck: "fotos", inhalt: { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen } });
+    // Herkunft „inhaber“: Einen selbst verschickten Link erneuert der Hintergrundlauf nicht still
+    const inhalt = { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen, quelle: "inhaber" as const };
+    return linkErzeugen(tx, { anfrageId: id, zweck: "fotos", inhalt });
   });
   const adresse = linkAdresse(token);
   if (!perMail || !a.email) return { adresse, gueltigBis, mail: null };
@@ -71,7 +73,7 @@ class MailGescheitert extends Error {
 }
 
 /**
- * Für den Hintergrundlauf: Erneuert den Link und schickt ihn per Mail in einer Transaktion unter der Sperre je Anfrage. Nur bei
+ * Für den Hintergrundlauf (Nachfassen): Erneuert den Link (Herkunft bleibt „website“) und schickt ihn mit dem Nachfass-Text in einer Transaktion unter der Sperre je Anfrage. Nur bei
  * erfolgreicher Mail gilt der neue Link; sonst wird zurückgerollt und der bisherige Link bleibt gültig. `vorPruefung` läuft
  * unter der Sperre (false: nichts tun, Ergebnis null).
  */
@@ -94,9 +96,9 @@ export async function fotoLinkErneuernNurMitMail(
       const { token, gueltigBis } = await linkErzeugen(tx, {
         anfrageId: id,
         zweck: "fotos",
-        inhalt: { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen },
+        inhalt: { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen, quelle: "website" },
       });
-      const mail = await mailSicher(db, { id, an: a.email, anrede, adresse: linkAdresse(token), gueltigBis }, transport);
+      const mail = await mailSicher(db, { id, an: a.email, anrede, adresse: linkAdresse(token), gueltigBis, nachfassen: true }, transport);
       if (!mail.ok) throw new MailGescheitert(mail);
       return mail;
     });
@@ -109,13 +111,13 @@ export async function fotoLinkErneuernNurMitMail(
 /** Der Link besteht schon: Was beim Mailen auch schiefgeht, die Adresse muss zurück an die Seite, der Fehler steht in `mail` */
 async function mailSicher(
   db: Db,
-  m: { id: string; an: string; anrede: string; adresse: string; gueltigBis: Date },
+  m: { id: string; an: string; anrede: string; adresse: string; gueltigBis: Date; nachfassen?: boolean },
   transport?: MailTransport,
 ): Promise<MailErgebnis> {
   try {
     const e = env();
     const absender = absenderName(e.teil === "innen" ? (e.mailAbsender ?? "") : "");
-    const text = fotoLinkText({ anrede: m.anrede, adresse: m.adresse, gueltigBis: m.gueltigBis, absender });
+    const text = (m.nachfassen ? fotoLinkNachfassText : fotoLinkText)({ anrede: m.anrede, adresse: m.adresse, gueltigBis: m.gueltigBis, absender });
     return await mailSenden(db, { anfrageId: m.id, art: "foto_link", an: m.an, betreff: FOTO_LINK_BETREFF, text }, transport);
   } catch (error) {
     console.error("Foto-Link: Mail nicht vorbereitet", { anfrageId: m.id, fehler: error instanceof Error ? error.name : typeof error });

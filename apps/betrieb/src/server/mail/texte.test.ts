@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fotoLinkText, fotosDaText, neueAnfrageText } from "./texte.ts";
+import { fotoLinkNachfassText, fotoLinkText, fotosDaText, neueAnfrageText } from "./texte.ts";
 
 const DU = /\b(du|dein|deine|deinen|deinem|dir|dich)\b/i;
 
@@ -33,5 +33,27 @@ describe("Mailtexte", () => {
     const f = fotosDaText({ name: "Max Muster", anzahl: 3, adresseInnen: "http://i/anfragen/1" });
     expect(f).toContain("3 Fotos");
     expect(fotosDaText({ name: "M", anzahl: 1, adresseInnen: "x" })).toContain("1 Foto ");
+  });
+
+  it("Neue Anfrage: Leistungen mit Kurznamen aus dem Katalog statt Schlüsseln", () => {
+    const a = neueAnfrageText({ name: "M", ort: "O", leistungen: ["solar", "dachrinne", "fenster"], adresseInnen: "x" });
+    expect(a).toContain("Leistungen: Fenster, Solar, Dachrinne");
+    expect(a).not.toContain("solar");
+  });
+
+  it("Nachfassen: passt mit und ohne bisherige Fotos, Sie-Form, Inhaber als ich", () => {
+    const text = fotoLinkNachfassText({
+      anrede: "Guten Tag Frau Muster",
+      adresse: "http://x/k/f/abc",
+      gueltigBis: new Date("2027-01-07T10:00:00Z"),
+      absender: "Tectovia",
+    });
+    expect(text).toContain("http://x/k/f/abc");
+    expect(text).toContain("7. Januar 2027");
+    expect(text).toContain("noch nicht bei mir angekommen");
+    expect(text).toContain("dort weitermachen, wo Sie aufgehört haben");
+    expect(text).not.toMatch(/noch keine Fotos/i);
+    expect(text).not.toMatch(DU);
+    expect(text.trimEnd().endsWith("Freundliche Grüße\nTectovia")).toBe(true);
   });
 });

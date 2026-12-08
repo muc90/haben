@@ -36,7 +36,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
   let gesendet: MailNachricht[];
   const transport = () => ({ sendMail: async (n: MailNachricht) => gesendet.push(n) });
   const kaputt = { sendMail: async () => Promise.reject(new Error("connect ECONNREFUSED")) };
-  const sql = () => testDb.sql("eigentuemer");
+  // Ein Client für alle Aufrufe: testDb.sql() öffnet bei jedem Aufruf einen neuen Pool
+  let eigentuemer: ReturnType<BetriebTestDb["sql"]> | undefined;
+  const sql = () => {
+    eigentuemer ??= testDb.sql("eigentuemer");
+    return eigentuemer;
+  };
 
   beforeAll(async () => {
     const { betriebTestDb } = await import("../db/test-db.ts");
@@ -60,6 +65,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
   });
 
   const inhaberMails = () => gesendet.filter((m) => m.to === "chef@example.org");
+  const spaeter = (min: number) => new Date(Date.now() + min * 60_000);
+  const fehlversuche = async (art: string) =>
+    (await sql()`select count(*)::int as n from innen.mail_versand where anfrage_id = ${A} and art = ${art} and not ok`)[0]?.n;
 
   it("meldet eine Website-Anfrage genau einmal an den Inhaber", async () => {
     const jetzt = new Date();
@@ -67,6 +75,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
     expect(r.gemeldet).toBe(1);
     expect(inhaberMails()).toHaveLength(1);
     expect(inhaberMails()[0]?.text).toContain(`http://localhost:3100/anfragen/${A}`);
+    expect(inhaberMails()[0]?.text).toContain("Leistungen: Fenster");
+    expect(inhaberMails()[0]?.text).not.toContain("fenster");
     const r2 = await lauf.hintergrundLauf(db, jetzt, transport());
     expect(r2).toEqual({ gemeldet: 0, fotosGemeldet: 0, nachgefasst: 0 });
     expect(inhaberMails()).toHaveLength(1);
@@ -87,14 +97,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
     expect(r.gemeldet).toBe(0);
   });
 
-  it("Transportfehler: benachrichtigt_am bleibt null, der nächste Lauf schickt", async () => {
+  it("Transportfehler: benachrichtigt_am bleibt null, Wiederholung erst nach 5 Minuten", async () => {
     const r = await lauf.hintergrundLauf(db, new Date(), kaputt);
     expect(r.gemeldet).toBe(0);
     const [z] = await sql()`select benachrichtigt_am from kunde.anfrage where id = ${A}`;
     expect(z?.benachrichtigt_am).toBeNull();
-    const r2 = await lauf.hintergrundLauf(db, new Date(), transport());
+    // Läufe jede Minute: kein weiterer Versuch innerhalb von 5 Minuten
+    for (const min of [1, 2, 3, 4]) await lauf.hintergrundLauf(db, spaeter(min), kaputt);
+    expect(await fehlversuche("neue_anfrage")).toBe(1);
+    const r2 = await lauf.hintergrundLauf(db, spaeter(6), transport());
     expect(r2.gemeldet).toBe(1);
     expect(inhaberMails()).toHaveLength(1);
+  });
+
+  it("SMTP-Ausfall über eine Stunde: höchstens 12 Versuche je Anfrage", async () => {
+    // Ein Lauf je Minute; statt die Uhr vorzustellen, rücken die protokollierten Versuche je Minute eine Minute zurück
+    for (let min = 0; min < 60; min += 1) {
+      await lauf.hintergrundLauf(db, new Date(), kaputt);
+      await sql()`update innen.mail_versand set erstellt_am = erstellt_am - interval '1 minute'`;
+    }
+    expect(await fehlversuche("neue_anfrage")).toBeLessThanOrEqual(12);
+    expect(await fehlversuche("neue_anfrage")).toBeGreaterThanOrEqual(10);
   });
 
   it("zwei Läufe gleichzeitig schicken nur eine Mail", async () => {
@@ -122,19 +145,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
       expect(inhaberMails()).toHaveLength(1);
     });
 
-    it("Transportfehler: nächster Lauf versucht es wieder", async () => {
+    it("Transportfehler: Wiederholung erst nach 5 Minuten", async () => {
       expect((await lauf.hintergrundLauf(db, new Date(), kaputt)).fotosGemeldet).toBe(0);
+      expect((await lauf.hintergrundLauf(db, spaeter(2), transport())).fotosGemeldet).toBe(0);
+      expect(await fehlversuche("fotos_da")).toBe(1);
+      expect((await lauf.hintergrundLauf(db, spaeter(6), transport())).fotosGemeldet).toBe(1);
+    });
+
+    it("schickt der Kunde nach einem neuen Link wieder ab, geht wieder eine Mail raus", async () => {
       expect((await lauf.hintergrundLauf(db, new Date(), transport())).fotosGemeldet).toBe(1);
+      // Der Inhaber erstellt einen neuen Link (erledigt_am wird leer), der Kunde schickt später erneut ab
+      await links.linkErzeugen(db, { anfrageId: A, zweck: "fotos", inhalt: { anrede: "Hallo", leistungen: ["fenster"] } });
+      expect((await lauf.hintergrundLauf(db, new Date(), transport())).fotosGemeldet).toBe(0);
+      await sql()`update kunde.link set erledigt_am = now() + interval '1 second' where anfrage_id = ${A}`;
+      expect((await lauf.hintergrundLauf(db, spaeter(1), transport())).fotosGemeldet).toBe(1);
+      expect(inhaberMails()).toHaveLength(2);
+      expect((await lauf.hintergrundLauf(db, spaeter(2), transport())).fotosGemeldet).toBe(0);
     });
   });
 
   describe("Nachfassen", () => {
-    const linkAnlegen = async (benutzt: string) => {
+    const linkAnlegen = async (benutzt: string, herkunft: "website" | "inhaber" | "ohne" = "website") => {
+      const quelle = herkunft === "ohne" ? undefined : herkunft;
       await sql()`update kunde.anfrage set benachrichtigt_am = now() where id = ${A}`;
-      const { token } = await links.linkErzeugen(db, { anfrageId: A, zweck: "fotos", inhalt: { anrede: "Hallo", leistungen: ["fenster"] } });
+      const { token } = await links.linkErzeugen(db, { anfrageId: A, zweck: "fotos", inhalt: { anrede: "Hallo", leistungen: ["fenster"], quelle } });
       await sql()`update kunde.link set erstellt_am = now() - ${benutzt}::interval, zuletzt_benutzt_am = null where anfrage_id = ${A}`;
       return token;
     };
+    const quelleDesLinks = async () => (await sql()`select inhalt->>'quelle' as q from kunde.link where anfrage_id = ${A}`)[0]?.q;
     const kundenMails = () => gesendet.filter((m) => m.to === "maria@example.org");
 
     it("3 Stunden ohne Nutzung: Der alte Token ist ungültig, ein zweiter Lauf fasst nicht nach", async () => {
@@ -143,6 +181,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
       expect(r.nachgefasst).toBe(1);
       expect(kundenMails()).toHaveLength(1);
       expect(await links.linkLesen(db, alt, "fotos")).toBeNull();
+      expect(kundenMails()[0]?.text).toContain("noch nicht bei mir angekommen");
+      // Der erneuerte Link stammt weiter aus dem Website-Formular
+      expect(await quelleDesLinks()).toBe("website");
       const r2 = await lauf.hintergrundLauf(db, new Date(), transport());
       expect(r2.nachgefasst).toBe(0);
       expect(kundenMails()).toHaveLength(1);
@@ -160,9 +201,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
       expect((await lauf.hintergrundLauf(db, new Date(), transport())).nachgefasst).toBe(0);
     });
 
-    it("mit Fotos wird nicht nachgefasst", async () => {
+    it("einige Fotos hochgeladen, aber nicht abgeschickt und 3 Stunden ruhig: Es wird nachgefasst", async () => {
       await linkAnlegen("3 hours");
       await sql()`insert into kunde.foto (id, anfrage_id, schritt, datei, breite, hoehe, bytes, quelle) values (${crypto.randomUUID()}, ${A}, 'x', 'a.jpg', 10, 10, 10, 'kunde')`;
+      expect((await lauf.hintergrundLauf(db, new Date(), transport())).nachgefasst).toBe(1);
+      expect(kundenMails()).toHaveLength(1);
+    });
+
+    it("Links vom Inhaber oder ohne Herkunft: kein Nachfassen", async () => {
+      for (const herkunft of ["inhaber", "ohne"] as const) {
+        await sql()`delete from kunde.link`;
+        await linkAnlegen("3 hours", herkunft);
+        expect((await lauf.hintergrundLauf(db, new Date(), transport())).nachgefasst).toBe(0);
+      }
+      expect(kundenMails()).toHaveLength(0);
+    });
+
+    it("Besichtigung nötig: kein Nachfassen", async () => {
+      await linkAnlegen("3 hours");
+      await sql()`update kunde.anfrage set status = 'besichtigung' where id = ${A}`;
       expect((await lauf.hintergrundLauf(db, new Date(), transport())).nachgefasst).toBe(0);
     });
 
@@ -195,7 +252,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
     });
 
     const linkZeile = async () => (await sql()`select token_hash, erstellt_am from kunde.link where anfrage_id = ${A}`)[0];
-    const spaeter = (min: number) => new Date(Date.now() + min * 60_000);
 
     it("Transportfehler: alter Token bleibt gültig, Link unverändert, Wiederholung erst nach 5 Minuten", async () => {
       const alt = await linkAnlegen("3 hours");

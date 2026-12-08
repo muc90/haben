@@ -87,6 +87,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Formular-Eingang", { timeout: 3
     const link = await links.linkLesen(db, ergebnis.fotoAdresse.replace("/k/f/", ""), "fotos");
     expect(link?.inhalt.leistungen).toEqual(["fenster", "solar"]);
     expect(link?.inhalt.anrede).toBe("Guten Tag Erika Muster");
+    expect(link?.inhalt.quelle).toBe("website");
     expect(link?.anfrageId).toBe(anfrage?.id);
     expect(ja).toHaveBeenCalledWith("token-ok", expect.stringMatching(/^203\./));
   });

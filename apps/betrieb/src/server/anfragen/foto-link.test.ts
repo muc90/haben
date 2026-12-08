@@ -141,6 +141,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     expect(l?.inhalt.leistungen).toEqual(["fenster", "solar"]);
     expect(l?.inhalt.fenstertypen).toContain("normal");
     expect(l?.inhalt.fenstertypen).not.toContain("dach");
+    expect(l?.inhalt.quelle).toBe("inhaber");
     expect(l?.inhalt.fenstertypen).not.toContain("vordach");
   });
 

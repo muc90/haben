@@ -55,6 +55,7 @@ export type AnfrageDetail = {
   fotoSchritte: FotoGruppe[];
   fotoAnzahl: number;
   link: LinkDetail | null;
+  /** Die letzten Foto-Link-Mails (art = foto_link) */
   mails: MailZeile[];
 };
 
@@ -80,7 +81,8 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
     db
       .select({ art: mailVersand.art, an: mailVersand.an, ok: mailVersand.ok, fehler: mailVersand.fehler, erstelltAm: mailVersand.erstelltAm })
       .from(mailVersand)
-      .where(eq(mailVersand.anfrageId, id))
+      // Nur Mails an den Kunden mit dem Foto-Link; die Benachrichtigungen an den Inhaber gehören nicht auf die Karte
+      .where(and(eq(mailVersand.anfrageId, id), eq(mailVersand.art, "foto_link")))
       .orderBy(desc(mailVersand.erstelltAm))
       .limit(LETZTE_MAILS),
   ]);

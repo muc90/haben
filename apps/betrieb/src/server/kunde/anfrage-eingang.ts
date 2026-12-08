@@ -89,7 +89,8 @@ export async function anfrageAusFormular(db: Db, roh: unknown, o: FormularOption
     const { token } = await neu(tx as unknown as Db, {
       anfrageId: id,
       zweck: "fotos",
-      inhalt: { anrede: `Guten Tag ${e.name}`, leistungen: [...new Set(e.leistungen)] },
+      // Herkunft „website“: Nur solche Links fasst der Hintergrundlauf nach
+      inhalt: { anrede: `Guten Tag ${e.name}`, leistungen: [...new Set(e.leistungen)], quelle: "website" },
     });
     return token;
   });

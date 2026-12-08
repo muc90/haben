@@ -7,8 +7,13 @@ import { env } from "./env.ts";
 
 export type LinkZweck = "fotos";
 
-/** `fenstertypen`: die aktiven Typen bei der Erstellung, der Kundenteil kann `innen` nicht lesen. Fehlt es, gelten alle Typen. */
-export type LinkInhalt = { anrede: string; leistungen: LeistungSchluessel[]; fenstertypen?: string[] };
+/**
+ * `fenstertypen`: die aktiven Typen bei der Erstellung, der Kundenteil kann `innen` nicht lesen. Fehlt es, gelten alle Typen.
+ * `quelle`: wer den Link angelegt hat. „website“ setzt der Formular-Endpunkt (und behält das Nachfassen beim Erneuern bei),
+ * „inhaber“ ein Link, den der Inhaber selbst erstellt oder erneuert hat. Nachgefasst wird nur bei „website“; ältere Links ohne
+ * Angabe gelten als vom Inhaber.
+ */
+export type LinkInhalt = { anrede: string; leistungen: LeistungSchluessel[]; fenstertypen?: string[]; quelle?: "website" | "inhaber" };
 
 export type GueltigerLink = { id: string; anfrageId: string | null; inhalt: LinkInhalt; gueltigBis: Date; erledigtAm: Date | null };
 
@@ -33,7 +38,13 @@ function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
   return { token, gueltigBis, werte };
 }
 
-/** Gibt es den Link für Anfrage und Zweck schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt */
+/**
+ * Gibt es den Link für Anfrage und Zweck schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt.
+ * Ein erneuerter Link beginnt ganz von vorn: Neben Hash, Gültigkeit und Sperre werden auch `erledigt_am`, `zuletzt_benutzt_am`,
+ * `inhalt` und `erstellt_am` neu gesetzt. So kann der Kunde nach einem neuen Link weiter hochladen und erneut abschicken; Fotos
+ * und Angaben hängen an der Anfrage und bleiben. Der Hintergrundlauf meldet ein erneutes Abschicken wieder („Fotos da“, weil
+ * `erledigt_am` dann nach `fotos_gemeldet_am` liegt).
+ */
 export async function linkErzeugen(
   db: Db,
   { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: LinkOptionen,
@@ -60,7 +71,11 @@ export async function linkNeu(
   return { token, gueltigBis };
 }
 
-/** `null` bei unbekanntem, abgelaufenem oder gesperrtem Link und falschem Zweck, ohne die Fälle zu unterscheiden. Erledigte Links kommen zurück. */
+/**
+ * `null` bei unbekanntem, abgelaufenem oder gesperrtem Link und falschem Zweck, ohne die Fälle zu unterscheiden. Erledigte Links kommen zurück.
+ * Gewollt: Ein gesperrter Link ist für den Kunden „ungültig“, auch wenn er schon abgeschickt hatte; im Eingang und auf der Seite
+ * der Anfrage geht „abgeschickt“ dagegen vor „gesperrt“ (eingang.ts, linkStandAus).
+ */
 export async function linkLesen(db: Db, token: string, zweck: LinkZweck): Promise<GueltigerLink | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const [zeile] = await db
