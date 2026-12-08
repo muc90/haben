@@ -1,4 +1,6 @@
 import { createStart } from "@tanstack/react-start";
+import { teilMiddleware } from "./server/teil.ts";
 
-// Middleware (Pfadtrennung, Sicherheits-Header) kommt mit Task 3
-export const startInstance = createStart(() => ({}));
+export const startInstance = createStart(() => ({
+  requestMiddleware: [teilMiddleware],
+}));

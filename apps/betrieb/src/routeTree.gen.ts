@@ -10,33 +10,43 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as GesundRouteImport } from './routes/gesund'
+import { Route as KIndexRouteImport } from './routes/k/index'
 
 const GesundRoute = GesundRouteImport.update({
   id: '/gesund',
   path: '/gesund',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KIndexRoute = KIndexRouteImport.update({
+  id: '/k/',
+  path: '/k/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/gesund': typeof GesundRoute
+  '/k/': typeof KIndexRoute
 }
 export interface FileRoutesByTo {
   '/gesund': typeof GesundRoute
+  '/k': typeof KIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/gesund': typeof GesundRoute
+  '/k/': typeof KIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/gesund'
+  fullPaths: '/gesund' | '/k/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/gesund'
-  id: '__root__' | '/gesund'
+  to: '/gesund' | '/k'
+  id: '__root__' | '/gesund' | '/k/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   GesundRoute: typeof GesundRoute
+  KIndexRoute: typeof KIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +58,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GesundRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/k/': {
+      id: '/k/'
+      path: '/k'
+      fullPath: '/k/'
+      preLoaderRoute: typeof KIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   GesundRoute: GesundRoute,
+  KIndexRoute: KIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
