@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 const aktuell = vi.hoisted(() => ({ teil: "innen" as "innen" | "kunde" }));
 vi.mock("./env.ts", () => ({ env: () => ({ teil: aktuell.teil }) }));
 
-import { normalisiere, pfadErlaubt, teilMiddleware } from "./teil.ts";
+import { mitSicherheitsHeadern, normalisiere, pfadErlaubt, teilMiddleware } from "./teil.ts";
 
 const faelle: [teil: "innen" | "kunde", pfad: string, erlaubt: boolean][] = [
   ["kunde", "/k/abc", true],
@@ -76,8 +76,31 @@ describe("teilMiddleware", () => {
     expect(next).toHaveBeenCalled();
     expect(response.status).toBe(200);
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response.headers.get("referrer-policy")).toBe("same-origin");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("sendet im Innenteil frame-ancestors 'self' und Referrer-Policy same-origin", async () => {
+    const { response } = await rufe("innen", "/anmelden");
+    expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'self'");
+    expect(response.headers.get("x-frame-options")).toBeNull();
+    expect(response.headers.get("referrer-policy")).toBe("same-origin");
+    expect(response.headers.get("x-robots-tag")).toBeNull();
+  });
+
+  it("sperrt im Kundenteil jede Einbettung und die Suchmaschinen", async () => {
+    for (const pfad of ["/k/abc", "/gesund", "/einstellungen"]) {
+      const { response } = await rufe("kunde", pfad);
+      expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+      expect(response.headers.get("x-robots-tag")).toBe("noindex");
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    }
+  });
+
+  it("lässt eine vorhandene CSP unverändert", () => {
+    const antwort = new Response("x", { headers: { "Content-Security-Policy": "default-src 'none'" } });
+    expect(mitSicherheitsHeadern(antwort, "/k/x", "innen").headers.get("content-security-policy")).toBe("default-src 'none'");
   });
 
   it("setzt für /assets/ kein no-store", async () => {

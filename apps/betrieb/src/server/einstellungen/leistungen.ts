@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.ts";
-import type { HabenGrund } from "../../lib/haben-grund.ts";
+import { type HabenGrund, habenMeldung } from "../../lib/haben-grund.ts";
 import { type HabenArtikel, habenClient } from "../haben/client.ts";
 import { grundAus } from "../haben/grund.ts";
 import { EingabeFehler, type LeistungEingabe, type ZuschlagEingabe, leistungEingabe, pruefe, zuschlagEingabe } from "./schema.ts";
@@ -8,8 +8,6 @@ import { EingabeFehler, type LeistungEingabe, type ZuschlagEingabe, leistungEing
 export type Leistung = typeof schema.leistung.$inferSelect;
 export type Zuschlag = typeof schema.zuschlag.$inferSelect;
 export type LeistungMitArtikel = Leistung & { zuschlaege: Zuschlag[]; artikel: HabenArtikel | null | HabenGrund };
-
-const NICHT_ERREICHBAR = "Haben ist gerade nicht erreichbar";
 
 /** Artikel zur Leistung: null ohne Verknüpfung oder wenn es ihn in Haben nicht mehr gibt, den Grund (nicht_erreichbar, token_ungueltig, rechte_fehlen, unbekannt) bei jedem anderen Fehler */
 async function artikelZu(leistung: Leistung): Promise<LeistungMitArtikel["artikel"]> {
@@ -47,8 +45,8 @@ async function artikelPruefen(id: string): Promise<void> {
   let artikel: HabenArtikel | null;
   try {
     artikel = await habenClient().artikel.lesen(id);
-  } catch {
-    throw new EingabeFehler(NICHT_ERREICHBAR);
+  } catch (error) {
+    throw new EingabeFehler(habenMeldung(grundAus(error)));
   }
   if (!artikel) throw new EingabeFehler("Artikel gibt es in Haben nicht");
 }

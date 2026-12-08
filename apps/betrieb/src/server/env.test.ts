@@ -41,7 +41,12 @@ describe("parseEnv", () => {
   });
 
   it("liest den optionalen Einrichtungscode des Innenteils", () => {
-    expect(parseEnv({ ...innen, BETRIEB_SETUP_CODE: "geheim-123" })).toMatchObject({ setupCode: "geheim-123" });
+    expect(parseEnv({ ...innen, BETRIEB_SETUP_CODE: "geheim-123456" })).toMatchObject({ setupCode: "geheim-123456" });
+  });
+
+  it("verlangt für den Einrichtungscode mindestens 12 Zeichen", () => {
+    expect(() => parseEnv({ ...innen, BETRIEB_SETUP_CODE: "kurz-11-zei" })).toThrow(/BETRIEB_SETUP_CODE ist ungültig: mindestens 12 Zeichen/);
+    expect(parseEnv({ ...innen, BETRIEB_SETUP_CODE: "zwoelf-zeich" })).toMatchObject({ setupCode: "zwoelf-zeich" });
   });
 
   it("liest den Kundenteil nur mit Datenbank und Adresse", () => {

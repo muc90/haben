@@ -11,6 +11,7 @@ import { Meldung } from "./einstellungen/felder.tsx";
 import { NavVarianten, aktiverBereich } from "./NavLeiste.tsx";
 import type { VerweisKomponente } from "./verweis.tsx";
 import { KundeRahmen } from "./KundeRahmen.tsx";
+import { InnenFehler, KundeFehler, StandardFehler } from "./Fehlerseite.tsx";
 import { UngueltigerLink } from "./UngueltigerLink.tsx";
 
 const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
@@ -217,5 +218,27 @@ describe("Flyout-Zustand (Logik von NavFlyout)", () => {
     expect(aktiverBereich("/einstellungen", undefined)).toBe("leistungen");
     expect(aktiverBereich("/einstellungen/leistungen/fenster", undefined)).toBe("leistungen");
     expect(aktiverBereich("/", undefined)).toBeNull();
+  });
+});
+
+describe("Fehlerseiten", () => {
+  it("zeigt im Innenteil ein Banner mit Symbol, deutschem Text und Knopf zum erneuten Versuch", () => {
+    const html = renderToStaticMarkup(createElement(InnenFehler, { onNeuLaden: () => {} }));
+    expect(html).toContain('role="alert" class="banner banner-danger"');
+    expect(html).toContain("<svg");
+    expect(html).toContain("Etwas ist schiefgelaufen");
+    expect(html).toContain("Erneut versuchen");
+  });
+
+  it("zeigt im Kundenteil einen neutralen Text in Sie-Form ohne Verweise in die App", () => {
+    const html = renderToStaticMarkup(createElement(KundeFehler));
+    expect(html).toContain("Bitte versuchen Sie es");
+    expect(links(html).every((l) => l?.startsWith("https://www.tectovia.de/"))).toBe(true);
+    expect(html).not.toMatch(/Haben|Betrieb|Einstellungen|anmelden/i);
+  });
+
+  it("die Standard-Fehlerseite verrät nichts vom Innenteil", () => {
+    const html = renderToStaticMarkup(createElement(StandardFehler));
+    expect(html).not.toMatch(/Haben|Betrieb|Einstellungen|anmelden|<a /i);
   });
 });

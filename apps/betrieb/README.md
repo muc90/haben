@@ -93,9 +93,9 @@ Bewusst nicht dabei: `rechnungen:festschreiben`. Rechnungen schreibt der Inhaber
 
 In Haben unter Einstellungen › Eigene Seiten Betrieb eintragen: Adresse des Innenteils (Entwicklung `http://localhost:3100`),
 Öffnen **In neuem Tab**. Die Einbettung im Rahmen taugt hier nicht: Haben sperrt den Rahmen mit `sandbox`, und Passkeys
-funktionieren in diesem Rahmen nicht. Betrieb öffnet sich deshalb als eigener Tab. Läuft Betrieb unter einer eigenen Adresse
-und soll doch eingebettet werden, muss der Innenteil `Content-Security-Policy: frame-ancestors <Adresse von Haben>` senden;
-das tut er derzeit nicht.
+funktionieren in diesem Rahmen nicht. Betrieb öffnet sich deshalb als eigener Tab. Der Innenteil sendet
+`Content-Security-Policy: frame-ancestors 'self'` (wie Haben); unter einer anderen Adresse als Haben lässt er sich daher nicht
+einbetten. Der Kundenteil sendet `frame-ancestors 'none'` und `X-Frame-Options: DENY`.
 
 ## Umgebungsvariablen
 
@@ -109,7 +109,7 @@ das tut er derzeit nicht.
 | `HABEN_API_URL` | nur innen | Adresse der Haben-API |
 | `HABEN_OEFFENTLICHE_URL` | nur innen, optional | Adresse von Haben im Browser (http oder https); ohne sie zeigt Betrieb keinen Link „Zu Haben“ |
 | `HABEN_API_TOKEN` | nur innen | API-Token aus Haben |
-| `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung; ohne ihn erzeugt der Innenteil einen und schreibt ihn ins Log |
+| `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung (mindestens 12 Zeichen); ohne ihn erzeugt der Innenteil einen und schreibt ihn ins Log |
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
 Im Kundenteil sind `HABEN_API_TOKEN` und `BETRIEB_AUTH_SECRET` verboten; sind sie gesetzt, bricht er beim Start mit einer

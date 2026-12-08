@@ -98,6 +98,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     expect((await fenster())?.artikel).toBe("nicht_erreichbar");
   });
 
+  it("lehnt eine neue Artikelverknüpfung mit dem echten Grund ab (Schlüssel ungültig, Rechte fehlen)", async () => {
+    setHabenClientForTests(fakeHaben("token"));
+    await expect(l.leistungSpeichern("fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
+      "API-Schlüssel für Haben ist ungültig",
+    );
+    setHabenClientForTests(fakeHaben("rechte"));
+    await expect(l.leistungSpeichern("fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow("fehlen Rechte");
+  });
+
   it("ohne Haben: Laden ohne Fehler, Speichern ohne Artikeländerung klappt, neuer Artikel wird abgelehnt", async () => {
     setHabenClientForTests(fakeHaben("weg"));
     expect((await fenster())?.artikel).toBe("nicht_erreichbar");

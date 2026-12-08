@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { KundeFehler } from "../../components/Fehlerseite.tsx";
 import { UngueltigerLink } from "../../components/UngueltigerLink.tsx";
 import { kundeLinks } from "../../styles/links.ts";
 
@@ -6,4 +7,5 @@ import { kundeLinks } from "../../styles/links.ts";
 export const Route = createFileRoute("/k/")({
   head: () => ({ meta: [{ title: "Tectovia" }], links: kundeLinks }),
   component: UngueltigerLink,
+  errorComponent: KundeFehler,
 });

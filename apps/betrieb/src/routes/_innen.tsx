@@ -1,5 +1,6 @@
 import { Outlet, createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
+import { InnenFehler } from "../components/Fehlerseite.tsx";
 import { InnenRahmen } from "../components/InnenRahmen.tsx";
 import { RouterVerweis } from "../components/verweis.tsx";
 import { NAV_SCRIPT } from "../lib/nav-rail.ts";
@@ -19,7 +20,23 @@ export const Route = createFileRoute("/_innen")({
   // Der Zustand der Seitenleiste steht vor dem ersten Zeichnen im Dokument (kein Sprung); nur im Innenteil, nicht in __root
   head: () => ({ links: innenLinks, scripts: [{ children: NAV_SCRIPT }, ...innenScripts] }),
   component: InnenLayout,
+  errorComponent: InnenFehlerSeite,
 });
+
+/** Scheitert ein Loader, bleibt die Seite deutsch und ohne Technik; „Erneut versuchen“ lädt die Route neu */
+function InnenFehlerSeite({ reset }: { reset: () => void }) {
+  const router = useRouter();
+  return (
+    <main className="fehlerseite">
+      <InnenFehler
+        onNeuLaden={() => {
+          reset();
+          void router.invalidate();
+        }}
+      />
+    </main>
+  );
+}
 
 // `to` kommt als Text aus dem Rahmen; die Pfade stammen aus dessen fester Liste
 function InnenLayout() {

@@ -270,3 +270,4 @@ h1 { font-size: 24px; line-height: 32px; }
 .menue-punkt:hover:not(:disabled) { background: var(--hover); }
 .menue-punkt:disabled { color: var(--muted); cursor: default; }
 .menue-punkt-danger { color: var(--danger-ink); }
+.fehlerseite { max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }

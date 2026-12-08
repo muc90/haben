@@ -54,7 +54,7 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     habenApiToken: pflicht(raw, "HABEN_API_TOKEN"),
     // Adresse von Haben im Browser des Inhabers (die API-Adresse gilt oft nur im Docker-Netz); ohne sie gibt es keinen Link „Zu Haben“
     habenOeffentlicheUrl: raw.HABEN_OEFFENTLICHE_URL === undefined ? undefined : pflicht(raw, "HABEN_OEFFENTLICHE_URL", webAdresse),
-    setupCode: raw.BETRIEB_SETUP_CODE,
+    setupCode: raw.BETRIEB_SETUP_CODE === undefined ? undefined : pflicht(raw, "BETRIEB_SETUP_CODE", z.string().min(12, "mindestens 12 Zeichen")),
   };
 }
 

@@ -43,11 +43,23 @@ export function pfadErlaubt(teil: Teil, rawPath: string): boolean {
   return pfad === "/gesund" || istKundenPfad(pfad) || pfad.startsWith("/assets/");
 }
 
-/** Antwort mit den Kopfzeilen für alle Antworten; `/assets/` darf zwischengespeichert werden, alles andere nicht */
-export function mitSicherheitsHeadern(response: Response, pathname: string): Response {
+/**
+ * Antwort mit den Kopfzeilen für alle Antworten; `/assets/` darf zwischengespeichert werden, alles andere nicht.
+ * Innenteil: nur von derselben Origin einbettbar (wie Haben). Kundenteil: nie einbettbar, nicht indexierbar, ohne Referrer.
+ * Eine schon vorhandene CSP bleibt unverändert.
+ */
+export function mitSicherheitsHeadern(response: Response, pathname: string, teil: Teil): Response {
   const kopie = new Response(response.body, response);
   kopie.headers.set("X-Content-Type-Options", "nosniff");
-  kopie.headers.set("Referrer-Policy", "same-origin");
+  if (teil === "kunde") {
+    kopie.headers.set("Referrer-Policy", "no-referrer");
+    kopie.headers.set("X-Robots-Tag", "noindex");
+    kopie.headers.set("X-Frame-Options", "DENY");
+    if (!kopie.headers.has("content-security-policy")) kopie.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  } else {
+    kopie.headers.set("Referrer-Policy", "same-origin");
+    if (!kopie.headers.has("content-security-policy")) kopie.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
+  }
   if (!pathname.startsWith("/assets/") && !kopie.headers.has("cache-control")) kopie.headers.set("Cache-Control", "private, no-store");
   return kopie;
 }
@@ -59,9 +71,10 @@ export function mitSicherheitsHeadern(response: Response, pathname: string): Res
  */
 export const teilMiddleware = createMiddleware().server(async ({ request, next }) => {
   const pathname = new URL(request.url).pathname;
-  if (!pfadErlaubt(env().teil, pathname)) {
-    return mitSicherheitsHeadern(new Response(NICHT_GEFUNDEN, { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } }), pathname);
+  const teil = env().teil;
+  if (!pfadErlaubt(teil, pathname)) {
+    return mitSicherheitsHeadern(new Response(NICHT_GEFUNDEN, { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } }), pathname, teil);
   }
   const result = await next();
-  return { ...result, response: mitSicherheitsHeadern(result.response, pathname) };
+  return { ...result, response: mitSicherheitsHeadern(result.response, pathname, teil) };
 });
