@@ -1,14 +1,23 @@
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import type { HabenGrund } from "../../lib/haben-grund.ts";
 import type { LeistungMitArtikel } from "../../server/einstellungen/leistungen.ts";
 import { leistungSpeichernFn } from "../../server/functions/einstellungen.ts";
 import type { HabenArtikel } from "../../server/haben/client.ts";
-import { artikelText } from "./artikel.ts";
-import { Auswahl } from "../Auswahl.tsx";
 import { EuroFeld, Meldung, ZahlFeld } from "./felder.tsx";
+import { PreisKarte } from "./PreisKarte.tsx";
+import { EINHEIT_PLURAL } from "./zuschlag-format.ts";
 
-/** Artikel, Mindestpreis, Zeitschätzung und Erinnerung einer Leistung */
-export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelListe: HabenArtikel[] | null }) {
+export const LEISTUNG_FORM_ID = "leistung-form";
+
+/** Unsichtbarer Zusatz im Namen des Felds, damit Screenreader die Einheit hören, die sichtbar im Feld steht */
+const Zusatz = (props: { text: string }) => <span className="visually-hidden"> {props.text}</span>;
+
+/**
+ * Formular der Leistung: Karten „Preis aus Haben“ (ganze Breite) und „Grundangaben“. Gespeichert wird mit dem Knopf im Seitenkopf
+ * (`form`-Attribut); das Ergebnis steht als Hinweis über den Karten. Das Formular ist `display: contents`, die Karten liegen im Raster der Seite.
+ */
+export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelListe: HabenArtikel[] | null; habenGrund: HabenGrund | null }) {
   const { leistung } = props;
   const router = useRouter();
   const [artikelId, setArtikelId] = useState(leistung.habenArtikelId ?? "");
@@ -22,10 +31,13 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
   const [busy, setBusy] = useState(false);
 
   const artikel = typeof leistung.artikel === "object" && leistung.artikel ? leistung.artikel : null;
+  const artikelGrund = typeof leistung.artikel === "string" ? leistung.artikel : null;
   const gewaehlt = props.artikelListe?.find((a) => a.id === artikelId) ?? (artikel?.id === artikelId ? artikel : null);
+  const einheit = EINHEIT_PLURAL[leistung.eingabeEinheit as keyof typeof EINHEIT_PLURAL] ?? leistung.eingabeEinheit;
 
   async function speichern(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     setGespeichert(false);
     if (mindestpreis === null || minuten == null || ruest == null || erinnerung === undefined) return setFehler("Bitte die markierten Felder korrigieren.");
     setBusy(true);
@@ -34,7 +46,7 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
       await leistungSpeichernFn({
         data: {
           schluessel: leistung.schluessel,
-          // Ohne Auswahlliste (Haben nicht erreichbar) bleibt die Verknüpfung, wie sie ist
+          // Ohne Auswahlliste (Haben antwortet nicht) bleibt die Verknüpfung, wie sie ist
           eingabe: {
             ...(props.artikelListe ? { habenArtikelId: artikelId === "" ? null : artikelId } : {}),
             mindestpreisCent: mindestpreis,
@@ -55,43 +67,75 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
   }
 
   return (
-    <form className="stack" onSubmit={speichern}>
-      {props.artikelListe === null ? null : (
-        <Auswahl
-          label="Artikel aus Haben (Grundpreis)"
-          value={artikelId}
-          onChange={setArtikelId}
-          optionen={[["", "Kein Artikel gewählt"], ...props.artikelListe.map((a) => [a.id, `${a.description} (${a.number})`] as const)]}
-        />
-      )}
-      <p className="muted">
-        {gewaehlt
-          ? `Grundpreis: ${artikelText(gewaehlt)}`
-          : leistung.artikel === "nicht_erreichbar"
-            ? "Der Preis ist gerade nicht abrufbar, Haben ist nicht erreichbar."
-            : artikelId
-              ? "Artikel gewählt, Preis nach dem Speichern sichtbar."
-              : "Noch kein Artikel verknüpft, der Grundpreis fehlt."}
-      </p>
-      <EuroFeld label="Mindestpreis in Euro" cent={leistung.mindestpreisCent} onChange={setMindestpreis} />
-      <ZahlFeld label="Minuten je 10 Einheiten" wert={leistung.minutenJe10Einheiten} onChange={setMinuten} hinweis="Zeitschätzung für Termine" />
-      <ZahlFeld label="Rüstzeit in Minuten" wert={leistung.ruestzeitMinuten} onChange={setRuest} />
-      <ZahlFeld
-        label="Erinnerung nach Monaten"
-        wert={leistung.erinnerungMonate}
-        onChange={setErinnerung}
-        leerErlaubt
-        hinweis="Leer lassen für keine Erinnerung"
+    <form id={LEISTUNG_FORM_ID} className="leistung-form" onSubmit={speichern} noValidate>
+      {fehler || gespeichert ? (
+        <div className="raster-voll">{fehler ? <Meldung art="fehler">{fehler}</Meldung> : <Meldung art="ok">Gespeichert.</Meldung>}</div>
+      ) : null}
+      <PreisKarte
+        artikelListe={props.artikelListe}
+        artikelId={artikelId}
+        onArtikel={setArtikelId}
+        gewaehlt={gewaehlt}
+        habenGrund={props.habenGrund}
+        artikelGrund={props.artikelListe ? artikelGrund : null}
       />
-      <label className="feld feld-haken">
-        <input type="checkbox" checked={aktiv} onChange={(e) => setAktiv(e.target.checked)} />
-        Leistung aktiv (eine Leistung wird nie gelöscht, nur ausgeschaltet)
-      </label>
-      {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
-      {gespeichert ? <Meldung art="ok">Gespeichert.</Meldung> : null}
-      <button type="submit" className="btn btn-primary" disabled={busy}>
-        Speichern
-      </button>
+      <section className="card" aria-labelledby="grund-titel">
+        <h2 id="grund-titel">Grundangaben</h2>
+        <div className="feld-gitter">
+          <EuroFeld
+            label={
+              <>
+                Mindestpreis
+                <Zusatz text="in Euro" />
+              </>
+            }
+            cent={leistung.mindestpreisCent}
+            onChange={setMindestpreis}
+            einheit="€"
+          />
+          <ZahlFeld
+            label={
+              <>
+                Erinnerung nach
+                <Zusatz text="Monaten" />
+              </>
+            }
+            wert={leistung.erinnerungMonate}
+            onChange={setErinnerung}
+            leerErlaubt
+            einheit="Monate"
+            hinweis="Leer lassen für keine Erinnerung"
+          />
+          <ZahlFeld
+            label={
+              <>
+                Zeit je 10 {einheit}
+                <Zusatz text="in Minuten" />
+              </>
+            }
+            wert={leistung.minutenJe10Einheiten}
+            onChange={setMinuten}
+            einheit="Min."
+            hinweis="Zeitschätzung für Termine"
+          />
+          <ZahlFeld
+            label={
+              <>
+                Rüstzeit
+                <Zusatz text="in Minuten" />
+              </>
+            }
+            wert={leistung.ruestzeitMinuten}
+            onChange={setRuest}
+            einheit="Min."
+          />
+        </div>
+        <label className="feld feld-haken">
+          <input type="checkbox" checked={aktiv} onChange={(e) => setAktiv(e.target.checked)} />
+          Leistung aktiv
+        </label>
+        <p className="feld-hinweis">Ausgeschaltete Leistungen erscheinen nicht im Rechner. Eine Leistung wird nie gelöscht, nur ausgeschaltet.</p>
+      </section>
     </form>
   );
 }

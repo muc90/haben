@@ -50,6 +50,7 @@ export function ConfirmDialog({ open, ...props }: ConfirmDialogProps) {
 
 function OpenConfirmDialog(props: Omit<ConfirmDialogProps, "open">) {
   const titleId = useId();
+  const bodyId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
 
@@ -64,8 +65,8 @@ function OpenConfirmDialog(props: Omit<ConfirmDialogProps, "open">) {
   }, []);
 
   return (
-    <dialog ref={dialog} className="confirm-dialog" aria-labelledby={titleId} onClose={props.onClose}>
-      <ConfirmDialogInhalt {...props} cancel={cancel} titleId={titleId} />
+    <dialog ref={dialog} className="confirm-dialog" aria-labelledby={titleId} aria-describedby={bodyId} onClose={props.onClose}>
+      <ConfirmDialogInhalt {...props} cancel={cancel} titleId={titleId} bodyId={bodyId} />
     </dialog>
   );
 }
@@ -81,11 +82,12 @@ export function ConfirmDialogInhalt({
   children,
   cancel,
   titleId,
-}: Omit<ConfirmDialogProps, "open"> & { cancel?: RefObject<HTMLButtonElement | null>; titleId?: string }) {
+  bodyId,
+}: Omit<ConfirmDialogProps, "open"> & { cancel?: RefObject<HTMLButtonElement | null>; titleId?: string; bodyId?: string }) {
   return (
     <>
       <h2 id={titleId}>{title}</h2>
-      <div className="confirm-dialog-body">
+      <div id={bodyId} className="confirm-dialog-body">
         {facts && (
           <dl className="confirm-dialog-facts">
             {facts.map(({ label, value, strong }) => (

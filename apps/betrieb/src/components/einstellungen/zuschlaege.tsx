@@ -1,35 +1,23 @@
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { basispunkteZuProzent, centZuEuro, euroZuCent, prozentZuBasispunkte } from "../../lib/geld.ts";
+import { euroZuCent, prozentZuBasispunkte } from "../../lib/geld.ts";
+import { abbrechen, bestaetigen, fragen, keineRueckfrage } from "../../lib/rueckfrage.ts";
 import type { Zuschlag } from "../../server/einstellungen/leistungen.ts";
 import { zuschlagLoeschenFn, zuschlagSpeichernFn, zuschlagVerschiebenFn } from "../../server/functions/einstellungen.ts";
-import { abbrechen, bestaetigen, fragen, keineRueckfrage } from "../../lib/rueckfrage.ts";
-import { Auswahl } from "../Auswahl.tsx";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Meldung } from "./felder.tsx";
+import { GRUPPEN } from "./zuschlag-format.ts";
+import { Gruppe, ZuschlagZeile } from "./zuschlag-zeilen.tsx";
+import { ZuschlagFormular } from "./zuschlag-formular.tsx";
 
-const GRUPPEN = [
-  ["hoehe", "Höhe"],
-  ["verschmutzung", "Verschmutzung"],
-  ["erschwernis", "Erschwernis"],
-  ["erstreinigung", "Erstreinigung"],
-] as const;
-const ARTEN = [
-  ["prozent", "Prozent vom Preis"],
-  ["cent_je_einheit", "Euro je Einheit"],
-  ["cent_fest", "Euro fest"],
-] as const;
+type Bearbeite = { art: "neu"; gruppe: string } | { art: "aendern"; id: string } | null;
 
-export function wertText(z: Pick<Zuschlag, "art" | "wert">): string {
-  return z.art === "prozent" ? `${basispunkteZuProzent(z.wert)} %` : z.art === "cent_fest" ? `${centZuEuro(z.wert)} €` : `${centZuEuro(z.wert)} € je Einheit`;
-}
-
-/** Zuschläge einer Leistung, nach Gruppen: hinzufügen, ändern, löschen, sortieren */
-export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }) {
+/** Karte „Zuschläge“ einer Leistung, nach Gruppen: hinzufügen, ändern, sortieren, entfernen (mit Rückfrage) */
+export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[]; einheit: string }) {
   const router = useRouter();
   const [fehler, setFehler] = useState<string | null>(null);
-  const [bearbeite, setBearbeite] = useState<string | "neu" | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [bearbeite, setBearbeite] = useState<Bearbeite>(null);
   const [frage, setFrage] = useState(keineRueckfrage<Zuschlag>());
 
   async function ausfuehren(aktion: () => Promise<unknown>, erfolg?: string) {
@@ -50,8 +38,7 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
     event.preventDefault();
     const daten = new FormData(event.currentTarget);
     const art = String(daten.get("art")) as "prozent" | "cent_je_einheit" | "cent_fest";
-    const roh = String(daten.get("wert") ?? "");
-    const wert = art === "prozent" ? prozentZuBasispunkte(roh) : euroZuCent(roh);
+    const wert = art === "prozent" ? prozentZuBasispunkte(String(daten.get("wert") ?? "")) : euroZuCent(String(daten.get("wert") ?? ""));
     if (wert === null) return setFehler(art === "prozent" ? "Bitte einen Prozentwert wie 20 oder 12,5 eingeben" : "Bitte einen Betrag wie 4,50 eingeben");
     const gruppe = String(daten.get("gruppe")) as (typeof GRUPPEN)[number][0];
     const ok = await ausfuehren(
@@ -62,67 +49,46 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
   }
 
   return (
-    <section className="stack" aria-labelledby="zuschlaege-titel">
+    <section className="card" aria-labelledby="zuschlaege-titel">
       <h2 id="zuschlaege-titel">Zuschläge</h2>
       {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
       {status ? <Meldung art="ok">{status}</Meldung> : null}
       {GRUPPEN.map(([gruppe, titel]) => {
         const liste = props.zuschlaege.filter((z) => z.gruppe === gruppe);
+        const formular =
+          bearbeite?.art === "neu" && bearbeite.gruppe === gruppe ? (
+            <ZuschlagFormular gruppe={gruppe} onSubmit={(e) => speichern(e, undefined)} onAbbrechen={() => setBearbeite(null)} />
+          ) : null;
+        const zeilen = liste.map((z, index) =>
+          bearbeite?.art === "aendern" && bearbeite.id === z.id ? (
+            <li key={z.id} className="zuschlag-zeile zuschlag-zeile-offen">
+              <ZuschlagFormular gruppe={gruppe} zuschlag={z} onSubmit={(e) => speichern(e, z.id)} onAbbrechen={() => setBearbeite(null)} />
+            </li>
+          ) : (
+            <ZuschlagZeile
+              key={z.id}
+              z={z}
+              einheit={props.einheit}
+              erste={index === 0}
+              letzte={index === liste.length - 1}
+              onAendern={() => setBearbeite({ art: "aendern", id: z.id })}
+              onVerschieben={(richtung) => void ausfuehren(() => zuschlagVerschiebenFn({ data: { id: z.id, richtung } }))}
+              onEntfernen={() => setFrage(fragen(z))}
+            />
+          ),
+        );
         return (
-          <div key={gruppe} className="stack">
-            <h3>{titel}</h3>
-            {liste.length === 0 ? <p className="muted">Keine Zuschläge.</p> : null}
-            <ul className="liste">
-              {liste.map((z, index) => (
-                <li key={z.id}>
-                  {bearbeite === z.id ? (
-                    <ZuschlagFormular zuschlag={z} onSubmit={(e) => speichern(e, z.id)} onAbbrechen={() => setBearbeite(null)} />
-                  ) : (
-                    <>
-                      <span>
-                        {z.name}: {wertText(z)}
-                      </span>
-                      <span className="aktionen">
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={index === 0}
-                          aria-label={`${z.name} nach oben`}
-                          onClick={() => ausfuehren(() => zuschlagVerschiebenFn({ data: { id: z.id, richtung: "hoch" } }))}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={index === liste.length - 1}
-                          aria-label={`${z.name} nach unten`}
-                          onClick={() => ausfuehren(() => zuschlagVerschiebenFn({ data: { id: z.id, richtung: "runter" } }))}
-                        >
-                          ↓
-                        </button>
-                        <button type="button" className="btn" onClick={() => setBearbeite(z.id)}>
-                          Ändern
-                        </button>
-                        <button type="button" className="btn" onClick={() => setFrage(fragen(z))}>
-                          Entfernen
-                        </button>
-                      </span>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
+          <Gruppe
+            key={gruppe}
+            gruppe={gruppe}
+            titel={titel}
+            zeilen={zeilen}
+            leer={liste.length === 0}
+            formular={formular}
+            onNeu={() => setBearbeite({ art: "neu", gruppe })}
+          />
         );
       })}
-      {bearbeite === "neu" ? (
-        <ZuschlagFormular onSubmit={(e) => speichern(e, undefined)} onAbbrechen={() => setBearbeite(null)} />
-      ) : (
-        <button type="button" className="btn" onClick={() => setBearbeite("neu")}>
-          Zuschlag hinzufügen
-        </button>
-      )}
       <ConfirmDialog
         open={frage.objekt !== null}
         title={`Zuschlag „${frage.objekt?.name ?? ""}“ entfernen?`}
@@ -134,32 +100,5 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[] }
         <p>Der Zuschlag fällt aus künftigen Preisberechnungen weg. Bereits erstellte Angebote ändern sich nicht.</p>
       </ConfirmDialog>
     </section>
-  );
-}
-
-function ZuschlagFormular(props: { zuschlag?: Zuschlag; onSubmit: (e: FormEvent<HTMLFormElement>) => void; onAbbrechen: () => void }) {
-  const z = props.zuschlag;
-  const [art, setArt] = useState<string>(z?.art ?? "prozent");
-  return (
-    <form className="stack" onSubmit={props.onSubmit}>
-      <Auswahl label="Gruppe" name="gruppe" defaultValue={z?.gruppe ?? "hoehe"} optionen={GRUPPEN} />
-      <label className="feld">
-        Name
-        <input name="name" required maxLength={60} defaultValue={z?.name ?? ""} placeholder="z. B. 2. OG" />
-      </label>
-      <Auswahl label="Art" name="art" value={art} onChange={setArt} optionen={ARTEN} />
-      <label className="feld">
-        {art === "prozent" ? "Wert in Prozent (0 bis 500)" : "Wert in Euro"}
-        <input name="wert" required inputMode="decimal" defaultValue={z ? (z.art === "prozent" ? basispunkteZuProzent(z.wert) : centZuEuro(z.wert)) : ""} />
-      </label>
-      <span className="aktionen">
-        <button type="submit" className="btn btn-primary">
-          Speichern
-        </button>
-        <button type="button" className="btn" onClick={props.onAbbrechen}>
-          Abbrechen
-        </button>
-      </span>
-    </form>
   );
 }

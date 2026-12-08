@@ -48,3 +48,27 @@ export function subscribeNavCollapsed(listener: () => void): () => void {
     window.removeEventListener("storage", onStorage);
   };
 }
+
+/**
+ * Übernimmt den gespeicherten Zustand aus dem Speicher nach `<html>`: Das Skript im <head> läuft bei einer Navigation im Browser
+ * (etwa gleich nach der Anmeldung) nicht erneut. `speicher` und `wurzel` sind Parameter, damit die Logik ohne Browser prüfbar ist.
+ * Gibt zurück, ob sich etwas geändert hat.
+ */
+export function uebernehmeNavZustand(
+  speicher: Pick<Storage, "getItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage,
+  wurzel: { dataset: DOMStringMap } | undefined = typeof document === "undefined" ? undefined : document.documentElement,
+): boolean {
+  if (!wurzel) return false;
+  let wert: string | null = null;
+  try {
+    wert = speicher?.getItem(NAV_KEY) ?? null;
+  } catch {
+    // Speicher gesperrt: ausgeklappt
+  }
+  const eingeklappt = wert === NAV_COLLAPSED_VALUE || wert === "collapsed";
+  if ((wurzel.dataset.nav === "collapsed") === eingeklappt) return false;
+  if (eingeklappt) wurzel.dataset.nav = "collapsed";
+  else delete wurzel.dataset.nav;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(NAV_EVENT));
+  return true;
+}

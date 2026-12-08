@@ -57,11 +57,14 @@ describe("LeistungenTabelle", () => {
     expect(html).toContain('<td data-label="Mindestpreis" class="num">80,00 €</td>');
     expect(html).toContain("12 Min.");
     expect(html).toContain("6 Monate");
+    expect(renderToStaticMarkup(createElement(LeistungenTabelle, { leistungen: [leistung({ erinnerungMonate: 1 })] }))).toContain("1 Monat<");
     expect(html).toContain('href="/einstellungen/leistungen/fenster"');
   });
 
-  it("zeigt ohne Artikel einen Strich und bei Haben-Fehler den Grund", () => {
+  it("zeigt ohne Artikel oder bei Haben-Fehler einen Strich", () => {
     expect(grundpreisText(leistung({ artikel: null }))).toBe("–");
-    expect(grundpreisText(leistung({ artikel: "nicht_erreichbar" }), "Token ungültig")).toBe("Token ungültig");
+    // Der Grund steht einmal über der Tabelle, nicht in der Zahlenspalte
+    expect(grundpreisText(leistung({ artikel: "token_ungueltig" }))).toBe("–");
+    expect(grundpreisText(leistung({ artikel: "nicht_erreichbar" }))).toBe("–");
   });
 });

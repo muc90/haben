@@ -1,6 +1,7 @@
 import { env } from "../env";
 import type { components } from "../../../haben-api/api";
 import { HabenApiError, type HabenIssue } from "./fehler";
+import { grundAus } from "./grund.ts";
 
 /** Artikel, wie ihn Betrieb braucht; die Felder stammen aus dem Schema `Article` in api.d.ts */
 export type HabenArtikel = Pick<
@@ -100,11 +101,7 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
         return { ok: true };
       } catch (error) {
         if (!(error instanceof HabenApiError)) throw error;
-        const meldung = error.message;
-        if (error.code === "nicht_erreichbar") return { ok: false, grund: "nicht_erreichbar", meldung };
-        if (error.status === 401) return { ok: false, grund: "token_ungueltig", meldung };
-        if (error.status === 403) return { ok: false, grund: "rechte_fehlen", meldung };
-        return { ok: false, grund: "unbekannt", meldung };
+        return { ok: false, grund: grundAus(error), meldung: error.message };
       }
     },
     artikel: {

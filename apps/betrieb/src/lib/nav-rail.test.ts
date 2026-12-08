@@ -1,6 +1,6 @@
 // Portiert aus apps/web/src/lib/nav-rail.test.ts (Haben).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NAV_COLLAPSED_VALUE, NAV_KEY, NAV_SCRIPT, readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "./nav-rail.ts";
+import { NAV_COLLAPSED_VALUE, NAV_KEY, NAV_SCRIPT, readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed, uebernehmeNavZustand } from "./nav-rail.ts";
 
 /** Führt das Inline-Skript mit nachgebautem Speicher aus und liefert data-nav */
 function run(value: string | null): string | undefined {
@@ -76,5 +76,27 @@ describe("nav-rail Zustand und Speicherung", () => {
     });
     expect(() => saveNavCollapsed(true)).not.toThrow();
     stop();
+  });
+});
+
+describe("uebernehmeNavZustand (nach einer Navigation im Browser)", () => {
+  it("übernimmt eingeklappt aus dem Speicher und klappt wieder aus", () => {
+    const wurzel = { dataset: {} as DOMStringMap };
+    expect(uebernehmeNavZustand({ getItem: () => NAV_COLLAPSED_VALUE }, wurzel)).toBe(true);
+    expect(wurzel.dataset.nav).toBe("collapsed");
+    expect(uebernehmeNavZustand({ getItem: () => NAV_COLLAPSED_VALUE }, wurzel)).toBe(false);
+    expect(uebernehmeNavZustand({ getItem: () => null }, wurzel)).toBe(true);
+    expect(wurzel.dataset.nav).toBeUndefined();
+  });
+
+  it("bleibt ausgeklappt, wenn der Speicher gesperrt ist", () => {
+    const wurzel = { dataset: {} as DOMStringMap };
+    const gesperrt = {
+      getItem: () => {
+        throw new Error("denied");
+      },
+    };
+    expect(uebernehmeNavZustand(gesperrt, wurzel)).toBe(false);
+    expect(wurzel.dataset.nav).toBeUndefined();
   });
 });

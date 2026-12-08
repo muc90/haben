@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { EinfacherVerweis, type VerweisKomponente } from "../verweis.tsx";
 
 export const BEREICHE = [
   { id: "verbindung", name: "Verbindung", text: "Haben-Verbindung, Status", titel: "Verbindung zu Haben" },
@@ -17,7 +18,8 @@ export function bereichAus(wert: unknown): BereichId | undefined {
  * Einstellungen nach DESIGN.md: Am Desktop (ab 900 px) stehen die Bereiche links neben dem Inhalt; darunter ist die Liste eine eigene Seite
  * (ohne `?bereich`) und ein Bereich öffnet mit „‹ Einstellungen“ als Zurück. Beides regelt die CSS über `data-ansicht`.
  */
-export function Bereiche(props: { bereich: BereichId | undefined; children?: ReactNode }) {
+export function Bereiche(props: { bereich: BereichId | undefined; children?: ReactNode; verweis?: VerweisKomponente }) {
+  const Verweis = props.verweis ?? EinfacherVerweis;
   const aktiv = props.bereich ?? STANDARD_BEREICH;
   const titel = BEREICHE.find((b) => b.id === aktiv)?.titel;
   return (
@@ -26,18 +28,18 @@ export function Bereiche(props: { bereich: BereichId | undefined; children?: Rea
         <ul>
           {BEREICHE.map((b) => (
             <li key={b.id}>
-              <a href={`/einstellungen?bereich=${b.id}`} aria-current={b.id === aktiv ? "page" : undefined}>
+              <Verweis to={`/einstellungen?bereich=${b.id}`} aria-current={b.id === aktiv ? "page" : undefined}>
                 <span className="einst-name">{b.name}</span>
                 <span className="einst-text">{b.text}</span>
-              </a>
+              </Verweis>
             </li>
           ))}
         </ul>
       </nav>
       <section className="einst-inhalt" aria-labelledby="bereich-titel">
-        <a className="einst-zurueck" href="/einstellungen">
+        <Verweis to="/einstellungen" className="einst-zurueck">
           ‹ Einstellungen
-        </a>
+        </Verweis>
         <h2 id="bereich-titel">{titel}</h2>
         {props.children}
       </section>

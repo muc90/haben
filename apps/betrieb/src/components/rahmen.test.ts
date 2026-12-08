@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { einklappenErlaubt } from "../lib/navigation-zustand.ts";
 import { fokusNachEscape, weiter, wegNachKlick } from "../lib/flyout-logik.ts";
 import { Auswahl } from "./Auswahl.tsx";
 import { InnenRahmen } from "./InnenRahmen.tsx";
 import { ConfirmDialogInhalt } from "./ConfirmDialog.tsx";
 import { Meldung } from "./einstellungen/felder.tsx";
-import { NavVarianten, type VerweisKomponente, aktiverBereich } from "./NavLeiste.tsx";
+import { NavVarianten, aktiverBereich } from "./NavLeiste.tsx";
+import type { VerweisKomponente } from "./verweis.tsx";
 import { KundeRahmen } from "./KundeRahmen.tsx";
 import { UngueltigerLink } from "./UngueltigerLink.tsx";
 
@@ -46,6 +48,23 @@ describe("InnenRahmen", () => {
       expect(rail).toContain(`aria-label="${name}"`);
       expect(rail).toContain(`<span class="nav-tip" aria-hidden="true">${name}</span>`);
     }
+  });
+
+  it("zeigt die Gruppe ausgeklappt als Zeile mit Symbol, Name und Pfeil; offen, wenn sie die aktuelle Seite enthält", () => {
+    expect(voll).toMatch(
+      /<button type="button" class="nav-link nav-gruppe-knopf" aria-expanded="true"[^>]*><svg[^>]*data-icon="settings".*?nav-gruppe-text">Einstellungen<\/span><svg[^>]*data-icon="chevron-down"/,
+    );
+    const zu = renderToStaticMarkup(createElement(NavVarianten, { pfad: "/", eingeklappt: false, onToggleCollapse: () => {}, onAbmelden: () => {}, Verweis }));
+    expect(zu).toMatch(/nav-gruppe-knopf" aria-expanded="false"/);
+    expect(zu).toMatch(/class="nav-gruppe-links" hidden=""/);
+  });
+
+  it("hat die Darstellung (System, Hell, Dunkel) ausgeklappt als Knopf und eingeklappt als Flyout", () => {
+    expect(voll).toContain("Darstellung · System");
+    expect(voll).toMatch(/nav-theme-knopf" aria-expanded="false"/);
+    expect(rail).toMatch(/aria-label="Darstellung"[^>]*>/);
+    expect(rail).toContain('role="listbox"');
+    for (const m of ["System", "Hell", "Dunkel"]) expect(rail).toContain(`<span class="modus-text">${m}</span>`);
   });
 
   it("hat eingeklappt für Einstellungen ein Flyout: Symbol mit aria-expanded/aria-controls, Bereiche als Links, zu", () => {
@@ -139,6 +158,10 @@ describe("Rückfragen und Rückmeldungen", () => {
       ),
     );
     expect(html).toContain("<h2");
+    const mitId = renderToStaticMarkup(
+      createElement(ConfirmDialogInhalt, { title: "t", confirmLabel: "Entfernen", onConfirm: () => {}, onClose: () => {}, bodyId: "koerper" }, "x"),
+    );
+    expect(mitId).toContain('id="koerper" class="confirm-dialog-body"');
     expect(html).toContain("Zuschlag „2. OG“ entfernen?");
     expect(html.indexOf("Abbrechen")).toBeLessThan(html.indexOf("Entfernen"));
     expect(html).toContain('class="btn btn-destructive"');
@@ -149,6 +172,15 @@ describe("Rückfragen und Rückmeldungen", () => {
     const ok = renderToStaticMarkup(createElement(Meldung, { art: "ok" }, "Gespeichert."));
     expect(ok).toMatch(/<div role="status" class="banner banner-ok"><svg.*<\/svg><span>Gespeichert\.<\/span><\/div>/);
     expect(renderToStaticMarkup(createElement(Meldung, { art: "fehler" }, "Fehler"))).toContain('role="alert" class="banner banner-danger"');
+  });
+});
+
+describe("Strg+B", () => {
+  it("wirkt nur am Desktop, nicht in Feldern und nicht über einem Dialog", () => {
+    expect(einklappenErlaubt({ desktop: true, imFeld: false, imDialog: false })).toBe(true);
+    expect(einklappenErlaubt({ desktop: false, imFeld: false, imDialog: false })).toBe(false);
+    expect(einklappenErlaubt({ desktop: true, imFeld: true, imDialog: false })).toBe(false);
+    expect(einklappenErlaubt({ desktop: true, imFeld: false, imDialog: true })).toBe(false);
   });
 });
 

@@ -2,10 +2,10 @@
 
 /* Innenteil: Gestaltung nach DESIGN.md von Haben (schlichtes CSS mit Variablen, Farbe nur mit Bedeutung, keine Verläufe,
    Leuchteffekte oder Endlos-Animationen). Werte aus apps/web/src/styles.css, Farbthema „Ozean“, kopiert statt importiert.
-   Hell und dunkel über prefers-color-scheme. Abstände im 4px-Raster. Schrift: Systemschrift. */
+   Hell und dunkel über data-mode (Wahl der Darstellung, sonst prefers-color-scheme). Abstände im 4px-Raster. Schrift: Systemschrift. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --ink: #152030;
   --ink-2: #3c4859;
   --muted: #546173;
@@ -36,8 +36,20 @@
 @media (pointer: coarse) {
   :root { --control-h: 44px; }
 }
+/* Dunkel: data-mode="dark" setzt das Skript im <head> (Modus Hell, Dunkel, System); ohne Skript folgt die Seite dem Gerät */
+:root[data-mode="dark"] {
+  color-scheme: dark;
+    --ink: #f4f4f5; --ink-2: #d4d4d8; --muted: #a1a1aa; --ground: #111113; --surface: #1a1a1d;
+    --line: #2c2c31; --line-soft: #232327; --line-strong: #3f3f46; --control-border: #66666b;
+    --nav: #111113; --nav-active: #232327; --nav-ink: #b4b4bb;
+    --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-ink: #93bdf0; --accent-soft: #1b2d47; --accent-fg: #111113;
+    --link: var(--accent-ink); --link-hover: var(--ink);
+    --danger-ink: #f2a8a8; --danger-soft: #371d1e;
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-mode]) {
+    color-scheme: dark;
     --ink: #f4f4f5; --ink-2: #d4d4d8; --muted: #a1a1aa; --ground: #111113; --surface: #1a1a1d;
     --line: #2c2c31; --line-soft: #232327; --line-strong: #3f3f46; --control-border: #66666b;
     --nav: #111113; --nav-active: #232327; --nav-ink: #b4b4bb;
@@ -137,8 +149,6 @@ small { font-size: 12px; }
 @media (min-width: 1100px) { .raster-form { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 /* Leistung: Grundangaben links, Zuschläge rechts (ab 1100 px), darunter untereinander */
-.zwei-spalten { display: grid; grid-template-columns: 1fr; gap: 32px; align-items: start; }
-@media (min-width: 1100px) { .zwei-spalten { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 
 /* Handy und Tablet bis 899 px */
 @media (max-width: 899px) {
@@ -195,3 +205,65 @@ small { font-size: 12px; }
   .confirm-dialog-actions { flex-direction: column-reverse; gap: 8px; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); border-top: 0; }
   .confirm-dialog-actions .btn { width: 100%; }
 }
+
+/* Seitenkopf (Haben): Titel links, Hauptaktion rechts; bleibt beim Scrollen stehen. Am Handy füllt die Aktion die Zeile. */
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; position: sticky; top: var(--nav-height); z-index: 10; margin: -12px calc(-1 * var(--main-pad-x)); padding: 12px var(--main-pad-x); background: var(--ground); }
+.page-head .kopf-titel { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.title-with-status { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.page-head .actions { align-self: flex-end; }
+@media (max-width: 720px) {
+  .page-head .actions, .page-head .actions .btn { width: 100%; }
+}
+@media (max-height: 300px) { .page-head { position: static; } }
+h1 { font-size: 24px; line-height: 32px; }
+.status { display: inline-flex; align-items: center; }
+.status-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; line-height: 20px; color: var(--ink-2); }
+.status-label::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--muted); flex: none; }
+.status-ok .status-label { color: var(--accent-ink); }
+.status-ok .status-label::before { background: var(--accent); }
+
+/* Karten (Haben): Fläche, Linie, Radius 12, Innenabstand 20 */
+.card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs); }
+.card .feld { max-width: none; }
+.btn-sm { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.btn-ghost { border-color: transparent; background: transparent; box-shadow: none; }
+.btn-ghost:hover:not(:disabled) { border-color: transparent; }
+.btn-icon { width: var(--control-h); padding: 0; }
+@media (pointer: coarse) { .btn-sm { min-height: 44px; } }
+
+/* Leistung: Preis aus Haben ganz oben, darunter Grundangaben und Zuschläge nebeneinander (ab 1100 px) */
+.leistung-form { display: contents; }
+.leistung-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.leistung-raster .preis-karte, .leistung-raster .raster-voll { grid-column: 1 / -1; }
+@media (min-width: 1100px) { .leistung-raster { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
+.fakten { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
+.fakten > div { display: flex; flex-direction: column; gap: 2px; }
+.fakten dt { color: var(--muted); font-size: 13px; }
+.fakten dd { margin: 0; font-weight: 500; }
+.feld-gitter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 480px) { .feld-gitter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mit-einheit { position: relative; display: flex; align-items: center; }
+.mit-einheit input { flex: 1; min-width: 0; padding-right: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.mit-einheit .einheit { position: absolute; right: 12px; color: var(--muted); pointer-events: none; }
+.feld small { font-size: 12px; font-weight: 400; }
+.feld-hinweis { margin: 0; }
+
+/* Zuschläge: je Gruppe Kopfzeile mit „+ Zuschlag“, Zeilen mit Wert rechts und Menü „⋯“ */
+.zuschlag-gruppe { display: flex; flex-direction: column; gap: 4px; }
+.zuschlag-gruppe + .zuschlag-gruppe { margin-top: 8px; }
+.zuschlag-gruppenkopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); }
+.zuschlag-gruppenkopf h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.zuschlag-liste { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.zuschlag-zeile { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.zuschlag-zeile + .zuschlag-zeile { border-top: 1px solid var(--line-soft); }
+.zuschlag-zeile-offen { display: block; padding: 8px 0; }
+.zuschlag-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.zuschlag-wert { white-space: nowrap; }
+.zuschlag-leer { margin: 0; padding: 8px 0; }
+.zuschlag-formular { display: flex; flex-direction: column; gap: 12px; padding: 12px; margin: 4px 0; border-radius: 8px; background: var(--ground); }
+.zeilen-menue { position: relative; }
+.menue-liste { position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); min-width: 180px; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.menue-punkt { display: flex; align-items: center; min-height: var(--control-h); padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.menue-punkt:hover:not(:disabled) { background: var(--hover); }
+.menue-punkt:disabled { color: var(--muted); cursor: default; }
+.menue-punkt-danger { color: var(--danger-ink); }

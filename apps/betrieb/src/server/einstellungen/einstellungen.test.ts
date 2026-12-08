@@ -8,7 +8,7 @@ const FREMDE_ID = "22222222-2222-4222-8222-222222222222";
 
 const artikel = { id: ARTIKEL_ID, number: "A-1", description: "Fensterreinigung", unit: "m²", unitPrice: 450 } as unknown as HabenArtikel;
 
-function fakeHaben(modus: "da" | "weg"): HabenClient {
+function fakeHaben(modus: "da" | "weg" | "token" | "rechte"): HabenClient {
   return {
     async pruefen() {
       return { ok: true };
@@ -19,6 +19,8 @@ function fakeHaben(modus: "da" | "weg"): HabenClient {
       },
       async lesen(id) {
         if (modus === "weg") throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar");
+        if (modus === "token") throw new HabenApiError(401, "unauthorized", "Missing token");
+        if (modus === "rechte") throw new HabenApiError(403, "forbidden", "Missing scope");
         return id === ARTIKEL_ID ? artikel : null;
       },
     },
@@ -85,6 +87,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
       "Artikel gibt es in Haben nicht",
     );
     expect(await zeile()).toMatchObject({ haben_artikel_id: ARTIKEL_ID, mindestpreis_cent: 8000 });
+  });
+
+  it("meldet den echten Grund, wenn Haben den Artikel nicht liefert", async () => {
+    setHabenClientForTests(fakeHaben("token"));
+    expect((await fenster())?.artikel).toBe("token_ungueltig");
+    setHabenClientForTests(fakeHaben("rechte"));
+    expect((await fenster())?.artikel).toBe("rechte_fehlen");
+    setHabenClientForTests(fakeHaben("weg"));
+    expect((await fenster())?.artikel).toBe("nicht_erreichbar");
   });
 
   it("ohne Haben: Laden ohne Fehler, Speichern ohne Artikeländerung klappt, neuer Artikel wird abgelehnt", async () => {

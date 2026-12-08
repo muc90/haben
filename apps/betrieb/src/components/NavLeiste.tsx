@@ -1,22 +1,17 @@
 // Portiert aus apps/web/src/components/NavMenu.tsx (Haben): beide Fassungen der Leiste (ausgeklappt und eingeklappt) im DOM,
-// CSS zeigt eine. Ohne Gruppen, Flyouts, Firmenwechsel, Schnellsuche, Eigene Seiten, Theme-Wahl und Betreiberangaben.
-import type { ComponentType, KeyboardEvent, MouseEventHandler, ReactNode } from "react";
+// CSS zeigt eine. Ohne Firmenwechsel, Schnellsuche, Eigene Seiten und Betreiberangaben, die Betrieb nicht hat.
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { type FlyoutWeg, weiter } from "../lib/flyout-logik.ts";
+import { useSyncExternalStore } from "react";
 import { EINKLAPP_KUERZEL, ariaKuerzel } from "../lib/tastatur.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Kuerzel } from "./Kuerzel.tsx";
 import { NavFlyout } from "./NavFlyout.tsx";
+import { ModusListe, ThemeWahl } from "./ThemeWahl.tsx";
+import { DEFAULT_MODE, readMode, saveMode, subscribeMode } from "../lib/theme.ts";
+import type { VerweisKomponente } from "./verweis.tsx";
 
-/** Link im Rahmen: im Router ein `Link`, ohne Router (Test) ein einfaches `<a>` */
-export type VerweisKomponente = ComponentType<{
-  to: string;
-  className?: string;
-  "aria-label"?: string;
-  "aria-current"?: "page";
-  "data-status"?: string;
-  onClick?: MouseEventHandler;
-  children: ReactNode;
-}>;
+export type { VerweisKomponente };
 
 /** Name eines Symbols der eingeklappten Leiste beim Überfahren und mit Fokus (.nav-tip); der Name für Hilfstechnik steht im aria-label */
 export function NavTip({ children }: { children: ReactNode }) {
@@ -164,31 +159,96 @@ export function symbolWechseln(event: KeyboardEvent<HTMLElement>) {
   weiter(symbole, schritt);
 }
 
+const GRUPPEN_KEY = "betrieb-nav-gruppen";
+
+function gemerkt(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(GRUPPEN_KEY) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Gruppe der ausgeklappten Leiste als Zeile wie ein Menüpunkt: Symbol, Name, Pfeil nach unten, der sich beim Aufklappen dreht
+ * (wie „Firma wechseln“ in Haben). Die Gruppe mit der aktuellen Seite ist offen; sonst gilt die gemerkte Wahl im Browser.
+ */
+function GruppeVoll(props: { gruppe: NavGruppe; aktivBereich: string | null; Verweis: VerweisKomponente }) {
+  const { gruppe, Verweis } = props;
+  const aktiv = props.aktivBereich !== null;
+  const [offen, setOffen] = useState(aktiv);
+  const id = useId();
+  // Nach dem Laden gilt die gemerkte Wahl; wer in die Gruppe navigiert, sieht sie offen
+  useEffect(() => {
+    setOffen(aktiv || gemerkt()[gruppe.label] === true);
+  }, [aktiv, gruppe.label]);
+  function umschalten() {
+    const neu = !offen;
+    setOffen(neu);
+    try {
+      localStorage.setItem(GRUPPEN_KEY, JSON.stringify({ ...gemerkt(), [gruppe.label]: neu }));
+    } catch {
+      // Speicher gesperrt: gilt bis zum Neuladen
+    }
+  }
+  return (
+    <div className="nav-group" role="group" aria-label={gruppe.label}>
+      <button
+        type="button"
+        className="nav-link nav-gruppe-knopf"
+        aria-expanded={offen}
+        aria-controls={id}
+        data-active={aktiv && !offen ? "true" : undefined}
+        onClick={umschalten}
+      >
+        <Icon name={gruppe.icon} />
+        <span className="nav-gruppe-text">{gruppe.label}</span>
+        <Icon name="chevron-down" />
+      </button>
+      <div id={id} className="nav-gruppe-links" hidden={!offen}>
+        {gruppe.links.map((link) => (
+          <Eintrag key={link.to} link={link} aktiv={props.aktivBereich === link.bereich} Verweis={Verweis} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Darstellung in der eingeklappten Leiste: Symbol des Modus, die Liste steht im Flyout */
+function DarstellungRail(props: { flyout: ReturnType<typeof flyoutProps> }) {
+  const modus = useSyncExternalStore(subscribeMode, readMode, () => DEFAULT_MODE);
+  return (
+    <NavFlyout label="Darstellung" icon={MODE_SYMBOL[modus]} {...props.flyout}>
+      <ModusListe modus={modus} onWahl={saveMode} />
+    </NavFlyout>
+  );
+}
+
+const MODE_SYMBOL = { system: "monitor", hell: "sun", dunkel: "moon" } as const;
+
+function flyoutProps(props: LeistenProps, key: string) {
+  return {
+    open: props.openFlyout?.key === key ? props.openFlyout.weg : null,
+    onOpen: (weg: FlyoutWeg) => props.onFlyoutOpen?.(key, weg),
+    onClose: () => props.onFlyoutClose?.(key),
+  };
+}
+
 /** Beide Fassungen im DOM, CSS zeigt eine (display: contents); so liefert der Server die eingeklappte Leiste schon fertig */
 export function NavVarianten(props: LeistenProps) {
   const { pfad, Verweis } = props;
   const bereich = aktiverBereich(pfad, props.bereich);
-  const flyout = (key: string) => ({
-    open: props.openFlyout?.key === key ? props.openFlyout.weg : null,
-    onOpen: (weg: FlyoutWeg) => props.onFlyoutOpen?.(key, weg),
-    onClose: () => props.onFlyoutClose?.(key),
-  });
+  const flyout = (key: string) => flyoutProps(props, key);
   return (
     <>
       <div className="nav-variante nav-variante-voll">
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} />
         {NAV_GRUPPEN.map((gruppe) => (
-          <div key={gruppe.label} className="nav-group" role="group" aria-label={gruppe.label}>
-            <div className="nav-group-label" aria-hidden="true">
-              {gruppe.label}
-            </div>
-            {gruppe.links.map((link) => (
-              <Eintrag key={link.to} link={link} aktiv={bereich === link.bereich} Verweis={Verweis} />
-            ))}
-          </div>
+          <GruppeVoll key={gruppe.label} gruppe={gruppe} aktivBereich={bereich} Verweis={Verweis} />
         ))}
         <div className="nav-spacer" />
         <div className="nav-foot">
+          <ThemeWahl />
           <Konto habenUrl={props.habenUrl} onAbmelden={props.onAbmelden} abmeldenBusy={props.abmeldenBusy} />
         </div>
         <Einklappknopf eingeklappt={props.eingeklappt} onToggleCollapse={props.onToggleCollapse} />
@@ -204,6 +264,7 @@ export function NavVarianten(props: LeistenProps) {
         ))}
         <div className="nav-spacer" />
         <div className="nav-foot nav-foot-rail">
+          <DarstellungRail flyout={flyout("darstellung")} />
           <Konto habenUrl={props.habenUrl} onAbmelden={props.onAbmelden} abmeldenBusy={props.abmeldenBusy} rail />
         </div>
         <Einklappknopf eingeklappt={props.eingeklappt} onToggleCollapse={props.onToggleCollapse} />

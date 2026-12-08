@@ -1,14 +1,16 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { LeistungFormular } from "../../../components/einstellungen/leistung-formular.tsx";
-import { Meldung } from "../../../components/einstellungen/felder.tsx";
+import { LEISTUNG_FORM_ID, LeistungFormular } from "../../../components/einstellungen/leistung-formular.tsx";
+import { LeistungKopf } from "../../../components/einstellungen/LeistungKopf.tsx";
+import { EINHEIT_EINZAHL } from "../../../components/einstellungen/zuschlag-format.ts";
 import { Zuschlaege } from "../../../components/einstellungen/zuschlaege.tsx";
+import { RouterVerweis } from "../../../components/verweis.tsx";
 import { leistungDetail } from "../../../server/functions/einstellungen.ts";
 
 export const Route = createFileRoute("/_innen/einstellungen/leistungen/$schluessel")({
   loader: async ({ params }) => {
     const daten = await leistungDetail({ data: params.schluessel });
     if (!daten.leistung) throw notFound();
-    return { leistung: daten.leistung, artikelListe: daten.artikelListe };
+    return { leistung: daten.leistung, artikelListe: daten.artikelListe, habenGrund: daten.habenGrund };
   },
   head: () => ({ meta: [{ title: "Leistung · Betrieb" }] }),
   notFoundComponent: () => <p>Diese Leistung gibt es nicht.</p>,
@@ -16,23 +18,15 @@ export const Route = createFileRoute("/_innen/einstellungen/leistungen/$schluess
 });
 
 function LeistungSeite() {
-  const { leistung, artikelListe } = Route.useLoaderData();
+  const { leistung, artikelListe, habenGrund } = Route.useLoaderData();
+  const einheit = EINHEIT_EINZAHL[leistung.eingabeEinheit as keyof typeof EINHEIT_EINZAHL] ?? leistung.eingabeEinheit;
   return (
-    <div className="stack seite">
-      <a className="zurueck" href="/einstellungen?bereich=leistungen">
-        ‹ Einstellungen
-      </a>
-      <h1>{leistung.name}</h1>
-      {artikelListe === null ? (
-        <Meldung art="fehler">Haben ist gerade nicht erreichbar. Der Artikel lässt sich jetzt nicht ändern, alle anderen Felder schon.</Meldung>
-      ) : null}
-      <div className="zwei-spalten">
-        <section className="stack" aria-labelledby="grundangaben-titel">
-          <h2 id="grundangaben-titel">Grundangaben</h2>
-          <LeistungFormular key={leistung.id} leistung={leistung} artikelListe={artikelListe} />
-        </section>
-        <Zuschlaege schluessel={leistung.schluessel} zuschlaege={leistung.zuschlaege} />
+    <>
+      <LeistungKopf name={leistung.name} aktiv={leistung.aktiv} formId={LEISTUNG_FORM_ID} verweis={RouterVerweis} />
+      <div className="leistung-raster">
+        <LeistungFormular key={leistung.id} leistung={leistung} artikelListe={artikelListe} habenGrund={habenGrund} />
+        <Zuschlaege schluessel={leistung.schluessel} zuschlaege={leistung.zuschlaege} einheit={einheit} />
       </div>
-    </div>
+    </>
   );
 }

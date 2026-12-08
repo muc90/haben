@@ -1,16 +1,11 @@
 // Rahmen des Innenteils nach apps/web/src/routes/_app.tsx (Haben): Navigation links, am Handy oben mit „Menü“
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { uebernehmeNavZustand } from "../lib/nav-rail.ts";
+import { uebernehmeModus } from "../lib/theme.ts";
 import { saveNavCollapsed, useEingeklappt, useEinklappKuerzel, useFlyoutZustand, useMobileMenuEscape, useNavTipEscape } from "../lib/navigation-zustand.ts";
 import { Icon } from "./Icon.tsx";
-import { NavVarianten, type VerweisKomponente, symbolWechseln } from "./NavLeiste.tsx";
-
-export type { VerweisKomponente };
-
-const EinfacherVerweis: VerweisKomponente = ({ to, children, ...rest }) => (
-  <a href={to} {...rest}>
-    {children}
-  </a>
-);
+import { NavVarianten, symbolWechseln } from "./NavLeiste.tsx";
+import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
 
 /**
  * Feste Seitenleiste am Desktop (über 860 px, auf 64 px einklappbar mit Strg+B), Leiste oben mit dem Knopf „Menü“ bis 860 px.
@@ -31,6 +26,11 @@ export function InnenRahmen(props: {
   const toggle = useRef<HTMLButtonElement>(null);
   const eingeklappt = useEingeklappt();
   const flyouts = useFlyoutZustand(eingeklappt);
+  // Das Skript im <head> läuft nur beim Laden der Seite; nach einer Navigation im Browser (etwa der Anmeldung) übernimmt das hier den Zustand
+  useEffect(() => {
+    uebernehmeNavZustand();
+    uebernehmeModus();
+  }, []);
   useNavTipEscape();
   useEinklappKuerzel();
   useMobileMenuEscape(menuOpen, () => setMenuOpen(false), toggle);

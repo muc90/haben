@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { HabenGrund } from "../../lib/haben-grund.ts";
 import { habenClient, type HabenArtikel } from "../haben/client.ts";
+import { grundAus } from "../haben/grund.ts";
 import { inhaberMiddleware } from "../middleware.ts";
 import { type Anfahrt, anfahrtLaden, anfahrtSpeichern } from "../einstellungen/anfahrt.ts";
 import {
@@ -28,13 +30,17 @@ export const leistungDetail = createServerFn({ method: "GET" })
   .middleware([inhaberMiddleware])
   .validator(durchreichen<string>)
   .handler(async ({ data: schluessel }) => {
+    let habenGrund: HabenGrund | null = null;
     const [leistungen, artikelListe] = await Promise.all([
       leistungenLaden(),
       habenClient()
         .artikel.liste()
-        .catch((): HabenArtikel[] | null => null),
+        .catch((error): HabenArtikel[] | null => {
+          habenGrund = grundAus(error);
+          return null;
+        }),
     ]);
-    return { leistung: leistungen.find((l) => l.schluessel === schluessel) ?? null, artikelListe };
+    return { leistung: leistungen.find((l) => l.schluessel === schluessel) ?? null, artikelListe, habenGrund: habenGrund as HabenGrund | null };
   });
 
 export const leistungSpeichernFn = createServerFn({ method: "POST" })

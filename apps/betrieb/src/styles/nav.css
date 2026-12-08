@@ -1,5 +1,5 @@
 /* Navigation des Innenteils, portiert aus apps/web/src/styles.css (Haben): Shell, .nav, .brand, Einklappen, Hinweise, Handy-Menü.
-   Ohne Firmenwechsel, Schnellsuche, Flyouts, Theme-Wahl und Betreiberangaben, die Betrieb nicht hat. */
+   Ohne Firmenwechsel, Schnellsuche, Eigene Seiten und Betreiberangaben, die Betrieb nicht hat. */
 
 .shell { display: flex; min-height: 100vh; min-height: 100dvh; }
 .skip-link { position: absolute; left: 12px; top: -100px; z-index: 100; padding: 10px 16px; border-radius: 8px; background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
@@ -25,9 +25,7 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 .nav-foot { margin-top: 12px; padding: 12px 0 0; border-top: 1px solid var(--nav-active); color: var(--nav-ink); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
 .nav-foot-link { min-height: 36px; font-size: 13px; }
 /* Im dunklen Modus hat die Navigation den Ton des Grunds; die Linie trennt sie vom Inhalt */
-@media (prefers-color-scheme: dark) {
-  .nav { border-right: 1px solid var(--line); }
-}
+[data-mode="dark"] .nav { border-right: 1px solid var(--line); }
 
 .kuerzel { display: inline-flex; gap: 3px; white-space: nowrap; }
 .kuerzel kbd { padding: 0 5px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: inherit; }
@@ -77,7 +75,7 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 .nav-rail-trigger[data-active="true"] { background: var(--nav-active); color: var(--nav-ink-strong); }
 /* Das Flyout ist die Gruppe der ausgeklappten Leiste in einem schwebenden Menü, 4px neben der Leiste */
 .nav-flyout { position: fixed; z-index: 40; left: 68px; top: 12px; min-width: 224px; max-width: min(296px, calc(100vw - 84px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 4px; border-radius: 8px; background: var(--nav); border: 1px solid var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink); display: flex; flex-direction: column; scrollbar-color: color-mix(in srgb, var(--nav-ink) 55%, transparent) transparent; }
-@media (prefers-color-scheme: dark) { .nav-flyout { border-color: var(--line); } }
+[data-mode="dark"] .nav-flyout { border-color: var(--line); }
 .nav-flyout[hidden] { display: none; }
 .nav-flyout-title { padding-top: 8px; }
 .nav-flyout-hinweis { margin: 0; padding: 0 12px 8px; font-size: 12px; line-height: 1.4; color: var(--nav-ink); opacity: 0.85; }
@@ -98,11 +96,27 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
   .nav-body { display: none; width: 100%; flex-direction: column; padding: 8px 0 4px; max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow-y: auto; }
   .nav.open .nav-body { display: flex; }
   .nav-spacer { display: none; }
-  .nav-group .nav-link, .nav-foot-link { min-height: 44px; }
+  .nav-group .nav-link, .nav-gruppe-knopf, .nav-foot-link { min-height: 44px; }
   .nav-collapse-btn { display: none; }
   .main { padding: 20px var(--main-pad-x); }
-  @media (prefers-color-scheme: dark) { .nav { border-right: 0; border-bottom: 1px solid var(--line); } }
+  [data-mode="dark"] .nav { border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
   .nav, .nav * { transition: none !important; animation: none !important; }
 }
+
+/* Gruppe der ausgeklappten Leiste als Zeile: Symbol, Name, Pfeil; der Pfeil dreht sich beim Aufklappen (wie „Firma wechseln“ in Haben) */
+.nav-gruppe-knopf { min-height: 36px; }
+.nav-gruppe-text, .modus-text { flex: 1; min-width: 0; }
+.nav-gruppe-knopf > svg:last-child { transition: transform var(--fade); }
+.nav-gruppe-knopf[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.nav-gruppe-knopf[aria-expanded="true"] { color: var(--nav-ink-strong); }
+/* Gruppe mit der aktuellen Seite, zugeklappt: Fläche des aktiven Menüpunkts */
+.nav-gruppe-knopf[data-active="true"] { background: var(--nav-active); color: var(--nav-ink-strong); }
+.nav-gruppe-links { display: flex; flex-direction: column; gap: 2px; }
+.nav-gruppe-links[hidden] { display: none; }
+.nav-gruppe-links .nav-link { min-height: 36px; padding-left: 44px; }
+.nav-theme { display: flex; flex-direction: column; gap: 2px; }
+.nav-theme-knopf[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.modus-liste { display: flex; flex-direction: column; gap: 2px; }
+.modus-liste .nav-link[aria-selected="true"] { color: var(--nav-ink-strong); }

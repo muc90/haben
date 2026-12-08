@@ -3,6 +3,7 @@
 import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
 import type { FlyoutWeg } from "./flyout-logik.ts";
 import { readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "./nav-rail.ts";
+import { isDialogOpen } from "../components/ConfirmDialog.tsx";
 import { EINKLAPP_KUERZEL, passtTaste } from "./tastatur.ts";
 
 /** Ab dieser Breite steht die Seitenleiste neben der Seite (innen.css) */
@@ -35,12 +36,18 @@ export function useFlyoutZustand(eingeklappt: boolean) {
  * Strg+B bzw. ⌘+B klappt am Desktop die Seitenleiste ein und aus; nicht in Feldern (dort ist es Fett).
  * Verschwindet die Fassung mit dem Fokus, geht er auf den Knopf der sichtbaren (WCAG 2.4.3).
  */
+/** Strg+B wirkt nur am Desktop, nicht in Feldern (dort ist es Fett) und nicht über einem offenen Dialog */
+export function einklappenErlaubt(lage: { desktop: boolean; imFeld: boolean; imDialog: boolean }): boolean {
+  return lage.desktop && !lage.imFeld && !lage.imDialog;
+}
+
 export function useEinklappKuerzel(): void {
   useEffect(() => {
     const desktop = window.matchMedia(DESKTOP_MEDIA);
     function taste(event: KeyboardEvent) {
-      if (!desktop.matches || !passtTaste(event, EINKLAPP_KUERZEL)) return;
-      if (event.target instanceof Element && event.target.closest(FELD)) return;
+      if (!passtTaste(event, EINKLAPP_KUERZEL)) return;
+      const imFeld = event.target instanceof Element && event.target.closest(FELD) !== null;
+      if (!einklappenErlaubt({ desktop: desktop.matches, imFeld, imDialog: isDialogOpen() })) return;
       event.preventDefault();
       const eingeklappt = !readNavCollapsed();
       const fokusInFassung = document.activeElement?.closest(".nav-variante");
