@@ -1,0 +1,61 @@
+import { type ReactNode, useState } from "react";
+import { centZuEuro, euroZuCent } from "../../lib/geld.ts";
+
+/** Betragsfeld in Euro; meldet ganze Cent oder null, solange die Eingabe kein Betrag ist */
+export function EuroFeld(props: { label: string; cent: number; onChange: (cent: number | null) => void; hinweis?: string }) {
+  const [text, setText] = useState(centZuEuro(props.cent));
+  const ungueltig = euroZuCent(text) === null;
+  return (
+    <label className="feld">
+      {props.label}
+      <input
+        inputMode="decimal"
+        value={text}
+        aria-invalid={ungueltig}
+        onChange={(e) => {
+          setText(e.target.value);
+          props.onChange(euroZuCent(e.target.value));
+        }}
+      />
+      {ungueltig ? <small role="alert">Bitte einen Betrag wie 4,50 eingeben</small> : props.hinweis ? <small className="muted">{props.hinweis}</small> : null}
+    </label>
+  );
+}
+
+/** Ganze Zahl ab 0 (Minuten, Kilometer, Monate); meldet null bei leerem und undefined bei ungültigem Feld */
+export function ZahlFeld(props: {
+  label: string;
+  wert: number | null;
+  onChange: (wert: number | null | undefined) => void;
+  hinweis?: string;
+  leerErlaubt?: boolean;
+}) {
+  const [text, setText] = useState(props.wert === null ? "" : String(props.wert));
+  const leer = text.trim() === "";
+  const gueltig = leer ? props.leerErlaubt === true : /^\d+$/.test(text.trim());
+  return (
+    <label className="feld">
+      {props.label}
+      <input
+        inputMode="numeric"
+        value={text}
+        aria-invalid={!gueltig}
+        onChange={(e) => {
+          setText(e.target.value);
+          const roh = e.target.value.trim();
+          // undefined = ungültig, null = leer
+          props.onChange(roh === "" ? null : /^\d+$/.test(roh) ? Number(roh) : undefined);
+        }}
+      />
+      {gueltig ? props.hinweis ? <small className="muted">{props.hinweis}</small> : null : <small role="alert">Bitte eine ganze Zahl ab 0 eingeben</small>}
+    </label>
+  );
+}
+
+export function Meldung(props: { art: "fehler" | "ok"; children: ReactNode }) {
+  return (
+    <p role={props.art === "fehler" ? "alert" : "status"} className={props.art === "fehler" ? "meldung meldung-fehler" : "meldung"}>
+      {props.children}
+    </p>
+  );
+}
