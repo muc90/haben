@@ -93,6 +93,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       const sql = testDb.sql("kunde");
       expect(await fehler(sql`delete from kunde.angabe`)).toContain("permission denied");
       expect(await fehler(sql`select * from innen.leistung_typ`)).toContain("permission denied");
+      expect(await fehler(sql`select * from innen.mail_versand`)).toContain("permission denied");
+    });
+
+    it("Kunde darf an einer Angabe nur Menge und Text ändern, das Upsert des Kundenteils geht", async () => {
+      const sql = testDb.sql("kunde");
+      expect(await fehler(sql`update kunde.angabe set anfrage_id = ${fremdeId} where anfrage_id = ${anfrageId}`)).toContain("permission denied");
+      expect(await fehler(sql`update kunde.angabe set schluessel = 'x' where anfrage_id = ${anfrageId}`)).toContain("permission denied");
+      await sql`update kunde.angabe set menge = 14, text = null where anfrage_id = ${anfrageId}`;
+      await sql`insert into kunde.angabe (anfrage_id, schluessel, menge) values (${anfrageId}, 'fenster.normal', 15)
+        on conflict (anfrage_id, schluessel) do update set menge = excluded.menge, text = excluded.text`;
+      const [z] = await testDb.sql("innen")`select menge from kunde.angabe where anfrage_id = ${anfrageId}`;
+      expect(Number(z?.menge)).toBe(15);
     });
 
     it("Prüfungen: Kanal, Status, leere Leistungen, Menge, Text, Quelle, Eindeutigkeit", async () => {
