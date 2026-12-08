@@ -28,6 +28,19 @@ HABEN_API_TOKEN=haben_...
 
 Ohne diese Datei setzt der Innenteil einen Platzhalter, mit dem er startet, aber Haben nicht erreicht.
 
+## Verbindung zu Haben und Typen
+
+Betrieb erreicht Haben im Compose-Netz unter `HABEN_API_URL=http://app:3000` (ohne `/api/v1`). Haben (Vite) lehnt fremde Hostnamen
+ab; darum setzt `compose.override.yml` am Dienst `app` `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=app` (siehe `docs/entwicklung.md`).
+Nach einer Änderung dort `docker compose up -d app`.
+
+Die Typen der Haben-API entstehen aus der laufenden Instanz und liegen eingecheckt in `haben-api/` (`openapi.json`, `api.d.ts`;
+außerhalb von `src`, weil die erzeugte Datei die Grenze von 400 Zeilen überschreitet):
+
+```sh
+docker compose run --rm -u bun -e HABEN_API_URL=http://app:3000 app bun run --cwd apps/betrieb haben:typen
+```
+
 ## Datenbank
 
 Die Datenbank `betrieb` liegt auf dem Dienst `db`, mit den Schemata `innen` (nur Innenteil) und `kunde` (beide Teile). Rollen

@@ -35,6 +35,9 @@ services:
   app:
     volumes:
       - node_modules_betrieb:/app/apps/betrieb/node_modules
+    environment:
+      # Haben (Vite) lehnt sonst Anfragen mit dem Hostnamen `app` ab (403), also auch die von Betrieb; siehe docs/entwicklung.md
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: app
 
   betrieb-innen:
     <<: *betrieb
@@ -53,7 +56,7 @@ services:
       BETRIEB_AUTH_URL: http://localhost:3100
       # Nur für die Entwicklung; mindestens 32 Zeichen
       BETRIEB_AUTH_SECRET: ${BETRIEB_AUTH_SECRET:-entwicklung-nur-lokal-0123456789abcdef}
-      HABEN_API_URL: http://app:3000/api
+      HABEN_API_URL: http://app:3000
     ports:
       - "127.0.0.1:3100:3100"
     healthcheck:

@@ -4,5 +4,5 @@
     "jsx": "react-jsx",
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "scripts", "drizzle.config.ts", "vite.config.ts"]
+  "include": ["src", "haben-api", "scripts", "drizzle.config.ts", "vite.config.ts"]
 }

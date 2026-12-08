@@ -1,5 +1,5 @@
 import { env } from "../env";
-import type { components } from "./api";
+import type { components } from "../../../haben-api/api";
 import { HabenApiError, type HabenIssue } from "./fehler";
 
 /** Artikel, wie ihn Betrieb braucht; die Felder stammen aus dem Schema `Article` in api.d.ts */
