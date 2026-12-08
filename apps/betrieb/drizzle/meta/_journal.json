@@ -15,6 +15,13 @@
       "when": 1796733985892,
       "tag": "0001_rechte",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796734193959,
+      "tag": "0002_rechte_knapp",
+      "breakpoints": true
     }
   ]
 }

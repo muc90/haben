@@ -10,7 +10,7 @@
     "build": "bun --bun vite build",
     "start": "bun .output/server/index.mjs",
     "typecheck": "bun --bun tsc -p .",
-    "db:generate": "bun --bun drizzle-kit generate",
+    "db:generate": "bun --bun drizzle-kit generate && bunx biome format --write drizzle",
     "db:migrate": "bun src/server/db/migrate.ts",
     "haben:typen": "echo 'Kommt mit dem Haben-Client (Task 5)' && exit 1"
   },
