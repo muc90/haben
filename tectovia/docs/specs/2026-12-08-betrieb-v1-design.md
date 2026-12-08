@@ -318,6 +318,8 @@ Foto-Link · Angebot mit Link · Annahmebestätigung mit Nachweis · Terminvorsc
 Rechnungen verschickt Haben. Alle Texte sind als Vorlagen in den Einstellungen änderbar. Versand über den SMTP-Zugang
 der Firma.
 
+Stand Phase 3: Die Texte sind fest im Code. Als Vorlagen in den Einstellungen änderbar werden sie ab Phase 5.
+
 ## 9. Rechtliches: vor dem Echtbetrieb vom Anwalt prüfen lassen
 
 - Widerrufsbelehrung und Muster-Widerrufsformular für Fernabsatz (Online-Annahme) und für Verträge außerhalb von

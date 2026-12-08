@@ -18,9 +18,9 @@ const leistung = (extra: Partial<TabellenLeistung> = {}): TabellenLeistung => ({
 });
 
 describe("Bereiche", () => {
-  it("zeigt die drei Bereiche mit Untertext und markiert den aktiven", () => {
+  it("zeigt die Bereiche mit Untertext und markiert den aktiven", () => {
     const html = renderToStaticMarkup(createElement(Bereiche, { bereich: "anfahrt" }, "Inhalt"));
-    for (const name of ["Verbindung", "Leistungen", "Anfahrt"]) expect(html).toContain(`<span class="einst-name">${name}</span>`);
+    for (const name of ["Verbindung", "Leistungen", "Anfahrt", "Konto"]) expect(html).toContain(`<span class="einst-name">${name}</span>`);
     expect(html).toContain("Startort, Kilometer, Pauschale");
     expect(html).toMatch(/<a href="\/einstellungen\?bereich=anfahrt" aria-current="page">/);
     expect(html.match(/aria-current/g)).toHaveLength(1);
@@ -34,8 +34,9 @@ describe("Bereiche", () => {
     expect(html).toContain("‹ Einstellungen");
   });
 
-  it("kennt nur die drei Bereiche", () => {
+  it("kennt nur diese Bereiche", () => {
     expect(bereichAus("anfahrt")).toBe("anfahrt");
+    expect(bereichAus("konto")).toBe("konto");
     expect(bereichAus("quatsch")).toBeUndefined();
   });
 });

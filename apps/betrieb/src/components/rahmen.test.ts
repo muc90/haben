@@ -33,6 +33,7 @@ describe("InnenRahmen", () => {
     expect(voll).toMatch(/<a href="\/einstellungen\?bereich=leistungen" class="nav-link" data-status="active" aria-current="page">Leistungen<\/a>/);
     expect(voll).toContain('href="/einstellungen?bereich=verbindung"');
     expect(voll).toContain('href="/einstellungen?bereich=anfahrt"');
+    expect(voll).toContain('href="/einstellungen?bereich=konto"');
     expect(voll).toContain("Start</a>");
     expect(voll.match(/aria-current/g)).toHaveLength(1);
     expect(html).toContain("Inhalt");
@@ -88,7 +89,7 @@ describe("InnenRahmen", () => {
     expect(rail).toMatch(/<button[^>]*class="nav-link nav-rail-trigger"[^>]*aria-expanded="false"[^>]*aria-label="Einstellungen"/);
     expect(rail).toMatch(/<div id="[^"]*" class="nav-flyout" role="group" aria-label="Einstellungen" hidden="">/);
     const flyout = rail.slice(rail.indexOf("nav-flyout"));
-    for (const bereich of ["verbindung", "leistungen", "anfahrt"]) expect(flyout).toContain(`href="/einstellungen?bereich=${bereich}"`);
+    for (const bereich of ["verbindung", "leistungen", "anfahrt", "konto"]) expect(flyout).toContain(`href="/einstellungen?bereich=${bereich}"`);
   });
 
   it("hat den Einklappknopf mit aria-expanded, Kürzel und Namen für die ausgeklappte Leiste", () => {
@@ -229,6 +230,7 @@ describe("Flyout-Zustand (Logik von NavFlyout)", () => {
 
   it("markiert den aktiven Bereich der Einstellungen genau einmal", () => {
     expect(aktiverBereich("/einstellungen", "anfahrt")).toBe("anfahrt");
+    expect(aktiverBereich("/einstellungen", "konto")).toBe("konto");
     expect(aktiverBereich("/einstellungen", undefined)).toBe("leistungen");
     expect(aktiverBereich("/einstellungen/leistungen/fenster", undefined)).toBe("leistungen");
     expect(aktiverBereich("/", undefined)).toBeNull();

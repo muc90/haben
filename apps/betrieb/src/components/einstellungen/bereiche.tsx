@@ -5,6 +5,7 @@ export const BEREICHE = [
   { id: "verbindung", name: "Verbindung", text: "Haben-Verbindung, Status", titel: "Verbindung zu Haben" },
   { id: "leistungen", name: "Leistungen", text: "Preise, Zuschläge, Zeitschätzung", titel: "Leistungen" },
   { id: "anfahrt", name: "Anfahrt", text: "Startort, Kilometer, Pauschale", titel: "Anfahrt" },
+  { id: "konto", name: "Konto", text: "E-Mail, Passkeys", titel: "Konto" },
 ] as const;
 export type BereichId = (typeof BEREICHE)[number]["id"];
 export const STANDARD_BEREICH: BereichId = "leistungen";

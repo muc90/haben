@@ -4,11 +4,12 @@ import { Meldung } from "../../../components/einstellungen/felder.tsx";
 import { RouterVerweis } from "../../../components/verweis.tsx";
 import { type HabenGrund, habenMeldung } from "../../../lib/haben-grund.ts";
 import { type BereichId, Bereiche, STANDARD_BEREICH, bereichAus } from "../../../components/einstellungen/bereiche.tsx";
+import { KontoBereich } from "../../../components/konto/KontoBereich.tsx";
 import { LeistungenTabelle } from "../../../components/einstellungen/leistungen-tabelle.tsx";
 import { einstellungenUebersicht } from "../../../server/functions/einstellungen.ts";
 
 export const Route = createFileRoute("/_innen/einstellungen/")({
-  // `?bereich=leistungen|anfahrt|verbindung`; ohne Angabe zeigt der Desktop Leistungen, das Handy die Liste der Bereiche
+  // `?bereich=leistungen|anfahrt|verbindung|konto`; ohne Angabe zeigt der Desktop Leistungen, das Handy die Liste der Bereiche
   validateSearch: (search: Record<string, unknown>): { bereich?: BereichId } => {
     const bereich = bereichAus(search.bereich);
     return bereich ? { bereich } : {};
@@ -41,6 +42,7 @@ function Uebersicht() {
           </>
         ) : null}
         {aktiv === "anfahrt" ? <AnfahrtFormular anfahrt={anfahrt} /> : null}
+        {aktiv === "konto" ? <KontoBereich /> : null}
       </Bereiche>
     </div>
   );
