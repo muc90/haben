@@ -113,6 +113,10 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     const turnstileSecret = formularHerkunft === undefined ? raw.BETRIEB_TURNSTILE_SECRET : pflicht(raw, "BETRIEB_TURNSTILE_SECRET");
     return { teil, databaseUrl, authUrl, dateien, formularHerkunft, turnstileSecret };
   }
+  const smtp = smtpLesen(raw);
+  if (smtp && raw.BETRIEB_MAIL_ABSENDER === undefined) {
+    throw new Error("BETRIEB_MAIL_ABSENDER fehlt: Mit BETRIEB_SMTP_HOST braucht Betrieb einen Absender, z. B. Tectovia <info@tectovia.de>");
+  }
   return {
     teil,
     databaseUrl,
@@ -125,7 +129,7 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     setupCode: raw.BETRIEB_SETUP_CODE === undefined ? undefined : pflicht(raw, "BETRIEB_SETUP_CODE", z.string().min(12, "mindestens 12 Zeichen")),
     dateien,
     kundeUrl: pflicht(raw, "BETRIEB_KUNDE_URL", webAdresse),
-    smtp: smtpLesen(raw),
+    smtp,
     mailAbsender: raw.BETRIEB_MAIL_ABSENDER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_ABSENDER", true),
     mailInhaber: raw.BETRIEB_MAIL_INHABER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_INHABER", false),
   };

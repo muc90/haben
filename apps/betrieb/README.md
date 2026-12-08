@@ -121,7 +121,7 @@ Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_ve
 | `BETRIEB_SMTP_HOST`, `BETRIEB_SMTP_PORT` | nur innen, optional | Mailserver; ohne Host verschickt Betrieb nichts und sagt das auf der Seite. Port ohne Angabe: 465 (`tls`), 587 (`starttls`) |
 | `BETRIEB_SMTP_SICHERHEIT` | nur innen, optional | `tls` (Standard), `starttls` oder `keine`; `keine` nur bei den Hosts `mailpit` und `localhost` |
 | `BETRIEB_SMTP_BENUTZER`, `BETRIEB_SMTP_PASSWORT` | nur innen, optional | Zugangsdaten, nur zusammen |
-| `BETRIEB_MAIL_ABSENDER` | nur innen, optional | Absender, z. B. `Tectovia <info@tectovia.de>` |
+| `BETRIEB_MAIL_ABSENDER` | nur innen, Pflicht mit `BETRIEB_SMTP_HOST` | Absender, z. B. `Tectovia <info@tectovia.de>` |
 | `BETRIEB_MAIL_INHABER` | nur innen, optional | Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos |
 | `BETRIEB_FORMULAR_HERKUNFT` | nur kunde, optional | Erlaubte Origin des Website-Formulars (z. B. `https://tectovia.de`, ohne Pfad); ohne Angabe ist `/api/kunde/anfrage` aus (404) |
 | `BETRIEB_TURNSTILE_SECRET` | nur kunde | Cloudflare-Turnstile-Secret; Pflicht, sobald `BETRIEB_FORMULAR_HERKUNFT` gesetzt ist |

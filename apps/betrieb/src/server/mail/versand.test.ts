@@ -111,9 +111,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("mailSenden", () => {
     expect(zeilen.some((x) => !x.ok && x.fehler?.match(/Adresse|Betreff/))).toBe(true);
   });
 
-  it("mailEingerichtet braucht Host und Absender", async () => {
+  it("mailEingerichtet: mit Host und Absender ja, ohne Host nein (ein Host ohne Absender startet gar nicht, env.ts)", async () => {
     umgebung(true);
-    delete process.env.BETRIEB_MAIL_ABSENDER;
+    versand = await import("./versand.ts");
+    expect(versand.mailEingerichtet()).toBe(true);
+    umgebung(false);
     versand = await import("./versand.ts");
     expect(versand.mailEingerichtet()).toBe(false);
   });
