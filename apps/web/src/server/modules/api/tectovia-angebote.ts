@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { finalizeQuote, getQuote, QuoteError, quoteIssues } from "../rechnungen/index.ts";
+import { finalizeQuote, getQuote, QuoteChoiceError, QuoteError, quoteIssues, setQuoteDecision } from "../rechnungen/index.ts";
 import { fail, notFound, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { getQuoteHandler } from "./quotes.ts";
 import type { ApiRoute } from "./routes.ts";
@@ -8,7 +8,8 @@ import { requestSchemas } from "./schemas.ts";
 /*
  * Tectovia-Fork (tectovia/FORK-AENDERUNGEN.md): Betrieb, das Werkzeug für Anfragen, Angebote und Einsätze, schreibt
  * seine Angebotsentwürfe über die REST-API fest. Derselbe Weg wie der Knopf in Haben (finalizeQuote); nur Entwürfe mit
- * externer Referenz, also aus der API, damit ein Token keine von Hand angelegten Entwürfe festschreibt.
+ * externer Referenz, also aus der API, damit ein Token keine von Hand angelegten Entwürfe festschreibt. Dazu die Antwort des
+ * Kunden aus der Online-Annahme in Betrieb, wie „Angenommen“ bzw. „Abgelehnt“ am Angebot in Haben (setQuoteDecision).
  */
 
 const QUOTE_NOT_FOUND = "Angebot nicht gefunden.";
@@ -36,6 +37,37 @@ async function festschreibenHandler(request: ApiRequest): Promise<ApiResult> {
   return getQuoteHandler(request);
 }
 
+const decisionRequestSchema = z
+  .object({
+    decision: z.enum(["angenommen", "abgelehnt"]).nullable().describe("Antwort des Kunden; null nimmt eine Antwort zurück"),
+    choices: z
+      .array(z.number().int().min(1).max(200))
+      .max(200)
+      .optional()
+      .describe("Nur mit angenommen: gewählte optionale und alternative Positionen (Nummer der Position im Angebot)"),
+  })
+  .strict()
+  .refine((d) => d.choices === undefined || d.decision === "angenommen", {
+    message: "choices nur zusammen mit angenommen",
+    path: ["choices"],
+  })
+  .register(requestSchemas, { id: "TectoviaQuoteDecision" });
+
+async function antwortHandler(request: ApiRequest): Promise<ApiResult> {
+  const parsed = validate(decisionRequestSchema, request.body);
+  if ("failure" in parsed) return parsed.failure;
+  const id = request.params.id!;
+  if (!(await getQuote(id))) return notFound(QUOTE_NOT_FOUND);
+  try {
+    await setQuoteDecision(request.actor, id, parsed.data.decision, parsed.data.choices ?? null);
+  } catch (error) {
+    if (error instanceof QuoteChoiceError) return fail("unprocessable", error.message, { issues: [{ path: "choices", message: error.message }] });
+    if (error instanceof QuoteError) return fail("conflict", error.message);
+    throw error;
+  }
+  return getQuoteHandler(request);
+}
+
 export const TECTOVIA_QUOTE_ROUTES: ApiRoute[] = [
   {
     method: "POST",
@@ -54,5 +86,22 @@ export const TECTOVIA_QUOTE_ROUTES: ApiRoute[] = [
       422: "Nicht bereit (Hinweise wie im Editor in issues); der Entwurf bleibt unverändert",
     },
     handler: festschreibenHandler,
+  },
+  {
+    method: "POST",
+    path: "/angebote/{id}/antwort",
+    scope: "angebote:antwort",
+    tag: "Angebote",
+    summary: "Antwort des Kunden auf ein Angebot festhalten (Tectovia)",
+    description:
+      "Wie „Angenommen“ bzw. „Abgelehnt“ am Angebot in Haben, mit der Auswahl optionaler und alternativer Positionen; null nimmt die " +
+      "Antwort zurück. Nicht mehr, sobald aus dem Angebot eine Rechnung entstanden ist.",
+    requestBody: "TectoviaQuoteDecision",
+    responses: { 200: { schema: "Quote", description: "Das Angebot mit der Antwort (listStatus) und der Auswahl (choices)" } },
+    errors: {
+      409: "Das Angebot ist Entwurf oder schon abgerechnet, oder zum Auftrag ist ein Lieferschein festgeschrieben",
+      422: "Die Auswahl passt nicht zu den Positionen des Angebots",
+    },
+    handler: antwortHandler,
   },
 ];

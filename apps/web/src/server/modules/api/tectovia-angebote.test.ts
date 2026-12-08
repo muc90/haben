@@ -155,11 +155,83 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
     });
   });
 
+  describe("POST /angebote/{id}/antwort", () => {
+    let antwort: string;
+    beforeEach(async () => {
+      antwort = await token(["angebote:antwort" as Scope]);
+    });
+
+    /** Festgeschriebenes Angebot aus der API; Position 2 ist optional */
+    async function finalQuote(): Promise<string> {
+      const id = await apiDraft();
+      await rechnungen.finalizeQuote(actor, id);
+      return id;
+    }
+
+    const answer = (id: string, body: object) => call(antwort, `/angebote/${id}/antwort`, body);
+
+    it("setzt angenommen mit Auswahl", async () => {
+      const id = await finalQuote();
+      const response = await answer(id, { decision: "angenommen", choices: [2] });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ id, listStatus: "angenommen", choices: [2] });
+      expect((await stored(id)).decision).toBe("angenommen");
+    });
+
+    it("ist wiederholbar", async () => {
+      const id = await finalQuote();
+      expect((await answer(id, { decision: "angenommen", choices: [2] })).status).toBe(200);
+      const second = await answer(id, { decision: "angenommen", choices: [2] });
+      expect(second.status).toBe(200);
+      expect(await second.json()).toMatchObject({ listStatus: "angenommen", choices: [2] });
+    });
+
+    it("nimmt die Antwort zurück", async () => {
+      const id = await finalQuote();
+      await answer(id, { decision: "angenommen", choices: [2] });
+      const response = await answer(id, { decision: null });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ listStatus: "offen", choices: [] });
+    });
+
+    it("lehnt ab, wenn schon eine Rechnung daraus entstanden ist", async () => {
+      const id = await finalQuote();
+      await rechnungen.quoteToInvoice(actor, id, "2026-12-08");
+      const before = (await stored(id)).decision;
+      expect((await answer(id, { decision: "abgelehnt" })).status).toBe(409);
+      expect((await stored(id)).decision).toBe(before);
+    });
+
+    it("prüft die Auswahl gegen die Positionen", async () => {
+      const id = await finalQuote();
+      const response = await answer(id, { decision: "angenommen", choices: [99] });
+      expect(response.status).toBe(422);
+      expect((await stored(id)).decision).toBeNull();
+    });
+
+    it("lehnt eine Auswahl ohne Annahme ab", async () => {
+      const id = await finalQuote();
+      expect((await answer(id, { decision: "abgelehnt", choices: [2] })).status).toBe(400);
+      expect((await stored(id)).decision).toBeNull();
+    });
+
+    it("beantwortet keine Entwürfe", async () => {
+      const id = await apiDraft();
+      expect((await answer(id, { decision: "angenommen" })).status).toBe(409);
+    });
+
+    it("braucht das Recht angebote:antwort", async () => {
+      const id = await finalQuote();
+      expect((await call(fest, `/angebote/${id}/antwort`, { decision: "angenommen" })).status).toBe(403);
+    });
+  });
+
   describe("OpenAPI", () => {
     it("beschreibt die Tectovia-Pfade mit ihren Rechten", async () => {
       const response = await api.handleApiRequest(new Request("http://localhost:3000/api/v1/openapi.json"));
       const doc = (await response.json()) as { paths: Record<string, Record<string, { security: { token: string[] }[] }>> };
       expect(doc.paths["/angebote/{id}/festschreiben"]!.post!.security).toEqual([{ token: ["angebote:festschreiben"] }]);
+      expect(doc.paths["/angebote/{id}/antwort"]!.post!.security).toEqual([{ token: ["angebote:antwort"] }]);
     });
   });
 });
