@@ -4,6 +4,7 @@
  * 10 Minuten antworten alle Routen dieser IP mit 429, auch für gültige Tokens, bis das Fenster abläuft.
  */
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
+import { clientIpVon } from "../client-ip.ts";
 import { readBodyLimited, readBodyZeitlich, type Zeitlimits } from "../body-limit.ts";
 import { fotoBild, fotoHochladen, fotoLoeschen, type UploadOptionen } from "./fotoseite-fotos.ts";
 import { abschicken, angabenSpeichern, type Ergebnis, type FotoUmgebung, stand } from "./fotoseite.ts";
@@ -48,6 +49,14 @@ export function standAntwort(token: string, a: FotoAntwortAbhaengigkeiten): Prom
     () => stand(a.umgebung, token),
     (wert) => Response.json(wert),
   );
+}
+
+/**
+ * Stand für das Rendern der Seite auf dem Server: direkt, ohne Umweg über HTTP. Die Adresse für die Fehlversuche kommt aus der
+ * Seitenanfrage des Kunden; ein Aufruf der eigenen öffentlichen Adresse liefe über den Proxy und zählte alle Kunden als einen.
+ */
+export function standFuerSeite(seitenAnfrage: Request, token: string, a: Omit<FotoAntwortAbhaengigkeiten, "ip">): Promise<Response> {
+  return standAntwort(token, { ...a, ip: clientIpVon(seitenAnfrage) });
 }
 
 /** POST …/$token/angaben mit JSON `{ angaben: [{ schluessel, menge?, text? }] }` */

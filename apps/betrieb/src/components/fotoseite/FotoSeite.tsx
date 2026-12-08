@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { absenden, fotoEntfernen } from "../../lib/fotoseite-api.ts";
-import { datumKurz, type FotoStand, fortschritt, marke, mengeLesen, schrittErledigt } from "../../lib/fotoseite.ts";
+import { abschickenSperre, datumKurz, type FotoStand, fortschritt, marke, mengeLesen, schrittErledigt } from "../../lib/fotoseite.ts";
 import { KundeRahmen } from "../KundeRahmen.tsx";
 import { useAngaben } from "./angaben.ts";
 import { Abschluss } from "./Abschluss.tsx";
@@ -64,8 +64,8 @@ export function FotoSeite(props: { token: string; stand: FotoStand; onAbgeschick
   }
 
   async function abschicken(): Promise<string | null> {
-    if (hochladen.beschaeftigt) return "Bitte warten Sie, bis alle Fotos hochgeladen sind.";
-    if (angaben.hatFehler) return "Bitte prüfen Sie die markierten Angaben.";
+    const sperre = abschickenSperre({ laufend: hochladen.laufend, fehlgeschlagen: hochladen.fehlgeschlagen, feldFehler: angaben.hatFehler });
+    if (sperre) return sperre;
     if (!(await angaben.speichern())) return "Ihre Angaben ließen sich nicht speichern. Bitte versuchen Sie es noch einmal.";
     const antwort = await absenden(token);
     if (!antwort.ok) return antwort.meldung;
@@ -102,7 +102,10 @@ export function FotoSeite(props: { token: string; stand: FotoStand; onAbgeschick
               onVerwerfen={hochladen.verwerfen}
             />
           ))}
-          <Abschluss onAbschicken={abschicken} />
+          <Abschluss
+            onAbschicken={abschicken}
+            warnung={hochladen.fehlgeschlagen > 0 ? abschickenSperre({ laufend: 0, fehlgeschlagen: hochladen.fehlgeschlagen, feldFehler: false }) : null}
+          />
         </div>
       </div>
       <p className="sr-only" aria-live="polite">

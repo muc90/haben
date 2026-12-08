@@ -11,14 +11,14 @@ export function zielgroesse(breite: number, hoehe: number, max: number): { breit
 }
 
 /**
- * JPEG mit höchstens MAX_KANTE an der längeren Seite, gedreht nach der EXIF-Ausrichtung. Ein JPEG, das schon klein genug ist,
+ * JPEG mit höchstens `max` (Standard MAX_KANTE) an der längeren Seite, gedreht nach der EXIF-Ausrichtung. Ein JPEG, das schon klein genug ist,
  * bleibt unverändert. Kann der Browser das Bild nicht lesen (etwa HEIC außerhalb von Safari), geht die Datei unverändert hoch.
  */
-export async function bildVerkleinern(datei: File): Promise<Blob> {
+export async function bildVerkleinern(datei: Blob, max = MAX_KANTE): Promise<Blob> {
   let bitmap: ImageBitmap | undefined;
   try {
     bitmap = await createImageBitmap(datei, { imageOrientation: "from-image" });
-    const ziel = zielgroesse(bitmap.width, bitmap.height, MAX_KANTE);
+    const ziel = zielgroesse(bitmap.width, bitmap.height, max);
     if (datei.type === "image/jpeg" && ziel.breite === bitmap.width && ziel.hoehe === bitmap.height) return datei;
     const canvas = document.createElement("canvas");
     canvas.width = ziel.breite;

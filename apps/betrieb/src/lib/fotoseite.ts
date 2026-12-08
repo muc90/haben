@@ -73,3 +73,12 @@ const DATUM = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", 
 
 /** „7. Januar“, in deutscher Zeit, auf Server und Browser gleich */
 export const datumKurz = (iso: string): string => DATUM.format(new Date(iso));
+
+/** Grund, warum „Fotos abschicken“ noch nicht geht; null, wenn alles bereit ist. Kein Foto geht stillschweigend verloren. */
+export function abschickenSperre(z: { laufend: number; fehlgeschlagen: number; feldFehler: boolean }): string | null {
+  if (z.laufend > 0) return "Bitte warten Sie, bis alle Fotos hochgeladen sind.";
+  if (z.fehlgeschlagen === 1) return "1 Foto wurde nicht hochgeladen. Bitte versuchen Sie es erneut oder verwerfen Sie es.";
+  if (z.fehlgeschlagen > 1) return `${z.fehlgeschlagen} Fotos wurden nicht hochgeladen. Bitte versuchen Sie es erneut oder verwerfen Sie sie.`;
+  if (z.feldFehler) return "Bitte prüfen Sie die markierten Angaben.";
+  return null;
+}

@@ -170,4 +170,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Foto-Schnitt
     );
     expect(danach.status).toBe(201);
   });
+  it("Stand für die Seite (SSR): zählt Fehlversuche je Adresse des Kunden aus der Seitenanfrage, nicht für den Server", async () => {
+    const seite = (kunde: string) => new Request("http://localhost:3101/k/f/x", { headers: { "X-Forwarded-For": kunde } });
+    const abh = { umgebung: { db: u.db, dateien: u.dateien }, fehlversuche };
+    for (let i = 0; i < 30; i++) expect((await antwort.standFuerSeite(seite("203.0.113.7"), `${"y".repeat(42)}${i % 10}`, abh)).status).toBe(404);
+    expect((await antwort.standFuerSeite(seite("203.0.113.7"), u.tokenA, abh)).status).toBe(429);
+    // Ein anderer Kunde ist nicht betroffen, obwohl beide Seitenanfragen über denselben Server laufen
+    const r = await antwort.standFuerSeite(seite("203.0.113.8"), u.tokenA, abh);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ anrede: "Guten Tag Maria Huber" });
+  });
 });

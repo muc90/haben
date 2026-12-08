@@ -1,13 +1,9 @@
-/**
- * Stand der Foto-Seite für das Rendern auf dem Server: über die eigene Adresse des Kundenteils, wie der Browser auch. Die Adresse
- * des Kunden geht als X-Forwarded-For mit; der Aufruf kommt über Loopback, das als ein Proxy gilt (client-ip.ts). So zählen
- * Fehlversuche je Kunde und nicht für alle zusammen auf der Adresse des Servers.
- */
+/** Stand der Foto-Seite für das Rendern auf dem Server (Loader von /k/f/$token); nur über createIsomorphicFn().server() aufgerufen */
 import { getRequest } from "@tanstack/react-start/server";
-import { clientIpVon } from "../client-ip.ts";
+import { db } from "../db/index.ts";
 import { env } from "../env.ts";
+import { standFuerSeite } from "./foto-antwort.ts";
 
-export async function standVomServer(token: string): Promise<Response> {
-  const ip = clientIpVon(getRequest());
-  return fetch(`${env().authUrl}/api/kunde/fotos/${encodeURIComponent(token)}`, { headers: ip ? { "X-Forwarded-For": ip } : {}, cache: "no-store" });
+export function standVomServer(token: string): Promise<Response> {
+  return standFuerSeite(getRequest(), token, { umgebung: { db, dateien: env().dateien } });
 }

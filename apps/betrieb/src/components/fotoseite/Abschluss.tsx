@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 /** Abschluss unter den Schritten: Knopf über die ganze Breite, Fehler direkt darunter, Datenschutzhinweis (Entwurf, Spec 9) */
-export function Abschluss(props: { onAbschicken: () => Promise<string | null> }) {
+/** `warnung`: steht schon vor dem Klick über dem Knopf, etwa wenn ein Foto nicht hochgeladen wurde */
+export function Abschluss(props: { onAbschicken: () => Promise<string | null>; warnung: string | null }) {
   const [sendet, setSendet] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
 
@@ -23,6 +24,7 @@ export function Abschluss(props: { onAbschicken: () => Promise<string | null> })
         <strong>Fertig?</strong> Schicken Sie mir die Fotos. Danach können Sie nichts mehr ändern. Falls Ihnen noch etwas einfällt, antworten Sie einfach auf
         meine E-Mail.
       </p>
+      {props.warnung && !fehler ? <p className="feld-fehler">{props.warnung}</p> : null}
       <button
         type="button"
         className="btn btn-breit"

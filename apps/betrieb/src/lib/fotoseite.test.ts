@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { schritteFuer } from "./foto-schritte.ts";
-import { datumKurz, dankeName, fortschritt, fotosText, marke, mengeLesen, mengeText, schrittErledigt, type SchrittWerte } from "./fotoseite.ts";
+import {
+  abschickenSperre,
+  datumKurz,
+  dankeName,
+  fortschritt,
+  fotosText,
+  marke,
+  mengeLesen,
+  mengeText,
+  schrittErledigt,
+  type SchrittWerte,
+} from "./fotoseite.ts";
 
 const schritte = schritteFuer(["fenster", "solar"]);
 const s = (schluessel: string) => {
@@ -108,5 +119,28 @@ describe("Texte", () => {
   it("zählt Fotos in Einzahl und Mehrzahl", () => {
     expect(fotosText(1)).toBe("1 Foto");
     expect(fotosText(7)).toBe("7 Fotos");
+  });
+});
+
+describe("abschickenSperre", () => {
+  it("lässt abschicken, wenn nichts offen ist", () => {
+    expect(abschickenSperre({ laufend: 0, fehlgeschlagen: 0, feldFehler: false })).toBeNull();
+  });
+
+  it("wartet auf laufende Uploads", () => {
+    expect(abschickenSperre({ laufend: 2, fehlgeschlagen: 0, feldFehler: false })).toBe("Bitte warten Sie, bis alle Fotos hochgeladen sind.");
+  });
+
+  it("verlangt, fehlgeschlagene Fotos erneut zu versuchen oder zu verwerfen, in Einzahl und Mehrzahl", () => {
+    expect(abschickenSperre({ laufend: 0, fehlgeschlagen: 1, feldFehler: false })).toBe(
+      "1 Foto wurde nicht hochgeladen. Bitte versuchen Sie es erneut oder verwerfen Sie es.",
+    );
+    expect(abschickenSperre({ laufend: 0, fehlgeschlagen: 3, feldFehler: true })).toBe(
+      "3 Fotos wurden nicht hochgeladen. Bitte versuchen Sie es erneut oder verwerfen Sie sie.",
+    );
+  });
+
+  it("meldet falsche Zahlen in den Angaben", () => {
+    expect(abschickenSperre({ laufend: 0, fehlgeschlagen: 0, feldFehler: true })).toBe("Bitte prüfen Sie die markierten Angaben.");
   });
 });

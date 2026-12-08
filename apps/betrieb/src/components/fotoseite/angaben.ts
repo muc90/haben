@@ -101,6 +101,8 @@ export function useAngaben(token: string, schritte: FotoSchritt[], stand: FotoSt
     return () => {
       window.removeEventListener("pagehide", weg);
       clearTimeout(timer.current);
+      // Verschwindet die Seite ohne pagehide (etwa beim Wechsel im Router), geht die letzte Eingabe trotzdem mit
+      weg();
     };
   }, [token, eintraegeNehmen]);
 
