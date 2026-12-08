@@ -190,14 +190,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Hintergrundlauf", () => {
 
     it("nach gescheiterter Mail zählt nur die erfolgreiche: später wird erneut versucht", async () => {
       await linkAnlegen("3 hours");
-      await sql()`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${A}, 'foto_link', 'maria@example.org', false)`;
+      await sql()`insert into innen.mail_versand (anfrage_id, art, an, ok, erstellt_am) values (${A}, 'foto_link', 'maria@example.org', false, now() - interval '1 hour')`;
       expect((await lauf.hintergrundLauf(db, new Date(), transport())).nachgefasst).toBe(1);
     });
 
-    it("Transportfehler beim Nachfassen bricht den Lauf nicht ab", async () => {
-      await linkAnlegen("3 hours");
+    const linkZeile = async () => (await sql()`select token_hash, erstellt_am from kunde.link where anfrage_id = ${A}`)[0];
+    const spaeter = (min: number) => new Date(Date.now() + min * 60_000);
+
+    it("Transportfehler: alter Token bleibt gültig, Link unverändert, Wiederholung erst nach 5 Minuten", async () => {
+      const alt = await linkAnlegen("3 hours");
+      const vorher = await linkZeile();
       const r = await lauf.hintergrundLauf(db, new Date(), kaputt);
       expect(r.nachgefasst).toBe(0);
+      expect(await links.linkLesen(db, alt, "fotos")).not.toBeNull();
+      expect(await linkZeile()).toEqual(vorher);
+      // innerhalb von 5 Minuten passiert nichts
+      expect((await lauf.hintergrundLauf(db, spaeter(2), transport())).nachgefasst).toBe(0);
+      expect(kundenMails()).toHaveLength(0);
+      // nach 5 Minuten mit funktionierendem Transport
+      expect((await lauf.hintergrundLauf(db, spaeter(6), transport())).nachgefasst).toBe(1);
+      expect(kundenMails()).toHaveLength(1);
+      expect(await links.linkLesen(db, alt, "fotos")).toBeNull();
+    });
+
+    it("nach 3 gescheiterten Versuchen gibt es keine weiteren", async () => {
+      await linkAnlegen("3 hours");
+      for (const min of [0, 6, 12]) await lauf.hintergrundLauf(db, spaeter(min), kaputt);
+      const n = (await sql()`select count(*)::int as n from innen.mail_versand where anfrage_id = ${A} and art = 'foto_link' and not ok`)[0]?.n;
+      expect(n).toBe(3);
+      expect((await lauf.hintergrundLauf(db, spaeter(30), transport())).nachgefasst).toBe(0);
+      expect(kundenMails()).toHaveLength(0);
     });
   });
 

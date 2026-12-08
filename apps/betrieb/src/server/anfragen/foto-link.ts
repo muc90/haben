@@ -64,6 +64,48 @@ export async function fotoLinkSenden(db: Db, id: string, { perMail }: { perMail:
   return { adresse, gueltigBis, mail: await mailSicher(db, { id, an: a.email, anrede, adresse, gueltigBis }, transport) };
 }
 
+class MailGescheitert extends Error {
+  constructor(readonly ergebnis: MailErgebnis) {
+    super("Mail gescheitert");
+  }
+}
+
+/**
+ * Für den Hintergrundlauf: Erneuert den Link und schickt ihn per Mail in einer Transaktion unter der Sperre je Anfrage. Nur bei
+ * erfolgreicher Mail gilt der neue Link; sonst wird zurückgerollt und der bisherige Link bleibt gültig. `vorPruefung` läuft
+ * unter der Sperre (false: nichts tun, Ergebnis null).
+ */
+export async function fotoLinkErneuernNurMitMail(
+  db: Db,
+  id: string,
+  vorPruefung: (tx: Db) => Promise<boolean>,
+  transport?: MailTransport,
+): Promise<MailErgebnis | null> {
+  if (!UUID.test(id)) throw new EingabeFehler(GIBT_ES_NICHT);
+  const fenstertypen = await aktiveFenstertypen(db);
+  try {
+    return await db.transaction(async (roh) => {
+      const tx = roh as unknown as Db;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`betrieb.anfrage.${id}`}, 0))`);
+      if (!(await vorPruefung(tx))) return null;
+      const [a] = await tx.select({ name: anfrage.name, email: anfrage.email, leistungen: anfrage.leistungen }).from(anfrage).where(eq(anfrage.id, id));
+      if (!a?.email) return null;
+      const anrede = `Guten Tag ${a.name}`;
+      const { token, gueltigBis } = await linkErzeugen(tx, {
+        anfrageId: id,
+        zweck: "fotos",
+        inhalt: { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen },
+      });
+      const mail = await mailSicher(db, { id, an: a.email, anrede, adresse: linkAdresse(token), gueltigBis }, transport);
+      if (!mail.ok) throw new MailGescheitert(mail);
+      return mail;
+    });
+  } catch (error) {
+    if (error instanceof MailGescheitert) return error.ergebnis;
+    throw error;
+  }
+}
+
 /** Der Link besteht schon: Was beim Mailen auch schiefgeht, die Adresse muss zurück an die Seite, der Fehler steht in `mail` */
 async function mailSicher(
   db: Db,

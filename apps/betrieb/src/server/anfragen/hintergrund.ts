@@ -5,10 +5,13 @@ import { anfrage, foto, link, mailVersand, user } from "../db/schema.ts";
 import { env } from "../env.ts";
 import { fotosDaText, neueAnfrageText } from "../mail/texte.ts";
 import { type MailTransport, mailEingerichtet, mailSenden } from "../mail/versand.ts";
-import { fotoLinkSenden } from "./foto-link.ts";
+import { fotoLinkErneuernNurMitMail } from "./foto-link.ts";
 
 export type LaufErgebnis = { gemeldet: number; fotosGemeldet: number; nachgefasst: number };
 
+/** Nach einer gescheiterten Foto-Link-Mail frühestens nach so langer Zeit ein neuer Versuch, höchstens so viele gescheiterte Versuche */
+const WIEDERHOLEN_NACH_MS = 5 * 60_000;
+const MAX_FEHLVERSUCHE = 3;
 /** So lange nach der letzten Nutzung des Foto-Links fasst der Lauf nach */
 const NACHFASSEN_NACH_MS = 2 * 3_600_000;
 /** Je Lauf und Schritt höchstens so viele Anfragen; der Rest kommt im nächsten Lauf dran */
@@ -111,6 +114,7 @@ async function fotosMelden(db: Db, an: string, transport?: MailTransport): Promi
 /** Website-Anfragen mit offenem, nicht gesperrtem Foto-Link ohne Foto, seit über 2 Stunden unbenutzt, mit Adresse und ohne erfolgreiche Foto-Link-Mail */
 function nachfassBedingung(db: Db, jetzt: Date) {
   const grenze = new Date(jetzt.getTime() - NACHFASSEN_NACH_MS).toISOString();
+  const wieder = new Date(jetzt.getTime() - WIEDERHOLEN_NACH_MS).toISOString();
   return and(
     eq(anfrage.kanal, "website"),
     inArray(anfrage.status, AKTIV),
@@ -120,6 +124,8 @@ function nachfassBedingung(db: Db, jetzt: Date) {
     sql`${link.gueltigBis} > ${jetzt.toISOString()}::timestamptz`,
     sql`coalesce(${link.zuletztBenutztAm}, ${link.erstelltAm}) < ${grenze}::timestamptz`,
     notExists(db.select({ x: sql`1` }).from(foto).where(eq(foto.anfrageId, anfrage.id))),
+    sql`(select count(*) from innen.mail_versand m where m.anfrage_id = ${anfrage.id} and m.art = 'foto_link' and not m.ok) < ${MAX_FEHLVERSUCHE}`,
+    sql`coalesce((select max(m.erstellt_am) from innen.mail_versand m where m.anfrage_id = ${anfrage.id} and m.art = 'foto_link' and not m.ok), '-infinity'::timestamptz) < ${wieder}::timestamptz`,
     notExists(
       db
         .select({ x: sql`1` })
@@ -140,23 +146,20 @@ const nachfassKandidaten = (db: Db, jetzt: Date, id?: string) =>
 
 async function nachfassen(db: Db, jetzt: Date, transport?: MailTransport): Promise<number> {
   const ids = (await nachfassKandidaten(db, jetzt)).map((z) => z.id);
-  return jeAnfrage("nachfassen", ids, (id) =>
-    // Eigene Sperre: fotoLinkSenden nimmt die Sperre je Anfrage selbst, und zwar auf einer anderen Verbindung
-    mitSperre(db, `betrieb.hintergrund.nachfassen.${id}`, async (tx) => {
-      // Unter der Sperre noch einmal prüfen: Ein anderer Lauf kann inzwischen nachgefasst haben
-      if ((await nachfassKandidaten(tx, jetzt, id)).length === 0) return false;
-      const r = await fotoLinkSenden(db, id, { perMail: true }, transport);
-      return r.mail?.ok === true;
-    }),
-  );
+  return jeAnfrage("nachfassen", ids, async (id) => {
+    // Unter der Sperre je Anfrage noch einmal prüfen: Ein anderer Lauf kann inzwischen nachgefasst haben
+    const r = await fotoLinkErneuernNurMitMail(db, id, async (tx) => (await nachfassKandidaten(tx, jetzt, id)).length > 0, transport);
+    return r?.ok === true;
+  });
 }
 
 let meldungEinmal = false;
 let laeuft = false;
 
 /**
- * Ein Durchgang: neue Anfragen melden, Fotos melden, nachfassen. Jede Mail geht höchstens einmal erfolgreich raus und wird erst
- * nach dem Erfolg vermerkt; ein Fehlschlag bleibt offen und der nächste Lauf versucht es wieder. Ohne E-Mail-Zugang tut er nichts.
+ * Ein Durchgang: neue Anfragen melden, Fotos melden, nachfassen. Mindestens einmal: Die Markierung folgt auf den Versand, schlägt
+ * sie fehl, geht die Mail im nächsten Lauf noch einmal raus. Ein Fehlschlag bleibt offen und wird wiederholt (das Nachfassen frühestens
+ * nach 5 Minuten, höchstens 3 gescheiterte Versuche; der Link bleibt bei einer gescheiterten Mail unberührt). Ohne E-Mail-Zugang tut er nichts.
  */
 export async function hintergrundLauf(db: Db, jetzt: Date, transport?: MailTransport): Promise<LaufErgebnis> {
   const nichts: LaufErgebnis = { gemeldet: 0, fotosGemeldet: 0, nachgefasst: 0 };
