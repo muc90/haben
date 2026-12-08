@@ -41,7 +41,7 @@ außerhalb von `src`, weil die erzeugte Datei die Grenze von 400 Zeilen übersch
 docker compose run --rm -u bun -e HABEN_API_URL=http://app:3000 app bun run --cwd apps/betrieb haben:typen
 ```
 
-## Datenbank
+## Datenbank und Rollen
 
 Die Datenbank `betrieb` liegt auf dem Dienst `db`, mit den Schemata `innen` (nur Innenteil) und `kunde` (beide Teile). Rollen
 legt der Betreiber an, nicht die App. In der Entwicklung einmal:
@@ -51,13 +51,51 @@ docker compose run --rm -u bun app bun apps/betrieb/scripts/rollen-dev.ts   # Ro
 docker compose run --rm -u bun -e BETRIEB_MIGRATION_DATABASE_URL=postgres://haben:haben@db:5432/betrieb app bun run --cwd apps/betrieb db:migrate
 ```
 
-Die Rechte stehen in `drizzle/0001_rechte.sql`; die Rollen müssen vorher existieren. Neue Migrationen: `bun run db:generate`.
+Die Rechte stehen in `drizzle/0001_rechte.sql`; die Rollen müssen vorher existieren. 
+## Anmeldung und Zugang
+
+Betrieb hat genau ein Konto, das des Inhabers. Die Ersteinrichtung läuft über `/einrichten` mit dem Einrichtungscode
+(`BETRIEB_SETUP_CODE`, sonst steht ein erzeugter Code im Log des Innenteils); danach legt man einen Passkey an. Sitzungen
+gelten 30 Tage und verlängern sich bei Benutzung.
+
+**Ohne Passwort und Passkey kommt man nur über die Datenbank wieder hinein.** Zurücksetzen: Das Konto samt Passkeys und
+Sitzungen löschen, dann geht `/einrichten` mit dem Einrichtungscode wieder. Das entfernt das Konto; Leistungen, Zuschläge und
+die übrigen Einstellungen bleiben erhalten.
+
+```sh
+# als Eigentümer der Datenbank (nicht als betrieb_kunde); Sitzungen, Zugangsdaten und Passkeys fallen über ON DELETE CASCADE mit
+docker compose exec db psql -U haben -d betrieb -c 'DELETE FROM innen."user";'
+```
+
+Danach den Innenteil neu starten, wenn der Einrichtungscode aus dem Log stammt, und `/einrichten` aufrufen.
+
+## Datenbank-Migrationen
+
+Aus dem Schema erzeugt `bun run db:generate` eine Migration. Von Hand geschriebene Migrationen (Rechte, Startdaten) legt man mit
+`bunx drizzle-kit generate --custom --name=<name>` an und füllt die SQL-Datei selbst; der Befehl trägt sie in den Journal ein.
+Eingespielt werden alle mit `bun run db:migrate` (als Eigentümer, siehe oben). Die Rechte für `betrieb_innen` und `betrieb_kunde`
+stehen in den Migrationen `0001_rechte.sql` und `0002_rechte_knapp.sql`.
+
+## Token-Rechte in Haben
+
+Unter Einstellungen › API-Token in Haben ein Token anlegen und in `apps/betrieb/.env` als `HABEN_API_TOKEN` eintragen. Nötige Rechte:
+
+- `kontakte:schreiben`
+- `angebote:entwuerfe`
+- `angebote:festschreiben`
+- `angebote:antwort`
+- `rechnungen:entwuerfe`
+- `artikel:lesen`
+
+Bewusst nicht dabei: `rechnungen:festschreiben`. Rechnungen schreibt der Inhaber in Haben selbst fest.
 
 ## Einbindung in Haben als „Eigene Seite“
 
-Haben kann externe Seiten im Menü zeigen. Betrieb trägt man dort als „Eigene Seite“ mit der Adresse des Innenteils ein
-(Entwicklung `http://localhost:3100`). Die Seite erscheint in Haben in einem eingebetteten Rahmen; die Anmeldung bleibt die
-von Betrieb.
+In Haben unter Einstellungen › Eigene Seiten Betrieb eintragen: Adresse des Innenteils (Entwicklung `http://localhost:3100`),
+Öffnen **In neuem Tab**. Die Einbettung im Rahmen taugt hier nicht: Haben sperrt den Rahmen mit `sandbox`, und Passkeys
+funktionieren in diesem Rahmen nicht. Betrieb öffnet sich deshalb als eigener Tab. Läuft Betrieb unter einer eigenen Adresse
+und soll doch eingebettet werden, muss der Innenteil `Content-Security-Policy: frame-ancestors <Adresse von Haben>` senden;
+das tut er derzeit nicht.
 
 ## Umgebungsvariablen
 
@@ -71,4 +109,8 @@ von Betrieb.
 | `HABEN_API_URL` | nur innen | Adresse der Haben-API |
 | `HABEN_OEFFENTLICHE_URL` | nur innen, optional | Adresse von Haben im Browser (http oder https); ohne sie zeigt Betrieb keinen Link „Zu Haben“ |
 | `HABEN_API_TOKEN` | nur innen | API-Token aus Haben |
-| `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung |
+| `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung; ohne ihn erzeugt der Innenteil einen und schreibt ihn ins Log |
+| `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
+
+Im Kundenteil sind `HABEN_API_TOKEN` und `BETRIEB_AUTH_SECRET` verboten; sind sie gesetzt, bricht er beim Start mit einer
+deutschen Meldung ab. Gebaut wird mit `bun run build`, gestartet mit `bun run start` (`.output/server/index.mjs`, Port über `PORT`).

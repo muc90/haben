@@ -17,5 +17,6 @@ eingebunden werden müssen. Bei Konflikten nach einem Update aus dem Original-Pr
 - `apps/web/src/server/modules/api/tectovia-angebote.test.ts`: Tests beider Endpunkte und ihrer OpenAPI-Beschreibung
 - `apps/web/src/server/modules/api/tectovia-vertrag.test.ts`: Vertragstests für alles, was Betrieb von der API braucht
 - `apps/web/src/server/modules/mcp/tectovia-rechte.test.ts`: Tests der zwei Rechte
-- `apps/betrieb/`: die App Betrieb (Workspace `@tectovia/betrieb`)
+- `apps/betrieb/`: die App Betrieb (Workspace `@tectovia/betrieb`); README mit Start, Rollen, Migrationen, Token-Rechten und Einbindung in Haben
+- `apps/betrieb/haben-api/`: aus der laufenden Haben-Instanz erzeugte Typen (`haben:typen`), nach einem Update neu erzeugen
 - `tectovia/`: Dokumente des Forks
