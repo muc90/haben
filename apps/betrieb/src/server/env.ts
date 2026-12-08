@@ -20,7 +20,16 @@ export type BetriebEnv =
       /** Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos */
       mailInhaber?: string;
     }
-  | { teil: "kunde"; databaseUrl: string; authUrl: string; dateien: string };
+  | {
+      teil: "kunde";
+      databaseUrl: string;
+      authUrl: string;
+      dateien: string;
+      /** Erlaubte Origin des Website-Formulars; ohne sie ist der Formular-Endpunkt aus */
+      formularHerkunft?: string;
+      /** Geheimnis für die Turnstile-Prüfung; Pflicht, sobald formularHerkunft gesetzt ist */
+      turnstileSecret?: string;
+    };
 
 export type SmtpEinstellung = { host: string; port: number; sicherheit: "tls" | "starttls" | "keine"; benutzer?: string; passwort?: string };
 
@@ -44,6 +53,13 @@ function pflicht(raw: Record<string, string | undefined>, name: string, pruefung
   const ergebnis = pruefung.safeParse(wert);
   if (!ergebnis.success) throw new Error(`${name} ist ungültig: ${ergebnis.error.issues[0]?.message ?? "falscher Wert"}`);
   return ergebnis.data;
+}
+
+/** Eine genaue Origin (Schema, Host, optional Port), wie der Browser sie im Origin-Header schickt: kein Pfad, keine Abfrage, kein Schrägstrich am Ende */
+function herkunft(raw: Record<string, string | undefined>, name: string): string {
+  const wert = pflicht(raw, name, webAdresse);
+  if (new URL(wert).origin !== wert) throw new Error(`${name} ist ungültig: nur Schema, Host und ggf. Port, z. B. https://www.tectovia.de`);
+  return wert;
 }
 
 const EINFACHE_ADRESSE = /^[^\s<>@"',;]+@[^\s<>@"',;]+\.[^\s<>@"',;]+$/;
@@ -93,7 +109,9 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     if (raw.BETRIEB_AUTH_SECRET !== undefined) throw new Error("Der Kundenteil darf kein BETRIEB_AUTH_SECRET haben");
     // Auch kein SMTP-Zugang: Mails verschickt nur der Innenteil
     if (SMTP_NAMEN.some((name) => raw[name] !== undefined)) throw new Error("Der Kundenteil darf keinen SMTP-Zugang haben");
-    return { teil, databaseUrl, authUrl, dateien };
+    const formularHerkunft = raw.BETRIEB_FORMULAR_HERKUNFT === undefined ? undefined : herkunft(raw, "BETRIEB_FORMULAR_HERKUNFT");
+    const turnstileSecret = formularHerkunft === undefined ? raw.BETRIEB_TURNSTILE_SECRET : pflicht(raw, "BETRIEB_TURNSTILE_SECRET");
+    return { teil, databaseUrl, authUrl, dateien, formularHerkunft, turnstileSecret };
   }
   return {
     teil,

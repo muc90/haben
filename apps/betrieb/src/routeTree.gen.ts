@@ -17,6 +17,7 @@ import { Route as InnenIndexRouteImport } from './routes/_innen/index'
 import { Route as KIndexRouteImport } from './routes/k/index'
 import { Route as InnenEinstellungenIndexRouteImport } from './routes/_innen/einstellungen/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiKundeAnfrageRouteImport } from './routes/api/kunde/anfrage'
 import { Route as InnenEinstellungenLeistungenSchluesselRouteImport } from './routes/_innen/einstellungen/leistungen.$schluessel'
 
 const InnenRoute = InnenRouteImport.update({
@@ -58,6 +59,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKundeAnfrageRoute = ApiKundeAnfrageRouteImport.update({
+  id: '/api/kunde/anfrage',
+  path: '/api/kunde/anfrage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InnenEinstellungenLeistungenSchluesselRoute =
   InnenEinstellungenLeistungenSchluesselRouteImport.update({
     id: '/einstellungen/leistungen/$schluessel',
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/gesund': typeof GesundRoute
   '/k/': typeof KIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
 }
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/': typeof InnenIndexRoute
   '/k': typeof KIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/einstellungen': typeof InnenEinstellungenIndexRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
 }
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/_innen/': typeof InnenIndexRoute
   '/k/': typeof KIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/_innen/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/_innen/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
 }
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | '/gesund'
     | '/k/'
     | '/api/auth/$'
+    | '/api/kunde/anfrage'
     | '/einstellungen/'
     | '/einstellungen/leistungen/$schluessel'
   fileRoutesByTo: FileRoutesByTo
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
     | '/'
     | '/k'
     | '/api/auth/$'
+    | '/api/kunde/anfrage'
     | '/einstellungen'
     | '/einstellungen/leistungen/$schluessel'
   id:
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '/_innen/'
     | '/k/'
     | '/api/auth/$'
+    | '/api/kunde/anfrage'
     | '/_innen/einstellungen/'
     | '/_innen/einstellungen/leistungen/$schluessel'
   fileRoutesById: FileRoutesById
@@ -138,6 +150,7 @@ export interface RootRouteChildren {
   GesundRoute: typeof GesundRoute
   KIndexRoute: typeof KIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiKundeAnfrageRoute: typeof ApiKundeAnfrageRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -198,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/kunde/anfrage': {
+      id: '/api/kunde/anfrage'
+      path: '/api/kunde/anfrage'
+      fullPath: '/api/kunde/anfrage'
+      preLoaderRoute: typeof ApiKundeAnfrageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_innen/einstellungen/leistungen/$schluessel': {
       id: '/_innen/einstellungen/leistungen/$schluessel'
       path: '/einstellungen/leistungen/$schluessel'
@@ -230,6 +250,7 @@ const rootRouteChildren: RootRouteChildren = {
   GesundRoute: GesundRoute,
   KIndexRoute: KIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiKundeAnfrageRoute: ApiKundeAnfrageRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

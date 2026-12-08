@@ -57,6 +57,23 @@ describe("parseEnv", () => {
     expect(parseEnv(kunde)).toEqual({ teil: "kunde", databaseUrl: kunde.BETRIEB_DATABASE_URL, authUrl: kunde.BETRIEB_AUTH_URL, dateien: "/daten" });
   });
 
+  it("liest Formular-Herkunft und Turnstile-Geheimnis nur im Kundenteil", () => {
+    const formular = { BETRIEB_FORMULAR_HERKUNFT: "https://www.tectovia.de", BETRIEB_TURNSTILE_SECRET: "geheim" };
+    expect(parseEnv({ ...kunde, ...formular })).toMatchObject({ teil: "kunde", formularHerkunft: "https://www.tectovia.de", turnstileSecret: "geheim" });
+    expect(parseEnv({ ...kunde, BETRIEB_FORMULAR_HERKUNFT: "http://localhost:4321", BETRIEB_TURNSTILE_SECRET: "g" }).teil).toBe("kunde");
+    expect(parseEnv(kunde)).toMatchObject({ formularHerkunft: undefined, turnstileSecret: undefined });
+    expect(parseEnv({ ...innen, ...formular })).not.toHaveProperty("formularHerkunft");
+  });
+
+  it("verlangt für die Formular-Herkunft eine reine Origin und ein Turnstile-Geheimnis", () => {
+    const geheim = { BETRIEB_TURNSTILE_SECRET: "g" };
+    expect(() => parseEnv({ ...kunde, BETRIEB_FORMULAR_HERKUNFT: "https://www.tectovia.de" })).toThrow("BETRIEB_TURNSTILE_SECRET fehlt");
+    for (const falsch of ["https://www.tectovia.de/", "https://www.tectovia.de/form", "www.tectovia.de", "ftp://tectovia.de", "https://x.de?a=1"]) {
+      expect(() => parseEnv({ ...kunde, ...geheim, BETRIEB_FORMULAR_HERKUNFT: falsch })).toThrow(/BETRIEB_FORMULAR_HERKUNFT ist ungültig/);
+    }
+    expect(parseEnv({ ...kunde, ...geheim, BETRIEB_FORMULAR_HERKUNFT: "http://localhost:4321" })).toMatchObject({ formularHerkunft: "http://localhost:4321" });
+  });
+
   it("verlangt im Innenteil HABEN_API_TOKEN", () => {
     expect(() => parseEnv({ ...innen, HABEN_API_TOKEN: undefined })).toThrow("HABEN_API_TOKEN fehlt");
   });

@@ -23,19 +23,40 @@ function hashVon(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** Gibt es den Link für Anfrage und Zweck schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt */
-export async function linkErzeugen(
-  db: Db,
-  { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: { anfrageId: string; zweck: LinkZweck; inhalt: LinkInhalt; gueltigTage?: number },
-): Promise<{ token: string; gueltigBis: Date }> {
+type LinkOptionen = { anfrageId: string; zweck: LinkZweck; inhalt: LinkInhalt; gueltigTage?: number };
+
+function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
   if (!Number.isInteger(gueltigTage) || gueltigTage < 1) throw new Error("gueltigTage muss eine positive ganze Zahl sein");
   const token = neuesToken();
   const gueltigBis = new Date(Date.now() + gueltigTage * 86_400_000);
   const werte = { tokenHash: hashVon(token), gueltigBis, inhalt, erstelltAm: new Date(), gesperrtAm: null, erledigtAm: null, zuletztBenutztAm: null };
+  return { token, gueltigBis, werte };
+}
+
+/** Gibt es den Link für Anfrage und Zweck schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt */
+export async function linkErzeugen(
+  db: Db,
+  { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: LinkOptionen,
+): Promise<{ token: string; gueltigBis: Date }> {
+  const { token, gueltigBis, werte } = neueWerte(inhalt, gueltigTage);
   await db
     .insert(link)
     .values({ anfrageId, zweck, ...werte })
     .onConflictDoUpdate({ target: [link.anfrageId, link.zweck], set: werte });
+  return { token, gueltigBis };
+}
+
+/**
+ * Für den Kundenteil: ein einfaches INSERT. Die Rolle betrieb_kunde darf kunde.link nur lesen, anlegen und zwei Spalten ändern;
+ * ON CONFLICT DO UPDATE verlangt das Änderungsrecht auf alle Spalten, auch wenn kein Konflikt entsteht. Gibt es den Link schon,
+ * schlägt das mit einem Fehler fehl (Unique), und der alte Link bleibt unberührt.
+ */
+export async function linkNeu(
+  db: Db,
+  { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: LinkOptionen,
+): Promise<{ token: string; gueltigBis: Date }> {
+  const { token, gueltigBis, werte } = neueWerte(inhalt, gueltigTage);
+  await db.insert(link).values({ anfrageId, zweck, ...werte });
   return { token, gueltigBis };
 }
 

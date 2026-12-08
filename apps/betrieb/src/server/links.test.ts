@@ -106,6 +106,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
     expect(await zeilen()).toHaveLength(0);
   });
 
+  it("linkNeu legt den Link mit einem einfachen Insert an, auch als Rolle kunde (ohne Recht für ON CONFLICT DO UPDATE)", async () => {
+    const kundeDb = drizzle(testDb.sql("kunde"), { schema }) as unknown as Db;
+    await expect(links.linkErzeugen(kundeDb, { anfrageId: ANFRAGE, zweck: "fotos", inhalt })).rejects.toThrow();
+    const { token } = await links.linkNeu(kundeDb, { anfrageId: ANFRAGE, zweck: "fotos", inhalt });
+    expect((await links.linkLesen(db, token, "fotos"))?.anfrageId).toBe(ANFRAGE);
+    expect(await zeilen()).toHaveLength(1);
+    await expect(links.linkNeu(kundeDb, { anfrageId: ANFRAGE, zweck: "fotos", inhalt })).rejects.toThrow();
+  });
+
   it("baut die Adresse aus BETRIEB_KUNDE_URL", () => {
     expect(links.linkAdresse("abc")).toBe("http://localhost:3101/k/f/abc");
   });
