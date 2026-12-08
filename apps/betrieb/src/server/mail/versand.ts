@@ -1,0 +1,73 @@
+import { smtpOptions } from "@speicherstadt/mail/smtp";
+import nodemailer from "nodemailer";
+import type { Db } from "../db/index.ts";
+import { mailVersand } from "../db/schema.ts";
+import { env, type SmtpEinstellung } from "../env.ts";
+
+export type MailArt = "foto_link" | "neue_anfrage" | "fotos_da";
+
+export type MailNachricht = { from: string; to: string; subject: string; text: string };
+
+/** Das Wenige, was der Versand vom Transport braucht; Tests geben einen eigenen mit */
+export interface MailTransport {
+  sendMail(nachricht: MailNachricht): Promise<unknown>;
+}
+
+export type MailErgebnis = { ok: true } | { ok: false; grund: string };
+
+const KEIN_ZUGANG = "Kein E-Mail-Zugang eingerichtet";
+
+function innenEnv() {
+  const e = env();
+  return e.teil === "innen" ? e : undefined;
+}
+
+/** Ohne SMTP-Host verschickt Betrieb nichts */
+export function mailEingerichtet(): boolean {
+  return innenEnv()?.smtp !== undefined;
+}
+
+function transportBauen(smtp: SmtpEinstellung): MailTransport {
+  const zugang = { host: smtp.host, port: smtp.port, user: smtp.benutzer, password: smtp.passwort };
+  const grenzen = { connectMs: 15_000, socketMs: 30_000 };
+  if (smtp.sicherheit === "keine") {
+    // Nur für Mailpit in der Entwicklung (env erlaubt es nur bei mailpit/localhost); smtpOptions verlangt immer TLS
+    return nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: false,
+      ignoreTLS: true,
+      connectionTimeout: grenzen.connectMs,
+      greetingTimeout: grenzen.connectMs,
+      socketTimeout: grenzen.socketMs,
+      ...(smtp.benutzer ? { auth: { user: smtp.benutzer, pass: smtp.passwort ?? "" } } : {}),
+    });
+  }
+  return nodemailer.createTransport(smtpOptions({ ...zugang, security: smtp.sicherheit }, grenzen));
+}
+
+async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an: string }, ergebnis: MailErgebnis): Promise<void> {
+  await db.insert(mailVersand).values({ anfrageId: m.anfrageId ?? null, art: m.art, an: m.an, ok: ergebnis.ok, fehler: ergebnis.ok ? null : ergebnis.grund });
+}
+
+/** Verschickt eine Mail und protokolliert jeden Versuch in innen.mail_versand. Wirft nicht bei Mailfehlern. */
+export async function mailSenden(
+  db: Db,
+  mail: { anfrageId?: string; art: MailArt; an: string; betreff: string; text: string },
+  transport?: MailTransport,
+): Promise<MailErgebnis> {
+  const e = innenEnv();
+  let ergebnis: MailErgebnis;
+  if (!e?.smtp || !e.mailAbsender) {
+    ergebnis = { ok: false, grund: KEIN_ZUGANG };
+  } else {
+    try {
+      await (transport ?? transportBauen(e.smtp)).sendMail({ from: e.mailAbsender, to: mail.an, subject: mail.betreff, text: mail.text });
+      ergebnis = { ok: true };
+    } catch (error) {
+      ergebnis = { ok: false, grund: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  await protokollieren(db, mail, ergebnis);
+  return ergebnis;
+}

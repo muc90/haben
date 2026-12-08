@@ -41,11 +41,19 @@ services:
       # Haben (Vite) lehnt sonst Anfragen mit dem Hostnamen `app` ab (403), also auch die von Betrieb; siehe docs/entwicklung.md
       __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: app
 
+  # Fängt die Mails von Betrieb ab, nichts geht nach außen. Oberfläche: http://localhost:8025; SMTP (1025) nur im Compose-Netz.
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:8025:8025"
+
   betrieb-innen:
     <<: *betrieb
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     env_file:
       - path: apps/betrieb/.env
         required: false
@@ -64,6 +72,11 @@ services:
       BETRIEB_DATEIEN: /daten
       # Öffentliche Adresse des Kundenteils, für die Links an Kunden
       BETRIEB_KUNDE_URL: http://localhost:3101
+      # Mails landen in Mailpit (http://localhost:8025); SMTP ohne Verschlüsselung gibt es nur für den Host mailpit
+      BETRIEB_SMTP_HOST: mailpit
+      BETRIEB_SMTP_PORT: "1025"
+      BETRIEB_SMTP_SICHERHEIT: keine
+      BETRIEB_MAIL_ABSENDER: ${BETRIEB_MAIL_ABSENDER:-Tectovia <info@tectovia.de>}
     ports:
       - "127.0.0.1:3100:3100"
     healthcheck:

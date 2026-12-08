@@ -265,3 +265,18 @@ export const anfahrt = innen.table(
     check("anfahrt_nicht_negativ", sql`${t.inklusiveKm} >= 0 and ${t.pauschaleCent} >= 0 and ${t.centJeKmDarueber} >= 0`),
   ],
 );
+
+/** Protokoll jedes Mailversuchs des Innenteils, auch der gescheiterten */
+export const mailVersand = innen.table(
+  "mail_versand",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id").references(() => anfrage.id, { onDelete: "cascade" }),
+    art: text("art").notNull(),
+    an: text("an").notNull(),
+    ok: boolean("ok").notNull(),
+    fehler: text("fehler"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
+);

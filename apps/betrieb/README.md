@@ -97,6 +97,12 @@ funktionieren in diesem Rahmen nicht. Betrieb öffnet sich deshalb als eigener T
 `Content-Security-Policy: frame-ancestors 'self'` (wie Haben); unter einer anderen Adresse als Haben lässt er sich daher nicht
 einbetten. Der Kundenteil sendet `frame-ancestors 'none'` und `X-Frame-Options: DENY`.
 
+## E-Mail in der Entwicklung (Mailpit)
+
+`docker compose up -d mailpit betrieb-innen` startet Mailpit mit. Der Innenteil schickt dorthin (`BETRIEB_SMTP_HOST=mailpit`, Port 1025
+nur im Compose-Netz, ohne Verschlüsselung); keine Mail verlässt den Rechner. Alle Mails stehen unter http://localhost:8025. Jeder
+Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_versand`.
+
 ## Umgebungsvariablen
 
 | Variable | Teil | Bedeutung |
