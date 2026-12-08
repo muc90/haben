@@ -17,6 +17,7 @@ import { createQuoteHandler, deleteQuoteHandler, getQuoteHandler, listQuotesHand
 import { quoteQuerySchema } from "./quotes-schemas.ts";
 import { QUOTE_INVOICE_ROUTES } from "./quote-invoice.ts";
 import { RECURRING_INVOICE_ROUTES } from "./recurring-invoices.ts";
+import { TECTOVIA_QUOTE_ROUTES } from "./tectovia-angebote.ts"; // Tectovia-Fork
 import { DOCUMENT_MEDIA_TYPES, documentQuerySchema } from "./belege-schemas.ts";
 import { contactQuerySchema, invoiceQuerySchema } from "./schemas.ts";
 
@@ -127,6 +128,7 @@ export const API_ROUTES: ApiRoute[] = [
   },
   ...RECURRING_INVOICE_ROUTES,
   ...QUOTE_INVOICE_ROUTES,
+  ...TECTOVIA_QUOTE_ROUTES, // Tectovia-Fork
   ...INVOICE_FINALIZE_ROUTES,
   ...EXTERNAL_INVOICE_ROUTES,
   ...INVOICE_ATTACHMENT_ROUTES,

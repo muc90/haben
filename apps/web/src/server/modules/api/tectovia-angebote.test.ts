@@ -1,0 +1,165 @@
+import type postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+
+/*
+ * Tectovia-Fork (tectovia/FORK-AENDERUNGEN.md): Betrieb schreibt seine Angebotsentwürfe über die REST-API fest und hält
+ * die Antwort des Kunden aus der Online-Annahme fest. Beides ruft dieselben Funktionen wie die Knöpfe in Haben.
+ */
+
+describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festschreiben und beantworten (Postgres)", () => {
+  type Scope = import("../mcp/index.ts").TokenScope;
+  let api: typeof import("./index.ts");
+  let mcp: typeof import("../mcp/index.ts");
+  let mcpServer: typeof import("../mcp/server.ts");
+  let rechnungen: typeof import("../rechnungen/index.ts");
+  let stammdaten: typeof import("../stammdaten/index.ts");
+  let sql: postgres.Sql;
+  const actor = "test-user";
+  let contactId: string;
+  let entwuerfe: string;
+  let fest: string;
+
+  const line = (extra = {}) => ({ description: "Fensterreinigung", quantity: 1000, unit: "Psch.", unitPrice: 24_000, taxRate: 1900 as const, ...extra });
+  const optional = line({ description: "Laufschienen reinigen", unitPrice: 3000, kind: "optional" });
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    await sql`insert into "user"(id,name,email,role) values (${actor}, 'Testinhaber', 'inhaber@example.de', 'inhaber')`;
+    api = await import("./index.ts");
+    mcp = await import("../mcp/index.ts");
+    mcpServer = await import("../mcp/server.ts");
+    rechnungen = await import("../rechnungen/index.ts");
+    stammdaten = await import("../stammdaten/index.ts");
+  }, 30_000);
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  beforeEach(async () => {
+    mcpServer.resetRateLimitForTests();
+    await leeren(sql)`truncate mcp_calls, mcp_tokens, quote_choices, quote_lines, quotes, quote_number_counters, invoice_lines, invoices,
+      invoice_number_counters, contact_versions, contacts, company cascade`;
+    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank, payment_term_days)
+      values (1, 'Tectovia GmbH', 'Musterstraße 1', '83734', 'Hausham', 'rechnung@example.com', '143/100/10010', 'DE123456789', 'BY',
+              'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank', 14)`;
+    await mcp.setMcpEnabled(actor, true);
+    const contact = await stammdaten.createContact(actor, {
+      kundennummer: "10001",
+      name: "Familie Müller",
+      strasse: "Hauptstraße 5",
+      plz: "83703",
+      ort: "Gmund",
+      land: "DE",
+      email: "mueller@example.de",
+      ustId: "",
+      iban: "",
+      leitwegId: "",
+      defaultFormat: "zugferd",
+    });
+    contactId = contact.id;
+    entwuerfe = await token(["angebote:entwuerfe"]);
+    fest = await token(["angebote:festschreiben" as Scope]);
+  });
+
+  async function token(scopes: Scope[]) {
+    return (await mcp.createMcpToken({ name: "Betrieb", days: 30, scopes }, new Date(), actor)).token;
+  }
+
+  function call(tokenValue: string, path: string, body?: object) {
+    return api.handleApiRequest(
+      new Request(`http://localhost:3000/api/v1${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { Authorization: `Bearer ${tokenValue}`, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+  }
+
+  /** Entwurf, wie Betrieb ihn anlegt: über die API, mit externer Referenz */
+  async function apiDraft(externalId = "kalk-1"): Promise<string> {
+    const response = await call(entwuerfe, "/angebote", {
+      contactId,
+      validUntil: "2099-12-31",
+      lines: [line(), optional],
+      externalSource: "betrieb",
+      externalId,
+    });
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Entwurf wie von Hand in Haben, ohne externe Referenz */
+  async function manualDraft(): Promise<string> {
+    const created = await rechnungen.createQuoteDraft(actor, {
+      contactId,
+      issueDate: "2026-10-01",
+      validUntil: "2099-12-31",
+      serviceFrom: null,
+      serviceTo: null,
+      note: "",
+      lines: [line()],
+    });
+    return created.id;
+  }
+
+  const stored = async (id: string) => (await rechnungen.getQuote(id))!.quote;
+
+  describe("POST /angebote/{id}/festschreiben", () => {
+    it("schreibt einen API-Entwurf fest und liefert das Angebot", async () => {
+      const id = await apiDraft();
+      const response = await call(fest, `/angebote/${id}/festschreiben`, {});
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body).toMatchObject({ id, status: "final" });
+      expect(body.number).toMatch(/\S/);
+      expect((await stored(id)).status).toBe("final");
+    });
+
+    it("ist wiederholbar: der zweite Aufruf liefert dieselbe Nummer", async () => {
+      const id = await apiDraft();
+      const first = await (await call(fest, `/angebote/${id}/festschreiben`, {})).json();
+      const second = await call(fest, `/angebote/${id}/festschreiben`, {});
+      expect(second.status).toBe(200);
+      expect((await second.json()).number).toBe(first.number);
+    });
+
+    it("lehnt von Hand angelegte Entwürfe ab", async () => {
+      const id = await manualDraft();
+      const response = await call(fest, `/angebote/${id}/festschreiben`, {});
+      expect(response.status).toBe(403);
+      expect((await stored(id)).status).toBe("draft");
+    });
+
+    it("meldet fehlende Angaben als 422 und lässt den Entwurf ohne Nummer", async () => {
+      const id = await apiDraft();
+      await sql`update company set steuernummer = '', ust_id = '' where id = 1`;
+      const response = await call(fest, `/angebote/${id}/festschreiben`, {});
+      expect(response.status).toBe(422);
+      const body = await response.json();
+      expect(body.error.issues.length).toBeGreaterThan(0);
+      const quote = await stored(id);
+      expect(quote.status).toBe("draft");
+      expect(quote.number).toBeNull();
+    });
+
+    it("braucht das Recht angebote:festschreiben", async () => {
+      const id = await apiDraft();
+      expect((await call(entwuerfe, `/angebote/${id}/festschreiben`, {})).status).toBe(403);
+      expect((await stored(id)).status).toBe("draft");
+    });
+
+    it("kennt unbekannte Angebote nicht", async () => {
+      expect((await call(fest, "/angebote/00000000-0000-4000-8000-000000000000/festschreiben", {})).status).toBe(404);
+    });
+  });
+
+  describe("OpenAPI", () => {
+    it("beschreibt die Tectovia-Pfade mit ihren Rechten", async () => {
+      const response = await api.handleApiRequest(new Request("http://localhost:3000/api/v1/openapi.json"));
+      const doc = (await response.json()) as { paths: Record<string, Record<string, { security: { token: string[] }[] }>> };
+      expect(doc.paths["/angebote/{id}/festschreiben"]!.post!.security).toEqual([{ token: ["angebote:festschreiben"] }]);
+    });
+  });
+});

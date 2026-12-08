@@ -880,7 +880,12 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(response.status).toBe(200);
       const doc = response.json as { openapi: string; paths: Record<string, Record<string, { security: { token: string[] }[] }>> };
       expect(doc.openapi).toBe("3.1.0");
-      expect(Object.keys(doc.paths).sort()).toEqual([
+      // Tectovia-Fork: eigene Pfade prüft tectovia-angebote.test.ts
+      expect(
+        Object.keys(doc.paths)
+          .filter((path) => !["/angebote/{id}/festschreiben", "/angebote/{id}/antwort"].includes(path))
+          .sort(),
+      ).toEqual([
         "/angebote",
         "/angebote/{id}",
         "/angebote/{id}/pdf",
