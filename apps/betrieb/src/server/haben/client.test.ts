@@ -125,6 +125,36 @@ describe("artikel", () => {
   });
 });
 
+describe("kaputte Antworten", () => {
+  const html = () => new Response("<html>Anmeldung</html>", { status: 200, headers: { "content-type": "text/html" } });
+  const abgeschnitten = () => new Response('{"data":[{"id":', { status: 200, headers: { "content-type": "application/json" } });
+  const haengenderKoerper = () => new Response(new ReadableStream({ start() {} }), { status: 200 });
+
+  it.each([
+    ["HTML", html],
+    ["abgeschnittenes JSON", abgeschnitten],
+  ])("%s: pruefen meldet unbekannt, liste wirft ungueltige_antwort", async (_name, antwort) => {
+    const c = client(fake(antwort).fetch);
+    expect(await c.pruefen()).toMatchObject({ ok: false, grund: "unbekannt" });
+    const fehler = await c.artikel.liste().catch((e: unknown) => e);
+    expect(fehler).toBeInstanceOf(HabenApiError);
+    expect(fehler).toMatchObject({ code: "ungueltige_antwort", status: 200 });
+    expect(await c.artikel.lesen("x").catch((e: unknown) => e)).toBeInstanceOf(HabenApiError);
+  });
+
+  it("HTML bei einem Fehlerstatus wirft HabenApiError, pruefen wirft nie", async () => {
+    const c = client(fake(() => new Response("<html>Bad Gateway</html>", { status: 502 })).fetch);
+    expect(await c.pruefen()).toMatchObject({ ok: false, grund: "unbekannt" });
+    expect(await c.artikel.liste().catch((e: unknown) => e)).toMatchObject({ status: 502 });
+  });
+
+  it("ein hängender Antwortkörper läuft ins Zeitlimit: nicht_erreichbar", async () => {
+    const c = client(fake(haengenderKoerper).fetch, 50);
+    expect(await c.pruefen()).toMatchObject({ ok: false, grund: "nicht_erreichbar" });
+    expect(await c.artikel.liste().catch((e: unknown) => e)).toMatchObject({ status: 0, code: "nicht_erreichbar" });
+  });
+});
+
 describe("habenClient", () => {
   afterEach(() => setHabenClientForTests(null));
 

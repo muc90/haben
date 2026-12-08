@@ -44,11 +44,19 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
   /** Das Token darf in keiner Meldung auftauchen, auch nicht, wenn Haben oder ein Proxy es zurückspiegelt */
   const ohneToken = (text: string): string => (opts.token === "" ? text : text.split(opts.token).join("***"));
 
-  async function anfrage(pfad: string): Promise<Response> {
+  /** Antwort samt Textkörper; das Zeitlimit gilt, bis der Körper gelesen ist */
+  async function anfrage(pfad: string): Promise<{ status: number; ok: boolean; text: string }> {
     const abbruch = new AbortController();
+    const abgebrochen = new Promise<never>((_, abgelehnt) => abbruch.signal.addEventListener("abort", () => abgelehnt(new Error("abgebrochen"))));
+    abgebrochen.catch(() => {});
     const timer = setTimeout(() => abbruch.abort(), zeitlimit);
     try {
-      return await holen(`${basis}${pfad}`, { headers: { authorization: `Bearer ${opts.token}`, accept: "application/json" }, signal: abbruch.signal });
+      const antwort = await Promise.race([
+        holen(`${basis}${pfad}`, { headers: { authorization: `Bearer ${opts.token}`, accept: "application/json" }, signal: abbruch.signal }),
+        abgebrochen,
+      ]);
+      const text = await Promise.race([antwort.text(), abgebrochen]);
+      return { status: antwort.status, ok: antwort.ok, text };
     } catch (error) {
       const grund = abbruch.signal.aborted ? `Zeitüberschreitung nach ${zeitlimit} ms` : error instanceof Error ? error.message : "unbekannter Fehler";
       throw new HabenApiError(0, "nicht_erreichbar", ohneToken(`Haben ist nicht erreichbar (${grund})`));
@@ -57,19 +65,32 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
     }
   }
 
-  async function fehlerAus(antwort: Response): Promise<HabenApiError> {
-    const koerper = (await antwort.json().catch(() => null)) as FehlerKoerper | null;
+  function parsen(status: number, text: string): unknown {
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new HabenApiError(status, "ungueltige_antwort", `Haben hat keine gültige JSON-Antwort geliefert (Status ${status})`);
+    }
+  }
+
+  function fehlerAus(status: number, text: string): HabenApiError {
+    let koerper: FehlerKoerper | null = null;
+    try {
+      koerper = JSON.parse(text) as FehlerKoerper | null;
+    } catch {
+      // Kein JSON (etwa die Seite eines Proxys): nur der Status zählt
+    }
     const fehler = koerper?.error;
     const code = typeof fehler?.code === "string" ? fehler.code : "unbekannt";
-    const meldung = typeof fehler?.message === "string" ? fehler.message : `Haben antwortete mit Status ${antwort.status}`;
-    return new HabenApiError(antwort.status, code, ohneToken(meldung), issuesAus(fehler?.issues));
+    const meldung = typeof fehler?.message === "string" ? fehler.message : `Haben antwortete mit Status ${status}`;
+    return new HabenApiError(status, code, ohneToken(meldung), issuesAus(fehler?.issues));
   }
 
   async function lesenJson<T>(pfad: string, erlaubt404 = false): Promise<T | null> {
     const antwort = await anfrage(pfad);
     if (antwort.status === 404 && erlaubt404) return null;
-    if (!antwort.ok) throw await fehlerAus(antwort);
-    return (await antwort.json()) as T;
+    if (!antwort.ok) throw fehlerAus(antwort.status, antwort.text);
+    return parsen(antwort.status, antwort.text) as T;
   }
 
   return {
