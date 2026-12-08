@@ -9,54 +9,137 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as InnenRouteImport } from './routes/_innen'
+import { Route as AnmeldenRouteImport } from './routes/anmelden'
+import { Route as EinrichtenRouteImport } from './routes/einrichten'
 import { Route as GesundRouteImport } from './routes/gesund'
+import { Route as InnenIndexRouteImport } from './routes/_innen/index'
 import { Route as KIndexRouteImport } from './routes/k/index'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
+const InnenRoute = InnenRouteImport.update({
+  id: '/_innen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnmeldenRoute = AnmeldenRouteImport.update({
+  id: '/anmelden',
+  path: '/anmelden',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinrichtenRoute = EinrichtenRouteImport.update({
+  id: '/einrichten',
+  path: '/einrichten',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GesundRoute = GesundRouteImport.update({
   id: '/gesund',
   path: '/gesund',
   getParentRoute: () => rootRouteImport,
+} as any)
+const InnenIndexRoute = InnenIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => InnenRoute,
 } as any)
 const KIndexRoute = KIndexRouteImport.update({
   id: '/k/',
   path: '/k/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
+  '/': typeof InnenIndexRoute
+  '/anmelden': typeof AnmeldenRoute
+  '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
   '/k/': typeof KIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
+  '/anmelden': typeof AnmeldenRoute
+  '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/': typeof InnenIndexRoute
   '/k': typeof KIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/_innen': typeof InnenRouteWithChildren
+  '/anmelden': typeof AnmeldenRoute
+  '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/_innen/': typeof InnenIndexRoute
   '/k/': typeof KIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/gesund' | '/k/'
+  fullPaths:
+    '/' | '/anmelden' | '/einrichten' | '/gesund' | '/k/' | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/gesund' | '/k'
-  id: '__root__' | '/gesund' | '/k/'
+  to: '/anmelden' | '/einrichten' | '/gesund' | '/' | '/k' | '/api/auth/$'
+  id:
+    | '__root__'
+    | '/_innen'
+    | '/anmelden'
+    | '/einrichten'
+    | '/gesund'
+    | '/_innen/'
+    | '/k/'
+    | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  InnenRoute: typeof InnenRouteWithChildren
+  AnmeldenRoute: typeof AnmeldenRoute
+  EinrichtenRoute: typeof EinrichtenRoute
   GesundRoute: typeof GesundRoute
   KIndexRoute: typeof KIndexRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/_innen': {
+      id: '/_innen'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof InnenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/anmelden': {
+      id: '/anmelden'
+      path: '/anmelden'
+      fullPath: '/anmelden'
+      preLoaderRoute: typeof AnmeldenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einrichten': {
+      id: '/einrichten'
+      path: '/einrichten'
+      fullPath: '/einrichten'
+      preLoaderRoute: typeof EinrichtenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/gesund': {
       id: '/gesund'
       path: '/gesund'
       fullPath: '/gesund'
       preLoaderRoute: typeof GesundRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_innen/': {
+      id: '/_innen/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof InnenIndexRouteImport
+      parentRoute: typeof InnenRoute
     }
     '/k/': {
       id: '/k/'
@@ -65,12 +148,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface InnenRouteChildren {
+  InnenIndexRoute: typeof InnenIndexRoute
+}
+
+const InnenRouteChildren: InnenRouteChildren = {
+  InnenIndexRoute: InnenIndexRoute,
+}
+
+const InnenRouteWithChildren = InnenRoute._addFileChildren(InnenRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
+  InnenRoute: InnenRouteWithChildren,
+  AnmeldenRoute: AnmeldenRoute,
+  EinrichtenRoute: EinrichtenRoute,
   GesundRoute: GesundRoute,
   KIndexRoute: KIndexRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
