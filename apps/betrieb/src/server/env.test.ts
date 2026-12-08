@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parseEnv } from "./env.ts";
+import { describe, expect, it, vi } from "vitest";
+import { parseEnv, startPruefung } from "./env.ts";
 
 const innen = {
   BETRIEB_TEIL: "innen",
@@ -54,5 +54,31 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...innen, HABEN_API_TOKEN: "" })).toThrow("HABEN_API_TOKEN fehlt");
     expect(parseEnv({ ...kunde, HABEN_API_TOKEN: "", BETRIEB_AUTH_SECRET: "" }).teil).toBe("kunde");
     expect(parseEnv({ ...innen, BETRIEB_SETUP_CODE: "" })).toMatchObject({ setupCode: undefined });
+  });
+});
+
+describe("startPruefung", () => {
+  it("beendet den Start des Kundenteils mit HABEN_API_TOKEN und nennt den Grund", () => {
+    const beenden = vi.fn();
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    startPruefung({ ...kunde, HABEN_API_TOKEN: "x" }, beenden);
+    expect(beenden).toHaveBeenCalledWith(1);
+    expect(fehler).toHaveBeenCalledWith(expect.stringContaining("Der Kundenteil darf kein HABEN_API_TOKEN haben"));
+    fehler.mockRestore();
+  });
+
+  it("beendet den Start des Kundenteils mit BETRIEB_AUTH_SECRET", () => {
+    const beenden = vi.fn();
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    startPruefung({ ...kunde, BETRIEB_AUTH_SECRET: "a".repeat(32) }, beenden);
+    expect(beenden).toHaveBeenCalledWith(1);
+    fehler.mockRestore();
+  });
+
+  it("lässt eine gültige Umgebung durch", () => {
+    const beenden = vi.fn();
+    startPruefung(kunde, beenden);
+    startPruefung(innen, beenden);
+    expect(beenden).not.toHaveBeenCalled();
   });
 });

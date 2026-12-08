@@ -50,3 +50,13 @@ export function env(): BetriebEnv {
   gecacht ??= parseEnv(process.env);
   return gecacht;
 }
+
+/** Prüft die Umgebung beim Start; bei einem Fehler Meldung ins Log und beenden, bevor der Server Anfragen annimmt */
+export function startPruefung(raw: Record<string, string | undefined> = process.env, beenden: (code: number) => void = (code) => process.exit(code)): void {
+  try {
+    gecacht = parseEnv(raw);
+  } catch (error) {
+    console.error(`Betrieb startet nicht: ${error instanceof Error ? error.message : String(error)}`);
+    beenden(1);
+  }
+}

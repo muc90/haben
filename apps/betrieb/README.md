@@ -41,7 +41,7 @@ an, nicht die App.
 
 ## Rollen anlegen
 
-Kommt mit der Anmeldung (Einrichtungscode `BETRIEB_SETUP_CODE`, optional, nur Innenteil).
+Rollen und Datenbank richtet Task 2 ein; siehe Abschnitt Datenbank.
 
 ## Einbindung in Haben als „Eigene Seite“
 
