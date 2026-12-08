@@ -1,4 +1,5 @@
 @import "./nav.css";
+@import "./anfragen.css";
 
 /* Innenteil: Gestaltung nach DESIGN.md von Haben (schlichtes CSS mit Variablen, Farbe nur mit Bedeutung, keine Verläufe,
    Leuchteffekte oder Endlos-Animationen). Werte aus apps/web/src/styles.css, Farbthema „Ozean“, kopiert statt importiert.

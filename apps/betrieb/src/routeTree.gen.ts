@@ -14,7 +14,10 @@ import { Route as AnmeldenRouteImport } from './routes/anmelden'
 import { Route as EinrichtenRouteImport } from './routes/einrichten'
 import { Route as GesundRouteImport } from './routes/gesund'
 import { Route as InnenIndexRouteImport } from './routes/_innen/index'
+import { Route as InnenEingangRouteImport } from './routes/_innen/eingang'
 import { Route as KIndexRouteImport } from './routes/k/index'
+import { Route as InnenAnfragenIdRouteImport } from './routes/_innen/anfragen/$id'
+import { Route as InnenAnfragenNeuRouteImport } from './routes/_innen/anfragen/neu'
 import { Route as InnenEinstellungenIndexRouteImport } from './routes/_innen/einstellungen/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiKundeAnfrageRouteImport } from './routes/api/kunde/anfrage'
@@ -51,10 +54,25 @@ const InnenIndexRoute = InnenIndexRouteImport.update({
   path: '/',
   getParentRoute: () => InnenRoute,
 } as any)
+const InnenEingangRoute = InnenEingangRouteImport.update({
+  id: '/eingang',
+  path: '/eingang',
+  getParentRoute: () => InnenRoute,
+} as any)
 const KIndexRoute = KIndexRouteImport.update({
   id: '/k/',
   path: '/k/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const InnenAnfragenIdRoute = InnenAnfragenIdRouteImport.update({
+  id: '/anfragen/$id',
+  path: '/anfragen/$id',
+  getParentRoute: () => InnenRoute,
+} as any)
+const InnenAnfragenNeuRoute = InnenAnfragenNeuRouteImport.update({
+  id: '/anfragen/neu',
+  path: '/anfragen/neu',
+  getParentRoute: () => InnenRoute,
 } as any)
 const InnenEinstellungenIndexRoute = InnenEinstellungenIndexRouteImport.update({
   id: '/einstellungen/',
@@ -122,7 +140,10 @@ export interface FileRoutesByFullPath {
   '/anmelden': typeof AnmeldenRoute
   '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/eingang': typeof InnenEingangRoute
   '/k/': typeof KIndexRoute
+  '/anfragen/$id': typeof InnenAnfragenIdRoute
+  '/anfragen/neu': typeof InnenAnfragenNeuRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/k/f/$token': typeof KFTokenRoute
@@ -139,8 +160,11 @@ export interface FileRoutesByTo {
   '/anmelden': typeof AnmeldenRoute
   '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/eingang': typeof InnenEingangRoute
   '/': typeof InnenIndexRoute
   '/k': typeof KIndexRoute
+  '/anfragen/$id': typeof InnenAnfragenIdRoute
+  '/anfragen/neu': typeof InnenAnfragenNeuRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/k/f/$token': typeof KFTokenRoute
@@ -159,8 +183,11 @@ export interface FileRoutesById {
   '/anmelden': typeof AnmeldenRoute
   '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/_innen/eingang': typeof InnenEingangRoute
   '/_innen/': typeof InnenIndexRoute
   '/k/': typeof KIndexRoute
+  '/_innen/anfragen/$id': typeof InnenAnfragenIdRoute
+  '/_innen/anfragen/neu': typeof InnenAnfragenNeuRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/k/f/$token': typeof KFTokenRoute
@@ -180,7 +207,10 @@ export interface FileRouteTypes {
     | '/anmelden'
     | '/einrichten'
     | '/gesund'
+    | '/eingang'
     | '/k/'
+    | '/anfragen/$id'
+    | '/anfragen/neu'
     | '/api/auth/$'
     | '/api/kunde/anfrage'
     | '/k/f/$token'
@@ -197,8 +227,11 @@ export interface FileRouteTypes {
     | '/anmelden'
     | '/einrichten'
     | '/gesund'
+    | '/eingang'
     | '/'
     | '/k'
+    | '/anfragen/$id'
+    | '/anfragen/neu'
     | '/api/auth/$'
     | '/api/kunde/anfrage'
     | '/k/f/$token'
@@ -216,8 +249,11 @@ export interface FileRouteTypes {
     | '/anmelden'
     | '/einrichten'
     | '/gesund'
+    | '/_innen/eingang'
     | '/_innen/'
     | '/k/'
+    | '/_innen/anfragen/$id'
+    | '/_innen/anfragen/neu'
     | '/api/auth/$'
     | '/api/kunde/anfrage'
     | '/k/f/$token'
@@ -280,12 +316,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InnenIndexRouteImport
       parentRoute: typeof InnenRoute
     }
+    '/_innen/eingang': {
+      id: '/_innen/eingang'
+      path: '/eingang'
+      fullPath: '/eingang'
+      preLoaderRoute: typeof InnenEingangRouteImport
+      parentRoute: typeof InnenRoute
+    }
     '/k/': {
       id: '/k/'
       path: '/k'
       fullPath: '/k/'
       preLoaderRoute: typeof KIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_innen/anfragen/$id': {
+      id: '/_innen/anfragen/$id'
+      path: '/anfragen/$id'
+      fullPath: '/anfragen/$id'
+      preLoaderRoute: typeof InnenAnfragenIdRouteImport
+      parentRoute: typeof InnenRoute
+    }
+    '/_innen/anfragen/neu': {
+      id: '/_innen/anfragen/neu'
+      path: '/anfragen/neu'
+      fullPath: '/anfragen/neu'
+      preLoaderRoute: typeof InnenAnfragenNeuRouteImport
+      parentRoute: typeof InnenRoute
     }
     '/_innen/einstellungen/': {
       id: '/_innen/einstellungen/'
@@ -368,13 +425,19 @@ declare module '@tanstack/react-router' {
 }
 
 interface InnenRouteChildren {
+  InnenEingangRoute: typeof InnenEingangRoute
   InnenIndexRoute: typeof InnenIndexRoute
+  InnenAnfragenIdRoute: typeof InnenAnfragenIdRoute
+  InnenAnfragenNeuRoute: typeof InnenAnfragenNeuRoute
   InnenEinstellungenIndexRoute: typeof InnenEinstellungenIndexRoute
   InnenEinstellungenLeistungenSchluesselRoute: typeof InnenEinstellungenLeistungenSchluesselRoute
 }
 
 const InnenRouteChildren: InnenRouteChildren = {
+  InnenEingangRoute: InnenEingangRoute,
   InnenIndexRoute: InnenIndexRoute,
+  InnenAnfragenIdRoute: InnenAnfragenIdRoute,
+  InnenAnfragenNeuRoute: InnenAnfragenNeuRoute,
   InnenEinstellungenIndexRoute: InnenEinstellungenIndexRoute,
   InnenEinstellungenLeistungenSchluesselRoute:
     InnenEinstellungenLeistungenSchluesselRoute,

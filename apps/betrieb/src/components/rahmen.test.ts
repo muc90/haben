@@ -8,8 +8,8 @@ import { Auswahl } from "./Auswahl.tsx";
 import { InnenRahmen } from "./InnenRahmen.tsx";
 import { ConfirmDialogInhalt } from "./ConfirmDialog.tsx";
 import { Meldung } from "./einstellungen/felder.tsx";
-import { NavVarianten, aktiverBereich } from "./NavLeiste.tsx";
-import type { VerweisKomponente } from "./verweis.tsx";
+import { NavVarianten, aktiverBereich, eingangAktiv } from "./NavLeiste.tsx";
+import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
 import { KundeRahmen } from "./KundeRahmen.tsx";
 import { InnenFehler, KundeFehler, StandardFehler } from "./Fehlerseite.tsx";
 import { UngueltigerLink } from "./UngueltigerLink.tsx";
@@ -38,6 +38,20 @@ describe("InnenRahmen", () => {
     expect(html).toContain("Inhalt");
   });
 
+  it("führt Eingang mit Symbol direkt unter Start und markiert ihn auf dem Eingang und den Seiten der Anfragen", () => {
+    expect(voll).toMatch(/Start<\/a><a href="\/eingang" class="nav-link"><svg[^>]*data-icon="mail"[^>]*>.*?<\/svg>Eingang<\/a>/);
+    expect(rail).toMatch(/Start<\/span><\/a><a href="\/eingang" class="nav-link nav-rail-link nav-tip-anker" aria-label="Eingang">/);
+    expect(eingangAktiv("/eingang")).toBe(true);
+    expect(eingangAktiv("/anfragen/neu")).toBe(true);
+    expect(eingangAktiv("/anfragen/11111111-1111-4111-8111-111111111111")).toBe(true);
+    expect(eingangAktiv("/")).toBe(false);
+    expect(eingangAktiv("/einstellungen")).toBe(false);
+    const aufEingang = renderToStaticMarkup(
+      createElement(NavVarianten, { pfad: "/anfragen/neu", eingeklappt: false, onToggleCollapse: () => {}, onAbmelden: () => {}, Verweis: EinfacherVerweis }),
+    );
+    expect(aufEingang).toMatch(/<a href="\/eingang"[^>]*aria-current="page"/);
+  });
+
   it("verlinkt Haben und bietet Abmelden an, ausgeklappt mit Text", () => {
     expect(links(html)).toContain("http://haben.test");
     expect(voll).toContain("Zu Haben</a>");
@@ -45,7 +59,7 @@ describe("InnenRahmen", () => {
   });
 
   it("hat eine eingeklappte Fassung mit Namen und Hinweisen je Symbol", () => {
-    for (const name of ["Start", "Zu Haben", "Abmelden"]) {
+    for (const name of ["Start", "Eingang", "Zu Haben", "Abmelden"]) {
       expect(rail).toContain(`aria-label="${name}"`);
       expect(rail).toContain(`<span class="nav-tip" aria-hidden="true">${name}</span>`);
     }

@@ -12,3 +12,11 @@ describe("Katalog", () => {
     expect(LEISTUNGEN.map((l) => l.schluessel)).toEqual(["fenster", "wintergarten", "solar", "stein", "dachrinne"]);
   });
 });
+
+describe("leistungenKurz", () => {
+  it("nennt die Kurznamen in der Reihenfolge des Katalogs", async () => {
+    const { leistungenKurz } = await import("./katalog.ts");
+    expect(leistungenKurz(["dachrinne", "fenster"])).toBe("Fenster, Dachrinne");
+    expect(leistungenKurz(["solar"])).toBe("Solar");
+  });
+});

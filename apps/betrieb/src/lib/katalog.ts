@@ -2,13 +2,22 @@
 
 export type LeistungSchluessel = "fenster" | "wintergarten" | "solar" | "stein" | "dachrinne";
 
-export const LEISTUNGEN: readonly { schluessel: LeistungSchluessel; name: string }[] = [
-  { schluessel: "fenster", name: "Fensterreinigung" },
-  { schluessel: "wintergarten", name: "Wintergartenreinigung" },
-  { schluessel: "solar", name: "Solarreinigung" },
-  { schluessel: "stein", name: "Steinreinigung" },
-  { schluessel: "dachrinne", name: "Dachrinnenreinigung" },
+/** `kurz` steht in Listen, etwa im Eingang */
+export const LEISTUNGEN: readonly { schluessel: LeistungSchluessel; name: string; kurz: string }[] = [
+  { schluessel: "fenster", name: "Fensterreinigung", kurz: "Fenster" },
+  { schluessel: "wintergarten", name: "Wintergartenreinigung", kurz: "Wintergarten" },
+  { schluessel: "solar", name: "Solarreinigung", kurz: "Solar" },
+  { schluessel: "stein", name: "Steinreinigung", kurz: "Stein" },
+  { schluessel: "dachrinne", name: "Dachrinnenreinigung", kurz: "Dachrinne" },
 ];
+
+/** Kurznamen der Leistungen in der Reihenfolge des Katalogs, unbekannte Schlüssel wie gespeichert */
+export function leistungenKurz(schluessel: readonly string[]): string {
+  return [...schluessel]
+    .sort((a, b) => LEISTUNGEN.findIndex((l) => l.schluessel === a) - LEISTUNGEN.findIndex((l) => l.schluessel === b))
+    .map((s) => LEISTUNGEN.find((l) => l.schluessel === s)?.kurz ?? s)
+    .join(", ");
+}
 
 export type TypEinheit = "stueck" | "m2";
 

@@ -1,0 +1,93 @@
+/* Eingang und Anfragen; Bausteine aus apps/web/src/styles.css (Haben): Tabellenlisten (.table, .table-row), Chips, Segmented,
+   Kontrollkästchen, Aktionsleiste am Handy (.action-bar), lange Texte (textarea.autogrow) */
+
+/* Tabellenlisten (Haben): Zeilen als Raster, eine Zeile ist ein Link */
+.table { display: flex; flex-direction: column; }
+.table-row { display: grid; gap: 12px; align-items: center; min-height: 52px; padding: 0 12px; border-top: 1px solid var(--line-soft); color: var(--ink); text-decoration: none; }
+a.table-row:hover { background: var(--ground); color: var(--ink); }
+.table-row.head { min-height: 32px; border-top: 0; font-size: 13px; color: var(--muted); }
+.table-row .row-title { font-weight: 500; color: var(--accent-ink); }
+.small { font-size: 13px; line-height: 1.4; }
+
+/* Filter als Chip (Haben, „Archivierte zeigen“ bei den Kontakten) */
+.chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--control-border); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
+.chip:hover { color: var(--ink); }
+.chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (pointer: coarse) { .chip { min-height: 44px; } }
+
+/* Segmented (Haben): Knöpfe nebeneinander, der gedrückte in der Akzentfarbe */
+.segmented { display: inline-flex; }
+.segmented .btn { min-width: 44px; min-height: 44px; border-radius: 0; margin-left: -1px; }
+.segmented .btn:first-child { margin-left: 0; border-radius: 8px 0 0 8px; }
+.segmented .btn:last-child { border-radius: 0 8px 8px 0; }
+.segmented .btn:hover, .segmented .btn:focus-visible { position: relative; z-index: 2; }
+.segmented .btn[aria-pressed="true"] { position: relative; z-index: 1; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+
+/* Kontrollkästchen mit Text daneben (Haben) und Abschnitt ohne Browser-Rahmen */
+.checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--ink); }
+.checkbox input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
+.fieldset-plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.fieldset-plain > legend { padding: 0; margin-bottom: 4px; }
+
+/* Lange Texte (Haben): wächst mit dem Inhalt, wo der Browser das kann */
+.feld textarea { min-height: calc(5lh + 16px); padding: 8px 12px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 400; resize: vertical; }
+textarea.autogrow { field-sizing: content; max-height: 70vh; }
+.feld textarea:focus-visible, .feld input:focus-visible, .feld select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+@media (pointer: coarse) { .feld textarea { font-size: 16px; } }
+
+/* Aktionsleiste am unteren Fensterrand am Handy (Haben, #396): ersetzt dort die Aktionen im Seitenkopf */
+.action-bar { position: sticky; bottom: 0; z-index: 10; margin: auto calc(-1 * var(--main-pad-x)) -20px; padding: 8px var(--main-pad-x) max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--ground); box-shadow: 0 -6px 12px -10px rgb(0 0 0 / 0.3); }
+.action-bar > .actions .btn { flex: 1 1 auto; }
+@media (min-width: 861px) { .action-bar { display: none; } }
+@media (max-width: 860px) { .main > .page-head:has(~ .action-bar) > .actions { display: none; } }
+@media (max-height: 300px) { .action-bar { position: static; } }
+/* Ein Feld, das den Fokus bekommt, rutscht nicht unter die Leiste */
+html:has(.action-bar) { scroll-padding-bottom: 80px; }
+
+/* Eingang: je Gruppe eine Karte mit Überschrift und Anzahl, darin die Tabellenliste */
+.card.eingang-gruppe { gap: 8px; padding: 16px 8px 8px; }
+.eingang-titel { display: flex; align-items: baseline; gap: 8px; padding: 0 12px; font-size: 16px; }
+.eingang-anzahl { color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.eingang-cols { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.4fr) 90px 110px 90px; }
+.eingang-cols > * { min-width: 0; overflow-wrap: anywhere; }
+.table-row.ungelesen .row-title { font-weight: 700; }
+.table-row.ungelesen .eingang-ort { font-weight: 600; }
+.eingang-fotos { display: flex; flex-direction: column; align-items: flex-end; }
+.eingang-einheit { display: none; }
+.eingang-link-hinweis { color: var(--danger-ink); font-size: 12px; }
+.leer-aktion { align-self: flex-start; }
+
+/* Handy: jede Anfrage eine Karte; Name fett, darunter Ort und Leistungen, rechts Fotos und Datum. Kopfzeile und Kanal entfallen */
+@media (max-width: 760px) {
+  .card.eingang-gruppe { padding: 0; border: 0; background: none; box-shadow: none; }
+  .eingang-titel { padding: 0; }
+  .eingang-gruppe .table { gap: 8px; }
+  .table-row.head.eingang-cols { display: none; }
+  .table-row.eingang-cols {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name fotos" "ort datum" "leistungen leistungen";
+    gap: 2px 12px; align-items: baseline; min-height: 0; padding: 12px 16px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs);
+  }
+  .eingang-name { grid-area: name; }
+  .eingang-ort { grid-area: ort; }
+  .eingang-leistungen { grid-area: leistungen; }
+  .eingang-kanal { display: none; }
+  .eingang-datum { grid-area: datum; text-align: right; font-size: 13px; }
+  .eingang-fotos { grid-area: fotos; font-size: 13px; }
+  .eingang-einheit { display: inline; }
+}
+
+/* Neue Anfrage: Kontakt links, Anfrage rechts ab 900 px; darunter eine Spalte, der Kanal zuerst */
+.anfrage-form { display: flex; flex-direction: column; gap: 16px; }
+.anfrage-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 900px) { .anfrage-raster { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
+.anfrage-raster .card { gap: 16px; }
+.anfrage-form legend.feld-name { color: var(--ink-2); font-weight: 500; }
+.anfrage-ort { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
+@media (min-width: 480px) { .anfrage-ort { grid-template-columns: 120px minmax(0, 1fr); } }
+.anfrage-leistungen { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 480px) { .anfrage-leistungen { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; } }
+@media (max-width: 480px) {
+  .anfrage-form .segmented { display: flex; }
+  .anfrage-form .segmented .btn { flex: 1 1 0; padding-inline: 4px; }
+}
