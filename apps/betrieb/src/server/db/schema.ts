@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
@@ -7,14 +7,92 @@ export const innen = pgSchema("innen");
 /** Beide Teile (Rollen betrieb_innen und betrieb_kunde) */
 export const kunde = pgSchema("kunde");
 
+/** Anfrage eines Kunden; die ID vergibt die App, damit der Kundenteil ohne RETURNING (und ohne SELECT-Recht) einfügen kann */
+export const anfrage = kunde.table(
+  "anfrage",
+  {
+    id: uuid("id").primaryKey(),
+    kanal: text("kanal").notNull(),
+    status: text("status").notNull().default("offen"),
+    name: text("name").notNull(),
+    email: text("email"),
+    telefon: text("telefon"),
+    strasse: text("strasse"),
+    plz: text("plz"),
+    ort: text("ort").notNull(),
+    leistungen: text("leistungen").array().notNull(),
+    wunschzeitraum: text("wunschzeitraum"),
+    nachricht: text("nachricht"),
+    /** Interne Notiz des Inhabers */
+    notiz: text("notiz"),
+    gelesenAm: timestamp("gelesen_am", { withTimezone: true }),
+    benachrichtigtAm: timestamp("benachrichtigt_am", { withTimezone: true }),
+    fotosGemeldetAm: timestamp("fotos_gemeldet_am", { withTimezone: true }),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("anfrage_kanal", sql`${t.kanal} in ('website', 'telefon', 'whatsapp', 'email', 'manuell')`),
+    check("anfrage_status", sql`${t.status} in ('offen', 'besichtigung', 'abgesagt', 'erledigt')`),
+    check("anfrage_leistungen", sql`cardinality(${t.leistungen}) > 0`),
+  ],
+);
+
 /** Link für Kunden aus dem Internet; gespeichert wird nur der Hash des Tokens */
-export const link = kunde.table("link", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  tokenHash: text("token_hash").notNull().unique(),
-  zweck: text("zweck").notNull(),
-  gueltigBis: timestamp("gueltig_bis", { withTimezone: true }).notNull(),
-  erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
-});
+export const link = kunde.table(
+  "link",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    zweck: text("zweck").notNull(),
+    gueltigBis: timestamp("gueltig_bis", { withTimezone: true }).notNull(),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+    /** Nullable für spätere Zwecke ohne Anfrage */
+    anfrageId: uuid("anfrage_id").references(() => anfrage.id, { onDelete: "cascade" }),
+    inhalt: jsonb("inhalt").notNull().default(sql`'{}'::jsonb`),
+    erledigtAm: timestamp("erledigt_am", { withTimezone: true }),
+    gesperrtAm: timestamp("gesperrt_am", { withTimezone: true }),
+    zuletztBenutztAm: timestamp("zuletzt_benutzt_am", { withTimezone: true }),
+  },
+  (t) => [unique("link_anfrage_zweck").on(t.anfrageId, t.zweck)],
+);
+
+/** Vom Kunden genannte Menge oder Text, z. B. fenster.normal, solar.module, hinweise */
+export const angabe = kunde.table(
+  "angabe",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id")
+      .notNull()
+      .references(() => anfrage.id, { onDelete: "cascade" }),
+    schluessel: text("schluessel").notNull(),
+    menge: numeric("menge", { precision: 8, scale: 1, mode: "number" }),
+    text: text("text"),
+  },
+  (t) => [
+    unique("angabe_anfrage_id_schluessel").on(t.anfrageId, t.schluessel),
+    check("angabe_menge", sql`${t.menge} is null or ${t.menge} >= 0`),
+    check("angabe_text", sql`${t.text} is null or char_length(${t.text}) <= 2000`),
+  ],
+);
+
+export const foto = kunde.table(
+  "foto",
+  {
+    id: uuid("id").primaryKey(),
+    anfrageId: uuid("anfrage_id")
+      .notNull()
+      .references(() => anfrage.id, { onDelete: "cascade" }),
+    schritt: text("schritt").notNull(),
+    /** Relativer Pfad unter BETRIEB_DATEIEN */
+    datei: text("datei").notNull(),
+    breite: integer("breite").notNull(),
+    hoehe: integer("hoehe").notNull(),
+    bytes: integer("bytes").notNull(),
+    quelle: text("quelle").notNull(),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("foto_anfrage_idx").on(t.anfrageId), check("foto_quelle", sql`${t.quelle} in ('kunde', 'inhaber')`)],
+);
 
 // Tabellen für Better Auth (Kern und Passkey), wie in Haben (apps/web/src/server/db/auth-schema.ts), ohne Rollen, Einladungen und SSO
 
