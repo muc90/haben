@@ -29,6 +29,8 @@ x-betrieb: &betrieb
     - node_modules_elster:/app/packages/elster/node_modules
     - node_modules_import:/app/packages/import/node_modules
     - cache:/home/bun/.cache
+    # Fotos der Kunden, in beiden Teilen unter /daten
+    - betrieb_dateien:/daten
 
 services:
   # Auch Haben braucht das Volume, sonst legt bun install dort node_modules im Projektordner an
@@ -59,6 +61,9 @@ services:
       HABEN_API_URL: http://app:3000
       # Adresse von Haben im Browser (HABEN_API_URL gilt nur im Compose-Netz); für den Link „Zu Haben“
       HABEN_OEFFENTLICHE_URL: http://localhost:3000
+      BETRIEB_DATEIEN: /daten
+      # Öffentliche Adresse des Kundenteils, für die Links an Kunden
+      BETRIEB_KUNDE_URL: http://localhost:3101
     ports:
       - "127.0.0.1:3100:3100"
     healthcheck:
@@ -80,8 +85,12 @@ services:
       BETRIEB_PORT: "3101"
       BETRIEB_DATABASE_URL: postgres://betrieb_kunde:betrieb@db:5432/betrieb
       BETRIEB_AUTH_URL: http://localhost:3101
+      BETRIEB_DATEIEN: /daten
+      # Bun liest apps/betrieb/.env im Ordner der App auch im Kundenteil; leere Werte gelten als nicht gesetzt und gehen vor
+      HABEN_API_TOKEN: ""
     ports:
       - "127.0.0.1:3101:3101"
 
 volumes:
+  betrieb_dateien:
   node_modules_betrieb:

@@ -43,6 +43,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
       BETRIEB_AUTH_SECRET: "test-geheimnis-mindestens-32-zeichen-lang",
       HABEN_API_URL: "http://localhost:3000",
       HABEN_API_TOKEN: "test-token",
+      BETRIEB_DATEIEN: "/tmp/betrieb-test",
+      BETRIEB_KUNDE_URL: "http://localhost:3101",
     });
     l = await import("./leistungen.ts");
     a = await import("./anfahrt.ts");

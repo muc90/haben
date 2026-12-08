@@ -1,0 +1,46 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { begrenzer } from "./begrenzung.ts";
+
+describe("begrenzer", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("erlaubt max Anfragen und lehnt die nächste ab", () => {
+    const b = begrenzer({ fenster: 60_000, max: 3 });
+    expect([b.erlaubt("1.2.3.4"), b.erlaubt("1.2.3.4"), b.erlaubt("1.2.3.4")]).toEqual([true, true, true]);
+    expect(b.erlaubt("1.2.3.4")).toBe(false);
+  });
+
+  it("zählt jeden Schlüssel für sich", () => {
+    const b = begrenzer({ fenster: 60_000, max: 1 });
+    expect(b.erlaubt("a")).toBe(true);
+    expect(b.erlaubt("a")).toBe(false);
+    expect(b.erlaubt("b")).toBe(true);
+  });
+
+  it("erlaubt nach Ablauf des Fensters wieder", () => {
+    const b = begrenzer({ fenster: 60_000, max: 1 });
+    expect(b.erlaubt("a")).toBe(true);
+    vi.advanceTimersByTime(59_999);
+    expect(b.erlaubt("a")).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(b.erlaubt("a")).toBe(true);
+  });
+
+  it("zählt abgelehnte Anfragen nicht weiter und verschiebt das Fenster nicht", () => {
+    const b = begrenzer({ fenster: 1000, max: 1 });
+    b.erlaubt("a");
+    vi.advanceTimersByTime(900);
+    expect(b.erlaubt("a")).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(b.erlaubt("a")).toBe(true);
+  });
+
+  it("räumt abgelaufene Einträge auf, damit der Speicher nicht wächst", () => {
+    const b = begrenzer({ fenster: 1000, max: 1 });
+    for (let i = 0; i < 100; i++) b.erlaubt(`ip-${i}`);
+    vi.advanceTimersByTime(2000);
+    b.erlaubt("neu");
+    expect(b.groesse()).toBe(1);
+  });
+});

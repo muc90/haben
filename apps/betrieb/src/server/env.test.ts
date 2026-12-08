@@ -8,11 +8,14 @@ const innen = {
   BETRIEB_AUTH_SECRET: "a".repeat(32),
   HABEN_API_URL: "http://app:3000/api",
   HABEN_API_TOKEN: "haben_token",
+  BETRIEB_DATEIEN: "/daten",
+  BETRIEB_KUNDE_URL: "http://localhost:3101",
 };
 const kunde = {
   BETRIEB_TEIL: "kunde",
   BETRIEB_DATABASE_URL: "postgres://betrieb_kunde:x@db:5432/betrieb",
   BETRIEB_AUTH_URL: "http://localhost:3101",
+  BETRIEB_DATEIEN: "/daten",
 };
 
 describe("parseEnv", () => {
@@ -37,6 +40,7 @@ describe("parseEnv", () => {
       teil: "kunde",
       databaseUrl: kunde.BETRIEB_DATABASE_URL,
       authUrl: kunde.BETRIEB_AUTH_URL,
+      dateien: "/daten",
     });
   });
 
@@ -50,7 +54,7 @@ describe("parseEnv", () => {
   });
 
   it("liest den Kundenteil nur mit Datenbank und Adresse", () => {
-    expect(parseEnv(kunde)).toEqual({ teil: "kunde", databaseUrl: kunde.BETRIEB_DATABASE_URL, authUrl: kunde.BETRIEB_AUTH_URL });
+    expect(parseEnv(kunde)).toEqual({ teil: "kunde", databaseUrl: kunde.BETRIEB_DATABASE_URL, authUrl: kunde.BETRIEB_AUTH_URL, dateien: "/daten" });
   });
 
   it("verlangt im Innenteil HABEN_API_TOKEN", () => {
@@ -78,6 +82,79 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...innen, HABEN_API_TOKEN: "" })).toThrow("HABEN_API_TOKEN fehlt");
     expect(parseEnv({ ...kunde, HABEN_API_TOKEN: "", BETRIEB_AUTH_SECRET: "" }).teil).toBe("kunde");
     expect(parseEnv({ ...innen, BETRIEB_SETUP_CODE: "" })).toMatchObject({ setupCode: undefined });
+  });
+});
+
+describe("Dateien, Kundenadresse und Mail", () => {
+  it("verlangt BETRIEB_DATEIEN in beiden Teilen", () => {
+    expect(() => parseEnv({ ...innen, BETRIEB_DATEIEN: undefined })).toThrow("BETRIEB_DATEIEN fehlt");
+    expect(() => parseEnv({ ...kunde, BETRIEB_DATEIEN: "" })).toThrow("BETRIEB_DATEIEN fehlt");
+    expect(parseEnv(innen)).toMatchObject({ dateien: "/daten", kundeUrl: "http://localhost:3101" });
+  });
+
+  it("verlangt im Innenteil BETRIEB_KUNDE_URL als http(s)-Adresse", () => {
+    expect(() => parseEnv({ ...innen, BETRIEB_KUNDE_URL: undefined })).toThrow("BETRIEB_KUNDE_URL fehlt");
+    expect(() => parseEnv({ ...innen, BETRIEB_KUNDE_URL: "ftp://kunde.test" })).toThrow(/BETRIEB_KUNDE_URL ist ungültig/);
+  });
+
+  it("lässt die Mail im Innenteil weg, ohne Host gibt es keinen SMTP-Zugang", () => {
+    expect(parseEnv(innen)).toMatchObject({ smtp: undefined, mailAbsender: undefined, mailInhaber: undefined });
+  });
+
+  it("liest den SMTP-Zugang und die Mail-Adressen", () => {
+    const e = parseEnv({
+      ...innen,
+      BETRIEB_SMTP_HOST: "smtp.example.org",
+      BETRIEB_SMTP_PORT: "465",
+      BETRIEB_SMTP_SICHERHEIT: "tls",
+      BETRIEB_SMTP_BENUTZER: "info",
+      BETRIEB_SMTP_PASSWORT: "geheim",
+      BETRIEB_MAIL_ABSENDER: "Tectovia <info@tectovia.de>",
+      BETRIEB_MAIL_INHABER: "chef@tectovia.de",
+    });
+    expect(e).toMatchObject({
+      smtp: { host: "smtp.example.org", port: 465, sicherheit: "tls", benutzer: "info", passwort: "geheim" },
+      mailAbsender: "Tectovia <info@tectovia.de>",
+      mailInhaber: "chef@tectovia.de",
+    });
+  });
+
+  it("nimmt tls und Port 465 als Standard, starttls mit 587", () => {
+    expect(parseEnv({ ...innen, BETRIEB_SMTP_HOST: "smtp.example.org" })).toMatchObject({ smtp: { port: 465, sicherheit: "tls" } });
+    expect(parseEnv({ ...innen, BETRIEB_SMTP_HOST: "smtp.example.org", BETRIEB_SMTP_SICHERHEIT: "starttls" })).toMatchObject({ smtp: { port: 587 } });
+  });
+
+  it("lässt keine Verschlüsselung nur bei mailpit und localhost zu", () => {
+    expect(() => parseEnv({ ...innen, BETRIEB_SMTP_HOST: "smtp.example.org", BETRIEB_SMTP_SICHERHEIT: "keine" })).toThrow(/BETRIEB_SMTP_SICHERHEIT/);
+    expect(parseEnv({ ...innen, BETRIEB_SMTP_HOST: "mailpit", BETRIEB_SMTP_PORT: "1025", BETRIEB_SMTP_SICHERHEIT: "keine" })).toMatchObject({
+      smtp: { host: "mailpit", port: 1025, sicherheit: "keine" },
+    });
+    expect(parseEnv({ ...innen, BETRIEB_SMTP_HOST: "localhost", BETRIEB_SMTP_SICHERHEIT: "keine" })).toMatchObject({ smtp: { sicherheit: "keine" } });
+  });
+
+  it("weist ungültige Sicherheit und ungültigen Port ab", () => {
+    expect(() => parseEnv({ ...innen, BETRIEB_SMTP_HOST: "h", BETRIEB_SMTP_SICHERHEIT: "ssl" })).toThrow(/BETRIEB_SMTP_SICHERHEIT/);
+    expect(() => parseEnv({ ...innen, BETRIEB_SMTP_HOST: "h", BETRIEB_SMTP_PORT: "abc" })).toThrow(/BETRIEB_SMTP_PORT/);
+    expect(() => parseEnv({ ...innen, BETRIEB_SMTP_HOST: "h", BETRIEB_SMTP_PORT: "70000" })).toThrow(/BETRIEB_SMTP_PORT/);
+  });
+
+  it("verlangt Benutzer und Passwort nur zusammen", () => {
+    expect(() => parseEnv({ ...innen, BETRIEB_SMTP_HOST: "h", BETRIEB_SMTP_BENUTZER: "info" })).toThrow(/BETRIEB_SMTP_PASSWORT/);
+  });
+
+  it.each(["BETRIEB_SMTP_HOST", "BETRIEB_SMTP_PORT", "BETRIEB_SMTP_SICHERHEIT", "BETRIEB_SMTP_BENUTZER", "BETRIEB_SMTP_PASSWORT"])(
+    "verbietet im Kundenteil %s",
+    (name) => {
+      expect(() => parseEnv({ ...kunde, [name]: "x" })).toThrow("Der Kundenteil darf keinen SMTP-Zugang haben");
+    },
+  );
+
+  it("beendet den Start des Kundenteils mit SMTP-Host", () => {
+    const beenden = vi.fn();
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    startPruefung({ ...kunde, BETRIEB_SMTP_HOST: "smtp.example.org" }, beenden);
+    expect(beenden).toHaveBeenCalledWith(1);
+    fehler.mockRestore();
   });
 });
 

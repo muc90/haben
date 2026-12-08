@@ -170,6 +170,7 @@ describe("habenClient", () => {
       process.env.BETRIEB_TEIL = "kunde";
       process.env.BETRIEB_DATABASE_URL = "postgres://x:y@db/betrieb";
       process.env.BETRIEB_AUTH_URL = "http://localhost:3101";
+      process.env.BETRIEB_DATEIEN = "/tmp/betrieb-test";
       delete process.env.HABEN_API_TOKEN;
       delete process.env.BETRIEB_AUTH_SECRET;
       expect(() => habenClient()).toThrow(/Kundenteil/);

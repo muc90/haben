@@ -110,7 +110,14 @@ einbetten. Der Kundenteil sendet `frame-ancestors 'none'` und `X-Frame-Options: 
 | `HABEN_OEFFENTLICHE_URL` | nur innen, optional | Adresse von Haben im Browser (http oder https); ohne sie zeigt Betrieb keinen Link „Zu Haben“ |
 | `HABEN_API_TOKEN` | nur innen | API-Token aus Haben |
 | `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung (mindestens 12 Zeichen); ohne ihn erzeugt der Innenteil einen und schreibt ihn ins Log |
+| `BETRIEB_DATEIEN` | beide | Ordner für Fotos der Kunden (in Compose das Volume `betrieb_dateien` unter `/daten`) |
+| `BETRIEB_KUNDE_URL` | nur innen | Öffentliche Adresse des Kundenteils (http oder https), für persönliche Links |
+| `BETRIEB_SMTP_HOST`, `BETRIEB_SMTP_PORT` | nur innen, optional | Mailserver; ohne Host verschickt Betrieb nichts und sagt das auf der Seite. Port ohne Angabe: 465 (`tls`), 587 (`starttls`) |
+| `BETRIEB_SMTP_SICHERHEIT` | nur innen, optional | `tls` (Standard), `starttls` oder `keine`; `keine` nur bei den Hosts `mailpit` und `localhost` |
+| `BETRIEB_SMTP_BENUTZER`, `BETRIEB_SMTP_PASSWORT` | nur innen, optional | Zugangsdaten, nur zusammen |
+| `BETRIEB_MAIL_ABSENDER` | nur innen, optional | Absender, z. B. `Tectovia <info@tectovia.de>` |
+| `BETRIEB_MAIL_INHABER` | nur innen, optional | Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos |
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
-Im Kundenteil sind `HABEN_API_TOKEN` und `BETRIEB_AUTH_SECRET` verboten; sind sie gesetzt, bricht er beim Start mit einer
+Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
 deutschen Meldung ab. Gebaut wird mit `bun run build`, gestartet mit `bun run start` (`.output/server/index.mjs`, Port über `PORT`).

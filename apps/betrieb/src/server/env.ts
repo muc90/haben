@@ -10,8 +10,22 @@ export type BetriebEnv =
       habenApiToken: string;
       habenOeffentlicheUrl?: string;
       setupCode?: string;
+      /** Ordner für Fotos */
+      dateien: string;
+      /** Öffentliche Adresse des Kundenteils, für Links in Mails */
+      kundeUrl: string;
+      /** Ohne Host verschickt Betrieb nichts */
+      smtp?: SmtpEinstellung;
+      mailAbsender?: string;
+      /** Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos */
+      mailInhaber?: string;
     }
-  | { teil: "kunde"; databaseUrl: string; authUrl: string };
+  | { teil: "kunde"; databaseUrl: string; authUrl: string; dateien: string };
+
+export type SmtpEinstellung = { host: string; port: number; sicherheit: "tls" | "starttls" | "keine"; benutzer?: string; passwort?: string };
+
+const SMTP_NAMEN = ["BETRIEB_SMTP_HOST", "BETRIEB_SMTP_PORT", "BETRIEB_SMTP_SICHERHEIT", "BETRIEB_SMTP_BENUTZER", "BETRIEB_SMTP_PASSWORT"];
+const STANDARD_PORT = { tls: 465, starttls: 587, keine: 25 } as const;
 
 const adresse = z.string().url();
 const webAdresse = z
@@ -32,6 +46,29 @@ function pflicht(raw: Record<string, string | undefined>, name: string, pruefung
   return ergebnis.data;
 }
 
+function smtpLesen(raw: Record<string, string | undefined>): SmtpEinstellung | undefined {
+  const host = raw.BETRIEB_SMTP_HOST;
+  if (host === undefined) {
+    const lose = SMTP_NAMEN.find((name) => raw[name] !== undefined);
+    if (lose) throw new Error(`${lose} ist gesetzt, aber BETRIEB_SMTP_HOST fehlt`);
+    return undefined;
+  }
+  const sicherheit =
+    raw.BETRIEB_SMTP_SICHERHEIT === undefined
+      ? "tls"
+      : (pflicht(raw, "BETRIEB_SMTP_SICHERHEIT", z.enum(["tls", "starttls", "keine"])) as SmtpEinstellung["sicherheit"]);
+  if (sicherheit === "keine" && host !== "mailpit" && host !== "localhost") {
+    throw new Error("BETRIEB_SMTP_SICHERHEIT ist ungültig: keine Verschlüsselung nur bei den Hosts mailpit und localhost");
+  }
+  const port = raw.BETRIEB_SMTP_PORT === undefined ? STANDARD_PORT[sicherheit] : Number(raw.BETRIEB_SMTP_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("BETRIEB_SMTP_PORT ist ungültig: Zahl von 1 bis 65535");
+  const benutzer = raw.BETRIEB_SMTP_BENUTZER;
+  const passwort = raw.BETRIEB_SMTP_PASSWORT;
+  if (benutzer !== undefined && passwort === undefined) throw new Error("BETRIEB_SMTP_PASSWORT fehlt");
+  if (passwort !== undefined && benutzer === undefined) throw new Error("BETRIEB_SMTP_BENUTZER fehlt");
+  return { host, port, sicherheit, benutzer, passwort };
+}
+
 /** Liest und prüft die Umgebungsvariablen; wirft einen Error mit deutscher Meldung */
 export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEnv {
   const raw = ohneLeere(eingabe);
@@ -39,11 +76,14 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
   if (teil !== "innen" && teil !== "kunde") throw new Error("BETRIEB_TEIL muss innen oder kunde sein");
   const databaseUrl = pflicht(raw, "BETRIEB_DATABASE_URL", adresse);
   const authUrl = pflicht(raw, "BETRIEB_AUTH_URL", adresse);
+  const dateien = pflicht(raw, "BETRIEB_DATEIEN");
   if (teil === "kunde") {
     // Der Kundenteil ist aus dem Internet erreichbar: Er soll nie ein Geheimnis des Innenteils kennen
     if (raw.HABEN_API_TOKEN !== undefined) throw new Error("Der Kundenteil darf kein HABEN_API_TOKEN haben");
     if (raw.BETRIEB_AUTH_SECRET !== undefined) throw new Error("Der Kundenteil darf kein BETRIEB_AUTH_SECRET haben");
-    return { teil, databaseUrl, authUrl };
+    // Auch kein SMTP-Zugang: Mails verschickt nur der Innenteil
+    if (SMTP_NAMEN.some((name) => raw[name] !== undefined)) throw new Error("Der Kundenteil darf keinen SMTP-Zugang haben");
+    return { teil, databaseUrl, authUrl, dateien };
   }
   return {
     teil,
@@ -55,6 +95,11 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     // Adresse von Haben im Browser des Inhabers (die API-Adresse gilt oft nur im Docker-Netz); ohne sie gibt es keinen Link „Zu Haben“
     habenOeffentlicheUrl: raw.HABEN_OEFFENTLICHE_URL === undefined ? undefined : pflicht(raw, "HABEN_OEFFENTLICHE_URL", webAdresse),
     setupCode: raw.BETRIEB_SETUP_CODE === undefined ? undefined : pflicht(raw, "BETRIEB_SETUP_CODE", z.string().min(12, "mindestens 12 Zeichen")),
+    dateien,
+    kundeUrl: pflicht(raw, "BETRIEB_KUNDE_URL", webAdresse),
+    smtp: smtpLesen(raw),
+    mailAbsender: raw.BETRIEB_MAIL_ABSENDER,
+    mailInhaber: raw.BETRIEB_MAIL_INHABER,
   };
 }
 
