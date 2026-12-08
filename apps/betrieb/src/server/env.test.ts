@@ -21,6 +21,25 @@ describe("parseEnv", () => {
     expect(env).toMatchObject({ teil: "innen", databaseUrl: innen.BETRIEB_DATABASE_URL, habenApiToken: "haben_token", setupCode: undefined });
   });
 
+  it("liest die öffentliche Adresse von Haben, leer gilt als nicht gesetzt", () => {
+    expect(parseEnv({ ...innen, HABEN_OEFFENTLICHE_URL: "http://localhost:3000" })).toMatchObject({ habenOeffentlicheUrl: "http://localhost:3000" });
+    expect(parseEnv({ ...innen, HABEN_OEFFENTLICHE_URL: "" })).toMatchObject({ habenOeffentlicheUrl: undefined });
+    expect(parseEnv(innen)).toMatchObject({ habenOeffentlicheUrl: undefined });
+  });
+
+  it("weist eine ungültige öffentliche Adresse von Haben ab", () => {
+    expect(() => parseEnv({ ...innen, HABEN_OEFFENTLICHE_URL: "kein url" })).toThrow(/HABEN_OEFFENTLICHE_URL/);
+    expect(() => parseEnv({ ...innen, HABEN_OEFFENTLICHE_URL: "ftp://haben.test" })).toThrow(/HABEN_OEFFENTLICHE_URL/);
+  });
+
+  it("lässt den Kundenteil mit HABEN_OEFFENTLICHE_URL starten und ignoriert sie", () => {
+    expect(parseEnv({ ...kunde, HABEN_OEFFENTLICHE_URL: "http://localhost:3000" })).toEqual({
+      teil: "kunde",
+      databaseUrl: kunde.BETRIEB_DATABASE_URL,
+      authUrl: kunde.BETRIEB_AUTH_URL,
+    });
+  });
+
   it("liest den optionalen Einrichtungscode des Innenteils", () => {
     expect(parseEnv({ ...innen, BETRIEB_SETUP_CODE: "geheim-123" })).toMatchObject({ setupCode: "geheim-123" });
   });

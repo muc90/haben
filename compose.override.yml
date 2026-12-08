@@ -57,6 +57,8 @@ services:
       # Nur für die Entwicklung; mindestens 32 Zeichen
       BETRIEB_AUTH_SECRET: ${BETRIEB_AUTH_SECRET:-entwicklung-nur-lokal-0123456789abcdef}
       HABEN_API_URL: http://app:3000
+      # Adresse von Haben im Browser (HABEN_API_URL gilt nur im Compose-Netz); für den Link „Zu Haben“
+      HABEN_OEFFENTLICHE_URL: http://localhost:3000
     ports:
       - "127.0.0.1:3100:3100"
     healthcheck:

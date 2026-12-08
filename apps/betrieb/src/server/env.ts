@@ -1,10 +1,23 @@
 import { z } from "zod";
 
 export type BetriebEnv =
-  | { teil: "innen"; databaseUrl: string; authUrl: string; authSecret: string; habenApiUrl: string; habenApiToken: string; setupCode?: string }
+  | {
+      teil: "innen";
+      databaseUrl: string;
+      authUrl: string;
+      authSecret: string;
+      habenApiUrl: string;
+      habenApiToken: string;
+      habenOeffentlicheUrl?: string;
+      setupCode?: string;
+    }
   | { teil: "kunde"; databaseUrl: string; authUrl: string };
 
 const adresse = z.string().url();
+const webAdresse = z
+  .string()
+  .url()
+  .regex(/^https?:\/\//, "muss mit http:// oder https:// beginnen");
 
 /** Leere Werte gelten als nicht gesetzt, wie bei Haben */
 function ohneLeere(raw: Record<string, string | undefined>): Record<string, string | undefined> {
@@ -39,6 +52,8 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     authSecret: pflicht(raw, "BETRIEB_AUTH_SECRET", z.string().min(32, "mindestens 32 Zeichen")),
     habenApiUrl: pflicht(raw, "HABEN_API_URL", adresse),
     habenApiToken: pflicht(raw, "HABEN_API_TOKEN"),
+    // Adresse von Haben im Browser des Inhabers (die API-Adresse gilt oft nur im Docker-Netz); ohne sie gibt es keinen Link „Zu Haben“
+    habenOeffentlicheUrl: raw.HABEN_OEFFENTLICHE_URL === undefined ? undefined : pflicht(raw, "HABEN_OEFFENTLICHE_URL", webAdresse),
     setupCode: raw.BETRIEB_SETUP_CODE,
   };
 }

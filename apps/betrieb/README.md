@@ -69,5 +69,6 @@ von Betrieb.
 | `BETRIEB_AUTH_URL` | beide | Öffentliche Adresse des Teils |
 | `BETRIEB_AUTH_SECRET` | nur innen | mindestens 32 Zeichen |
 | `HABEN_API_URL` | nur innen | Adresse der Haben-API |
+| `HABEN_OEFFENTLICHE_URL` | nur innen, optional | Adresse von Haben im Browser (http oder https); ohne sie zeigt Betrieb keinen Link „Zu Haben“ |
 | `HABEN_API_TOKEN` | nur innen | API-Token aus Haben |
 | `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung |
