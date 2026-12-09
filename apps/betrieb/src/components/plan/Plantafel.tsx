@@ -11,6 +11,11 @@ import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { Details } from "./Details.tsx";
+import { EintragenDialog } from "./EintragenDialog.tsx";
+import { MenueKnopf, PunktMenue } from "./Menue.tsx";
+import { eintragenPunkte, markierPunkte } from "./menue-punkte.ts";
+import { BedienKontext, type Bedienung, useBedienung } from "./use-bedienung.ts";
+import { ZielDialog } from "./ZielDialog.tsx";
 import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
 import { eintragName, type Gewaehlt } from "./plan-daten.ts";
 import { usePlan } from "./use-plan.ts";
@@ -22,7 +27,7 @@ function einstellungText(p: PlanStand["planung"], startort: string | null): stri
   return `Block ${block} · Puffer ${p.pufferMinuten} Min. · Abbau ${p.abbauMinuten} Min. · Uhrzeit = ${bezug}`;
 }
 
-function Kopf(props: { montag: string; heute: string; stand: PlanStand }) {
+function Kopf(props: { montag: string; heute: string; stand: PlanStand; B: Bedienung }) {
   const heuteMontag = montagVon(props.heute);
   return (
     <header className="page-head pt-kopf">
@@ -43,7 +48,19 @@ function Kopf(props: { montag: string; heute: string; stand: PlanStand }) {
           </span>
         </div>
       </div>
-      <span className="einstellung">{einstellungText(props.stand.planung, props.stand.startortName)}</span>
+      <div className="pt-kopf-rechts">
+        <span className="einstellung">{einstellungText(props.stand.planung, props.stand.startortName)}</span>
+        <MenueKnopf
+          label="Eintragen"
+          klasse="btn btn-sm"
+          inhalt={
+            <>
+              Eintragen <Icon name="chevron-down" size={14} />
+            </>
+          }
+          punkte={() => eintragenPunkte(props.B, props.heute >= props.montag && props.heute <= plusTage(props.montag, 6) ? props.heute : props.montag)}
+        />
+      </div>
     </header>
   );
 }
@@ -65,9 +82,19 @@ function LoeschenFrage(props: { g: Gewaehlt | null; zu: () => void; los: (g: Gew
   );
 }
 
+/** Dialoge der Bedienung: Ziel wählen, Aufträge für ein Kästchen, Eintragen */
+function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
+  const d = B.dialog;
+  const zu = () => B.setDialog(null);
+  if (!d) return null;
+  if (d.art === "eintragen") return <EintragenDialog B={B} was={d.was} bereich={d.bereich} zu={zu} />;
+  return <ZielDialog B={B} dialog={d} heute={heute} zu={zu} />;
+}
+
 export function Plantafel(props: { stand: PlanStand; montag: string; heute: string }) {
   const plan = usePlan(props.stand);
   const [loeschen, setLoeschen] = useState<Gewaehlt | null>(null);
+  const B = useBedienung(plan, setLoeschen);
   const eintragVon = useMemo(() => new Map(props.stand.eintraege.map((e) => [e.id, e])), [props.stand]);
   const bedienung = { gewaehlt: plan.gewaehltSchluessel, schritt: plan.schritt };
 
@@ -77,38 +104,51 @@ export function Plantafel(props: { stand: PlanStand; montag: string; heute: stri
   }
 
   return (
-    <div className="pt-seite">
-      <Kopf montag={props.montag} heute={props.heute} stand={props.stand} />
-      <MeldungBanner meldung={plan.meldung} />
-      <div className="pt-plan">
-        <NochEinzuplanen
-          auftraege={props.stand.nochEinzuplanen}
-          kandidaten={props.stand.besichtigungKandidaten}
-          abbauMinuten={props.stand.planung.abbauMinuten}
-          besichtigungMinuten={props.stand.planung.besichtigungMinuten}
-          bedienung={bedienung}
-        />
-        <div className="spalte tafel" role="region" aria-label={`Tafel, ${tagLang(props.montag)} bis ${tagLang(plusTage(props.montag, 6))}`}>
-          <Zeitachse stand={props.stand} heute={props.heute} hinweise={plan.hinweise} eintragVon={eintragVon} bedienung={bedienung} />
+    <BedienKontext.Provider value={B}>
+      <div className="pt-seite">
+        <Kopf montag={props.montag} heute={props.heute} stand={props.stand} B={B} />
+        <MeldungBanner meldung={plan.meldung} />
+        <div className="pt-plan">
+          <NochEinzuplanen
+            auftraege={props.stand.nochEinzuplanen}
+            kandidaten={props.stand.besichtigungKandidaten}
+            abbauMinuten={props.stand.planung.abbauMinuten}
+            besichtigungMinuten={props.stand.planung.besichtigungMinuten}
+            bedienung={bedienung}
+          />
+          <div className="spalte tafel" role="region" aria-label={`Tafel, ${tagLang(props.montag)} bis ${tagLang(plusTage(props.montag, 6))}`}>
+            <Zeitachse stand={props.stand} heute={props.heute} hinweise={plan.hinweise} eintragVon={eintragVon} bedienung={bedienung} />
+          </div>
         </div>
+        <section className="card pt-handy" aria-label="Plantafel am Handy">
+          <h2>Plantafel am Handy</h2>
+          <p className="muted">Die Tagesliste fürs Handy kommt bald. Am Computer oder Tablet im Querformat siehst du die ganze Woche.</p>
+        </section>
+        <Details
+          g={plan.drawer}
+          stand={props.stand}
+          zu={plan.drawerZu}
+          busy={plan.busy}
+          meldung={plan.meldung}
+          ausfuehren={plan.ausfuehren}
+          loeschen={(g) => {
+            plan.drawerZu();
+            setLoeschen(g);
+          }}
+          verschieben={(g) => {
+            plan.drawerZu();
+            B.setDialog({ art: "ziel", g });
+          }}
+        />
+        <LoeschenFrage g={loeschen} zu={() => setLoeschen(null)} los={loeschenLos} />
+        <PunktMenue
+          label="Markierten Bereich eintragen"
+          anker={B.markierAnker}
+          punkte={() => (B.bereich ? markierPunkte(B, B.bereich) : [])}
+          zu={B.markierungZu}
+        />
+        <Dialoge B={B} heute={props.heute} />
       </div>
-      <section className="card pt-handy" aria-label="Plantafel am Handy">
-        <h2>Plantafel am Handy</h2>
-        <p className="muted">Die Tagesliste fürs Handy kommt bald. Am Computer oder Tablet im Querformat siehst du die ganze Woche.</p>
-      </section>
-      <Details
-        g={plan.drawer}
-        stand={props.stand}
-        zu={plan.drawerZu}
-        busy={plan.busy}
-        meldung={plan.meldung}
-        ausfuehren={plan.ausfuehren}
-        loeschen={(g) => {
-          plan.drawerZu();
-          setLoeschen(g);
-        }}
-      />
-      <LoeschenFrage g={loeschen} zu={() => setLoeschen(null)} los={loeschenLos} />
-    </div>
+    </BedienKontext.Provider>
   );
 }

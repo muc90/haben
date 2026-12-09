@@ -9,6 +9,7 @@ import {
   abwesenheitLoeschen,
   besichtigungEintragen,
   blockiertEintragen,
+  blockiertZeit,
   blockStatus,
   durchTerminErsetzen,
   mittagspause,
@@ -77,6 +78,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Tage der Plantafel", () => {
     expect((await u.sql`select ganzer_tag from innen.planeintrag where datum = ${DI}`)[0]?.ganzer_tag).toBe(true);
     await eintragLoeschen(u.db, eintragId);
     expect(await u.sql`select 1 from innen.planeintrag where id = ${eintragId}`).toEqual([]);
+  });
+
+  it("Blockiert mit Startzeit lässt sich auf der Zeitachse verschieben, über den ganzen Tag nicht", async () => {
+    const { eintragId } = await blockiertEintragen(u.db, { datum: MO, startMinuten: 600, dauerMinuten: 45, titel: "Arzt" });
+    await blockiertZeit(u.db, { eintragId, startMinuten: 660 });
+    expect((await u.sql`select start_minuten, dauer_minuten from innen.planeintrag where id = ${eintragId}`)[0]).toEqual({
+      start_minuten: 660,
+      dauer_minuten: 45,
+    });
+    await expect(blockiertZeit(u.db, { eintragId, startMinuten: 1420 })).rejects.toThrow("Der Eintrag muss bis Mitternacht enden");
+    const { eintragId: ganz } = await blockiertEintragen(u.db, { datum: DI, startMinuten: null, dauerMinuten: 600, titel: "Familie" });
+    await expect(blockiertZeit(u.db, { eintragId: ganz, startMinuten: 600 })).rejects.toThrow("Ein ganzer Tag lässt sich nicht verschieben");
+    const a = await testAuftrag(u, "A", 60);
+    const { eintragId: einsatz } = await einplanen(u.db, { auftragId: a, datum: MI, block: "vormittag" });
+    await expect(blockiertZeit(u.db, { eintragId: einsatz, startMinuten: 600 })).rejects.toThrow("Nur Blockiertes hat eine feste Startzeit");
   });
 
   it("tagFaelltAus: Einsätze zurück mit Hinweis, Besichtigung und Blockiert bleiben; Zurücknehmen holt nichts zurück", async () => {

@@ -1,15 +1,20 @@
 // Ein Tag der Woche (Entwurf: .tag-kopf und .tag-leib): Kopfband mit Wochentag, Datum fett, Wetter klein, „Heute“;
 // darunter die Spalte mit Stundenlinien, fast unsichtbaren Blockfenstern und den Rechtecken nach Uhrzeit. Feiertag,
 // Abwesenheit, Ausfall und Sonntag: schraffierte Fläche mit Namen. Keine Beschriftung „Vormittag/Nachmittag“.
-import { type Achse, achsenHoehe, blockFenster, py, rechtecke, stunden } from "../../lib/plan/achse.ts";
+import { type Achse, achsenHoehe, blockFenster, PPM, py, rechtecke, stunden } from "../../lib/plan/achse.ts";
 import { wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
-import { Fragment } from "react";
+import { type DragEvent, Fragment, type PointerEvent } from "react";
 import { Icon } from "../Icon.tsx";
+import { ablage } from "../../lib/plan/bedienung.ts";
+import { ablageListe, aufBlock, planbar } from "./aktionen.ts";
 import { Eintrag, type KartenBedienung, MittagKarte } from "./Eintrag.tsx";
+import { MenueKnopf } from "./Menue.tsx";
+import { tagPunkte } from "./menue-punkte.ts";
+import { type Bedienung, useBedienKontext } from "./use-bedienung.ts";
 import { FahrtKasten } from "./FahrtKasten.tsx";
 import { FreiKasten } from "./FreiKasten.tsx";
 import { eintragName, type PlanTag, segmentSchluessel, sperrGrund, wetterInfo, zeitVon } from "./plan-daten.ts";
@@ -40,6 +45,7 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
   const wt = wochentag(tag.datum);
   const istHeute = tag.datum === props.heute;
   const grund = sperrGrund(tag, props.stand);
+  const B = useBedienKontext();
   const klassen = ["tag-kopf", "trenn", istHeute ? "heute" : "", wt >= 5 ? "we" : "", tag.gesperrt === "feiertag" ? "feiertag" : ""].filter(Boolean).join(" ");
   // Feste Höhe (drei Zeilen): Name, Wetter mit „Heute“, eine Hinweiszeile. So springt beim Blättern nichts.
   const marke = grund && tag.gesperrt !== "sonntag" ? grund : null;
@@ -48,6 +54,7 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
     <div className={klassen}>
       <div className="tag-zeile">
         <span className="tag-name">{tagKurz(tag.datum)}</span>
+        {B ? <MenueKnopf label={`Aktionen für ${tagLang(tag.datum)}`} klasse="btn-mini leise-menue" punkte={() => tagPunkte(B, tag)} /> : null}
       </div>
       <div className="tag-zeile">
         {tag.wetter ? <Wetter w={tag.wetter} /> : null}
@@ -85,7 +92,15 @@ function tourName(id: string, p: LeibProps) {
   return e ? eintragName(e) : "Termin";
 }
 
-function Rechtecke(p: LeibProps) {
+/** Klick auf ein freies Kästchen: Gewähltes gleich dorthin, sonst die Liste der passenden Aufträge */
+function freiKlick(B: Bedienung, tag: PlanTag, block: Block, start: number) {
+  const g = B.plan.gewaehlt;
+  if (!g || !planbar(g)) return B.setDialog({ art: "kasten", datum: tag.datum, block, start });
+  const nach = ablage(ablageListe(B.stand, tag), B.stand.planung, start, g.art === "eintrag" ? g.e.id : "").nachEintragId;
+  void B.plan.ausfuehren(() => aufBlock(g, tag.datum, block, nach));
+}
+
+function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
   const r = rechtecke(p.achse, p.tag.segmente);
   const name = (b: Block | null) => `${tagKurz(p.tag.datum)} ${b ? BLOCK_WORT[b] : ""}`.trim();
   const karten = r.flatMap((x) => {
@@ -104,12 +119,13 @@ function Rechtecke(p: LeibProps) {
       ];
     }
     if (s.art === "frei") return [];
-    if (s.art === "mittagspause") return [<MittagKarte key={`${k}-${s.start}`} r={x} schluessel={k} bedienung={p.bedienung} />];
+    if (s.art === "mittagspause") return [<MittagKarte key={`${k}-${s.start}`} r={x} datum={p.tag.datum} schluessel={k} bedienung={p.bedienung} />];
     const e = s.eintragId ? p.eintragVon.get(s.eintragId) : undefined;
     const zeit = s.eintragId ? zeitVon(p.tag, s.eintragId) : null;
     if (!e || !zeit) return [];
     return [<Eintrag key={`${k}-${s.start}`} r={x} e={e} schluessel={k} zeit={zeit} bedienung={p.bedienung} />];
   });
+  const B = p.B;
   const frei = r
     .filter((x) => x.segment.art === "frei")
     .map((x) => {
@@ -121,6 +137,7 @@ function Rechtecke(p: LeibProps) {
           passt={p.hinweise?.passt.includes(x.segment.start) ?? false}
           nah={b !== null && (p.hinweise?.nah.includes(b) ?? false)}
           blockName={name(b)}
+          onKlick={B && b && !p.tag.gesperrt ? () => freiKlick(B, p.tag, b, x.segment.start) : undefined}
         />
       );
     });
@@ -136,8 +153,35 @@ function Rechtecke(p: LeibProps) {
   );
 }
 
+/** Vorschau beim Ziehen und markierter Bereich in dieser Spalte */
+function Ueberlagerung({ B, tag, achse }: { B: Bedienung; tag: PlanTag; achse: Achse }) {
+  const v = B.vorschau;
+  const b = B.bereich;
+  return (
+    <>
+      {v?.art === "tag" && v.datum === tag.datum ? (
+        <div className="ablage-linie" style={{ top: Math.round(py(achse, v.linieMinute)) - 2 }} aria-hidden="true" />
+      ) : null}
+      {b?.tage.includes(tag.datum) ? (
+        <div className="markierung" style={{ top: py(achse, b.startMinuten), height: (b.endeMinuten - b.startMinuten) * PPM }} aria-hidden="true" />
+      ) : null}
+    </>
+  );
+}
+
 export function TagLeib(p: LeibProps) {
   const { tag, achse } = p;
+  const B = useBedienKontext();
+  const ablageBlock = B?.vorschau?.art === "tag" && B.vorschau.datum === tag.datum ? B.vorschau.block : null;
+  const bedienen = B
+    ? {
+        "data-datum": tag.datum,
+        onDragOver: (ev: DragEvent<HTMLDivElement>) => B.ziehen.ueberTag(tag, ev),
+        onDrop: (ev: DragEvent<HTMLDivElement>) => B.ziehen.ablegenTag(tag, ev),
+        onDragLeave: B.ziehen.verlassen,
+        onPointerDown: (ev: PointerEvent<HTMLDivElement>) => B.markierStart(tag, ev),
+      }
+    : {};
   const wt = wochentag(tag.datum);
   const fenster = blockFenster(achse, p.stand.planung);
   const grund = sperrGrund(tag, p.stand);
@@ -146,12 +190,12 @@ export function TagLeib(p: LeibProps) {
   const klassen = ["tag-leib", "trenn", tag.datum === p.heute ? "heute" : "", wt >= 5 ? "we" : ""].filter(Boolean).join(" ");
   const flaeche = { top: fenster[0].top, height: fenster[1].top + fenster[1].hoehe - fenster[0].top };
   return (
-    <div className={klassen} style={{ height: achsenHoehe(achse) }} role="group" aria-label={tagLang(tag.datum)}>
+    <div className={klassen} style={{ height: achsenHoehe(achse) }} role="group" aria-label={tagLang(tag.datum)} {...bedienen}>
       {stunden(achse).map((m) => (
         <div key={m} className="stunde" style={{ top: py(achse, m) }} />
       ))}
       {fenster.map((f) => (
-        <div key={f.block} className="fenster" style={{ top: f.top, height: f.hoehe }} />
+        <div key={f.block} className={`fenster${ablageBlock === f.block ? " drop-hier" : ""}`} style={{ top: f.top, height: f.hoehe }} />
       ))}
       {grund ? (
         <div className="gesperrt-flaeche" style={flaeche}>
@@ -179,7 +223,8 @@ export function TagLeib(p: LeibProps) {
           </Fragment>
         ),
       )}
-      <Rechtecke {...p} />
+      <Rechtecke {...p} B={B} />
+      {B ? <Ueberlagerung B={B} tag={tag} achse={achse} /> : null}
     </div>
   );
 }

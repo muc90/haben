@@ -1,0 +1,48 @@
+// Was eine Bedienung auf dem Server auslöst: einplanen bzw. verschieben an eine Stelle, zurück nach links, Reihenfolge.
+// Die Aufrufe laufen immer über `ausfuehren` (Fehler als Meldung, danach lädt die Tafel den Stand des Servers).
+import type { AblageEintrag } from "../../lib/plan/bedienung.ts";
+import type { Block } from "../../lib/plan/typen.ts";
+import { besichtigungEintragenFn, einplanenFn, verschiebenFn, zurueckFn } from "../../server/functions/plan.ts";
+import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
+import { type Gewaehlt, type PlanTag, zeitVon } from "./plan-daten.ts";
+
+/** Lässt sich auf einen Block legen: Auftrag, Besichtigungs-Kandidat, Einsatz oder Besichtigung auf der Tafel */
+export function planbar(g: Gewaehlt | null): boolean {
+  if (!g) return false;
+  if (g.art === "auftrag" || g.art === "kandidat") return true;
+  return g.art === "eintrag" && (g.e.art === "einsatz" || g.e.art === "besichtigung");
+}
+
+/** Liegt auf der Tafel und kann zurück nach links */
+export const zurueckbar = (g: Gewaehlt | null): g is Extract<Gewaehlt, { art: "eintrag" }> =>
+  g?.art === "eintrag" && (g.e.art === "einsatz" || g.e.art === "besichtigung");
+
+/** Einplanen (Auftrag, Kandidat) bzw. verschieben (Termin) nach Tag und Block, an die Stelle hinter `nach` */
+export function aufBlock(g: Gewaehlt, datum: string, block: Block, nach?: string | null): Promise<unknown> {
+  if (g.art === "auftrag") return einplanenFn({ data: { auftragId: g.a.auftragId, datum, block, nachEintragId: nach } });
+  // Eine Besichtigung kommt immer ans Ende des Blocks (der Server kennt dafür keine Stelle)
+  if (g.art === "kandidat") return besichtigungEintragenFn({ data: { anfrageId: g.k.anfrageId, datum, block } });
+  if (g.art === "eintrag") return verschiebenFn({ data: { eintragId: g.e.id, datum, block, nachEintragId: nach } });
+  return Promise.reject(new Error("Die Mittagspause verschiebt sich über ihre Uhrzeit"));
+}
+
+export const zurueckNachLinks = (g: Extract<Gewaehlt, { art: "eintrag" }>) => zurueckFn({ data: { eintragId: g.e.id } });
+
+/** Einsätze und Besichtigungen eines Tages für die Ablage (Block, Reihenfolge, Uhrzeit) */
+export function ablageListe(stand: PlanStand, tag: PlanTag): AblageEintrag[] {
+  return stand.eintraege
+    .filter((e) => e.datum === tag.datum && (e.art === "einsatz" || e.art === "besichtigung"))
+    .flatMap((e) => {
+      const z = zeitVon(tag, e.id);
+      return z ? [{ id: e.id, block: e.ganzerTag ? "vormittag" : e.block, reihenfolge: e.reihenfolge, start: z.start, ende: z.ende }] : [];
+    });
+}
+
+/** Stelle im Block (für „Nach oben“/„Nach unten“): Index und Anzahl */
+export function stelleImBlock(stand: PlanStand, e: EintragAnzeige): { i: number; n: number } {
+  const block = e.ganzerTag ? "vormittag" : e.block;
+  const liste = stand.eintraege
+    .filter((x) => x.datum === e.datum && (x.art === "einsatz" || x.art === "besichtigung") && (x.ganzerTag ? "vormittag" : x.block) === block)
+    .sort((x, y) => (x.reihenfolge ?? 0) - (y.reihenfolge ?? 0));
+  return { i: liste.findIndex((x) => x.id === e.id), n: liste.length };
+}

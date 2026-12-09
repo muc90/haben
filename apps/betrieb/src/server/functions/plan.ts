@@ -12,6 +12,7 @@ import {
   ausfallEingabe,
   besichtigungEingabe,
   blockiertEingabe,
+  blockiertZeitEingabe,
   blockStatusEingabe,
   dauerEingabe,
   eintragIdEingabe,
@@ -31,6 +32,7 @@ import {
   abwesenheitLoeschen,
   besichtigungEintragen,
   blockiertEintragen,
+  blockiertZeit,
   blockStatus,
   durchTerminErsetzen,
   mittagspause,
@@ -96,6 +98,12 @@ export const blockiertEintragenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(mit(blockiertEingabe))
   .handler(async ({ data }) => blockiertEintragen(db, data));
+
+/** Blockiert mit Startzeit verschieben (Ziehen auf der Zeitachse) */
+export const blockiertZeitFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(mit(blockiertZeitEingabe))
+  .handler(async ({ data }) => blockiertZeit(db, data));
 
 export const mittagspauseFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)

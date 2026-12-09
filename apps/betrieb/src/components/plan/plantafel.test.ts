@@ -1,84 +1,17 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { rechtecke, ACHSE_STANDARD } from "../../lib/plan/achse.ts";
-import { plusTage } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
-import { tagesablauf } from "../../lib/plan/tagesablauf.ts";
-import { fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "../../lib/plan/testdaten.ts";
-import { type Fahrt, type Ort, TAGSTATUS_LEER } from "../../lib/plan/typen.ts";
-import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { plantafelAktiv } from "../NavLeiste.tsx";
 import { FreiKasten } from "./FreiKasten.tsx";
 import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
 import { dauerRund, dauerText, eintragName, finde, ortKurz, sperrGrund, wahlFuer, wetterInfo } from "./plan-daten.ts";
+import { stand } from "./plan-teststand.ts";
 import { Zeitachse } from "./Zeitachse.tsx";
 
-// Fahrt Miesbach → Schliersee geschätzt (wie bei ausgefallenem openrouteservice), sonst wie im Entwurf
-const fahrt = (von: Ort, nach: Ort): Fahrt => ({ ...fahrtWieImEntwurf(von, nach), geschaetzt: nach?.schluessel === "Schliersee" });
-
-const anzeige = (id: string, art: EintragAnzeige["art"], kunde: string, ortText: string, extra: Partial<EintragAnzeige> = {}): EintragAnzeige => {
-  const e = MONTAG.find((x) => x.id === id);
-  return {
-    id,
-    art,
-    datum: "2026-12-14",
-    block: e?.block ?? null,
-    reihenfolge: e?.reihenfolge ?? null,
-    startMinuten: null,
-    dauerMinuten: e?.dauerMinuten ?? 30,
-    dauerVonHand: false,
-    ganzerTag: false,
-    teil: null,
-    titel: null,
-    auftragId: null,
-    anfrageId: null,
-    kunde,
-    ortText,
-    leistungen: art === "einsatz" ? ["Fenster"] : [],
-    aufteilung: art === "einsatz" ? { aufbau: 15, putzen: (e?.dauerMinuten ?? 30) - 15, abbau: 20 } : null,
-    ort: e?.ort ?? null,
-    ...extra,
-  };
-};
-
-const EINTRAEGE = [
-  anzeige("hofer", "einsatz", "Hofer", "Dorfstraße 1, 83734 Hausham"),
-  anzeige("rieder", "besichtigung", "Rieder", "Marktplatz 2, 83714 Miesbach"),
-  anzeige("bichler", "einsatz", "Bichler", "Seestraße 3, 83727 Schliersee"),
-];
-
-function stand(): PlanStand {
-  const tage = Array.from({ length: 7 }, (_, i) => plusTage("2026-12-14", i)).map((d) => {
-    const ein = d === "2026-12-14" ? MONTAG : [];
-    const t = tagesablauf(d, ein, PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrt, d === "2026-12-17" ? "abwesenheit" : null);
-    return { ...t, tagStatus: TAGSTATUS_LEER, eintraege: ein, wetter: d === "2026-12-15" ? { symbol: "rain", regenProzent: 80, windKmh: 25 } : null };
-  });
-  return {
-    von: "2026-12-14",
-    bis: "2026-12-20",
-    planung: {
-      vormittagAb: 480,
-      nachmittagAb: 780,
-      blockMinuten: 240,
-      abbauMinuten: 20,
-      pufferMinuten: 30,
-      zeitGiltFuer: "ankunft",
-      mittagAn: true,
-      mittagAb: 720,
-      mittagMinuten: 60,
-      besichtigungMinuten: 30,
-    },
-    startort: ORTE.Hausham,
-    startortName: "Hausham",
-    tage,
-    eintraege: EINTRAEGE,
-    abwesenheiten: [{ id: "a1", art: "urlaub", von: "2026-12-17", bis: "2026-12-17", notiz: null }],
-    feiertage: [],
-    nochEinzuplanen: [],
-    besichtigungKandidaten: [],
-  };
-}
+// Die Karten kennen die Server Functions der Bedienung; ohne Bedienung (kein BedienKontext) ruft sie niemand auf
+vi.mock("../../server/functions/plan.ts", () => ({}));
 
 function tafel(o: { gewaehlt?: string | null; hinweise?: Map<string, TagHinweise> } = {}) {
   const s = stand();

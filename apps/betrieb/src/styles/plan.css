@@ -223,3 +223,73 @@
   .pt-drawer .sheet-griff, .pt-drawer .drawer-kopf { touch-action: none; }
   .drawer-rumpf { padding-bottom: env(safe-area-inset-bottom); }
 }
+
+/* ===== Bedienung (Task 6b): ⋯-Knöpfe, Menüs, Dialoge, Ziehen, Markieren ===== */
+.pt-kopf-rechts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pt-seite .btn-mini, .pt-menue .btn-mini { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.pt-seite .btn-mini:hover, .pt-seite .btn-mini[data-popup-open] { background: var(--hover); color: var(--ink); }
+.pt-seite .btn-mini:focus-visible { outline-offset: -2px; }
+/* ⋯ im Tageskopf erst bei Zeiger oder Fokus (mit Touch immer) */
+.leise-menue { opacity: 0; transition: opacity var(--fade); }
+.tag-kopf:hover .leise-menue, .leise-menue:focus-visible, .leise-menue[data-popup-open] { opacity: 1; }
+@media (pointer: coarse) { .leise-menue { opacity: 1; } }
+/* ⋯ an Karte und Mittagspause oben rechts; der Titel lässt ihm Platz */
+.raster.zeit .karte > .btn-mini, .mittag-karte > .btn-mini { position: absolute; top: 0; right: 0; width: 22px; height: 18px; min-height: 18px; }
+.raster.zeit .karte .k-titel, .mittag-karte .mk-text { margin-right: 18px; }
+.raster.zeit .karte.einsatz > .btn-mini { color: var(--t-einsatz-unter); }
+.raster.zeit .karte.besichtigung > .btn-mini { color: var(--t-besicht-unter); }
+
+/* Menü (Base UI): ein schwebendes Menü für alles */
+.pt-menue-lage { z-index: 60; outline: none; }
+.pt-menue { display: flex; flex-direction: column; min-width: 220px; max-width: 320px; max-height: var(--available-height, 80vh); overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 24px rgb(0 0 0 / 0.14); outline: none; transition: opacity 0.12s ease-out; }
+.pt-menue[data-starting-style], .pt-menue[data-ending-style] { opacity: 0; }
+.pt-punkt { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 6px; color: var(--ink); font-size: 14px; cursor: pointer; outline: none; user-select: none; }
+.pt-punkt[data-highlighted] { background: var(--hover); }
+.pt-punkt[data-disabled] { color: var(--muted); cursor: default; }
+.pt-punkt.gefahr { color: var(--danger-ink); }
+.pt-punkt-haken { display: inline-flex; margin-left: auto; color: var(--accent-ink); }
+.pt-menue .menue-titel { padding: 6px 12px 2px; font-size: 12px; color: var(--muted); }
+.pt-menue .menue-trenn { height: 1px; margin: 4px 0; background: var(--line); }
+@media (pointer: coarse) { .pt-punkt { min-height: 44px; } }
+
+/* Dialoge (Base UI): Ziel wählen, Eintragen */
+.pt-dlg-hinten { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 0.45); transition: opacity 0.15s ease-out; }
+.pt-dlg-hinten[data-starting-style], .pt-dlg-hinten[data-ending-style] { opacity: 0; }
+.pt-dlg { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px rgb(0 0 0 / 0.22); outline: none; transition: opacity 0.15s ease-out; }
+.pt-dlg[data-starting-style], .pt-dlg[data-ending-style] { opacity: 0; }
+.pt-dlg .dlg-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 8px; }
+.pt-dlg-titel { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.pt-dlg .dlg-rumpf { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 16px; overflow: auto; overscroll-behavior: contain; }
+.pt-dlg .dlg-fuss { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.pt-dlg .klein { font-size: 13px; margin: 0; }
+.pt-reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ziel-liste { display: flex; flex-direction: column; gap: 4px; }
+.ziel-gruppe { display: contents; }
+.ziel-tag { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ziel { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 2px 12px; align-items: center; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ziel:hover:not(:disabled) { background: var(--hover); }
+.ziel:disabled { background: color-mix(in srgb, var(--ink) 4%, var(--surface)); color: var(--muted); cursor: default; }
+.ziel .zeichen { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+.ziel .kap-text { color: inherit; }
+.ziel.ziel-auftrag { grid-template-columns: minmax(0, 1fr); }
+.ziel.ziel-auftrag .zeichen { grid-column: 1; }
+@media (max-width: 640px) {
+  .pt-dlg { top: auto; bottom: 0; left: 0; transform: none; width: 100%; max-height: 85dvh; border-radius: 16px 16px 0 0; }
+  .ziel { grid-template-columns: 92px minmax(0, 1fr); }
+}
+
+/* Ziehen: Karte bleibt blass an ihrem Platz, das Ziel leicht getönt, die Ablagestelle als Linie */
+.pt-seite .karte[draggable="true"], .mittag-karte, .raster.zeit .karte.blockiert { cursor: grab; }
+.pt-seite .karte.wird-gezogen { opacity: 0.45; }
+.raster.zeit .fenster.drop-hier { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.ablage-linie { position: absolute; left: 4px; right: 4px; z-index: 5; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.pt-seite .tray.drop-hier { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.raster.zeit .zieht, .mittag-karte.zieht { cursor: grabbing; z-index: 6; box-shadow: 0 4px 12px rgb(0 0 0 / 0.18); }
+/* Markieren über freie Bereiche */
+.tag-leib { user-select: none; }
+.markierung { position: absolute; left: 0; right: 0; z-index: 5; border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
+/* Freies Kästchen als Knopf */
+button.frei { padding: 0; background: none; font: inherit; font-size: 12px; cursor: pointer; }
+button.frei:hover { background: var(--hover); color: var(--ink); }
+button.frei.passt:hover { background: color-mix(in srgb, var(--ok-soft) 100%, transparent); color: var(--ok-ink); }
+button.frei:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

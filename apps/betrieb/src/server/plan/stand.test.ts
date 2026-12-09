@@ -16,7 +16,7 @@ describe("Server Functions der Plantafel", () => {
     const quelle = readFileSync(new URL("../functions/plan.ts", import.meta.url), "utf8");
     expect(quelle).toContain("const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware]");
     const funktionen = quelle.split("createServerFn(").slice(1);
-    expect(funktionen).toHaveLength(17);
+    expect(funktionen).toHaveLength(18);
     for (const f of funktionen) expect(f.slice(0, 80)).toMatch(/^\{ method: "(GET|POST)" \}\)\s*\.middleware\(MIDDLEWARE\)/);
   });
 });

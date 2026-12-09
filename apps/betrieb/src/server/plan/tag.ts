@@ -11,7 +11,7 @@ import { EingabeFehler } from "../einstellungen/schema.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
 import type { AbwesenheitEingabe, MittagEingabe } from "./eingabe.ts";
 import { einsaetzeAm, einsatzAnlegen } from "./eintraege.ts";
-import { auftragStatusNachziehen, blockOrdnen, offenPruefen, tageSperren, tagSperren, type Tx } from "./sperre.ts";
+import { auftragStatusNachziehen, blockOrdnen, eintragSperren, offenPruefen, tageSperren, tagSperren, type Tx } from "./sperre.ts";
 
 const planungIn = (tx: Tx) => planungLaden(tx as unknown as Db);
 
@@ -55,6 +55,19 @@ export async function blockiertEintragen(db: Db, b: { datum: string; startMinute
       .returning({ id: planeintrag.id });
     if (!neu) throw new Error("Eintrag nicht angelegt");
     return { eintragId: neu.id };
+  });
+}
+
+/** Blockiert mit Startzeit auf der Zeitachse verschieben (gleicher Tag, gleiche Dauer) */
+export async function blockiertZeit(db: Db, b: { eintragId: string; startMinuten: number }): Promise<void> {
+  await db.transaction(async (tx) => {
+    const { eintrag: e, status } = await eintragSperren(tx, b.eintragId);
+    if (e.art !== "blockiert") throw new EingabeFehler("Nur Blockiertes hat eine feste Startzeit");
+    if (e.ganzerTag || e.startMinuten === null) throw new EingabeFehler("Ein ganzer Tag lässt sich nicht verschieben");
+    if (b.startMinuten + e.dauerMinuten > 1440) throw new EingabeFehler("Der Eintrag muss bis Mitternacht enden");
+    const s = status.get(e.datum);
+    if (s) await offenPruefen(tx, e.datum, s);
+    await tx.update(planeintrag).set({ startMinuten: b.startMinuten }).where(eq(planeintrag.id, e.id));
   });
 }
 

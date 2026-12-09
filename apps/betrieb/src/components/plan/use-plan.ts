@@ -16,6 +16,8 @@ export function usePlan(stand: PlanStand) {
   const [auswahl, setAuswahl] = useState<AuswahlZustand>(AUSWAHL_LEER);
   const aktuell = useRef(auswahl);
   const [drawer, setDrawer] = useState<string | null>(null);
+  // Beim Ziehen zeigt die Tafel „passt“ und „in der Nähe“ für das Gezogene statt für das Gewählte
+  const [gezogen, setGezogen] = useState<string | null>(null);
 
   const schritt = useCallback((e: AuswahlEreignis) => {
     const r = auswahlSchritt(aktuell.current, e);
@@ -35,7 +37,8 @@ export function usePlan(stand: PlanStand) {
   // Escape hebt die Wahl auf, solange kein Drawer und kein Dialog offen ist (die schließen sich selbst)
   useEffect(() => {
     function taste(ev: KeyboardEvent) {
-      if (ev.key !== "Escape" || drawer || document.querySelector("dialog[open]")) return;
+      // Menüs und Dialoge (Base UI, ConfirmDialog) schließen sich selbst
+      if (ev.key !== "Escape" || drawer || document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return;
       if (aktuell.current.gewaehlt) schritt({ typ: "aufheben" });
     }
     document.addEventListener("keydown", taste);
@@ -51,11 +54,11 @@ export function usePlan(stand: PlanStand) {
   }, [gewaehlt, schritt]);
 
   const hinweise = useMemo(() => {
-    const wahl = wahlFuer(stand, gewaehlt);
+    const wahl = wahlFuer(stand, finde(stand, gezogen) ?? gewaehlt);
     const je = new Map<string, TagHinweise>();
     if (wahl) for (const tag of stand.tage) je.set(tag.datum, hinweiseFuer(tag, tag.eintraege, wahl));
     return je;
-  }, [stand, gewaehlt]);
+  }, [stand, gewaehlt, gezogen]);
 
   /** Führt eine Änderung aus und lädt danach den Stand des Servers; Fehler stehen als Meldung über der Tafel */
   const ausfuehren = (arbeit: () => Promise<unknown>) =>
@@ -73,10 +76,13 @@ export function usePlan(stand: PlanStand) {
     gewaehltSchluessel: gewaehlt ? auswahl.gewaehlt : null,
     hinweise,
     schritt,
+    gezogen,
+    setGezogen,
     drawer: imDrawer,
     drawerZu: () => setDrawer(null),
     ausfuehren,
     busy: aktion.busy,
     meldung: aktion.meldung,
+    meldungWeg: () => aktion.setMeldung(null),
   };
 }

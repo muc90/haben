@@ -136,6 +136,7 @@ export function Details(props: {
   meldung: Meldung;
   ausfuehren: Ausfuehren;
   loeschen: (g: Gewaehlt) => void;
+  verschieben?: (g: Gewaehlt) => void;
 }) {
   const blatt = useSyncExternalStore(abonniere, istBlatt, () => false);
   // Beim Schließen bleibt der Inhalt stehen, bis der Drawer hinausgefahren ist
@@ -159,7 +160,15 @@ export function Details(props: {
   );
 }
 
-function DetailInhalt(props: { g: Gewaehlt; stand: PlanStand; busy: boolean; meldung: Meldung; ausfuehren: Ausfuehren; loeschen: (g: Gewaehlt) => void }) {
+function DetailInhalt(props: {
+  g: Gewaehlt;
+  stand: PlanStand;
+  busy: boolean;
+  meldung: Meldung;
+  ausfuehren: Ausfuehren;
+  loeschen: (g: Gewaehlt) => void;
+  verschieben?: (g: Gewaehlt) => void;
+}) {
   const k = kopf(props.g);
   const { fakten, rechnung, hinweis } = inhalt(props.g, props.stand);
   return (
@@ -211,7 +220,7 @@ function DetailInhalt(props: { g: Gewaehlt; stand: PlanStand; busy: boolean; mel
             </ul>
           </section>
         ) : null}
-        <DetailAktionen g={props.g} busy={props.busy} ausfuehren={props.ausfuehren} loeschen={props.loeschen} />
+        <DetailAktionen g={props.g} busy={props.busy} ausfuehren={props.ausfuehren} loeschen={props.loeschen} verschieben={props.verschieben} />
       </div>
     </>
   );

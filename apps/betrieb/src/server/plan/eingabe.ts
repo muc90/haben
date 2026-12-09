@@ -36,6 +36,8 @@ export const blockiertEingabe = z
   })
   .refine((b) => b.startMinuten === null || b.startMinuten + b.dauerMinuten <= 1440, "Der Eintrag muss bis Mitternacht enden");
 
+export const blockiertZeitEingabe = z.object({ eintragId: id("des Eintrags"), startMinuten });
+
 const MITTAG = "Die Mittagspause dauert zwischen 1 und 240 Minuten";
 const AKTION = "Die Änderung der Mittagspause ist ungültig";
 export const mittagEingabe = z.object({

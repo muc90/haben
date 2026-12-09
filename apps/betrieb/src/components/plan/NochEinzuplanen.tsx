@@ -1,19 +1,31 @@
 // Links neben der Tafel (Entwurf: .tray): Aufträge ohne Termin und Anfragen, die eine Besichtigung brauchen. Weiße Karten;
 // Klick wählt (die Tafel zeigt dann „passt“ und „in der Nähe“), Doppelklick oder Alt+Enter öffnet die Details.
+import type { DragEvent } from "react";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Kandidat, NochEinzuplanen as Auftrag } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { type KartenBedienung, kartenHandler } from "./Eintrag.tsx";
-import { auftragSchluessel, dauerRund, kandidatSchluessel, ortKurz } from "./plan-daten.ts";
+import { auftragSchluessel, dauerRund, type Gewaehlt, kandidatSchluessel, ortKurz } from "./plan-daten.ts";
+import { type Bedienung, useBedienKontext } from "./use-bedienung.ts";
+
+/** Ziehbar auf die Tafel (nur mit Bedienung); blass, solange sie gezogen wird */
+function ziehbar(B: Bedienung | null, g: Gewaehlt) {
+  if (!B) return {};
+  return { draggable: true, onDragStart: (ev: DragEvent<HTMLElement>) => B.ziehen.start(g, ev), onDragEnd: B.ziehen.ende };
+}
+const blass = (B: Bedienung | null, s: string) => (B?.plan.gezogen === s ? " wird-gezogen" : "");
+
+const TITEL = "Klick: wählen/abwählen · Doppelklick: Details · Ziehen: auf einen Block legen";
 
 function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: KartenBedienung }) {
   const { a } = props;
   const s = auftragSchluessel(a);
   const gewaehlt = props.bedienung.gewaehlt === s;
   const name = [a.kunde, ortKurz(a.ortText)].filter(Boolean).join(", ");
+  const B = useBedienKontext();
   return (
-    <li className={`karte einsatz${gewaehlt ? " gewaehlt" : ""}`}>
-      <button type="button" className="karte-knopf" title="Klick: wählen/abwählen · Doppelklick: Details" {...kartenHandler(s, props.bedienung)}>
+    <li className={`karte einsatz${gewaehlt ? " gewaehlt" : ""}${blass(B, s)}`} {...ziehbar(B, { art: "auftrag", schluessel: s, a })}>
+      <button type="button" className="karte-knopf" title={TITEL} {...kartenHandler(s, props.bedienung)}>
         <span className="k-titel">
           <Icon name="home" size={14} />
           <span>
@@ -43,9 +55,10 @@ function KandidatKarte(props: { k: Kandidat; minuten: number; bedienung: KartenB
   const { k } = props;
   const s = kandidatSchluessel(k);
   const gewaehlt = props.bedienung.gewaehlt === s;
+  const B = useBedienKontext();
   return (
-    <li className={`karte besichtigung${gewaehlt ? " gewaehlt" : ""}`}>
-      <button type="button" className="karte-knopf" title="Klick: wählen/abwählen · Doppelklick: Details" {...kartenHandler(s, props.bedienung)}>
+    <li className={`karte besichtigung${gewaehlt ? " gewaehlt" : ""}${blass(B, s)}`} {...ziehbar(B, { art: "kandidat", schluessel: s, k })}>
+      <button type="button" className="karte-knopf" title={TITEL} {...kartenHandler(s, props.bedienung)}>
         <span className="k-art besichtigung">
           <Icon name="eye" size={14} />
           <span>Besichtigung</span>
@@ -74,8 +87,10 @@ export function NochEinzuplanen(props: {
   bedienung: KartenBedienung;
 }) {
   const leer = !props.auftraege.length && !props.kandidaten.length;
+  const B = useBedienKontext();
+  const ablage = B ? { onDragOver: B.ziehen.ueberLinks, onDrop: B.ziehen.ablegenLinks, onDragLeave: B.ziehen.verlassen } : {};
   return (
-    <aside className="spalte card tray" aria-labelledby="h-tray">
+    <aside className={`spalte card tray${B?.vorschau?.art === "links" ? " drop-hier" : ""}`} aria-labelledby="h-tray" {...ablage}>
       <div className="tray-kopf">
         <h2 id="h-tray">Noch einzuplanen</h2>
         <span className="muted klein">{props.auftraege.length}</span>
@@ -83,7 +98,7 @@ export function NochEinzuplanen(props: {
       {leer ? (
         <p className="block-leer">Alles eingeplant.</p>
       ) : (
-        <p className="muted klein">Wähle einen Auftrag: Die Tafel zeigt, wo er passt und was in der Nähe liegt.</p>
+        <p className="muted klein">Auf einen Block ziehen – oder wählen und ein freies Kästchen anklicken.</p>
       )}
       {props.auftraege.length ? (
         <ul className="karten" aria-labelledby="h-tray">

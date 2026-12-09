@@ -54,12 +54,30 @@ function TeilenForm(props: { dauer: number; busy: boolean; teilen: (erster: numb
   );
 }
 
-export function DetailAktionen(props: { g: Gewaehlt; busy: boolean; ausfuehren: Ausfuehren; loeschen: (g: Gewaehlt) => void }) {
+/** „Verschieben nach …“ bzw. „Einplanen in …“: Ziel wählen ohne Ziehen */
+function ZielKnopf(props: { g: Gewaehlt; busy: boolean; verschieben?: (g: Gewaehlt) => void }) {
+  const v = props.verschieben;
+  if (!v) return null;
+  return (
+    <button type="button" className="btn btn-primary" disabled={props.busy} onClick={() => v(props.g)}>
+      {props.g.art === "eintrag" ? "Verschieben nach …" : "Einplanen in …"}
+    </button>
+  );
+}
+
+export function DetailAktionen(props: {
+  g: Gewaehlt;
+  busy: boolean;
+  ausfuehren: Ausfuehren;
+  loeschen: (g: Gewaehlt) => void;
+  verschieben?: (g: Gewaehlt) => void;
+}) {
   const { g, busy, ausfuehren } = props;
   if (g.art === "auftrag" || g.art === "kandidat") {
     const anfrageId = g.art === "auftrag" ? g.a.anfrageId : g.k.anfrageId;
     return (
       <section className="actions">
+        <ZielKnopf g={g} busy={busy} verschieben={props.verschieben} />
         <Link to="/anfragen/$id" params={{ id: anfrageId }} className="link klein">
           Zur Anfrage
         </Link>
@@ -124,6 +142,9 @@ export function DetailAktionen(props: { g: Gewaehlt; busy: boolean; ausfuehren: 
             Löschen
           </button>
         ) : (
+          <ZielKnopf g={g} busy={busy} verschieben={props.verschieben} />
+        )}
+        {e.art === "blockiert" ? null : (
           <button type="button" className="btn" disabled={busy} onClick={() => void ausfuehren(() => zurueckFn({ data: { eintragId: e.id } }))}>
             {e.art === "einsatz" ? "Zurück zu „Noch einzuplanen“" : "Zurück zu „Besichtigung nötig“"}
           </button>
