@@ -474,6 +474,8 @@ Regeln, damit Updates aus dem Original-Projekt möglich bleiben:
 - Konkrete Grundpreise und Zuschläge: Das entscheidet der Inhaber vor dem Start; Betrieb braucht nur die Regeln.
 - Ob und wie die Website Preise zeigt (z. B. „ab … je Einheit“, Mindestauftrag): Die heutige Anzeige ist ein Entwurf
   mit Platzhaltern. Entscheidet der Inhaber vor dem Go-live.
+- Einstieg über die Website (Formular und Foto-Schritt als ein Ablauf in zwei Schritten, Wahl „Sind Sie gerade am
+  Haus?“, früheres Go-live): Vorschlag in `docs/plans/2026-12-09-einstieg-website.md`.
 - Ob der ganze Preis einer Reinigung als Arbeitskosten nach § 35a gilt oder ein Materialanteil abzuziehen ist (vor
   allem bei Stein mit Imprägnierung): klärt der Inhaber mit dem Steuerberater. Betrieb kann Material als eigene Zeile
   ohne Arbeitskosten führen.
