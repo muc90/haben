@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import type { KundeSeite } from "../../server/angebote/kunde.ts";
 import { objektAnlegenFn, objektWaehlenFn } from "../../server/functions/angebote.ts";
+import { einsatzAdresse } from "../../lib/objekt-adresse.ts";
 import { Field } from "../Field.tsx";
 
 type Objekt = KundeSeite["objekte"][number];
@@ -32,18 +33,19 @@ function NeuFormular(props: {
   const [geprueft, setGeprueft] = useState(false);
   const setze = (feld: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [feld]: e.target.value });
   const fehlt = (wert: string, text: string) => (geprueft && wert.trim() === "" ? text : undefined);
-  const ok = d.strasse.trim() && d.plz.trim() && d.ort.trim();
+  const adresse = einsatzAdresse(abweichend, d, start);
+  const ok = adresse.strasse.trim() && adresse.plz.trim() && adresse.ort.trim();
   return (
     <form
       className="kunde-formular"
       onSubmit={(e) => {
         e.preventDefault();
         setGeprueft(true);
-        if (ok) props.onAnlegen(d);
+        if (ok) props.onAnlegen({ ...d, ...adresse });
       }}
     >
       <label className="feld feld-haken">
-        <input type="checkbox" checked={abweichend} onChange={(e) => setAbweichend(e.target.checked)} />
+        <input type="checkbox" checked={abweichend} disabled={!start.strasse || !start.plz || !start.ort} onChange={(e) => setAbweichend(e.target.checked)} />
         Einsatzort weicht von der Anschrift des Kunden ab
       </label>
       {abweichend ? (
