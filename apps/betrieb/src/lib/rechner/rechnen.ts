@@ -127,7 +127,11 @@ export function rechnenLeistung(regeln: Regeln, bereiche: Bereich[], positionen:
     endpreisCent,
     mindestGegriffen,
     minuten: belegt ? leistung.ruestzeitMinuten + Math.round(minutenRoh / 100) : 0,
-    umfangText: umfangText(bereiche, eigene, regeln),
+    umfangText: umfangText(
+      bereiche,
+      eigene.filter((p) => ergebnisse.some((e) => e.positionId === p.id)),
+      regeln,
+    ),
     positionen: ergebnisse,
     fehler,
   };

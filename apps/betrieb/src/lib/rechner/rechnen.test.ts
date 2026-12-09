@@ -135,4 +135,15 @@ describe("rechnenLeistung", () => {
     const e = rechnenLeistung(fensterRegeln, [eg], [position("p1", "b1", "menge", 10, { leistung: "solar" })], hoehen);
     expect(e.positionen).toEqual([]);
   });
+
+  it("Umfangstext zählt nur gerechnete Positionen", () => {
+    const e = rechnenLeistung(
+      fensterRegeln,
+      [eg],
+      [position("p1", "b1", "normal", 40), position("p2", "b1", "normal", 1.5), position("p3", "b1", "alt", 10)],
+      hoehen,
+    );
+    expect(e.umfangText).toBe("4 × Fenster normal");
+    expect(e.summeCent).toBe(3200);
+  });
 });

@@ -8,7 +8,7 @@ const GRUPPEN = ["Fenster und Türen", "Glasflächen", "Dach", "Außenflächen",
 const MENGE_NAME: Record<string, string> = { solar: "Solarmodule", dachrinne: "Dachrinne", stein: "Stein", wintergarten: "Wintergarten" };
 const MENGE_GRUPPE: Record<string, string> = { solar: "Dach", dachrinne: "Dach", stein: "Außenflächen", wintergarten: "Wintergarten" };
 
-/** Alle Kacheln einer Leistung ohne Favoritenordnung; Schlüssel „<leistung>.<art>“ (so stehen auch die Favoriten) */
+/** Alle Kacheln einer Leistung ohne Favoritenordnung; Schlüssel „<leistung>:<art>“ (so stehen auch die Favoriten) */
 function kachelnVon(l: RechnerLeistung): { gruppe: string; kachel: Omit<Kachel, "favorit"> }[] {
   const { leistung, typen } = l.regeln;
   const schluessel = leistung.schluessel;
@@ -18,7 +18,7 @@ function kachelnVon(l: RechnerLeistung): { gruppe: string; kachel: Omit<Kachel, 
       .map((t) => ({
         gruppe: t.einheit === "m2" ? "Glasflächen" : t.schluessel === "dach" ? "Dach" : "Fenster und Türen",
         kachel: {
-          schluessel: `${schluessel}.${t.schluessel}`,
+          schluessel: `${schluessel}:${t.schluessel}`,
           leistung: schluessel,
           art: t.schluessel,
           name: t.name,
@@ -32,7 +32,7 @@ function kachelnVon(l: RechnerLeistung): { gruppe: string; kachel: Omit<Kachel, 
     {
       gruppe: pauschale ? "Weitere" : (MENGE_GRUPPE[schluessel] ?? "Weitere"),
       kachel: {
-        schluessel: `${schluessel}.menge`,
+        schluessel: `${schluessel}:menge`,
         leistung: schluessel,
         art: "menge",
         name: pauschale ? "Pauschale" : (MENGE_NAME[schluessel] ?? l.name),
