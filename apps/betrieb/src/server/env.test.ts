@@ -25,6 +25,7 @@ describe("parseEnv", () => {
     expect(parseEnv(innen)).toMatchObject({ orsApiKey: undefined });
     expect(parseEnv({ ...innen, ORS_API_KEY: "k" })).toMatchObject({ orsApiKey: "k" });
     expect(parseEnv({ ...innen, ORS_API_KEY: "" })).toMatchObject({ orsApiKey: undefined });
+    expect(parseEnv({ ...innen, ORS_API_KEY: "  " })).toMatchObject({ orsApiKey: undefined });
     expect(() => parseEnv({ ...kunde, ORS_API_KEY: "k" })).toThrow("ORS_API_KEY");
   });
 

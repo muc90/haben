@@ -4,7 +4,7 @@ import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import type { BetriebTestDb } from "../db/test-db.ts";
 import type { Ort } from "../../lib/plan/typen.ts";
-import { fahrtenFuerTage, fahrtHolen, kmVorschlag, ortHolen, ortSchluessel, startortHolen, tagesPaare } from "./orte.ts";
+import { erfolglosLeeren, fahrtenFuerTage, fahrtHolen, kmVorschlag, ortHolen, ortSchluessel, startortHolen, tagesPaare } from "./orte.ts";
 import { ohneSchluessel, type OrsOptionen } from "./ors.ts";
 
 const KEY = "geheimer-schluessel-123";
@@ -61,6 +61,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Orte und Fahrten", () => {
     await testDb?.close();
   });
   beforeEach(async () => {
+    erfolglosLeeren();
     await db.delete(schema.fahrt);
     await db.delete(schema.ort);
   });
@@ -116,6 +117,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Orte und Fahrten", () => {
       expect(await db.select().from(schema.ort)).toHaveLength(0);
       expect(JSON.stringify(warn.mock.calls)).not.toContain(KEY);
       expect(warn).toHaveBeenCalled();
+    });
+
+    it("bei ORS-Fehler nur ein Aufruf je Adresse, danach kurz keine weiteren", async () => {
+      const { fetch: f, aufrufe } = fake(() => json({}, 500));
+      const t0 = new Date("2026-01-01T00:00:00Z");
+      expect(await ortHolen(db, KUNDE, opt(f), t0)).toBeNull();
+      expect(aufrufe).toHaveLength(1);
+      await ortHolen(db, KUNDE, opt(f), new Date(t0.getTime() + 60_000));
+      expect(aufrufe).toHaveLength(1);
+      await ortHolen(db, KUNDE, opt(f), new Date(t0.getTime() + 6 * 60_000));
+      expect(aufrufe).toHaveLength(2);
+    });
+
+    it("kein Treffer wird eine Stunde gemerkt", async () => {
+      const { fetch: f, aufrufe } = fake(() => json({ features: [] }));
+      const t0 = new Date("2026-01-01T00:00:00Z");
+      expect(await ortHolen(db, KUNDE, opt(f), t0)).toBeNull();
+      expect(aufrufe).toHaveLength(2); // Adresse, dann Ort
+      await ortHolen(db, KUNDE, opt(f), new Date(t0.getTime() + 59 * 60_000));
+      expect(aufrufe).toHaveLength(2);
+      await ortHolen(db, KUNDE, opt(f), new Date(t0.getTime() + 61 * 60_000));
+      expect(aufrufe).toHaveLength(4);
     });
 
     it("kein Schlüssel: keine Aufrufe", async () => {

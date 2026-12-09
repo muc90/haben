@@ -5,9 +5,9 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import { env } from "../env.ts";
-import { fahrMinutenLuftlinie, luftlinieMeter } from "../../lib/plan/naehe.ts";
+import { fahrMinutenLuftlinie, luftlinieMeter, UMWEG_FAKTOR } from "../../lib/plan/naehe.ts";
 import type { Fahrt, FahrtZwischen, Ort } from "../../lib/plan/typen.ts";
-import { type OrsOptionen, orsFahren, orsGeokodieren } from "./ors.ts";
+import { type Koordinate, type OrsOptionen, orsFahren, orsGeokodieren } from "./ors.ts";
 
 export type Adresse = { strasse: string; plz: string; ort: string };
 export const FAHRT_GUELTIG_TAGE = 30;
@@ -17,10 +17,10 @@ export const PARALLEL = 4;
 export function ortSchluessel({ strasse, plz, ort }: Adresse): string {
   const glatt = (s: string) =>
     s
+      .normalize("NFC")
       .toLowerCase()
       .replace(/ß/g, "ss")
       .replace(/str\.(?=\s|$|\d)/g, "strasse")
-      .replace(/straße/g, "strasse")
       .replace(/\s+/g, " ")
       .trim();
   return [strasse, plz, ort].map(glatt).join("|");
@@ -36,26 +36,38 @@ export function standardOrs(): OrsOptionen {
   }
 }
 
-async function koordinaten(o: OrsOptionen, a: Adresse) {
+/** Kein Treffer oder Ausfall werden kurz gemerkt, damit nicht bei jedem Aufbau der Plantafel neu geokodiert wird (Tageskontingent) */
+const KEIN_TREFFER_SEKUNDEN = 3600;
+const FEHLER_SEKUNDEN = 300;
+const erfolglos = new Map<string, number>();
+/** Nur für Tests */
+export const erfolglosLeeren = () => erfolglos.clear();
+
+async function koordinaten(o: OrsOptionen, a: Adresse): Promise<Koordinate | null | undefined> {
   const ortsteil = [a.plz, a.ort]
     .map((s) => s.trim())
     .filter(Boolean)
     .join(" ");
   const voll = [a.strasse.trim(), ortsteil].filter(Boolean).join(", ");
   const treffer = await orsGeokodieren(o, voll);
-  if (treffer || !a.strasse.trim() || !ortsteil) return treffer;
-  // Adresse unbekannt: den Ort allein suchen (grobe Lage)
+  // Nur bei leerem Ergebnis den Ort allein suchen, nicht nach einem Fehler (sonst doppelte Wartezeit bei Ausfall)
+  if (treffer !== null || !a.strasse.trim() || !ortsteil) return treffer;
   const grob = await orsGeokodieren(o, ortsteil);
   return grob && { ...grob, genauigkeit: "ort" as const };
 }
 
 /** Koordinaten zur Adresse: Zwischenspeicher, sonst Geokodierung (Adresse, sonst Ort), sonst null */
-export async function ortHolen(db: Db, adresse: Adresse, o: OrsOptionen = standardOrs()): Promise<Ort> {
+export async function ortHolen(db: Db, adresse: Adresse, o: OrsOptionen = standardOrs(), jetzt = new Date()): Promise<Ort> {
   const schluessel = ortSchluessel(adresse);
   const [gespeichert] = await db.select().from(schema.ort).where(eq(schema.ort.schluessel, schluessel)).limit(1);
   if (gespeichert) return { schluessel, lat: gespeichert.lat, lon: gespeichert.lon };
+  if (!o.apiKey) return null;
+  if ((erfolglos.get(schluessel) ?? 0) > jetzt.getTime()) return null;
   const k = await koordinaten(o, adresse);
-  if (!k) return null;
+  if (!k) {
+    erfolglos.set(schluessel, jetzt.getTime() + (k === undefined ? FEHLER_SEKUNDEN : KEIN_TREFFER_SEKUNDEN) * 1000);
+    return null;
+  }
   await db.insert(schema.ort).values({ schluessel, lat: k.lat, lon: k.lon, genauigkeit: k.genauigkeit, quelle: "ors" }).onConflictDoNothing();
   return { schluessel, lat: k.lat, lon: k.lon };
 }
@@ -70,7 +82,7 @@ export async function startortHolen(db: Db, o: OrsOptionen = standardOrs()): Pro
 /** Luftlinie × 1,3 bei 50 km/h (Spec §6) */
 export function fahrtGeschaetzt(von: NonNullable<Ort>, nach: NonNullable<Ort>): Fahrt {
   const luft = luftlinieMeter(von, nach);
-  return { meter: Math.round(luft * 1.3), sekunden: Math.round(fahrMinutenLuftlinie(luft) * 60), geschaetzt: true };
+  return { meter: Math.round(luft * UMWEG_FAKTOR), sekunden: Math.round(fahrMinutenLuftlinie(luft) * 60), geschaetzt: true };
 }
 
 /** Fahrt zwischen zwei Orten: Zwischenspeicher (30 Tage), sonst openrouteservice, sonst Schätzung */

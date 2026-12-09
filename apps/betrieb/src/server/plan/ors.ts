@@ -35,8 +35,11 @@ async function aufrufen(o: OrsOptionen, url: string, init: RequestInit): Promise
 
 const zahl = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
-/** Koordinaten zu einem Text (nur Deutschland); Treffer auf Hausnummer-Ebene gelten als „adresse“, alles Gröbere als „ort“ */
-export async function orsGeokodieren(o: OrsOptionen, text: string): Promise<Koordinate | null> {
+/**
+ * Koordinaten zu einem Text (nur Deutschland); Treffer auf Hausnummer-Ebene gelten als „adresse“, alles Gröbere als „ort“.
+ * `null`: kein Treffer (oder kein Schlüssel/Text), `undefined`: der Aufruf ist gescheitert.
+ */
+export async function orsGeokodieren(o: OrsOptionen, text: string): Promise<Koordinate | null | undefined> {
   if (!o.apiKey || !text.trim()) return null;
   try {
     const url = `${BASIS}/geocode/search?${new URLSearchParams({ api_key: o.apiKey, text, "boundary.country": "DE", size: "1" })}`;
@@ -49,7 +52,7 @@ export async function orsGeokodieren(o: OrsOptionen, text: string): Promise<Koor
     return { lat, lon, genauigkeit: treffer.properties?.layer === "address" ? "adresse" : "ort" };
   } catch (error) {
     melden(o, "Geokodierung", error);
-    return null;
+    return undefined;
   }
 }
 

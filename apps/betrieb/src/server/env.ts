@@ -135,7 +135,7 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     smtp,
     mailAbsender: raw.BETRIEB_MAIL_ABSENDER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_ABSENDER", true),
     mailInhaber: raw.BETRIEB_MAIL_INHABER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_INHABER", false),
-    orsApiKey: raw.ORS_API_KEY,
+    orsApiKey: raw.ORS_API_KEY?.trim() || undefined,
   };
 }
 
