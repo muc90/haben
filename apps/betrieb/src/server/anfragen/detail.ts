@@ -6,7 +6,8 @@ import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
-import { angebotStand } from "../angebote/stand.ts";
+import { massgeblicheSumme } from "../../lib/festschreiben.ts";
+import { angebotStandVon } from "../angebote/stand.ts";
 import { type LinkStand, linkStandAus } from "./eingang.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,7 +60,7 @@ export type AnfrageDetail = {
   /** Die letzten Foto-Link-Mails (art = foto_link) */
   mails: MailZeile[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
-  angebot: { status: string; nummer: string | null; summeCent: number } | null;
+  angebot: { status: string; nummer: string | null; summeCent: number; warnung: string | null } | null;
 };
 
 /**
@@ -152,8 +153,15 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
         }
       : null,
     mails,
-    angebot: ang ? { status: ang.status, nummer: ang.nummer, summeCent: (await angebotStand(db, id))?.summeBruttoCent ?? 0 } : null,
+    angebot: ang ? await angebotKurz(db, ang) : null,
   };
+}
+
+/** Stand, Nummer und Summe für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn Betrieb anders rechnete) */
+async function angebotKurz(db: Db, ang: { id: string; status: string; nummer: string | null }): Promise<NonNullable<AnfrageDetail["angebot"]>> {
+  const stand = await angebotStandVon(db, ang.id);
+  const summe = massgeblicheSumme({ status: ang.status, habenBruttoCent: stand?.angebot.habenBruttoCent ?? null, betriebCent: stand?.summeBruttoCent ?? 0 });
+  return { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung };
 }
 
 /** Was der Inhaber auf der Seite setzen kann; „erledigt“ entsteht später mit dem Auftrag */

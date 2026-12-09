@@ -1,11 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fehlerText } from "../../lib/anfrage-seite.ts";
 import { type Eingabe, rechnen } from "../../lib/kalkulation.ts";
 import type { ServerKalkulation } from "../../lib/rechner-anzeige.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
 import { kalkulationEntfernenFn, kalkulationSpeichernFn } from "../../server/functions/angebote.ts";
 import { useKetten } from "./use-ketten.ts";
-import { zuschlaegeBereinigen } from "../../lib/zuschlag-bereinigen.ts";
+import { bereinigteZumSpeichern, zuschlaegeBereinigen } from "../../lib/zuschlag-bereinigen.ts";
 
 export type SpeicherStatus = { art: "speichert" } | { art: "gespeichert" } | { art: "fehler"; meldung: string };
 
@@ -73,6 +73,15 @@ export function useRechner({ angebotId, start, reihenfolge, onFehler, ansagen }:
     }
   });
   const { planen, sofort, speichern, abbrechen } = k;
+
+  // Beim Öffnen bereinigte Eingaben (gelöschter Zuschlag) gleich speichern: Die Anzeige rechnet schon ohne den Zuschlag, der gespeicherte
+  // Preis (der nach Haben geht) soll nicht bis zur nächsten Änderung davon abweichen
+  const nachgeholt = useRef(false);
+  useEffect(() => {
+    if (nachgeholt.current) return;
+    nachgeholt.current = true;
+    for (const id of bereinigteZumSpeichern(start)) planen(id);
+  }, [start, planen]);
 
   const setEingabe = useCallback(
     (id: string, eingabe: Eingabe) => {

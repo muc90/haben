@@ -132,6 +132,8 @@ export async function kundeLoesen(db: Db, angebotId: string): Promise<void> {
  * Legt den Kunden in Haben an und speichert die ID am Angebot, bevor irgendein weiterer Haben-Aufruf folgt. Hat das Angebot
  * schon einen Kunden (etwa aus einem Versuch, dessen Antwort nicht ankam, oder ein Doppelklick), kommt dieser zurück und es
  * entsteht kein zweiter Kontakt. Die Zeile des Angebots ist während des Aufrufs gesperrt, ein gleichzeitiger zweiter Aufruf wartet.
+ * Grenze: Hat Haben angelegt, aber die Antwort kam nicht an (Zeitüberschreitung) oder das Commit scheitert, kennt Betrieb die ID nicht;
+ * ein erneuter Klick legt einen zweiten Kontakt an (Kontakte in Haben haben keine externe Referenz). Er erscheint dann in den Vorschlägen.
  */
 export async function kundeAnlegen(db: Db, angebotId: string, daten: KundeEingabe): Promise<{ habenKontaktId: string; neu: boolean }> {
   pruefe(uuid("Die Angebots-ID ist ungültig"), angebotId);

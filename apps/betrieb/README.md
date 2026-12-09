@@ -88,10 +88,18 @@ gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehen Rechenergebnis
   der Anfahrt in `angebot.anfahrt_regel`). Weichen die Einstellungen ab, fragt die Seite „Neu rechnen?“.
 - **Ablauf:** Rechner, dann „Weiter zu Kunde und Objekt“ (Kunde in Haben wählen oder anlegen, Einsatzort festlegen), dann „Angebot in Haben anlegen“
   (Entwurf in Haben, Seite `/anfragen/<id>/angebot/haben`). Dort „Festschreiben“; Haben vergibt die Nummer. Danach ist das Angebot in Betrieb
-  nicht mehr änderbar. Das PDF kommt aus Haben (`/dateien/angebote/<id>.pdf`). „Neues Angebot daraus“ kopiert die Kalkulation in einen neuen
+  nicht mehr änderbar. Das PDF kommt aus Haben (`/dateien/angebote/<id>/pdf`). „Neues Angebot daraus“ kopiert die Kalkulation in einen neuen
   Entwurf und markiert das alte als „ersetzt“; in Haben wird nichts gelöscht.
 - **Wiederholbar:** Das Angebot in Haben trägt `externalSource: "betrieb"` und die Angebots-ID als `externalId`. Ein zweiter Klick legt kein
-  zweites Angebot und keinen zweiten Kontakt an.
+  zweites Angebot an. Auch beim Kontakt verhindert die Zeilensperre einen zweiten bei Doppelklick. Ausnahme: Läuft `kundeAnlegen` in eine
+  Zeitüberschreitung oder scheitert das Speichern nach dem Anlegen in Haben, kann ein erneuter Klick einen zweiten Kontakt anlegen, weil
+  Kontakte in Haben keine externe Referenz haben. Der zweite Kontakt erscheint dann in den Vorschlägen; den überzähligen archiviert man in Haben.
+- **Haben ist verbindlich:** Beim Festschreiben speichert Betrieb das Brutto aus Haben (`angebot.haben_brutto_cent`). Ab dann zeigen
+  Anfrage-Seite, Haben-Seite und Rechner diese Summe. Weicht sie von der Rechnung in Betrieb ab (etwa nach einer Wiederholung oder wenn in
+  Haben geändert wurde), erscheint die Warnung „In Haben mit X € festgeschrieben, Betrieb hatte Y €. Maßgeblich ist das Angebot in Haben.“
+  Festschreiben gibt es nur, wenn der Entwurf in Haben aktuell ist; sonst zuerst „Entwurf aktualisieren“.
+- **Grundpreise setzen:** Unter Einstellungen › Leistungen für jede Leistung Grundpreis und Mindestpreis eintragen; ohne Grundpreis rechnet der
+  Rechner 0 €.
 - **Haben-Artikel je Leistung verknüpfen:** Unter Einstellungen › Leistungen jeder Leistung einen Haben-Artikel zuordnen, bevor Betrieb echt benutzt wird.
   Der Artikel liefert Text und Steuersatz, den Preis liefert Betrieb.
 - **Testdaten in Haben aufräumen:** Wer Betrieb gegen eine Haben-Instanz ausprobiert, räumt danach auf. Entwürfe löscht man über `DELETE /angebote/{id}`

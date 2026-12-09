@@ -26,3 +26,8 @@ export function zuschlaegeBereinigen(eingabe: Eingabe, regeln: Regeln, schnappsc
 export function regelHinweisZeigen(posten: readonly { server: { regelnGeaendert: boolean } | null }[], anfahrtGeaendert: boolean): boolean {
   return anfahrtGeaendert || posten.some((p) => p.server?.regelnGeaendert === true);
 }
+
+/** Leistungen, deren Eingabe beim Öffnen bereinigt wurde: gleich speichern, damit der gespeicherte Preis (der nach Haben geht) zur Anzeige passt */
+export function bereinigteZumSpeichern(posten: readonly { leistung: { id: string }; hinweise?: readonly string[] }[]): string[] {
+  return posten.filter((p) => (p.hinweise?.length ?? 0) > 0).map((p) => p.leistung.id);
+}

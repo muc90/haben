@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { summeRechnen } from "../../lib/angebot-summe.ts";
+import { massgeblicheSumme } from "../../lib/festschreiben.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
 import { type Eingabe, malZehntel } from "../../lib/kalkulation.ts";
 import { anzeige } from "../../lib/rechner-anzeige.ts";
@@ -31,7 +32,7 @@ function startPosten(stand: AngebotStand, leistungen: RechnerLeistung[], nurLese
     if (!leistung) return [];
     const { ergebnis, endpreisCent, ueberschriebenCent, ueberschriebenVonCent, ueberschriebenVeraltet, wirksamCent, regelnGeaendert } = k;
     const server = { ergebnis, endpreisCent, ueberschriebenCent, ueberschriebenVonCent, ueberschriebenVeraltet, wirksamCent, regelnGeaendert };
-    // Gelöschte Zuschläge gleich herausnehmen (gespeichert wird mit der nächsten Änderung oder „Neu rechnen“)
+    // Gelöschte Zuschläge gleich herausnehmen; useRechner speichert die bereinigte Eingabe nach dem Öffnen
     const { eingabe, hinweise } = nurLesen ? { eingabe: k.eingabe, hinweise: [] } : zuschlaegeBereinigen(k.eingabe, leistung.regeln, k.regeln);
     return [{ leistung, eingabe, server, geaendert: hinweise.length > 0, ...(hinweise.length > 0 ? { hinweise } : {}) }];
   });
@@ -134,7 +135,10 @@ export function Rechner({ anfrage, stand, regeln, weiter }: Props) {
   useVorbelegung(!nurLesen && stand.kalkulationen.length === 0 && unberuehrt(stand), anfrage, regeln.leistungen, r.hinzufuegen);
 
   const anzeigen = r.posten.map((p) => ({ p, a: anzeige({ ...p, regeln: p.leistung.regeln }) }));
-  const summe = summeDaten(anzeigen, anf.betrag?.betragCent ?? 0, zeilen);
+  const gerechnet = summeDaten(anzeigen, anf.betrag?.betragCent ?? 0, zeilen);
+  // Festgeschrieben: maßgeblich ist das Brutto aus Haben; weicht es ab, ohne die USt-Zeilen aus Betrieb und mit Warnung
+  const fest = nurLesen ? massgeblicheSumme({ ...stand.angebot, betriebCent: stand.summeBruttoCent }) : null;
+  const summe = fest?.warnung ? { ...gerechnet, gesamtCent: fest.cent, ust: [] } : gerechnet;
   const regelnGeaendert = !nurLesen && regelHinweisZeigen(r.posten, anf.regelGeaendert);
   const fehlend = regeln.leistungen.filter((l) => l.aktiv && !r.posten.some((p) => p.leistung.id === l.id));
 
@@ -145,6 +149,11 @@ export function Rechner({ anfrage, stand, regeln, weiter }: Props) {
       {nurLesen ? (
         <div className="banner" role="status">
           Dieses Angebot ist festgeschrieben und lässt sich nicht mehr ändern.
+        </div>
+      ) : null}
+      {fest?.warnung ? (
+        <div className="banner banner-warn" role="status">
+          {fest.warnung}
         </div>
       ) : null}
       {regelnGeaendert ? (

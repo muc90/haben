@@ -136,8 +136,10 @@ function AngebotKarte(props: Props & { a: HabenAnsicht }) {
   const titelId = useId();
   const [datum, setDatum] = useState(a.gueltigBis);
   const aenderbar = seite.status === "entwurf" && a.entwurf;
-  // Auch wenn Haben schon festgeschrieben hat und Betrieb es noch nicht weiß: Festschreiben übernimmt dann Nummer und Datum
-  const festschreibbar = seite.status === "entwurf";
+  // Auch wenn Haben schon festgeschrieben hat und Betrieb es noch nicht weiß: Festschreiben übernimmt dann Nummer und Datum.
+  // Ist Betrieb neuer als der Entwurf hier, erst aktualisieren: Festgeschrieben wird nur, was der Inhaber so gesehen hat.
+  const festschreibbar = seite.status === "entwurf" && !seite.geaendert;
+  const erstAktualisieren = seite.status === "entwurf" && seite.geaendert;
   const festgeschrieben = seite.status === "festgeschrieben";
   const [frage, setFrage] = useState<"fest" | "neu" | null>(null);
   return (
@@ -174,11 +176,12 @@ function AngebotKarte(props: Props & { a: HabenAnsicht }) {
           ) : null}
         </form>
       ) : null}
+      {erstAktualisieren ? <p className="small muted haben-erst">Erst Entwurf aktualisieren, dann festschreiben.</p> : null}
       <div className="actions haben-knoepfe">
         {aenderbar ? (
           <button
             type="button"
-            className={seite.geaendert || !festschreibbar ? "btn btn-primary" : "btn"}
+            className={seite.geaendert ? "btn btn-primary" : "btn"}
             disabled={props.busy}
             onClick={() =>
               void props.run(async () => {
@@ -191,7 +194,7 @@ function AngebotKarte(props: Props & { a: HabenAnsicht }) {
           </button>
         ) : null}
         {festschreibbar ? (
-          <button type="button" className={seite.geaendert ? "btn" : "btn btn-primary"} disabled={props.busy} onClick={() => setFrage("fest")}>
+          <button type="button" className="btn btn-primary" disabled={props.busy} onClick={() => setFrage("fest")}>
             Festschreiben
           </button>
         ) : null}
@@ -222,6 +225,16 @@ function AngebotKarte(props: Props & { a: HabenAnsicht }) {
         onClose={() => setFrage(null)}
       >
         <p>Danach kann das Angebot nicht mehr geändert werden. Es bekommt eine Nummer in Haben.</p>
+        {seite.hinweise.length > 0 ? (
+          <>
+            <p>Bitte prüfe vorher:</p>
+            <ul className="haben-hinweise">
+              {seite.hinweise.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </ConfirmDialog>
       <ConfirmDialog
         open={frage === "neu"}

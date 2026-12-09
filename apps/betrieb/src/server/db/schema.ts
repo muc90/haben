@@ -340,6 +340,8 @@ export const angebot = innen.table(
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
     geaendertAm: timestamp("geaendert_am", { withTimezone: true }).notNull().defaultNow(),
     festgeschriebenAm: timestamp("festgeschrieben_am", { withTimezone: true }),
+    /** Brutto in Cent, mit dem Haben festgeschrieben hat (maßgeblich, auch wenn Betrieb anders rechnet) */
+    habenBruttoCent: integer("haben_brutto_cent"),
   },
   (t) => [
     check("angebot_status", sql`${t.status} in ('entwurf', 'festgeschrieben', 'ersetzt')`),

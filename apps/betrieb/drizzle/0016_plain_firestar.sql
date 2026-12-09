@@ -1,0 +1,1 @@
+ALTER TABLE "innen"."angebot" ADD COLUMN "haben_brutto_cent" integer;

@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { festschreibenHinweise, massgeblicheSumme } from "../../lib/festschreiben.ts";
 import { habenAnsicht, type HabenAnsicht } from "../../lib/haben-angebot.ts";
 import type { Db } from "../db/index.ts";
 import { angebot, leistung, objekt } from "../db/schema.ts";
@@ -9,7 +10,7 @@ import { HabenApiError } from "../haben/fehler.ts";
 import { uuid } from "./eingabe.ts";
 import { entwurfSperren } from "./kalkulation.ts";
 import { habenFehlerText } from "./kunde.ts";
-import { angebotStand } from "./stand.ts";
+import { angebotStandVon } from "./stand.ts";
 import { angebotZeilen } from "./zeilen.ts";
 
 /** Quelle der externen Referenz in Haben; die externalId ist die ID des Angebots in Betrieb */
@@ -54,8 +55,8 @@ async function felderFuerHaben(db: Db, angebotId: string) {
   if (!kopf) throw new EingabeFehler("Das Angebot gibt es nicht");
   if (kopf.status !== "entwurf") throw new EingabeFehler("Das Angebot ist festgeschrieben und lässt sich nicht mehr ändern");
   if (!kopf.habenKontaktId || !kopf.objektId) throw new EingabeFehler("Wähle zuerst Kunde und Einsatzort.");
-  const stand = await angebotStand(db, kopf.anfrageId);
-  if (!stand || stand.angebot.id !== angebotId) throw new EingabeFehler("Das Angebot gibt es nicht");
+  const stand = await angebotStandVon(db, angebotId);
+  if (!stand) throw new EingabeFehler("Das Angebot gibt es nicht");
   if (stand.kalkulationen.length === 0) throw new EingabeFehler("Kalkuliere zuerst mindestens eine Leistung.");
   const [o] = await db.select().from(objekt).where(eq(objekt.id, kopf.objektId));
   if (!o) throw new EingabeFehler("Wähle zuerst Kunde und Einsatzort.");
@@ -92,43 +93,51 @@ async function felderFuerHaben(db: Db, angebotId: string) {
 /**
  * Legt den Entwurf in Haben an oder bringt ihn auf den Stand von Betrieb, und liefert ihn danach so, wie Haben ihn liest.
  *
- * Ohne gespeicherte Haben-ID: POST mit `externalSource` „betrieb“ und `externalId` = ID des Angebots; die ID von Haben wird in
- * derselben Transaktion gespeichert, bevor ein weiterer Aufruf an Haben folgt. Die Zeile ist dabei gesperrt, ein zweiter Klick wartet
- * und ändert dann nur. Ging die Antwort verloren, liefert Haben bei der Wiederholung das vorhandene Angebot zur externen Referenz
- * (Status 200); es wird übernommen und per PATCH auf den aktuellen Stand gebracht. Mit gespeicherter ID: PATCH (Positionen,
- * Kunde, Lieferanschrift, gültig bis). Hat der Inhaber den Entwurf in Haben gelöscht (404), entsteht einmal ein neuer.
+ * Jeder Schritt läuft unter der Zeilensperre (wie Rechner, Festschreiben und gültig bis): Der Inhalt für Haben wird erst gebaut, wenn die
+ * Zeile gesperrt ist, und gesendet, bevor sie frei wird. So kann kein älterer Stand nach einem neueren in Haben ankommen, auch nicht
+ * zwischen dem Abgleich und dem Festschreiben. Eine Sperre zurzeit, keine zweite Zeile: kein Deadlock.
+ *
+ * Ohne gespeicherte Haben-ID: POST mit `externalSource` „betrieb“ und `externalId` = ID des Angebots; die ID von Haben wird in derselben
+ * Transaktion gespeichert und festgeschrieben (Commit), bevor ein weiterer Aufruf an Haben folgt. Ein zweiter Klick wartet und ändert dann
+ * nur. Ging die Antwort verloren, liefert Haben bei der Wiederholung das vorhandene Angebot zur externen Referenz (Status 200); es wird
+ * übernommen und im nächsten Schritt per PATCH auf den aktuellen Stand gebracht. Mit gespeicherter ID: PATCH (Positionen, Kunde,
+ * Lieferanschrift, gültig bis). Hat der Inhaber den Entwurf in Haben gelöscht (404), entsteht einmal ein neuer.
  */
 export async function entwurfInHaben(db: Db, angebotId: string): Promise<HabenAngebot> {
   pruefe(angebotsId, angebotId);
-  for (let versuch = 0; ; versuch++) {
-    const felder = await felderFuerHaben(db, angebotId);
-    const schritt = await db.transaction(async (tx) => {
+  let neuAngelegt = false;
+  for (let schritt = 0; schritt < 4; schritt++) {
+    const r = await db.transaction(async (tx): Promise<{ id: string | null; weiter: boolean }> => {
       await entwurfSperren(tx, angebotId);
+      const felder = await felderFuerHaben(tx as unknown as Db, angebotId);
       const [a] = await tx.select({ id: angebot.habenAngebotId }).from(angebot).where(eq(angebot.id, angebotId));
-      if (a?.id) return { id: a.id, aendern: true };
-      const { angebot: neu, vorhanden } = await ausHaben(() => habenClient().angebote.anlegen({ ...felder, externalSource: QUELLE, externalId: angebotId }));
-      // Gleich speichern, bevor ein weiterer Haben-Aufruf folgt
-      await tx.update(angebot).set({ habenAngebotId: neu.id }).where(eq(angebot.id, angebotId));
-      return { id: neu.id, aendern: vorhanden };
-    });
-    if (schritt.aendern) {
+      if (!a?.id) {
+        const { angebot: neu, vorhanden } = await ausHaben(() => habenClient().angebote.anlegen({ ...felder, externalSource: QUELLE, externalId: angebotId }));
+        // Gleich speichern; der PATCH für ein vorhandenes Angebot folgt erst nach dem Commit
+        await tx.update(angebot).set({ habenAngebotId: neu.id }).where(eq(angebot.id, angebotId));
+        return { id: neu.id, weiter: vorhanden };
+      }
+      const habenId = a.id;
       try {
-        await habenClient().angebote.aendern(schritt.id, felder);
+        await habenClient().angebote.aendern(habenId, felder);
+        return { id: habenId, weiter: false };
       } catch (error) {
-        if (versuch === 0 && error instanceof HabenApiError && error.status === 404) {
-          await db
-            .update(angebot)
-            .set({ habenAngebotId: null })
-            .where(and(eq(angebot.id, angebotId), eq(angebot.habenAngebotId, schritt.id)));
-          continue;
+        if (!neuAngelegt && error instanceof HabenApiError && error.status === 404) {
+          // In Haben gelöscht: die ID vergessen (Commit) und einmal neu anlegen
+          neuAngelegt = true;
+          await tx.update(angebot).set({ habenAngebotId: null }).where(eq(angebot.id, angebotId));
+          return { id: null, weiter: true };
         }
         throw alsEingabeFehler(error);
       }
-    }
-    const gelesen = await ausHaben(() => habenClient().angebote.lesen(schritt.id));
+    });
+    if (r.weiter || !r.id) continue;
+    const habenId = r.id;
+    const gelesen = await ausHaben(() => habenClient().angebote.lesen(habenId));
     if (!gelesen) throw new EingabeFehler("Den Entwurf gibt es in Haben nicht mehr. Lege ihn bitte neu an.");
     return gelesen;
   }
+  throw new EingabeFehler("Der Entwurf ließ sich in Haben nicht abgleichen. Versuch es bitte noch einmal.");
 }
 
 /** „Gültig bis“ ändern: in Betrieb gespeichert (für das Anlegen) und, wenn der Entwurf in Haben schon da ist, dort gleich mit */
@@ -156,13 +165,18 @@ export type HabenSeite = {
   fehlt: boolean;
   /** Betrieb wurde nach dem letzten Stand in Haben geändert (Rechner, Kunde, Einsatzort) */
   geaendert: boolean;
+  /** Festgeschrieben mit einem anderen Brutto als in Betrieb gerechnet: Haben ist maßgeblich */
+  warnung: string | null;
+  /** Für den Dialog „Festschreiben?“ (nur im Entwurf): veralteter Handpreis, geänderte Preise oder Anfahrtsregel */
+  hinweise: string[];
 };
 
 /** Der Entwurf in Haben zum Angebot: Positionen, Texte, Summen und gültig bis, genau wie Haben sie liefert. Haben-Fehler als Meldung. */
 export async function habenAngebotAnzeigen(db: Db, angebotId: string): Promise<HabenSeite> {
   pruefe(angebotsId, angebotId);
   const [kopf] = await db.select().from(angebot).where(eq(angebot.id, angebotId));
-  if (!kopf) throw new EingabeFehler("Das Angebot gibt es nicht");
+  const stand = await angebotStandVon(db, angebotId);
+  if (!kopf || !stand) throw new EingabeFehler("Das Angebot gibt es nicht");
   const seite: HabenSeite = {
     angebotId,
     status: kopf.status,
@@ -171,6 +185,8 @@ export async function habenAngebotAnzeigen(db: Db, angebotId: string): Promise<H
     habenFehler: null,
     fehlt: false,
     geaendert: false,
+    warnung: massgeblicheSumme({ ...kopf, betriebCent: stand.summeBruttoCent }).warnung,
+    hinweise: kopf.status === "entwurf" ? festschreibenHinweise(stand) : [],
   };
   const habenId = kopf.habenAngebotId;
   if (!habenId) return seite;

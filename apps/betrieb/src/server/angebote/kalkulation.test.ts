@@ -94,6 +94,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     expect(await sql()`select 1 from innen.kalkulation`).toHaveLength(0);
   });
 
+  it("Endpreis über 10 000 000 Cent: EingabeFehler, nichts gespeichert (kein int4-Überlauf)", async () => {
+    await sql()`update innen.leistung set grundpreis_cent = 100000 where id = ${wintergarten}`;
+    await expect(k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(99_990) })).rejects.toThrow(
+      "Der Preis ist zu hoch (höchstens 100.000 € je Leistung)",
+    );
+    expect(await sql()`select 1 from innen.kalkulation`).toHaveLength(0);
+  });
+
+  it("angebotEntwurfHolen: abgesagte Anfrage bekommt keinen neuen Entwurf, ein vorhandenes Angebot bleibt erreichbar", async () => {
+    const ABGESAGT = "33333333-3333-4333-8333-3333333333ab";
+    await sql()`insert into kunde.anfrage (id, kanal, name, ort, leistungen, status) values (${ABGESAGT}, 'telefon', 'Max', 'Miesbach', ${["solar"]}, 'abgesagt')`;
+    await expect(k.angebotEntwurfHolen(db, ABGESAGT)).rejects.toThrow("Die Anfrage ist abgesagt. Öffne sie wieder, um ein Angebot zu kalkulieren.");
+    expect(await sql()`select 1 from innen.angebot where anfrage_id = ${ABGESAGT}`).toHaveLength(0);
+    await sql()`update kunde.anfrage set status = 'abgesagt' where id = ${ANFRAGE}`;
+    expect((await k.angebotEntwurfHolen(db, ANFRAGE)).angebotId).toBe(angebotId);
+  });
+
   it("Review Focus 3: Regeln nach dem Speichern ändern, Endpreis bleibt, regelnGeaendert = true", async () => {
     await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100) });
     expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ regelnGeaendert: false, endpreisCent: 10_000 });

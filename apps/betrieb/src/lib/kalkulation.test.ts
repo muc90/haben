@@ -169,6 +169,15 @@ describe("rechnen: Fläche, Mindestpreis, Grenzen", () => {
     expect(e.endpreisCent).toBe(e.grundCent + e.zuschlaegeCent);
   });
 
+  it("Endpreis über 100.000 € (int4 der Spalte): Fehler statt Überlauf", () => {
+    const e = rechnen(flaeche(100_000, 0), { mengen: { menge: 99_990 }, zuschlaege: [] });
+    expect(e.endpreisCent).toBe(99_990 * 10_000);
+    expect(e.fehler).toEqual(["Der Preis ist zu hoch (höchstens 100.000 € je Leistung)"]);
+    const grenze = rechnen(flaeche(10_000, 0), { mengen: { menge: 10_000 }, zuschlaege: [] });
+    expect(grenze.endpreisCent).toBe(10_000_000);
+    expect(grenze.fehler).toEqual([]);
+  });
+
   it("Pauschale ohne Menge", () => {
     const r: Regeln = {
       leistung: {

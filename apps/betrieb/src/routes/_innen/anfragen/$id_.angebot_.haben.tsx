@@ -91,6 +91,11 @@ function HabenSeite() {
           {seite.habenFehler}
         </div>
       ) : null}
+      {seite.warnung ? (
+        <div className="banner banner-warn" role="status">
+          {seite.warnung}
+        </div>
+      ) : null}
       {seite.fehlt && aenderbar ? (
         <div className="banner banner-aktion" role="status">
           <span>Den Entwurf gibt es in Haben nicht mehr. Vielleicht wurde er dort gelöscht.</span>

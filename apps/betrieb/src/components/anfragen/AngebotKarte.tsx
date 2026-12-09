@@ -33,6 +33,11 @@ export function AngebotKarte({ anfrageId, angebot }: { anfrageId: string; angebo
           <dd className="num">{euroText(angebot.summeCent)}</dd>
         </div>
       </dl>
+      {angebot.warnung ? (
+        <div className="banner banner-warn" role="status">
+          {angebot.warnung}
+        </div>
+      ) : null}
       <div className="actions">
         {entwurf ? (
           <Link to="/anfragen/$id/angebot" params={{ id: anfrageId }} className="btn">

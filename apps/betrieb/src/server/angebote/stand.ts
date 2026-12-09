@@ -1,6 +1,6 @@
 import { asc, desc, eq } from "drizzle-orm";
-import { STEUERSATZ_KALKULATION, type UstZeile, ustEnthalten } from "../../lib/angebot-summe.ts";
-import { type Ergebnis, type Regeln, anfahrt as anfahrtBetrag, malZehntel } from "../../lib/kalkulation.ts";
+import { STEUERSATZ_KALKULATION, summeRechnen } from "../../lib/angebot-summe.ts";
+import { type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, angebotZeile, kalkulation, leistung, objekt } from "../db/schema.ts";
 import { pruefe } from "../einstellungen/schema.ts";
@@ -8,6 +8,7 @@ import { uuid } from "./eingabe.ts";
 import { wirksam } from "./kalkulation.ts";
 import { type AnfahrtRegel, anfahrtRegelLaden, regelnGleich, regelnLaden } from "./regeln.ts";
 
+/** Stand des Angebots zur Anfrage: der Entwurf, sonst das jüngste; null ohne Angebot */
 export async function angebotStand(db: Db, anfrageId: string) {
   const id = pruefe(uuid("Die Anfrage-ID ist ungültig"), anfrageId);
   const [kopf] = await db
@@ -17,9 +18,19 @@ export async function angebotStand(db: Db, anfrageId: string) {
     // Entwurf zuerst, sonst das jüngste
     .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
     .limit(1);
-  if (!kopf) return null;
+  return kopf ? standAus(db, kopf) : null;
+}
+
+/** Stand eines bestimmten Angebots; null, wenn es das Angebot nicht gibt */
+export async function angebotStandVon(db: Db, angebotId: string) {
+  const id = pruefe(uuid("Die Angebots-ID ist ungültig"), angebotId);
+  const [kopf] = await db.select().from(angebot).where(eq(angebot.id, id));
+  return kopf ? standAus(db, kopf) : null;
+}
+
+async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   const [[kunde], [obj], kalks, zeilen] = await Promise.all([
-    db.select().from(anfrage).where(eq(anfrage.id, id)),
+    db.select().from(anfrage).where(eq(anfrage.id, kopf.anfrageId)),
     kopf.objektId ? db.select().from(objekt).where(eq(objekt.id, kopf.objektId)) : Promise.resolve([]),
     db
       .select({ k: kalkulation, schluessel: leistung.schluessel, name: leistung.name, reihenfolge: leistung.reihenfolge })
@@ -56,12 +67,8 @@ export async function angebotStand(db: Db, anfrageId: string) {
   const gespeichert = kopf.anfahrtRegel as AnfahrtRegel | null;
   const anf = kopf.km === null || !gespeichert ? null : { km: kopf.km, ...anfahrtBetrag(gespeichert, kopf.km), steuersatz: STEUERSATZ_KALKULATION };
   const anfahrtGeaendert = istEntwurf && gespeichert !== null && !regelnGleich(gespeichert, await anfahrtRegelLaden(db));
-  const summen = new Map<number, number>();
-  const addiere = (satz: number, cent: number) => summen.set(satz, (summen.get(satz) ?? 0) + cent);
-  for (const k of kalkulationen) addiere(k.steuersatz, k.wirksamCent);
-  if (anf) addiere(anf.steuersatz, anf.betragCent);
-  for (const z of zeilen) if (z.art === "zusatz") addiere(z.steuersatz ?? STEUERSATZ_KALKULATION, malZehntel(z.mengeZehntel, z.preisCent));
-  const ust: UstZeile[] = [...summen].map(([steuersatz, bruttoCent]) => ({ steuersatz, bruttoCent, ustCent: ustEnthalten(bruttoCent, steuersatz) }));
+  // Dieselbe Rechnung wie im Browser (Rechner), damit die Summen nicht auseinanderlaufen
+  const { gesamtCent, ust } = summeRechnen({ leistungenCent: kalkulationen.map((k) => k.wirksamCent), anfahrtCent: anf?.betragCent ?? 0, zeilen });
   return {
     angebot: { ...kopf, anfahrtRegel: gespeichert },
     kunde: kunde ?? null,
@@ -71,7 +78,8 @@ export async function angebotStand(db: Db, anfrageId: string) {
     anfahrt: anf,
     /** Die Anfahrtsregel in den Einstellungen weicht vom Schnappschuss ab (nur im Entwurf) */
     anfahrtGeaendert,
-    summeBruttoCent: ust.reduce((s, u) => s + u.bruttoCent, 0),
+    /** Summe nach der Rechnung in Betrieb; ab dem Festschreiben gilt `angebot.habenBruttoCent` (massgeblicheSumme) */
+    summeBruttoCent: gesamtCent,
     ust,
     minutenGesamt: kalkulationen.reduce((s, k) => s + k.ergebnis.minuten, 0),
   };

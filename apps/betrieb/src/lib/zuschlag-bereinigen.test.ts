@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Regeln } from "./kalkulation.ts";
-import { regelHinweisZeigen, zuschlaegeBereinigen } from "./zuschlag-bereinigen.ts";
+import { bereinigteZumSpeichern, regelHinweisZeigen, zuschlaegeBereinigen } from "./zuschlag-bereinigen.ts";
 
 const regeln = (zuschlaege: Regeln["zuschlaege"], einheit: Regeln["leistung"]["eingabeEinheit"] = "typen"): Regeln => ({
   leistung: { schluessel: "fenster", eingabeEinheit: einheit, grundpreisCent: 0, mindestpreisCent: 0, minutenJe10Einheiten: 0, ruestzeitMinuten: 0 },
@@ -60,5 +60,16 @@ describe("regelHinweisZeigen", () => {
     expect(regelHinweisZeigen([{ server: { regelnGeaendert: true } }], false)).toBe(true);
     expect(regelHinweisZeigen([{ server: { regelnGeaendert: false } }, { server: null }], false)).toBe(false);
     expect(regelHinweisZeigen([], true)).toBe(true);
+  });
+});
+
+describe("bereinigteZumSpeichern", () => {
+  it("nur Leistungen, deren Eingabe beim Öffnen bereinigt wurde, werden gleich gespeichert", () => {
+    const posten = [
+      { leistung: { id: "a" }, hinweise: ["Der Zuschlag „Zweites Geschoss“ gibt es nicht mehr und wurde entfernt."] },
+      { leistung: { id: "b" } },
+      { leistung: { id: "c" }, hinweise: [] },
+    ];
+    expect(bereinigteZumSpeichern(posten)).toEqual(["a"]);
   });
 });

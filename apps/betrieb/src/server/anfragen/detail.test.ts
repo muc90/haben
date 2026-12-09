@@ -68,9 +68,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Seite der Anfrage", () => {
     const sql = testDb.sql("eigentuemer");
     expect((await detail.anfrageDetail(db, ID))?.angebot).toBeNull();
     await sql`insert into innen.angebot (anfrage_id) values (${ID})`;
-    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "entwurf", nummer: null, summeCent: 0 });
+    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "entwurf", nummer: null, summeCent: 0, warnung: null });
     await sql`update innen.angebot set status = 'festgeschrieben', haben_nummer = 'AN-1' where anfrage_id = ${ID}`;
-    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "festgeschrieben", nummer: "AN-1", summeCent: 0 });
+    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "festgeschrieben", nummer: "AN-1", summeCent: 0, warnung: null });
   });
 
   it("null für eine unbekannte Anfrage oder eine ID, die keine UUID ist", async () => {

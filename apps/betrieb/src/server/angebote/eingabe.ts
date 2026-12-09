@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HOECHSTPREIS_CENT } from "../../lib/kalkulation.ts";
 
 const ID = (meldung: string) => z.guid(meldung);
 const menge = z
@@ -10,7 +11,7 @@ const preis = z
   .number({ error: "Der Preis muss eine ganze Zahl von 0 bis 10 000 000 Cent sein" })
   .int("Der Preis muss eine ganze Zahl von 0 bis 10 000 000 Cent sein")
   .min(0, "Der Preis darf nicht negativ sein")
-  .max(10_000_000, "Der Preis ist zu hoch");
+  .max(HOECHSTPREIS_CENT, "Der Preis ist zu hoch");
 
 /** Nur die Eingabe des Inhabers; das Ergebnis rechnet der Server (zusätzliche Felder wie `endpreisCent` werden verworfen) */
 export const kalkulationEingabe = z.object({

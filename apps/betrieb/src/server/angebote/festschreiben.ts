@@ -22,16 +22,27 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const GEAENDERT = "Das Angebot wurde gerade geändert. Bitte prüfe es und schreibe es noch einmal fest.";
 
-/** Nummer, Datum (Zeitpunkt des Festschreibens laut Haben) und gültig bis aus Haben; setzt den Status. Die Zeile muss gesperrt sein. */
+/**
+ * Nummer, Datum (Zeitpunkt des Festschreibens laut Haben), gültig bis und Brutto aus Haben; setzt den Status. Die Zeile muss gesperrt
+ * sein. Haben ist verbindlich: Der Status wird immer übernommen, auch wenn Habens Brutto nicht zur Rechnung in Betrieb passt (etwa nach
+ * einer Wiederholung, wenn Betrieb inzwischen geändert wurde, oder wenn in Haben festgeschrieben wurde). Den Unterschied zeigt
+ * `massgeblicheSumme` überall, wo Betrieb die Summe zeigt, als Warnung; maßgeblich ist das Brutto aus Haben.
+ */
 async function uebernehmen(tx: Tx, angebotId: string, q: HabenAngebot): Promise<void> {
   if (!q.number) throw new EingabeFehler("Haben hat keine Angebotsnummer geliefert. Versuch es bitte noch einmal.");
   await tx
     .update(angebot)
-    .set({ status: "festgeschrieben", habenNummer: q.number, gueltigBis: q.validUntil, festgeschriebenAm: q.lockedAt ? new Date(q.lockedAt) : new Date() })
+    .set({
+      status: "festgeschrieben",
+      habenNummer: q.number,
+      gueltigBis: q.validUntil,
+      festgeschriebenAm: q.lockedAt ? new Date(q.lockedAt) : new Date(),
+      habenBruttoCent: q.gross,
+    })
     .where(eq(angebot.id, angebotId));
 }
 
-/** Schon in Haben festgeschrieben (Wiederholung nach einem Abbruch): übernimmt Nummer und Zeitpunkt aus Haben, nur solange Betrieb noch Entwurf ist */
+/** Schon in Haben festgeschrieben (Wiederholung nach einem Abbruch, oder in Haben selbst): übernimmt Nummer, Zeitpunkt und Brutto aus Haben, nur solange Betrieb noch Entwurf ist */
 async function festgeschriebenSpeichern(db: Db, angebotId: string, q: HabenAngebot): Promise<void> {
   await db.transaction(async (tx) => {
     const [a] = await tx.select({ status: angebot.status }).from(angebot).where(eq(angebot.id, angebotId)).for("update");
@@ -44,8 +55,9 @@ async function festgeschriebenSpeichern(db: Db, angebotId: string, q: HabenAngeb
  * Schreibt das Angebot in Haben fest (vergibt die Nummer) und übernimmt Nummer, Datum und gültig bis. Zuerst bekommt Haben den
  * letzten Stand (`entwurfInHaben`), dann folgt der Fork-Endpunkt, der wiederholbar ist. Bei einem Fehler (422 mit Hinweisen, Netz) bleibt
  * der Status `entwurf`; ein neuer Klick ist sicher. Hat Haben schon festgeschrieben, Betrieb aber nicht mehr speichern können, wird
- * Nummer und Zeitpunkt (lockedAt) ohne weiteren Aufruf übernommen. Ändert sich Betrieb zwischen dem Abgleich und dem Festschreiben,
- * bleibt es Entwurf und der Inhaber bekommt eine Meldung. Ein schon festgeschriebenes Angebot bleibt, wie es ist.
+ * Nummer, Zeitpunkt (lockedAt) und Brutto ohne weiteren Aufruf übernommen; passt das Brutto nicht zu Betrieb, gilt Haben (mit Warnung).
+ * Ändert sich Betrieb zwischen dem Abgleich und dem Festschreiben, bleibt es Entwurf und der Inhaber bekommt eine Meldung. Ein schon
+ * festgeschriebenes Angebot bleibt, wie es ist.
  */
 export async function festschreiben(db: Db, angebotId: string): Promise<void> {
   pruefe(angebotsId, angebotId);

@@ -6,6 +6,7 @@ import type { BetriebTestDb } from "../db/test-db.ts";
 import type { HabenAngebot, HabenArtikel, HabenClient, HabenKontakt } from "../haben/client.ts";
 import { setHabenClientForTests } from "../haben/client.ts";
 import { HabenApiError } from "../haben/fehler.ts";
+import { massgeblicheSumme } from "../../lib/festschreiben.ts";
 
 const ANFRAGE = "55555555-5555-4555-8555-555555555555";
 const K1 = "00000000-0000-4000-8000-000000000101";
@@ -47,6 +48,10 @@ type Fake = {
   waehrendFestschreiben: (() => void) | null;
   festschreibenFehler: (() => never) | null;
   lesenFehler: (() => never) | null;
+  /** Brutto, mit dem Haben festschreibt (wie `gross` in Haben) */
+  gross: number;
+  vorLesen: (() => Promise<unknown>) | null;
+  beimArtikel: (() => void) | null;
 };
 
 function fakeHaben(): Fake {
@@ -58,6 +63,9 @@ function fakeHaben(): Fake {
     waehrendFestschreiben: null,
     festschreibenFehler: null,
     lesenFehler: null,
+    gross: 0,
+    vorLesen: null,
+    beimArtikel: null,
   };
   const quote = (id: string): HabenAngebot =>
     ({
@@ -68,7 +76,7 @@ function fakeHaben(): Fake {
       lines: [],
       net: 0,
       tax: 0,
-      gross: 0,
+      gross: f.gross,
       issueDate: "2026-12-09",
       validUntil: "2027-01-08",
       lockedAt: f.final ? LOCKED : null,
@@ -76,7 +84,14 @@ function fakeHaben(): Fake {
     }) as unknown as HabenAngebot;
   f.client = {
     pruefen: async () => ({ ok: true }),
-    artikel: { liste: async () => [], lesen: async (id) => (id === ART ? ARTIKEL : null) },
+    artikel: {
+      liste: async () => [],
+      lesen: async (id) => {
+        f.aufrufe.push({ art: "artikel" });
+        f.beimArtikel?.();
+        return id === ART ? ARTIKEL : null;
+      },
+    },
     kontakte: { suchen: async () => [], lesen: async () => KONTAKT, anlegen: async () => KONTAKT },
     angebote: {
       anlegen: async () => {
@@ -91,6 +106,7 @@ function fakeHaben(): Fake {
       },
       lesen: async (id) => {
         f.aufrufe.push({ art: "lesen", id });
+        await f.vorLesen?.();
         f.lesenFehler?.();
         return quote(id);
       },
@@ -117,6 +133,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
   let testDb: BetriebTestDb;
   let db: Db;
   let f: typeof import("./festschreiben.ts");
+  let e: typeof import("./entwurf.ts");
+  let s: typeof import("./stand.ts");
+  let detail: typeof import("../anfragen/detail.ts");
   let kalk: typeof import("./kalkulation.ts");
   let eigentuemer: ReturnType<BetriebTestDb["sql"]>;
   let angebotId = "";
@@ -129,6 +148,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     eigentuemer = testDb.sql("eigentuemer");
     db = drizzle(testDb.sql("innen"), { schema }) as unknown as Db;
     f = await import("./festschreiben.ts");
+    e = await import("./entwurf.ts");
+    s = await import("./stand.ts");
+    detail = await import("../anfragen/detail.ts");
     kalk = await import("./kalkulation.ts");
   }, 60_000);
   afterAll(async () => {
@@ -167,11 +189,65 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
 
   it("festschreiben: aktualisiert den Entwurf, schreibt fest, speichert Status, Nummer, Datum und gültig bis", async () => {
     await f.festschreiben(db, angebotId);
-    expect(haben.aufrufe.map((a) => a.art)).toEqual(["anlegen", "lesen", "festschreiben"]);
+    expect(haben.aufrufe.map((a) => a.art)).toEqual(["artikel", "anlegen", "lesen", "festschreiben"]);
     const a = await zeile();
     expect(a).toMatchObject({ status: "festgeschrieben", haben_nummer: "AN-2026-0042", gueltig_bis: "2027-01-08", haben_angebot_id: Q1 });
     expect(a?.festgeschrieben_am).toBeInstanceOf(Date);
     expect(a?.festgeschrieben_am.toISOString()).toBe(LOCKED);
+  });
+
+  const summeBetrieb = async () => (await s.angebotStand(db, ANFRAGE))?.summeBruttoCent ?? -1;
+  const habenBrutto = async () => (await eigentuemer`select haben_brutto_cent from innen.angebot where id = ${angebotId}`)[0]?.haben_brutto_cent;
+
+  it("I1: gleiche Summe in Haben: Habens Brutto wird gespeichert, keine Warnung", async () => {
+    haben.gross = await summeBetrieb();
+    await f.festschreiben(db, angebotId);
+    expect(await habenBrutto()).toBe(haben.gross);
+    const stand = await s.angebotStand(db, ANFRAGE);
+    expect(stand?.angebot.habenBruttoCent).toBe(haben.gross);
+    expect(stand && massgeblicheSumme({ ...stand.angebot, betriebCent: stand.summeBruttoCent })).toEqual({ cent: haben.gross, warnung: null });
+  });
+
+  it("I1: Haben schreibt mit einer anderen Summe fest: Haben gilt, Status übernommen, Karte und Haben-Seite zeigen Habens Summe mit Warnung", async () => {
+    const betrieb = await summeBetrieb();
+    haben.gross = betrieb + 123;
+    await f.festschreiben(db, angebotId);
+    expect(await zeile()).toMatchObject({ status: "festgeschrieben", haben_nummer: "AN-2026-0042" });
+    expect(await habenBrutto()).toBe(betrieb + 123);
+    const warnung = massgeblicheSumme({ status: "festgeschrieben", habenBruttoCent: betrieb + 123, betriebCent: betrieb }).warnung;
+    expect(warnung).toMatch(/^In Haben mit .* festgeschrieben, Betrieb hatte .*\. Maßgeblich ist das Angebot in Haben\.$/);
+    expect((await detail.anfrageDetail(db, ANFRAGE))?.angebot).toMatchObject({ status: "festgeschrieben", summeCent: betrieb + 123, warnung });
+    expect(await e.habenSeite(db, ANFRAGE)).toMatchObject({ status: "festgeschrieben", warnung });
+  });
+
+  it("I1: Wiederholung, nachdem Haben festgeschrieben hat und Betrieb inzwischen geändert wurde: Haben gilt, Warnung statt stiller Abweichung", async () => {
+    await eigentuemer`update innen.angebot set haben_angebot_id = ${Q1} where id = ${angebotId}`;
+    haben.gross = await summeBetrieb();
+    await eigentuemer`update innen.anfahrt set inklusive_km = 20, pauschale_cent = 1000, cent_je_km_darueber = 100`;
+    await kalk.angebotKmSetzen(db, angebotId, 99);
+    haben.final = true;
+    await f.festschreiben(db, angebotId);
+    expect(await zeile()).toMatchObject({ status: "festgeschrieben", haben_nummer: "AN-2026-0042", km: 99 });
+    expect(await habenBrutto()).toBe(haben.gross);
+    const stand = await s.angebotStand(db, ANFRAGE);
+    expect(stand?.summeBruttoCent).not.toBe(haben.gross);
+    expect(stand && massgeblicheSumme({ ...stand.angebot, betriebCent: stand.summeBruttoCent })).toMatchObject({
+      cent: haben.gross,
+      warnung: expect.any(String),
+    });
+  });
+
+  it("I1: der PATCH wird unter der Sperre gebaut und gesendet; eine Änderung währenddessen wartet und kommt erst danach an", async () => {
+    await e.entwurfInHaben(db, angebotId);
+    haben.aufrufe.length = 0;
+    let spaeter: Promise<unknown> = Promise.resolve();
+    haben.beimArtikel = () => {
+      haben.beimArtikel = null;
+      spaeter = kalk.angebotKmSetzen(db, angebotId, 55).then(() => haben.aufrufe.push({ art: "km gesetzt" }));
+    };
+    await e.entwurfInHaben(db, angebotId);
+    await spaeter;
+    expect(haben.aufrufe.map((a) => a.art)).toEqual(["artikel", "aendern", "lesen", "km gesetzt"]);
   });
 
   it("erneut festschreiben ist harmlos und ruft Haben nicht noch einmal", async () => {
@@ -214,14 +290,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     await eigentuemer`update innen.angebot set status = 'entwurf', haben_nummer = null, festgeschrieben_am = null where id = ${angebotId}`;
     haben.final = false;
     haben.aufrufe.length = 0;
+    // Die Änderung wartet auf die Sperre des Abgleichs und kommt vor dem Festschreiben an
+    let spaeter: Promise<void> = Promise.resolve();
     haben.nachAendern = async () => {
-      await kalk.angebotKmSetzen(db, angebotId, 99);
+      spaeter = kalk.angebotKmSetzen(db, angebotId, 99);
     };
+    haben.vorLesen = () => spaeter;
     await expect(f.festschreiben(db, angebotId)).rejects.toThrow("Das Angebot wurde gerade geändert. Bitte prüfe es und schreibe es noch einmal fest.");
     expect(zaehle(haben, "festschreiben")).toBe(0);
     expect(await zeile()).toMatchObject({ status: "entwurf", haben_nummer: null, km: 99 });
     // Ein neuer Versuch gleicht neu ab und klappt
     haben.nachAendern = null;
+    haben.vorLesen = null;
     await f.festschreiben(db, angebotId);
     expect((await zeile())?.status).toBe("festgeschrieben");
   });

@@ -36,3 +36,5 @@
   .haben-knoepfe .btn, .haben-gueltig .btn, .haben-leer .actions .btn { flex: 1 1 100%; min-height: 44px; }
   .haben-gueltig { flex-wrap: wrap; }
 }
+.haben-erst { margin: 0; }
+.haben-hinweise { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }

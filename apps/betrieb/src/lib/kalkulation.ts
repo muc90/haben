@@ -201,6 +201,9 @@ function zuschlagBetrag(
   return { text: `${z.name}: einmalig`, betragCent: z.wert };
 }
 
+/** Höchster Endpreis je Leistung in Cent (wie das Überschreiben von Hand) */
+export const HOECHSTPREIS_CENT = 10_000_000;
+
 export function rechnen(regeln: Regeln, eingabe: Eingabe): Ergebnis {
   const fehler: string[] = [];
   const { leistung } = regeln;
@@ -235,6 +238,8 @@ export function rechnen(regeln: Regeln, eingabe: Eingabe): Ergebnis {
   const mindestGegriffen = vorMindestCent < leistung.mindestpreisCent;
   const endpreisCent = mindestGegriffen ? leistung.mindestpreisCent : vorMindestCent;
   if (mindestGegriffen) schritte.push({ text: "Mindestpreis angewendet", betragCent: leistung.mindestpreisCent });
+  // Die Spalte endpreis_cent ist int4; dieselbe Grenze wie für einen von Hand gesetzten Preis
+  if (endpreisCent > HOECHSTPREIS_CENT) fehler.push("Der Preis ist zu hoch (höchstens 100.000 € je Leistung)");
 
   const minuten = leistung.ruestzeitMinuten + Math.round(posten.reduce((s, p) => s + p.minuten, 0) / 100);
   return { schritte, grundCent, zuschlaegeCent, vorMindestCent, endpreisCent, mindestGegriffen, minuten, umfangText: umfang(regeln, posten), fehler };
