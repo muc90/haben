@@ -194,6 +194,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       ).toContain("kalkulation_angebot_leistung");
     });
 
+    it("Objekt braucht Straße, PLZ und Ort", async () => {
+      const sql = testDb.sql("innen");
+      const kontakt = "00000000-0000-4000-8000-0000000000b1";
+      expect(await fehler(sql`insert into innen.objekt (haben_kontakt_id, plz, ort) values (${kontakt}, '83734', 'Hausham')`)).toContain("strasse");
+      expect(await fehler(sql`insert into innen.objekt (haben_kontakt_id, strasse, ort) values (${kontakt}, 'Weg 1', 'Hausham')`)).toContain("plz");
+      await sql`insert into innen.objekt (haben_kontakt_id, strasse, plz, ort) values (${kontakt}, 'Weg 1', '83734', 'Hausham')`;
+      await sql`delete from innen.objekt`;
+    });
+
     it("Anfrage löschen löscht Angebote, Kalkulation und Zeilen", async () => {
       const sql = testDb.sql("innen");
       await sql`delete from kunde.anfrage where id = ${anfrageId}`;

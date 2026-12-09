@@ -308,8 +308,8 @@ export const objekt = innen.table(
     id: uuid("id").primaryKey().defaultRandom(),
     habenKontaktId: uuid("haben_kontakt_id").notNull(),
     bezeichnung: text("bezeichnung"),
-    strasse: text("strasse"),
-    plz: text("plz"),
+    strasse: text("strasse").notNull(),
+    plz: text("plz").notNull(),
     ort: text("ort").notNull(),
     /** Tor, Hund, Wasser, Parken */
     hinweise: text("hinweise"),
