@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/index.ts";
 import { planung } from "../db/schema-plan.ts";
@@ -24,11 +25,9 @@ export type PlanungEingabe = z.infer<typeof planungEingabe>;
 
 /** Die Vorgaben stehen in der Migration; fehlt die Zeile doch, gelten die Spaltenvorgaben */
 export async function planungLaden(db: Db): Promise<PlanungEingabe> {
-  const [zeile] = await db.select().from(planung);
-  if (!zeile) {
-    await db.insert(planung).values({ id: 1 }).onConflictDoNothing();
-    return planungLaden(db);
-  }
+  await db.insert(planung).values({ id: 1 }).onConflictDoNothing();
+  const [zeile] = await db.select().from(planung).where(eq(planung.id, 1));
+  if (!zeile) throw new Error("Die Einstellungen der Planung fehlen");
   const { id: _id, ...werte } = zeile;
   return werte;
 }

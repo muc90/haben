@@ -118,7 +118,7 @@ export const tagstatus = innen.table(
   "tagstatus",
   {
     datum: date("datum").primaryKey(),
-    fallsAus: boolean("faellt_aus").notNull().default(false),
+    faelltAus: boolean("faellt_aus").notNull().default(false),
     vormittag: text("vormittag").$type<"auto" | "voll" | "offen">().notNull().default("auto"),
     nachmittag: text("nachmittag").$type<"auto" | "voll" | "offen">().notNull().default("auto"),
     mittagGeloescht: boolean("mittag_geloescht").notNull().default(false),

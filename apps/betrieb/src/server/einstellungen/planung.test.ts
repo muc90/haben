@@ -90,7 +90,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen der Planung", () 
         "",
       );
       expect(await fehler(sql`insert into innen.planeintrag (art, datum, dauer_minuten, titel) values ('quatsch', '2027-03-01', 60, 'x')`)).toContain(
-        "planeintrag_art",
+        'constraint "planeintrag_art"',
       );
       expect(await fehler(sql`insert into innen.planeintrag (art, datum, dauer_minuten, titel) values ('blockiert', '2027-03-01', 0, 'x')`)).toContain(
         "planeintrag_dauer",
