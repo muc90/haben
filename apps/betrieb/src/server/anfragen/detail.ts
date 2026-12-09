@@ -6,6 +6,7 @@ import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
+import { angebotStand } from "../angebote/stand.ts";
 import { type LinkStand, linkStandAus } from "./eingang.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,7 +59,7 @@ export type AnfrageDetail = {
   /** Die letzten Foto-Link-Mails (art = foto_link) */
   mails: MailZeile[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
-  angebot: { status: string } | null;
+  angebot: { status: string; nummer: string | null; summeCent: number } | null;
 };
 
 /**
@@ -88,7 +89,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
       .orderBy(desc(mailVersand.erstelltAm))
       .limit(LETZTE_MAILS),
     db
-      .select({ status: angebot.status })
+      .select({ id: angebot.id, status: angebot.status, nummer: angebot.habenNummer })
       .from(angebot)
       .where(eq(angebot.anfrageId, id))
       .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
@@ -151,7 +152,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
         }
       : null,
     mails,
-    angebot: ang ?? null,
+    angebot: ang ? { status: ang.status, nummer: ang.nummer, summeCent: (await angebotStand(db, id))?.summeBruttoCent ?? 0 } : null,
   };
 }
 

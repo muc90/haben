@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type KalkulationSpeichernEingabe, type ZeileEingabe, kalkulationSpeichernEingabe, kmEingabe, zeileEingabe } from "../angebote/eingabe.ts";
 import { angebotEntwurfHolen, angebotKmSetzen, kalkulationEntfernen, kalkulationSpeichern, zeileLoeschen, zeileSpeichern } from "../angebote/kalkulation.ts";
 import { entwurfInHaben, gueltigBisSetzen, habenSeite } from "../angebote/entwurf.ts";
+import { festschreiben, neuesAngebotDaraus } from "../angebote/festschreiben.ts";
 import { kundeAnlegen, kundeLoesen, kundeSeite, kundeSuchen, kundeWaehlen, objektAnlegen, objektWaehlen } from "../angebote/kunde.ts";
 import { rechnerRegelnLaden } from "../angebote/regeln.ts";
 import { angebotStand } from "../angebote/stand.ts";
@@ -127,3 +128,15 @@ export const gueltigBisSetzenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(z.object({ angebotId: id, datum: z.string().max(20) }))
   .handler(async ({ data }) => gueltigBisSetzen(db, data.angebotId, data.datum));
+
+/** Schreibt das Angebot in Haben fest (vergibt die Nummer); wiederholbar, bei einem Fehler bleibt es Entwurf */
+export const festschreibenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => festschreiben(db, data));
+
+/** Neuer Entwurf mit kopierter Kalkulation; das festgeschriebene Angebot gilt danach als ersetzt */
+export const neuesAngebotDarausFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => neuesAngebotDaraus(db, data));

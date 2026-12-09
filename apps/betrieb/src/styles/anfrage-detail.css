@@ -19,7 +19,7 @@
   .anfrage-detail { display: flex; flex-direction: column; align-items: stretch; }
   .anfrage-haupt, .anfrage-seite { display: contents; }
   .anfrage-kontakt { order: 1; }
-  .anfrage-link { order: 2; }
+  .anfrage-link, .anfrage-angebot-karte { order: 2; }
   .anfrage-angaben { order: 3; }
   .anfrage-fotos { order: 4; }
   .anfrage-nachricht { order: 5; }

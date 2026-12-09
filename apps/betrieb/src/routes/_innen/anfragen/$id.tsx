@@ -1,5 +1,6 @@
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { AngebotKarte } from "../../../components/anfragen/AngebotKarte.tsx";
 import { Angaben } from "../../../components/anfragen/Angaben.tsx";
 import { FotoGalerie, type UploadErgebnis } from "../../../components/anfragen/FotoGalerie.tsx";
 import { FotoLinkKarte, type NeuerLink } from "../../../components/anfragen/FotoLinkKarte.tsx";
@@ -167,6 +168,7 @@ function AnfrageSeite() {
         <div className="anfrage-seite">
           <Kontakt anfrage={a} />
           <FotoLinkKarte anfrage={a} neu={neu} busy={busy} onSenden={linkSenden} onSperren={sperren} />
+          {a.angebot ? <AngebotKarte anfrageId={a.id} angebot={a.angebot} /> : null}
           {nachricht ? (
             <section className="card anfrage-nachricht" aria-labelledby="nachricht-titel">
               <h2 id="nachricht-titel">Wunschzeitraum und Nachricht</h2>

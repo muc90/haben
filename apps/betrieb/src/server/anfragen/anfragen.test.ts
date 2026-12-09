@@ -127,6 +127,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen im Innenteil", () => {
       expect(gruppen.at(-1)?.anfragen.map((a) => a.id)).toEqual([ids.archiv]);
     });
 
+    it("Angebotsstand: Entwurf in „Angebot in Arbeit“, festgeschrieben in „Angebot festgeschrieben, noch nicht versendet“, beide nach „Bereit zur Kalkulation“", async () => {
+      const ids = await vorbereiten();
+      const sql = testDb.sql("eigentuemer");
+      const gelesen = new Date(Date.now() - tag);
+      const arbeit = crypto.randomUUID();
+      const fertig = crypto.randomUUID();
+      const ersetzt = crypto.randomUUID();
+      for (const [id, name] of [
+        [arbeit, "Arbeit"],
+        [fertig, "Fertig"],
+        [ersetzt, "Ersetzt"],
+      ] as const)
+        await sql`insert into kunde.anfrage (id, kanal, status, name, ort, leistungen, gelesen_am) values (${id}, 'website', 'offen', ${name}, 'Bonn', ${["fenster"]}, ${gelesen})`;
+      await sql`insert into innen.angebot (anfrage_id) values (${arbeit})`;
+      await sql`insert into innen.angebot (anfrage_id, status) values (${fertig}, 'festgeschrieben')`;
+      // Alt festgeschrieben und ersetzt, dazu ein neuer Entwurf: zählt als in Arbeit
+      await sql`insert into innen.angebot (anfrage_id, status, erstellt_am) values (${ersetzt}, 'ersetzt', now() - interval '1 hour')`;
+      await sql`insert into innen.angebot (anfrage_id) values (${ersetzt})`;
+      // Eine Anfrage mit Fotos, aber schon mit Angebot, steht nicht mehr unter „Bereit zur Kalkulation“
+      await sql`insert into innen.angebot (anfrage_id) values (${ids.fotosDa})`;
+      const { gruppen } = await eingang.eingangLaden(db);
+      expect(gruppen.map((g) => [g.schluessel, g.titel, g.anfragen.map((a) => a.id).sort()])).toEqual([
+        ["neu", "Neu", [ids.neu]],
+        ["wartet_auf_fotos", "Wartet auf Fotos", [ids.wartet]],
+        ["angebot_entwurf", "Angebot in Arbeit", [arbeit, ersetzt, ids.fotosDa].sort()],
+        ["angebot_fertig", "Angebot festgeschrieben, noch nicht versendet", [fertig]],
+        ["ohne_fotos", "Ohne Fotos", [ids.ohne]],
+        ["besichtigung", "Besichtigung", [ids.besichtigung]],
+      ]);
+    });
+
     it("lässt leere Gruppen weg", async () => {
       expect((await eingang.eingangLaden(db)).gruppen).toEqual([]);
     });

@@ -1,4 +1,4 @@
-import { Link, createFileRoute, notFound, useRouter } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { HabenAngebot } from "../../../components/angebot/HabenAngebot.tsx";
 import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
@@ -38,7 +38,9 @@ function HabenSeite() {
   const { anfrage, seite } = Route.useLoaderData();
   const router = useRouter();
   const { busy, meldung, run } = useAktion();
+  const navigate = useNavigate();
   const onGeaendert = () => router.invalidate();
+  const onErsetzt = () => navigate({ to: "/anfragen/$id/angebot", params: { id: anfrage.id } });
   const anlegen = (erfolg: string) =>
     void run(async () => {
       await entwurfInHabenFn({ data: seite?.angebotId ?? "" });
@@ -103,7 +105,7 @@ function HabenSeite() {
         </div>
       ) : null}
       {a ? (
-        <HabenAngebot a={a} seite={seite} busy={busy} run={run} onGeaendert={onGeaendert} />
+        <HabenAngebot a={a} seite={seite} busy={busy} run={run} onGeaendert={onGeaendert} onErsetzt={onErsetzt} />
       ) : seite.habenFehler || seite.fehlt ? null : (
         <section className="card haben-leer">
           <h2>Noch kein Entwurf in Haben</h2>

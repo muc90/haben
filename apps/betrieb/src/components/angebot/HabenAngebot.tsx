@@ -2,7 +2,8 @@ import { useId, useState } from "react";
 import { formatDatum } from "../../lib/datum.ts";
 import { arbeitskostenMarke, euroText, type HabenAnsicht, type HabenPosition } from "../../lib/haben-angebot.ts";
 import type { HabenSeite } from "../../server/angebote/entwurf.ts";
-import { entwurfInHabenFn, gueltigBisSetzenFn } from "../../server/functions/angebote.ts";
+import { entwurfInHabenFn, festschreibenFn, gueltigBisSetzenFn, neuesAngebotDarausFn } from "../../server/functions/angebote.ts";
+import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
 
 type Props = {
@@ -10,6 +11,8 @@ type Props = {
   busy: boolean;
   run: (arbeit: () => Promise<unknown>, erfolg?: string) => Promise<boolean>;
   onGeaendert: () => Promise<unknown>;
+  /** Nach „Neues Angebot daraus“: weiter zum Rechner mit dem neuen Entwurf */
+  onErsetzt: () => Promise<unknown>;
 };
 
 /** Menge und Einzelpreis nur, wenn es nicht genau eine Pauschale ist */
@@ -127,12 +130,16 @@ function Summen({ a }: { a: HabenAnsicht }) {
   );
 }
 
-/** Karte rechts (am Handy unten): Nummer oder „Entwurf“, gültig bis, „In Haben ansehen“, „Entwurf aktualisieren“ */
+/** Karte rechts (am Handy unten): Nummer oder „Entwurf“, gültig bis, „Festschreiben“, danach „PDF ansehen“ und „Neues Angebot daraus“ */
 function AngebotKarte(props: Props & { a: HabenAnsicht }) {
   const { a, seite } = props;
   const titelId = useId();
   const [datum, setDatum] = useState(a.gueltigBis);
   const aenderbar = seite.status === "entwurf" && a.entwurf;
+  // Auch wenn Haben schon festgeschrieben hat und Betrieb es noch nicht weiß: Festschreiben übernimmt dann Nummer und Datum
+  const festschreibbar = seite.status === "entwurf";
+  const festgeschrieben = seite.status === "festgeschrieben";
+  const [frage, setFrage] = useState<"fest" | "neu" | null>(null);
   return (
     <section className="card haben-karte" aria-labelledby={titelId}>
       <h2 id={titelId}>{a.nummer ? `Angebot ${a.nummer}` : "Entwurf"}</h2>
@@ -171,7 +178,7 @@ function AngebotKarte(props: Props & { a: HabenAnsicht }) {
         {aenderbar ? (
           <button
             type="button"
-            className={seite.geaendert ? "btn btn-primary" : "btn"}
+            className={seite.geaendert || !festschreibbar ? "btn btn-primary" : "btn"}
             disabled={props.busy}
             onClick={() =>
               void props.run(async () => {
@@ -183,10 +190,56 @@ function AngebotKarte(props: Props & { a: HabenAnsicht }) {
             Entwurf aktualisieren
           </button>
         ) : null}
+        {festschreibbar ? (
+          <button type="button" className={seite.geaendert ? "btn" : "btn btn-primary"} disabled={props.busy} onClick={() => setFrage("fest")}>
+            Festschreiben
+          </button>
+        ) : null}
+        {festgeschrieben ? (
+          <a className="btn btn-primary" href={`/dateien/angebote/${seite.angebotId}/pdf`} target="_blank" rel="noopener noreferrer">
+            PDF ansehen
+          </a>
+        ) : null}
         <a className="btn" href={a.url} target="_blank" rel="noopener noreferrer">
           In Haben ansehen
         </a>
+        {festgeschrieben ? (
+          <button type="button" className="btn" disabled={props.busy} onClick={() => setFrage("neu")}>
+            Neues Angebot daraus
+          </button>
+        ) : null}
       </div>
+      <ConfirmDialog
+        open={frage === "fest"}
+        title="Angebot festschreiben?"
+        confirmLabel="Festschreiben"
+        onConfirm={() =>
+          void props.run(async () => {
+            await festschreibenFn({ data: seite.angebotId });
+            await props.onGeaendert();
+          }, "Das Angebot ist festgeschrieben.")
+        }
+        onClose={() => setFrage(null)}
+      >
+        <p>Danach kann das Angebot nicht mehr geändert werden. Es bekommt eine Nummer in Haben.</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={frage === "neu"}
+        title="Neues Angebot aus diesem Angebot anlegen?"
+        confirmLabel="Neues Angebot anlegen"
+        onConfirm={() =>
+          void props.run(async () => {
+            await neuesAngebotDarausFn({ data: seite.angebotId });
+            await props.onErsetzt();
+          }, "Der neue Entwurf ist angelegt.")
+        }
+        onClose={() => setFrage(null)}
+      >
+        <p>
+          Du bekommst eine Kopie mit allen Mengen, Preisen und Zeilen als neuen Entwurf. Dieses Angebot gilt in Betrieb danach als ersetzt. In Haben bleibt es
+          unverändert.
+        </p>
+      </ConfirmDialog>
     </section>
   );
 }
