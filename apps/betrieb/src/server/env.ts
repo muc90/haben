@@ -19,6 +19,8 @@ export type BetriebEnv =
       mailAbsender?: string;
       /** Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos */
       mailInhaber?: string;
+      /** openrouteservice für Orte und Fahrzeiten; ohne Schlüssel schätzt Betrieb aus der Luftlinie */
+      orsApiKey?: string;
     }
   | {
       teil: "kunde";
@@ -108,6 +110,7 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     if (raw.HABEN_API_TOKEN !== undefined) throw new Error("Der Kundenteil darf kein HABEN_API_TOKEN haben");
     if (raw.BETRIEB_AUTH_SECRET !== undefined) throw new Error("Der Kundenteil darf kein BETRIEB_AUTH_SECRET haben");
     // Auch kein SMTP-Zugang: Mails verschickt nur der Innenteil
+    if (raw.ORS_API_KEY !== undefined) throw new Error("Der Kundenteil darf keinen ORS_API_KEY haben");
     if (SMTP_NAMEN.some((name) => raw[name] !== undefined)) throw new Error("Der Kundenteil darf keinen SMTP-Zugang haben");
     const formularHerkunft = raw.BETRIEB_FORMULAR_HERKUNFT === undefined ? undefined : herkunft(raw, "BETRIEB_FORMULAR_HERKUNFT");
     const turnstileSecret = formularHerkunft === undefined ? raw.BETRIEB_TURNSTILE_SECRET : pflicht(raw, "BETRIEB_TURNSTILE_SECRET");
@@ -132,6 +135,7 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     smtp,
     mailAbsender: raw.BETRIEB_MAIL_ABSENDER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_ABSENDER", true),
     mailInhaber: raw.BETRIEB_MAIL_INHABER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_INHABER", false),
+    orsApiKey: raw.ORS_API_KEY,
   };
 }
 

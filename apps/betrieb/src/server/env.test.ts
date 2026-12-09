@@ -21,6 +21,13 @@ const kunde = {
 const ABSENDER = { BETRIEB_MAIL_ABSENDER: "Tectovia <info@tectovia.de>" };
 
 describe("parseEnv", () => {
+  it("ORS_API_KEY ist im Innenteil optional und im Kundenteil verboten", () => {
+    expect(parseEnv(innen)).toMatchObject({ orsApiKey: undefined });
+    expect(parseEnv({ ...innen, ORS_API_KEY: "k" })).toMatchObject({ orsApiKey: "k" });
+    expect(parseEnv({ ...innen, ORS_API_KEY: "" })).toMatchObject({ orsApiKey: undefined });
+    expect(() => parseEnv({ ...kunde, ORS_API_KEY: "k" })).toThrow("ORS_API_KEY");
+  });
+
   it("liest den Innenteil mit allen Pflichtwerten", () => {
     const env = parseEnv(innen);
     expect(env).toMatchObject({ teil: "innen", databaseUrl: innen.BETRIEB_DATABASE_URL, habenApiToken: "haben_token", setupCode: undefined });

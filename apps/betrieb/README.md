@@ -182,11 +182,12 @@ Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_ve
 | `BETRIEB_SMTP_BENUTZER`, `BETRIEB_SMTP_PASSWORT` | nur innen, optional | Zugangsdaten, nur zusammen |
 | `BETRIEB_MAIL_ABSENDER` | nur innen, Pflicht mit `BETRIEB_SMTP_HOST` | Absender, z. B. `Tectovia <info@tectovia.de>` |
 | `BETRIEB_MAIL_INHABER` | nur innen, optional | Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos |
+| `ORS_API_KEY` | nur innen, optional | Schlüssel für openrouteservice (Orte, Fahrzeiten, km-Vorschlag der Plantafel); ohne ihn oder bei Ausfall schätzt Betrieb aus der Luftlinie (× 1,3 bei 50 km/h, „geschätzt“). Die Adressen der Kunden gehen dabei an openrouteservice. Geschätzte Fahrten werden nicht gespeichert |
 | `BETRIEB_FORMULAR_HERKUNFT` | nur kunde, optional | Erlaubte Origin des Website-Formulars (z. B. `https://tectovia.de`, ohne Pfad); ohne Angabe ist `/api/kunde/anfrage` aus (404) |
 | `BETRIEB_TURNSTILE_SECRET` | nur kunde | Cloudflare-Turnstile-Secret; Pflicht, sobald `BETRIEB_FORMULAR_HERKUNFT` gesetzt ist |
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
-Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
+Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET`, `ORS_API_KEY` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
 deutschen Meldung ab. **Keine `.env` im Kundenteil.** `apps/betrieb/.env` (Geheimnisse des Innenteils) darf der Kundenteil nie laden. In der Entwicklung
 verhindern das drei Dinge: Der Dienst `betrieb-kunde` legt in `compose.override.yml` eine leere Datei (`tectovia/leere.env`) über
 die `.env` (Nitro lädt sie im Dev-Server selbst), `bunfig.toml` schaltet Buns Laden von `.env` ab, und `bun run start` ruft
