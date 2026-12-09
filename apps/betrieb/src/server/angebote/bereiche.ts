@@ -64,6 +64,7 @@ export async function bereichAendern(db: Db, bereichId: string, daten: { name?: 
   await imEntwurf(db, angebotId, async (tx) => {
     const b = await bereichLesen(tx, bereichId, angebotId);
     if (werte.ebene !== undefined && b.art !== "geschoss") throw new EingabeFehler("Nur Geschosse haben eine Ebene");
+    if (werte.name === undefined && werte.ebene === undefined) throw new EingabeFehler("Es gibt nichts zu ändern");
     await tx.update(angebotBereich).set(werte).where(eq(angebotBereich.id, bereichId));
     return { wert: undefined, leistungen: await leistungenIn(tx, [bereichId]) };
   });

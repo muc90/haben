@@ -45,8 +45,8 @@ async function bereinigenSpeichern(tx: Tx, b: ReturnType<typeof bereinigung>): P
 
 /**
  * Rechnet die genannten Leistungen (und alle, die die Bereinigung berührt) mit den aktuellen Regeln und Höhen neu und speichert je
- * Leistung Schnappschuss `{ ...regeln, hoehen }`, Ergebnis und Endpreis. Ein Festpreis von Hand bleibt stehen. Ohne gerechnete Position
- * mit Menge entfällt die Kalkulation (keine Zeile im Angebot).
+ * Leistung Schnappschuss `{ ...regeln, hoehen }`, Ergebnis und Endpreis. Ein Festpreis von Hand bleibt stehen. Ohne Position entfällt die
+ * Kalkulation; nur mit Menge 0 bleibt sie (im Stand `leer`, zählt nicht zur Summe).
  */
 export async function neuRechnen(tx: Tx, angebotId: string, leistungIds: Iterable<string>): Promise<void> {
   const db = tx as unknown as Db;
@@ -58,8 +58,8 @@ export async function neuRechnen(tx: Tx, angebotId: string, leistungIds: Iterabl
     const l = leistungen.find((x) => x.id === id);
     if (!l) continue;
     const ergebnis = rechnenLeistung(l.regeln, daten.bereiche, daten.positionen, hoehen);
-    const belegt = ergebnis.positionen.some((e) => (daten.positionen.find((p) => p.id === e.positionId)?.mengeZehntel ?? 0) > 0);
-    if (!belegt) {
+    // Die Zeile bleibt, solange die Leistung eine Position hat (auch mit Menge 0), damit ein Festpreis von Hand stehen bleibt
+    if (!daten.positionen.some((p) => p.leistungId === id)) {
       await tx.delete(kalkulation).where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, id)));
       continue;
     }

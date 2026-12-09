@@ -108,6 +108,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     expect((await import("./stand.ts").then((s) => s.angebotStand(u.db, ANFRAGE)))?.kalkulationen).toEqual([]);
   });
 
+  it("Menge 1 → 0 → 1 behält den Festpreis von Hand; eine Leistung nur mit Menge 0 zählt nicht zur Summe", async () => {
+    const { bausteinEinfuegen, positionAendern } = await p();
+    const { festpreisSetzen } = await import("./neuberechnung.ts");
+    const { angebotStand } = await import("./stand.ts");
+    await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
+    const s = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+    await festpreisSetzen(u.db, u.angebotId, u.solar, 700);
+    await positionAendern(u.db, s.positionId, { mengeZehntel: 0 });
+    let stand = await angebotStand(u.db, ANFRAGE);
+    const solar = () => stand?.kalkulationen.find((k) => k.leistungSchluessel === "solar");
+    expect(solar()).toMatchObject({ leer: true, ueberschriebenCent: 700, endpreisCent: 0 });
+    expect(stand?.kalkulationen.find((k) => k.leistungSchluessel === "fenster")?.leer).toBe(false);
+    expect(stand?.summeBruttoCent).toBe(800);
+    expect(stand?.ust).toEqual([{ steuersatz: 1900, bruttoCent: 800, ustCent: 128 }]);
+    await positionAendern(u.db, s.positionId, { mengeZehntel: 10 });
+    stand = await angebotStand(u.db, ANFRAGE);
+    expect(solar()).toMatchObject({ leer: false, ueberschriebenCent: 700, wirksamCent: 700, endpreisCent: 500, ueberschriebenVeraltet: false });
+    expect(stand?.summeBruttoCent).toBe(1500);
+  });
+
   it("Review Focus 1: Verschmutzung am EG wirkt auf Fenster, Solar ohne diesen Zuschlag bleibt leer, kein Fehler", async () => {
     const { bausteinEinfuegen, positionZuschlag, positionAus } = await p();
     const fenster = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });

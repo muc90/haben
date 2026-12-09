@@ -92,6 +92,8 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       ueberschriebenVonCent: k.ueberschriebenVonCent,
       ueberschriebenVeraltet: k.ueberschriebenCent !== null && k.endpreisCent !== k.ueberschriebenVonCent,
       wirksamCent: wirksam(k),
+      /** Alle Positionen der Leistung haben Menge 0: zählt nicht zur Summe und gibt keine Zeile im Angebot (der Festpreis von Hand bleibt gespeichert) */
+      leer: neu && !daten.positionen.some((p) => p.leistungId === k.leistungId && p.mengeZehntel > 0),
       steuersatz: STEUERSATZ_KALKULATION,
       /** Preise oder Höhen haben sich seit der Berechnung geändert: „Neu rechnen?“ */
       regelnGeaendert: istEntwurf && aktuell !== undefined && !regelnGleich(k.regeln, neu ? { ...aktuell, hoehen } : aktuell),
@@ -102,7 +104,11 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   const anf = kopf.km === null || !gespeichert ? null : { km: kopf.km, ...anfahrtBetrag(gespeichert, kopf.km), steuersatz: STEUERSATZ_KALKULATION };
   const anfahrtGeaendert = istEntwurf && gespeichert !== null && !regelnGleich(gespeichert, await anfahrtRegelLaden(db));
   // Dieselbe Rechnung wie im Browser (Rechner), damit die Summen nicht auseinanderlaufen
-  const { gesamtCent, ust } = summeRechnen({ leistungenCent: kalkulationen.map((k) => k.wirksamCent), anfahrtCent: anf?.betragCent ?? 0, zeilen });
+  const { gesamtCent, ust } = summeRechnen({
+    leistungenCent: kalkulationen.filter((k) => !k.leer).map((k) => k.wirksamCent),
+    anfahrtCent: anf?.betragCent ?? 0,
+    zeilen,
+  });
   return {
     angebot: { ...kopf, anfahrtRegel: gespeichert },
     kunde: kunde ?? null,

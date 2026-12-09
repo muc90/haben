@@ -42,6 +42,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
     const dach = (await bereiche()).find((x) => x.art === "dach")?.id as string;
     await expect(bereichAendern(u.db, dach, { ebene: "og1" })).rejects.toThrow("Nur Geschosse haben eine Ebene");
     await expect(bereichAendern(u.db, crypto.randomUUID(), { name: "x" })).rejects.toThrow("Den Bereich gibt es nicht");
+    await expect(bereichAendern(u.db, u.eg, {})).rejects.toThrow("Es gibt nichts zu ändern");
   });
 
   it("bereichVerschieben: tauscht mit dem Nachbarn, am Rand passiert nichts; die Reihenfolge gilt im Umfangstext", async () => {
