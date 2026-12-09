@@ -85,6 +85,13 @@
       "when": 1796766355383,
       "tag": "0011_rechte_angabe",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796808554131,
+      "tag": "0012_grundpreis",
+      "breakpoints": true
     }
   ]
 }

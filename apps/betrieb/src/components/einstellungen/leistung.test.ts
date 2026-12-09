@@ -4,9 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Zuschlag } from "../../server/einstellungen/leistungen.ts";
 import type { HabenArtikel } from "../../server/haben/client.ts";
+import { PREISE_BRUTTO, preisEinheitText } from "../../lib/katalog.ts";
 import { MitEinheit, EuroFeld, ZahlFeld } from "./felder.tsx";
 import { LeistungKopf } from "./LeistungKopf.tsx";
-import { ArtikelFakten, PreisKarte } from "./PreisKarte.tsx";
+import { PreisKarte } from "./PreisKarte.tsx";
 import { wertText } from "./zuschlag-format.ts";
 import { Gruppe, ZuschlagZeile } from "./zuschlag-zeilen.tsx";
 
@@ -37,7 +38,7 @@ describe("Kopf der Leistung", () => {
   });
 });
 
-describe("Karte Preis aus Haben", () => {
+describe("Karte Text und Steuer aus Haben", () => {
   const karte = (extra: object = {}) =>
     html(
       createElement(PreisKarte, {
@@ -51,19 +52,22 @@ describe("Karte Preis aus Haben", () => {
       }),
     );
 
-  it("zeigt Grundpreis, Umsatzsteuer und § 35a nur zum Lesen", () => {
+  it("zeigt Bezeichnung, Steuersatz und § 35a, aber keinen Preis", () => {
     const h = karte();
-    expect(h).toContain("4,50 € / m² netto");
+    expect(h).toContain("Text und Steuer aus Haben");
+    expect(h).toContain("Fensterreinigung");
     expect(h).toContain("19 %");
-    expect(h).toContain("§ 35a");
-    expect(html(createElement(ArtikelFakten, { artikel: { ...artikel, arbeitskosten: false } }))).not.toContain("§ 35a");
+    expect(h).toContain("Arbeitskosten (§ 35a)");
+    expect(h).toContain(">ja<");
+    expect(h).not.toContain("Grundpreis");
+    expect(h).not.toContain("4,50");
+    expect(h).not.toContain("Haken „Arbeitskosten“ setzen");
   });
 
-  it("zeigt bei Leistungen mit Typen den Hinweis statt des Grundpreises", () => {
-    const h = karte({ nachTypen: true });
-    expect(h).toContain("Für Text und Steuersatz im Angebot; die Preise kommen aus den Typen.");
-    expect(h).not.toContain("Grundpreis");
-    expect(h).toContain("19 %");
+  it("zeigt bei arbeitskosten: false „nein“ und den Hinweis", () => {
+    const h = karte({ gewaehlt: { ...artikel, arbeitskosten: false } });
+    expect(h).toContain(">nein<");
+    expect(h).toContain("In Haben beim Artikel den Haken ‚Arbeitskosten‘ setzen, damit der Kunde die Reinigung nach § 35a absetzen kann.");
   });
 
   it.each([
@@ -77,6 +81,16 @@ describe("Karte Preis aus Haben", () => {
     expect(h).toContain('class="banner banner-danger"');
     expect(h).not.toContain("<select");
   });
+});
+
+describe("Preis-Einheit", () => {
+  it("nennt die Einheit zum Grundpreis", () => {
+    expect(preisEinheitText("m2")).toBe("€ je m²");
+    expect(preisEinheitText("modul")).toBe("€ je Modul");
+    expect(preisEinheitText("meter")).toBe("€ je Meter");
+    expect(preisEinheitText("pauschale")).toBe("€ pauschal");
+  });
+  it("sagt, dass Preise brutto sind", () => expect(PREISE_BRUTTO).toBe(true));
 });
 
 describe("Felder mit Einheit", () => {

@@ -37,7 +37,7 @@ function Uebersicht() {
         ) : null}
         {aktiv === "leistungen" ? (
           <>
-            {preisGrund ? <Meldung art="fehler">{`${habenMeldung(preisGrund)} Die Grundpreise lassen sich gerade nicht anzeigen.`}</Meldung> : null}
+            {preisGrund ? <Meldung art="fehler">{`${habenMeldung(preisGrund)} Die Artikel lassen sich gerade nicht anzeigen.`}</Meldung> : null}
             <LeistungenTabelle leistungen={leistungen} verweis={RouterVerweis} />
           </>
         ) : null}

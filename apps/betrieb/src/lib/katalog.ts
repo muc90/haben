@@ -19,6 +19,25 @@ export function leistungenKurz(schluessel: readonly string[]): string {
     .join(", ");
 }
 
+/** Alle Preise in Betrieb sind Bruttopreise (inkl. 19 % USt) */
+export const PREISE_BRUTTO = true;
+
+/** Einheit hinter dem Grundpreis: „€ je m²“, „€ je Modul“, „€ je Meter“, „€ pauschal“ */
+export function preisEinheitText(einheit: string): string {
+  switch (einheit) {
+    case "m2":
+      return "€ je m²";
+    case "modul":
+      return "€ je Modul";
+    case "meter":
+      return "€ je Meter";
+    case "pauschale":
+      return "€ pauschal";
+    default:
+      return "€ je Typ";
+  }
+}
+
 export type TypEinheit = "stueck" | "m2";
 
 export const FENSTERTYPEN: readonly { schluessel: string; name: string; einheit: TypEinheit; hinweis?: string }[] = [

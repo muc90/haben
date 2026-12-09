@@ -179,7 +179,7 @@ export const passkey = innen.table(
   (t) => [index("passkey_user_id_idx").on(t.userId), index("passkey_credential_id_idx").on(t.credentialID)],
 );
 
-// Einstellungen (Innenteil): Beträge in Cent, Prozente in Basispunkten (1 % = 100). Den Grundpreis liefert der Haben-Artikel, er steht hier nicht.
+// Einstellungen (Innenteil): Beträge in Cent, Prozente in Basispunkten (1 % = 100). Alle Preise stehen in Betrieb und sind brutto (inkl. USt); der Haben-Artikel liefert nur Text, Steuersatz und § 35a.
 
 export const leistung = innen.table(
   "leistung",
@@ -187,9 +187,11 @@ export const leistung = innen.table(
     id: uuid("id").primaryKey().defaultRandom(),
     schluessel: text("schluessel").notNull().unique(),
     name: text("name").notNull(),
-    /** Artikel in Haben (Grundpreis = unitPrice); null, solange keiner gewählt ist */
+    /** Artikel in Haben (nur Bezeichnung, Steuersatz, § 35a; nie der Preis); null, solange keiner gewählt ist */
     habenArtikelId: uuid("haben_artikel_id"),
     eingabeEinheit: text("eingabe_einheit").notNull(),
+    /** Brutto-Grundpreis je Eingabeeinheit in Cent; bei Leistungen mit Typen immer 0 (die Preise stehen in den Typen) */
+    grundpreisCent: integer("grundpreis_cent").notNull().default(0),
     mindestpreisCent: integer("mindestpreis_cent").notNull().default(0),
     minutenJe10Einheiten: integer("minuten_je_10_einheiten").notNull().default(0),
     ruestzeitMinuten: integer("ruestzeit_minuten").notNull().default(0),
@@ -200,7 +202,10 @@ export const leistung = innen.table(
   },
   (t) => [
     check("leistung_einheit", sql`${t.eingabeEinheit} in ('m2', 'modul', 'meter', 'pauschale', 'typen')`),
-    check("leistung_nicht_negativ", sql`${t.mindestpreisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0 and ${t.ruestzeitMinuten} >= 0`),
+    check(
+      "leistung_nicht_negativ",
+      sql`${t.grundpreisCent} >= 0 and ${t.mindestpreisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0 and ${t.ruestzeitMinuten} >= 0`,
+    ),
     check("leistung_erinnerung", sql`${t.erinnerungMonate} is null or ${t.erinnerungMonate} > 0`),
   ],
 );

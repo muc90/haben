@@ -1,10 +1,11 @@
 import { centZuEuro } from "../../lib/geld.ts";
+import { preisEinheitText } from "../../lib/katalog.ts";
 import { EinfacherVerweis, type VerweisKomponente } from "../verweis.tsx";
 import type { LeistungMitArtikel } from "../../server/einstellungen/leistungen.ts";
 
 export type TabellenLeistung = Pick<
   LeistungMitArtikel,
-  "id" | "schluessel" | "name" | "aktiv" | "artikel" | "habenArtikelId" | "mindestpreisCent" | "minutenJe10Einheiten" | "erinnerungMonate"
+  "id" | "schluessel" | "name" | "aktiv" | "artikel" | "habenArtikelId" | "grundpreisCent" | "mindestpreisCent" | "minutenJe10Einheiten" | "erinnerungMonate"
 > & { eingabeEinheit?: string; typen?: { preisCent: number; aktiv: boolean }[] };
 
 const nachTypen = (l: TabellenLeistung) => l.eingabeEinheit === "typen";
@@ -15,15 +16,14 @@ function artikelName(l: TabellenLeistung): string {
   return l.habenArtikelId ? "Fehlt in Haben" : "–";
 }
 
-/** „4,50 €/m²“; „–“ ohne Artikel oder wenn Haben den Preis nicht liefert (der Grund steht einmal über der Tabelle, nicht in der Zahlenspalte) */
+/** „4,50 € je m²“ aus Betrieb; bei Typen die Spanne der Typpreise oder „nach Typen“ */
 export function grundpreisText(l: TabellenLeistung): string {
   if (nachTypen(l)) {
     // Spanne der gesetzten Preise (ab 1 Cent) der aktiven Typen; ohne Preise „nach Typen“
     const preise = (l.typen ?? []).filter((t) => t.aktiv && t.preisCent > 0).map((t) => t.preisCent);
     return preise.length > 0 ? `${centZuEuro(Math.min(...preise))}–${centZuEuro(Math.max(...preise))} € je Typ` : "nach Typen";
   }
-  if (typeof l.artikel === "object" && l.artikel) return `${centZuEuro(l.artikel.unitPrice)} €/${l.artikel.unit}`;
-  return "–";
+  return `${centZuEuro(l.grundpreisCent)} ${preisEinheitText(l.eingabeEinheit ?? "")}`;
 }
 
 /** Leistungen als Tabelle; unter 900 px stehen die Zeilen gestapelt (Name oben, Angaben darunter, CSS `.tabelle`) */

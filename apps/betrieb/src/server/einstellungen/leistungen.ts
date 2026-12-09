@@ -20,7 +20,7 @@ async function artikelZu(leistung: Leistung): Promise<LeistungMitArtikel["artike
   }
 }
 
-/** Alle Leistungen in Reihenfolge, mit Zuschlägen und dem Artikel aus Haben (der Grundpreis steht nur dort) */
+/** Alle Leistungen in Reihenfolge, mit Zuschlägen und dem Artikel aus Haben (nur für Text und Steuer) */
 export async function leistungenLaden(): Promise<LeistungMitArtikel[]> {
   const [leistungen, zuschlaege, typen] = await Promise.all([
     db.select().from(schema.leistung).orderBy(asc(schema.leistung.reihenfolge)),
@@ -58,6 +58,8 @@ export async function leistungSpeichern(schluessel: string, eingabe: LeistungEin
   const werte = pruefe(leistungEingabe, eingabe);
   const leistung = await leistungMitSchluessel(schluessel);
   const { habenArtikelId, ...rest } = werte;
+  // Bei Leistungen mit Typen stehen die Preise in den Typen
+  if (leistung.eingabeEinheit === "typen") rest.grundpreisCent = 0;
   if (habenArtikelId && habenArtikelId !== leistung.habenArtikelId) await artikelPruefen(habenArtikelId);
   await db
     .update(schema.leistung)
