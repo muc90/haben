@@ -85,7 +85,7 @@ Software für Fensterputzer und Außendienst (Jobber, Squeegee) und sollen **ein
 | Wie kommt die Anfrage herein? | Kurzer Erstkontakt, danach ein **persönlicher Foto-Link** mit geführtem Hochladen | Ein großes Formular mit allen Fotos: Wer per Telefon oder WhatsApp kommt, schickt Fotos weiter ungeordnet. |
 | Transport von der Website | **Direkt** an Betrieb, dazu eine Benachrichtigung an den Inhaber | Über ein E-Mail-Postfach (wie in der alten App): mehr Zwischenstationen, fehleranfälliges Auslesen, Größengrenzen für Fotos. |
 | Preis für den Kunden | **Ein Festpreis pro Leistung** mit Umfangsangabe; die Berechnung bleibt intern | Aufgeschlüsselte Zuschläge auf dem Angebot. |
-| Wo liegt der Preis? | Leistung als **Artikel in Haben**; Zuschläge und Rechenregeln in Betrieb | Alles in Haben: Haben kennt nur einen festen Preis pro Artikel. |
+| Wo liegt der Preis? | **Alle Preise in Betrieb** (Grundpreis, Fenstertypen, Zuschläge, Mindestpreis, Anfahrt), alle **brutto** inkl. USt; der Haben-Artikel liefert nur Bezeichnung, Beschreibung, Steuersatz und den Haken „Arbeitskosten“ (§ 35a) *(Entscheidung des Inhabers vom 09.12.2026)* | Grundpreis im Haben-Artikel, Regeln in Betrieb: zwei Orte für Preise. Alles in Haben: Haben kennt nur einen festen Preis pro Artikel. Netto-Preise: krumme Endpreise für Privatkunden. |
 | Festschreiben | **Angebote aus Betrieb** (Fork-Erweiterung), **Rechnungen in Haben** (ein Klick, letzte Kontrolle vor dem endgültigen Beleg) | Alles in Haben: zwei Klicks pro Auftrag. Rechnungen auch aus Betrieb: bräuchte zusätzlich eine Entwurfsvorschau über die API, doppelter Pflegeaufwand im Fork; später möglich. |
 | Angebotsstatus „angenommen“ | Betrieb setzt ihn in Haben bei der Online-Annahme (Fork-Erweiterung) | Nur in Betrieb führen: Haben zeigt angenommene Angebote als „offen“. |
 | Teilleistung nicht erbracht | Der Inhaber zieht sie bei Klick 2 in Haben von Hand ab; Betrieb zeigt dabei den Hinweis | Immer voller Preis; automatische Minus-Zeile. |
@@ -100,14 +100,14 @@ Software für Fensterputzer und Außendienst (Jobber, Squeegee) und sollen **ein
 
 | Begriff | Bedeutung | Liegt in |
 |---|---|---|
-| **Leistung** | Eine der fünf Leistungsarten: Bezeichnung, Beschreibungstext, Einheit, Grundpreis, Steuersatz, Vorgabe für § 35a EStG | Haben (Artikelkatalog) |
-| **Preisregeln** | Pro Leistung: Eingabegrößen (z. B. m², Anzahl Module, Meter Rinne, bei Fenstern Stück je Fenstertyp), Zuschläge (Höhe, Verschmutzung, Erschwernis, Erstreinigung) als % oder €, Mindestpreis; dazu Anfahrtspauschale ab 20 km | Betrieb (Einstellungen) |
+| **Leistung** | Eine der fünf Leistungsarten. Bezeichnung, Beschreibungstext, Steuersatz und Vorgabe für § 35a EStG (Haken „Arbeitskosten“) kommen aus dem Artikel in Haben; Eingabeeinheit und Preise stehen in Betrieb | Haben (Artikel) und Betrieb (Preise) |
+| **Preisregeln** | Pro Leistung: Grundpreis je Eingabeeinheit bzw. Preis je Fenstertyp, Eingabegrößen (z. B. m², Anzahl Module, Meter Rinne, bei Fenstern Stück je Fenstertyp), Zuschläge (Höhe, Verschmutzung, Erschwernis, Erstreinigung) als % oder €, auch nur auf eine Teilmenge, Mindestpreis, Zeitschätzung; dazu Anfahrtspauschale ab 20 km. Alle Beträge brutto inkl. USt | Betrieb (Einstellungen) |
 | **Kunde** | Kontakt mit Name, Rechnungsadresse, E-Mail, Telefon, Kundennummer | Haben (Kontakte). Betrieb speichert nur die ID. |
 | **Interessent** | Kontaktdaten aus einer Anfrage, solange es noch keinen Kunden in Haben gibt | Betrieb |
 | **Objekt** | Einsatzort eines Kunden: Adresse, Zugang und Hinweise (Tor, Hund, Wasser, Parken), Fotos | Betrieb |
 | **Anfrage** | Erstkontakt: Kanal (Website, Telefon, WhatsApp, E-Mail, manuell), gewünschte Leistungen, Ort, Wunschzeitraum, Nachricht; Status | Betrieb |
 | **Foto-Link** | Persönliche Seite zum geführten Hochladen der Fotos zu einer Anfrage | Betrieb |
-| **Kalkulation** | Interne Berechnung pro Leistung: Eingaben, angewendete Zuschläge, Ergebnis. Bleibt nach dem Angebot gespeichert. | Betrieb |
+| **Kalkulation** | Interne Berechnung pro Leistung: Eingaben, angewendete Zuschläge, Ergebnis, ein Schnappschuss der verwendeten Preise und ein von Hand überschriebener Endpreis. Bleibt nach dem Angebot gespeichert; spätere Preisänderungen ändern sie nicht. | Betrieb |
 | **Angebot** | Das Dokument mit Nummer und PDF | Haben |
 | **Angebotsversand** | Link zur Annahmeseite, Terminvorschläge, Stand (verschickt, angenommen, abgelaufen) und Annahme-Nachweis | Betrieb |
 | **Auftrag** | Angenommene Arbeit an einem Objekt. Art: **Einzelauftrag** oder **Dauerauftrag** (Rhythmus, Spielraum, Preis pro Reinigung). Ein Einzelauftrag kann **mehrere Einsätze** haben (z. B. Abbruch wegen Regen, mehrere Objekte an verschiedenen Tagen, Nachbesserung). Abgerechnet wird er einmal, wenn alle Einsätze abgeschlossen sind; eine Nachbesserung erzeugt keine Rechnung. *(Entscheidung des Bauenden)* | Betrieb |
@@ -158,6 +158,13 @@ Software für Fensterputzer und Außendienst (Jobber, Squeegee) und sollen **ein
    „nicht möglich“ markieren.
 7. „Angebot senden“: Betrieb holt das PDF aus Haben und schickt dem Kunden eine E-Mail mit dem PDF und dem Link zur
    Annahmeseite. Schritte 5 und 7 können ein Knopf sein („Festschreiben und senden“), mit einer Sicherheitsabfrage.
+
+**Umsetzung (Stand 09.12.2026):** Phase 4 baut die Schritte 1 bis 5. Die Schritte 6 und 7 (Terminvorschläge und
+Versand) kommen in Phase 5 zusammen mit der Annahmeseite, weil die Mail deren Link braucht. Preise im Rechner und im
+Angebot sind brutto (`priceMode: brutto` in Haben). Eine Zeile je Leistung („Pauschale“) mit dem Umfang in der
+Beschreibung; dazu bei Bedarf eine Zeile „Anfahrt“ (Arbeitskosten), freie Zusatzzeilen mit eigenem Haken
+„Arbeitskosten“ (z. B. Material) und optionale Positionen. Ein Objekt je Angebot; mehrere Objekte später. Die
+Entfernung für die Anfahrt trägt der Inhaber in km ein.
 
 ### 6.3 Online-Annahme und Termin
 Die Annahmeseite zeigt das Angebot und das PDF, die optionalen Positionen zum Ankreuzen, AGB, die Belehrung zum
@@ -370,9 +377,10 @@ Die Technik hat der Inhaber dem Bauenden überlassen. Folgende Entscheidungen ha
   Transaktion. Test mit gleichzeitigen Anfragen.
 - **Website:** siehe Abschnitt 10c (Übergang). Zum Go-live wird das Formular in `tectovia-website` auf den
   Erstkontakt verkürzt und schickt direkt an einen öffentlichen Endpunkt von Betrieb (Herkunftsprüfung, Turnstile-Prüfung in Betrieb, Begrenzung der
-  Anfragen). Danach leitet die Website den Besucher auf die Foto-Seite seiner neuen Anfrage weiter. Die Ab-Preise holt
-  die Website wie bisher beim Bauen, künftig aus Betrieb statt aus der alten App. **Ab-Preis = Mindestpreis der
-  Leistung.** *(Entscheidungen des Bauenden)*
+  Anfragen). Danach leitet die Website den Besucher auf die Foto-Seite seiner neuen Anfrage weiter. Ob und wie die
+  Website Preise zeigt, ist **offen**: Die Preisanzeige auf der Website ist ein unveröffentlichter Entwurf, die Beträge
+  dort sind Platzhalter. Der Inhaber entscheidet das vor dem Go-live (siehe Abschnitt 13). Falls Preise gezeigt werden,
+  kommen sie beim Bauen der Website aus Betrieb (brutto).
 
 ## 10a. Erweiterungen im Haben-Fork
 
@@ -464,3 +472,8 @@ Regeln, damit Updates aus dem Original-Projekt möglich bleiben:
 - ~~Ob `POST /rechnungen` eine Lieferanschrift annimmt~~: ja, `deliveryAddress` (API-Doku).
 - ~~Ob Anhänge an Rechnungsentwürfen aus einem Angebot möglich sind~~: ja, geprüft am 08.12.2026 durch `tectovia-vertrag.test.ts`. Der Ausweichweg in 6.7 wird nicht gebraucht.
 - Konkrete Grundpreise und Zuschläge: Das entscheidet der Inhaber vor dem Start; Betrieb braucht nur die Regeln.
+- Ob und wie die Website Preise zeigt (z. B. „ab … je Einheit“, Mindestauftrag): Die heutige Anzeige ist ein Entwurf
+  mit Platzhaltern. Entscheidet der Inhaber vor dem Go-live.
+- Ob der ganze Preis einer Reinigung als Arbeitskosten nach § 35a gilt oder ein Materialanteil abzuziehen ist (vor
+  allem bei Stein mit Imprägnierung): klärt der Inhaber mit dem Steuerberater. Betrieb kann Material als eigene Zeile
+  ohne Arbeitskosten führen.
