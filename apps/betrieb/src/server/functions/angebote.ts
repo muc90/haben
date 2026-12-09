@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { type KalkulationSpeichernEingabe, type ZeileEingabe, kalkulationSpeichernEingabe, kmEingabe, zeileEingabe } from "../angebote/eingabe.ts";
 import { angebotEntwurfHolen, angebotKmSetzen, kalkulationEntfernen, kalkulationSpeichern, zeileLoeschen, zeileSpeichern } from "../angebote/kalkulation.ts";
+import { entwurfInHaben, gueltigBisSetzen, habenSeite } from "../angebote/entwurf.ts";
 import { kundeAnlegen, kundeLoesen, kundeSeite, kundeSuchen, kundeWaehlen, objektAnlegen, objektWaehlen } from "../angebote/kunde.ts";
 import { rechnerRegelnLaden } from "../angebote/regeln.ts";
 import { angebotStand } from "../angebote/stand.ts";
@@ -109,3 +110,20 @@ export const objektWaehlenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(z.object({ angebotId: id, objektId: id.nullable() }))
   .handler(async ({ data }) => objektWaehlen(db, data.angebotId, data.objektId));
+
+/** Seite „Angebot in Haben“: der Entwurf, wie Haben ihn liefert (Haben-Fehler als Meldung im Ergebnis) */
+export const habenSeiteFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => habenSeite(db, data));
+
+/** Legt den Entwurf in Haben an oder aktualisiert ihn (wiederholbar, ein Angebot je externer Referenz) */
+export const entwurfInHabenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => ({ habenAngebotId: (await entwurfInHaben(db, data)).id }));
+
+export const gueltigBisSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ angebotId: id, datum: z.string().max(20) }))
+  .handler(async ({ data }) => gueltigBisSetzen(db, data.angebotId, data.datum));

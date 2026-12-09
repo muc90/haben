@@ -101,7 +101,7 @@
 @media (min-width: 480px) { .kunde-plz-ort { grid-template-columns: 7rem minmax(0, 1fr); } }
 @media (max-width: 899px) {
   .kunde-raster { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .kunde-raster .actions .btn, .kunde-suche .btn, .kunde-treffer .btn { min-height: 44px; }
+  .kunde-raster .actions .btn, .kunde-suche .btn, .kunde-treffer .btn, .main:has(.kunde-raster) .page-head .actions .btn { min-height: 44px; }
   .kunde-raster .actions .btn { flex: 1 1 100%; }
   .kunde-suche { flex-direction: column; align-items: stretch; }
   .kunde-suche .btn { margin-top: 0; }

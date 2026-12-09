@@ -27,6 +27,7 @@ import { Route as InnenAnfragenIdAngebotRouteImport } from './routes/_innen/anfr
 import { Route as InnenEinstellungenLeistungenSchluesselRouteImport } from './routes/_innen/einstellungen/leistungen.$schluessel'
 import { Route as ApiKundeFotosTokenRouteImport } from './routes/api/kunde/fotos/$token'
 import { Route as DateienAnfragenIdFotosRouteImport } from './routes/dateien/anfragen/$id.fotos'
+import { Route as InnenAnfragenIdAngebotHabenRouteImport } from './routes/_innen/anfragen/$id_.angebot_.haben'
 import { Route as InnenAnfragenIdAngebotKundeRouteImport } from './routes/_innen/anfragen/$id_.angebot_.kunde'
 import { Route as ApiKundeFotosTokenAbschickenRouteImport } from './routes/api/kunde/fotos/$token.abschicken'
 import { Route as ApiKundeFotosTokenAngabenRouteImport } from './routes/api/kunde/fotos/$token.angaben'
@@ -124,6 +125,12 @@ const DateienAnfragenIdFotosRoute = DateienAnfragenIdFotosRouteImport.update({
   path: '/dateien/anfragen/$id/fotos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InnenAnfragenIdAngebotHabenRoute =
+  InnenAnfragenIdAngebotHabenRouteImport.update({
+    id: '/anfragen/$id_/angebot_/haben',
+    path: '/anfragen/$id/angebot/haben',
+    getParentRoute: () => InnenRoute,
+  } as any)
 const InnenAnfragenIdAngebotKundeRoute =
   InnenAnfragenIdAngebotKundeRouteImport.update({
     id: '/anfragen/$id_/angebot_/kunde',
@@ -178,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
   '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
+  '/anfragen/$id/angebot/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/anfragen/$id/angebot/kunde': typeof InnenAnfragenIdAngebotKundeRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
   '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
@@ -203,6 +211,7 @@ export interface FileRoutesByTo {
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
   '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
+  '/anfragen/$id/angebot/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/anfragen/$id/angebot/kunde': typeof InnenAnfragenIdAngebotKundeRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
   '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
@@ -230,6 +239,7 @@ export interface FileRoutesById {
   '/_innen/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
   '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
+  '/_innen/anfragen/$id_/angebot_/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/_innen/anfragen/$id_/angebot_/kunde': typeof InnenAnfragenIdAngebotKundeRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
   '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/einstellungen/leistungen/$schluessel'
     | '/api/kunde/fotos/$token'
     | '/dateien/anfragen/$id/fotos'
+    | '/anfragen/$id/angebot/haben'
     | '/anfragen/$id/angebot/kunde'
     | '/api/kunde/fotos/$token/abschicken'
     | '/api/kunde/fotos/$token/angaben'
@@ -282,6 +293,7 @@ export interface FileRouteTypes {
     | '/einstellungen/leistungen/$schluessel'
     | '/api/kunde/fotos/$token'
     | '/dateien/anfragen/$id/fotos'
+    | '/anfragen/$id/angebot/haben'
     | '/anfragen/$id/angebot/kunde'
     | '/api/kunde/fotos/$token/abschicken'
     | '/api/kunde/fotos/$token/angaben'
@@ -308,6 +320,7 @@ export interface FileRouteTypes {
     | '/_innen/einstellungen/leistungen/$schluessel'
     | '/api/kunde/fotos/$token'
     | '/dateien/anfragen/$id/fotos'
+    | '/_innen/anfragen/$id_/angebot_/haben'
     | '/_innen/anfragen/$id_/angebot_/kunde'
     | '/api/kunde/fotos/$token/abschicken'
     | '/api/kunde/fotos/$token/angaben'
@@ -458,6 +471,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DateienAnfragenIdFotosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_innen/anfragen/$id_/angebot_/haben': {
+      id: '/_innen/anfragen/$id_/angebot_/haben'
+      path: '/anfragen/$id/angebot/haben'
+      fullPath: '/anfragen/$id/angebot/haben'
+      preLoaderRoute: typeof InnenAnfragenIdAngebotHabenRouteImport
+      parentRoute: typeof InnenRoute
+    }
     '/_innen/anfragen/$id_/angebot_/kunde': {
       id: '/_innen/anfragen/$id_/angebot_/kunde'
       path: '/anfragen/$id/angebot/kunde'
@@ -511,6 +531,7 @@ interface InnenRouteChildren {
   InnenEinstellungenIndexRoute: typeof InnenEinstellungenIndexRoute
   InnenAnfragenIdAngebotRoute: typeof InnenAnfragenIdAngebotRoute
   InnenEinstellungenLeistungenSchluesselRoute: typeof InnenEinstellungenLeistungenSchluesselRoute
+  InnenAnfragenIdAngebotHabenRoute: typeof InnenAnfragenIdAngebotHabenRoute
   InnenAnfragenIdAngebotKundeRoute: typeof InnenAnfragenIdAngebotKundeRoute
 }
 
@@ -523,6 +544,7 @@ const InnenRouteChildren: InnenRouteChildren = {
   InnenAnfragenIdAngebotRoute: InnenAnfragenIdAngebotRoute,
   InnenEinstellungenLeistungenSchluesselRoute:
     InnenEinstellungenLeistungenSchluesselRoute,
+  InnenAnfragenIdAngebotHabenRoute: InnenAnfragenIdAngebotHabenRoute,
   InnenAnfragenIdAngebotKundeRoute: InnenAnfragenIdAngebotKundeRoute,
 }
 

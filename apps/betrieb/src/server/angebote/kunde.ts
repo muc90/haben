@@ -45,11 +45,14 @@ export const objektEingabe = z.object({
 });
 export type ObjektEingabe = z.input<typeof objektEingabe>;
 
-/** Meldung für den Inhaber: der Grund aus `grundAus`/`habenMeldung`, bei einer Ablehnung die Hinweise von Haben als Liste darunter */
-export function habenFehlerText(error: unknown): string {
+/**
+ * Meldung für den Inhaber: der Grund aus `grundAus`/`habenMeldung`, bei einer Ablehnung die Hinweise von Haben als Liste darunter.
+ * `recht` nennt das Recht, das dem Schlüssel bei 403 fehlt.
+ */
+export function habenFehlerText(error: unknown, recht = "Kontakte schreiben"): string {
   const grund = grundAus(error);
   if (grund === "rechte_fehlen")
-    return "Dem API-Schlüssel für Haben fehlen Rechte. Bitte in Haben einen Schlüssel mit dem Recht „Kontakte schreiben“ anlegen und in Betrieb eintragen.";
+    return `Dem API-Schlüssel für Haben fehlen Rechte. Bitte in Haben einen Schlüssel mit dem Recht „${recht}“ anlegen und in Betrieb eintragen.`;
   if (!(error instanceof HabenApiError) || grund !== "unbekannt") return habenMeldung(grund);
   const liste = error.issues.map((i) => `• ${i.path ? `${i.path}: ` : ""}${i.message}`);
   const kopf = error.status === 422 || error.status === 409 ? `Haben hat die Eingabe abgelehnt: ${error.message}` : habenMeldung("unbekannt");

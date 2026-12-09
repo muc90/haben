@@ -1,0 +1,212 @@
+import { useId, useState } from "react";
+import { formatDatum } from "../../lib/datum.ts";
+import { euroText, type HabenAnsicht, type HabenPosition } from "../../lib/haben-angebot.ts";
+import type { HabenSeite } from "../../server/angebote/entwurf.ts";
+import { entwurfInHabenFn, gueltigBisSetzenFn } from "../../server/functions/angebote.ts";
+import { Field } from "../Field.tsx";
+
+type Props = {
+  seite: HabenSeite;
+  busy: boolean;
+  run: (arbeit: () => Promise<unknown>, erfolg?: string) => Promise<boolean>;
+  onGeaendert: () => Promise<unknown>;
+};
+
+/** Menge und Einzelpreis nur, wenn es nicht genau eine Pauschale ist */
+const mengeZeile = (p: HabenPosition) => (p.mengeText === "1 Psch." ? null : `${p.mengeText} à ${euroText(p.einzelCent)}`);
+
+function Bezeichnung({ p }: { p: HabenPosition }) {
+  const menge = mengeZeile(p);
+  return (
+    <>
+      <span className="haben-bezeichnung">{p.bezeichnung}</span>
+      {p.detail ? <span className="haben-detail">{p.detail}</span> : null}
+      {menge ? <span className="haben-detail">{menge}</span> : null}
+    </>
+  );
+}
+
+const Betrag = ({ p }: { p: HabenPosition }) => <span className={p.optional ? "betrag-optional" : undefined}>{euroText(p.betragCent)}</span>;
+
+/** Desktop: Tabelle wie in Haben (Pos., Bezeichnung mit Detail darunter, Betrag); optionale Positionen in eigenem Abschnitt */
+function PositionenTabelle({ a }: { a: HabenAnsicht }) {
+  const optional = a.positionen.filter((p) => p.optional);
+  const zeile = (p: HabenPosition) => (
+    <tr key={p.position}>
+      <td className="num haben-pos">{p.position}</td>
+      <td>
+        <Bezeichnung p={p} />
+      </td>
+      <td className="num haben-betrag">
+        <Betrag p={p} />
+      </td>
+    </tr>
+  );
+  return (
+    <table className="tabelle haben-tabelle">
+      <thead>
+        <tr>
+          <th scope="col" className="num">
+            Pos.
+          </th>
+          <th scope="col">Bezeichnung</th>
+          <th scope="col" className="num">
+            Betrag {a.brutto ? "inkl. USt" : "netto"}
+          </th>
+        </tr>
+      </thead>
+      <tbody>{a.positionen.filter((p) => !p.optional).map(zeile)}</tbody>
+      {optional.length > 0 ? (
+        <tbody>
+          <tr className="haben-abschnitt">
+            <th scope="rowgroup" colSpan={3}>
+              Optionale Positionen <span className="muted">(nicht in der Summe)</span>
+            </th>
+          </tr>
+          {optional.map(zeile)}
+        </tbody>
+      ) : null}
+    </table>
+  );
+}
+
+/** Handy: Positionen als Liste, Betrag rechts */
+function PositionenListe({ a }: { a: HabenAnsicht }) {
+  const eintrag = (p: HabenPosition) => (
+    <li key={p.position} className="haben-eintrag">
+      <span className="haben-eintrag-text">
+        <Bezeichnung p={p} />
+      </span>
+      <span className="num">
+        <Betrag p={p} />
+      </span>
+    </li>
+  );
+  const optional = a.positionen.filter((p) => p.optional);
+  return (
+    <>
+      <ul className="liste haben-liste">{a.positionen.filter((p) => !p.optional).map(eintrag)}</ul>
+      {optional.length > 0 ? (
+        <>
+          <h3 className="haben-unterkopf">
+            Optionale Positionen <span className="muted">(nicht in der Summe)</span>
+          </h3>
+          <ul className="liste haben-liste">{optional.map(eintrag)}</ul>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function Summen({ a }: { a: HabenAnsicht }) {
+  return (
+    <div className="haben-summen">
+      <dl className="summe-zeilen">
+        <div>
+          <dt>Summe netto</dt>
+          <dd className="num">{euroText(a.nettoCent)}</dd>
+        </div>
+        <div>
+          <dt>Umsatzsteuer</dt>
+          <dd className="num">{euroText(a.ustCent)}</dd>
+        </div>
+        <div className="summe-gesamt">
+          <dt>Gesamt</dt>
+          <dd className="num">{euroText(a.bruttoCent)}</dd>
+        </div>
+        {a.optionalCent > 0 ? (
+          <div className="summe-klein">
+            <dt>Optional zusätzlich</dt>
+            <dd className="num betrag-optional">{euroText(a.optionalCent)}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {a.hinweis35a ? <p className="haben-hinweis">{a.hinweis35a}</p> : null}
+    </div>
+  );
+}
+
+/** Karte rechts (am Handy unten): Nummer oder „Entwurf“, gültig bis, „In Haben ansehen“, „Entwurf aktualisieren“ */
+function AngebotKarte(props: Props & { a: HabenAnsicht }) {
+  const { a, seite } = props;
+  const titelId = useId();
+  const [datum, setDatum] = useState(a.gueltigBis);
+  const aenderbar = seite.status === "entwurf" && a.entwurf;
+  return (
+    <section className="card haben-karte" aria-labelledby={titelId}>
+      <h2 id={titelId}>{a.nummer ? `Angebot ${a.nummer}` : "Entwurf"}</h2>
+      <dl className="summe-zeilen">
+        <div>
+          <dt className="muted">Angebotsdatum</dt>
+          <dd>{formatDatum(a.datum)}</dd>
+        </div>
+        {aenderbar ? null : (
+          <div>
+            <dt className="muted">Gültig bis</dt>
+            <dd>{formatDatum(a.gueltigBis)}</dd>
+          </div>
+        )}
+      </dl>
+      {aenderbar ? (
+        <form
+          className="haben-gueltig"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void props.run(async () => {
+              await gueltigBisSetzenFn({ data: { angebotId: seite.angebotId, datum } });
+              await props.onGeaendert();
+            }, "Gültig bis ist geändert.");
+          }}
+        >
+          <Field label="Gültig bis">{(c) => <input {...c} type="date" value={datum} required onChange={(e) => setDatum(e.target.value)} />}</Field>
+          {datum !== a.gueltigBis ? (
+            <button type="submit" className="btn" disabled={props.busy}>
+              Übernehmen
+            </button>
+          ) : null}
+        </form>
+      ) : null}
+      <div className="actions haben-knoepfe">
+        {aenderbar ? (
+          <button
+            type="button"
+            className={seite.geaendert ? "btn btn-primary" : "btn"}
+            disabled={props.busy}
+            onClick={() =>
+              void props.run(async () => {
+                await entwurfInHabenFn({ data: seite.angebotId });
+                await props.onGeaendert();
+              }, "Der Entwurf in Haben ist aktualisiert.")
+            }
+          >
+            Entwurf aktualisieren
+          </button>
+        ) : null}
+        <a className="btn" href={a.url} target="_blank" rel="noopener noreferrer">
+          In Haben ansehen
+        </a>
+      </div>
+    </section>
+  );
+}
+
+/** Der Entwurf, wie Haben ihn liefert: links Texte, Positionen und Summen, rechts die Karte (am Handy darunter) */
+export function HabenAngebot(props: Props & { a: HabenAnsicht }) {
+  const { a } = props;
+  return (
+    <div className="haben-raster">
+      <section className="haben-inhalt" aria-label="Positionen">
+        {a.einleitung ? <p className="haben-text">{a.einleitung}</p> : null}
+        <div className="haben-nur-desktop">
+          <PositionenTabelle a={a} />
+        </div>
+        <div className="haben-nur-handy">
+          <PositionenListe a={a} />
+        </div>
+        <Summen a={a} />
+        {a.schluss ? <p className="haben-text">{a.schluss}</p> : null}
+      </section>
+      <AngebotKarte {...props} />
+    </div>
+  );
+}

@@ -1,0 +1,38 @@
+/* Angebot in Haben. Desktop (ab 900 px): links Texte, Positionen als Tabelle wie in Haben und Summen, rechts die Karte mit
+   Nummer, gültig bis und den Knöpfen (beim Scrollen fest). Handy: Positionen als Liste, darunter Summen und Karte, Knöpfe über
+   die ganze Breite. Optionale Beträge gedämpft und kursiv (.betrag-optional aus angebot.css). */
+
+.haben-raster { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.haben-inhalt { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.haben-karte { position: sticky; top: calc(var(--nav-height) + 96px); }
+.haben-text { color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.haben-nur-handy { display: none; }
+
+.haben-tabelle td { vertical-align: top; }
+.haben-tabelle .haben-pos { width: 56px; color: var(--muted); }
+.haben-tabelle .haben-betrag { width: 160px; white-space: nowrap; }
+.haben-tabelle .haben-abschnitt th { padding-top: 16px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.haben-bezeichnung { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.haben-detail { display: block; color: var(--muted); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+
+.haben-summen { display: flex; flex-direction: column; gap: 12px; align-self: flex-end; width: min(100%, 360px); }
+.haben-hinweis { color: var(--muted); font-size: 13px; }
+.haben-gueltig { display: flex; align-items: flex-end; gap: 8px; }
+.haben-gueltig .feld { flex: 1 1 auto; }
+.haben-knoepfe { flex-direction: column; }
+.haben-knoepfe .btn { justify-content: center; }
+
+.haben-liste > li { align-items: flex-start; }
+.haben-eintrag-text { display: flex; flex-direction: column; min-width: 0; }
+.haben-eintrag .num { white-space: nowrap; }
+.haben-unterkopf { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+
+@media (max-width: 899px) {
+  .haben-raster { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .haben-karte { position: static; }
+  .haben-nur-desktop { display: none; }
+  .haben-nur-handy { display: flex; flex-direction: column; gap: 8px; }
+  .haben-summen { align-self: stretch; width: 100%; }
+  .haben-knoepfe .btn, .haben-gueltig .btn, .haben-leer .actions .btn { flex: 1 1 100%; min-height: 44px; }
+  .haben-gueltig { flex-wrap: wrap; }
+}

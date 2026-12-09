@@ -47,6 +47,7 @@ function fakeHaben(): Fake {
         return f.steuern.anlegen ? f.steuern.anlegen() : kontakt(K1, daten.name);
       },
     },
+    angebote: {} as HabenClient["angebote"],
   };
   return f;
 }

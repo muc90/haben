@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Zweiter Schritt nach dem Rechner: Kunde in Haben wählen oder anlegen, Einsatzort festlegen. Datei mit `angebot_`, damit die Seite
- * nicht unter dem Rechner steckt (der hat kein Outlet). „Weiter zum Angebot“ folgt mit der Angebotsseite.
+ * nicht unter dem Rechner steckt (der hat kein Outlet). Sind Kunde und Einsatzort gewählt, führt „Weiter zum Angebot“ zum Entwurf in Haben.
  */
 export const Route = createFileRoute("/_innen/anfragen/$id_/angebot_/kunde")({
   loader: async ({ params }) => {
@@ -47,6 +47,13 @@ function KundeSeite() {
         </Link>
         <h1>Kunde und Einsatzort für {anfrage.name}</h1>
       </div>
+      {seite?.angebot.habenKontaktId && seite.angebot.objektId ? (
+        <div className="actions">
+          <Link to="/anfragen/$id/angebot/haben" params={{ id: anfrage.id }} className="btn btn-primary">
+            Weiter zum Angebot
+          </Link>
+        </div>
+      ) : null}
     </header>
   );
   if (!seite) {

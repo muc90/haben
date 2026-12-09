@@ -18,6 +18,24 @@ export type HabenKontakt = Pick<
 /** Felder für einen neuen Kunden; Haben legt ihn mit `isCustomer: true` an */
 export type HabenKontaktNeu = { name: string; strasse: string; plz: string; ort: string; email?: string; telefon?: string };
 
+type Q = components["schemas"];
+
+/** Position eines Angebots für Haben; was fehlt, nimmt Haben mit seiner Vorgabe (keine Überschrift, keine Zwischensumme, normale Position) */
+export type HabenZeile = Pick<Q["QuoteLineInput"], "description" | "detail" | "quantity" | "unit" | "unitPrice" | "taxRate" | "arbeitskosten"> & {
+  kind?: "optional";
+};
+
+/** Neuer Angebotsentwurf; die Felder stammen aus `QuoteDraftCreate` in api.d.ts */
+export type HabenAngebotNeu = Pick<Q["QuoteDraftCreate"], "contactId" | "priceMode" | "deliveryAddress" | "validUntil" | "externalSource" | "externalId"> & {
+  lines: HabenZeile[];
+};
+
+/** Änderung eines Entwurfs; `lines` ersetzt alle Positionen (`QuoteDraftPatch`) */
+export type HabenAngebotAenderung = Pick<Q["QuoteDraftPatch"], "contactId" | "priceMode" | "deliveryAddress" | "validUntil"> & { lines?: HabenZeile[] };
+
+/** Angebot, wie Haben es liefert (`Quote`) */
+export type HabenAngebot = Q["Quote"];
+
 export type PruefErgebnis = { ok: true } | { ok: false; grund: "nicht_erreichbar" | "token_ungueltig" | "rechte_fehlen" | "unbekannt"; meldung: string };
 
 export type HabenClient = {
@@ -34,6 +52,23 @@ export type HabenClient = {
     /** `null`, wenn es den Kontakt nicht gibt */
     lesen(id: string): Promise<HabenKontakt | null>;
     anlegen(daten: HabenKontaktNeu): Promise<HabenKontakt>;
+  };
+  angebote: {
+    /**
+     * Legt einen Entwurf an. Mit externalSource und externalId beantwortet Haben eine Wiederholung mit dem vorhandenen Angebot
+     * (Status 200 statt 201, kein Konflikt): dann ist `vorhanden` true.
+     */
+    anlegen(daten: HabenAngebotNeu): Promise<{ angebot: HabenAngebot; vorhanden: boolean }>;
+    /** Nur solange Entwurf; 404, wenn es ihn in Haben nicht mehr gibt */
+    aendern(id: string, daten: HabenAngebotAenderung): Promise<HabenAngebot>;
+    /** `null`, wenn es das Angebot nicht gibt */
+    lesen(id: string): Promise<HabenAngebot | null>;
+    /** Nur Entwürfe; gibt es ihn schon nicht mehr, ist das kein Fehler */
+    loeschen(id: string): Promise<void>;
+    /** Fork-Endpunkt (nur Quelle „betrieb“); 422 mit `issues`, wenn der Entwurf nicht bereit ist; idempotent */
+    festschreiben(id: string): Promise<HabenAngebot>;
+    /** PDF eines festgeschriebenen Angebots */
+    pdf(id: string): Promise<Uint8Array>;
   };
 };
 
@@ -53,6 +88,20 @@ function issuesAus(wert: unknown): HabenIssue[] {
   });
 }
 
+/** Fehler aus einer Antwort von Haben: Code, Meldung (ohne Token) und Hinweise, soweit sie im Körper stehen */
+function fehlerAusAntwort(status: number, text: string, ohneToken: (t: string) => string): HabenApiError {
+  let koerper: FehlerKoerper | null = null;
+  try {
+    koerper = JSON.parse(text) as FehlerKoerper | null;
+  } catch {
+    // Kein JSON (etwa die Seite eines Proxys): nur der Status zählt
+  }
+  const fehler = koerper?.error;
+  const code = typeof fehler?.code === "string" ? fehler.code : "unbekannt";
+  const meldung = typeof fehler?.message === "string" ? fehler.message : `Haben antwortete mit Status ${status}`;
+  return new HabenApiError(status, code, ohneToken(meldung), issuesAus(fehler?.issues));
+}
+
 export function createHabenClient(opts: HabenClientOptionen): HabenClient {
   const basis = `${opts.baseUrl.replace(/\/+$/, "")}/api/v1`;
   const holen = opts.fetch ?? fetch;
@@ -61,8 +110,16 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
   /** Das Token darf in keiner Meldung auftauchen, auch nicht, wenn Haben oder ein Proxy es zurückspiegelt */
   const ohneToken = (text: string): string => (opts.token === "" ? text : text.split(opts.token).join("***"));
 
-  /** Antwort samt Textkörper; das Zeitlimit gilt, bis der Körper gelesen ist */
-  async function anfrage(pfad: string, methode = "GET", koerper?: unknown): Promise<{ status: number; ok: boolean; text: string }> {
+  /**
+   * Antwort samt Körper; das Zeitlimit gilt, bis der Körper gelesen ist. Mit `binaer` kommt ein erfolgreicher Körper als Bytes
+   * (`bytes`), ein Fehlerkörper weiter als Text für die Meldung.
+   */
+  async function anfrage(
+    pfad: string,
+    methode = "GET",
+    koerper?: unknown,
+    binaer = false,
+  ): Promise<{ status: number; ok: boolean; text: string; bytes: Uint8Array | null }> {
     const abbruch = new AbortController();
     const abgebrochen = new Promise<never>((_, abgelehnt) => abbruch.signal.addEventListener("abort", () => abgelehnt(new Error("abgebrochen"))));
     abgebrochen.catch(() => {});
@@ -73,7 +130,7 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
           method: methode,
           headers: {
             authorization: `Bearer ${opts.token}`,
-            accept: "application/json",
+            accept: binaer ? "application/pdf" : "application/json",
             ...(koerper === undefined ? {} : { "content-type": "application/json" }),
           },
           ...(koerper === undefined ? {} : { body: JSON.stringify(koerper) }),
@@ -81,8 +138,12 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
         }),
         abgebrochen,
       ]);
+      if (binaer && antwort.ok) {
+        const puffer = await Promise.race([antwort.arrayBuffer(), abgebrochen]);
+        return { status: antwort.status, ok: true, text: "", bytes: new Uint8Array(puffer) };
+      }
       const text = await Promise.race([antwort.text(), abgebrochen]);
-      return { status: antwort.status, ok: antwort.ok, text };
+      return { status: antwort.status, ok: antwort.ok, text, bytes: null };
     } catch (error) {
       const grund = abbruch.signal.aborted ? `Zeitüberschreitung nach ${zeitlimit} ms` : error instanceof Error ? error.message : "unbekannter Fehler";
       throw new HabenApiError(0, "nicht_erreichbar", ohneToken(`Haben ist nicht erreichbar (${grund})`));
@@ -99,18 +160,7 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
     }
   }
 
-  function fehlerAus(status: number, text: string): HabenApiError {
-    let koerper: FehlerKoerper | null = null;
-    try {
-      koerper = JSON.parse(text) as FehlerKoerper | null;
-    } catch {
-      // Kein JSON (etwa die Seite eines Proxys): nur der Status zählt
-    }
-    const fehler = koerper?.error;
-    const code = typeof fehler?.code === "string" ? fehler.code : "unbekannt";
-    const meldung = typeof fehler?.message === "string" ? fehler.message : `Haben antwortete mit Status ${status}`;
-    return new HabenApiError(status, code, ohneToken(meldung), issuesAus(fehler?.issues));
-  }
+  const fehlerAus = (status: number, text: string) => fehlerAusAntwort(status, text, ohneToken);
 
   async function lesenJson<T>(pfad: string, erlaubt404 = false): Promise<T | null> {
     const antwort = await anfrage(pfad);
@@ -165,6 +215,50 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
       async anlegen(daten) {
         return senden<HabenKontakt>("POST", "/kontakte", { ...daten, isCustomer: true });
       },
+    },
+    angebote: angeboteNamensraum({ anfrage, parsen, fehlerAus, lesenJson, senden }),
+  };
+}
+
+/** Was der Namensraum `angebote` vom Client braucht (Zeitlimit und Token-Schutz stecken in `anfrage`) */
+type Werkzeug = {
+  anfrage(
+    pfad: string,
+    methode?: string,
+    koerper?: unknown,
+    binaer?: boolean,
+  ): Promise<{ status: number; ok: boolean; text: string; bytes: Uint8Array | null }>;
+  parsen(status: number, text: string): unknown;
+  fehlerAus(status: number, text: string): HabenApiError;
+  lesenJson<T>(pfad: string, erlaubt404?: boolean): Promise<T | null>;
+  senden<T>(methode: "POST" | "PATCH", pfad: string, koerper: unknown): Promise<T>;
+};
+
+function angeboteNamensraum({ anfrage, parsen, fehlerAus, lesenJson, senden }: Werkzeug): HabenClient["angebote"] {
+  const angebotPfad = (id: string) => `/angebote/${encodeURIComponent(id)}`;
+  return {
+    async anlegen(daten) {
+      const antwort = await anfrage("/angebote", "POST", daten);
+      if (!antwort.ok) throw fehlerAus(antwort.status, antwort.text);
+      return { angebot: parsen(antwort.status, antwort.text) as HabenAngebot, vorhanden: antwort.status === 200 };
+    },
+    async aendern(id, daten) {
+      return senden<HabenAngebot>("PATCH", angebotPfad(id), daten);
+    },
+    async lesen(id) {
+      return lesenJson<HabenAngebot>(angebotPfad(id), true);
+    },
+    async loeschen(id) {
+      const antwort = await anfrage(angebotPfad(id), "DELETE");
+      if (!antwort.ok && antwort.status !== 404) throw fehlerAus(antwort.status, antwort.text);
+    },
+    async festschreiben(id) {
+      return senden<HabenAngebot>("POST", `${angebotPfad(id)}/festschreiben`, {});
+    },
+    async pdf(id) {
+      const antwort = await anfrage(`${angebotPfad(id)}/pdf`, "GET", undefined, true);
+      if (!antwort.ok || !antwort.bytes) throw fehlerAus(antwort.status, antwort.text);
+      return antwort.bytes;
     },
   };
 }

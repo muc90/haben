@@ -1,0 +1,253 @@
+import { drizzle } from "drizzle-orm/postgres-js";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "../db/index.ts";
+import * as schema from "../db/schema.ts";
+import type { BetriebTestDb } from "../db/test-db.ts";
+import type { HabenAngebot, HabenArtikel, HabenClient, HabenKontakt } from "../haben/client.ts";
+import { setHabenClientForTests } from "../haben/client.ts";
+import { HabenApiError } from "../haben/fehler.ts";
+
+const ANFRAGE = "55555555-5555-4555-8555-555555555555";
+const K1 = "00000000-0000-4000-8000-000000000101";
+const K2 = "00000000-0000-4000-8000-000000000102";
+const ART = "00000000-0000-4000-8000-0000000000c1";
+const Q1 = "00000000-0000-4000-8000-0000000000a1";
+const Q2 = "00000000-0000-4000-8000-0000000000a2";
+
+const kontakt = (id: string, name: string, strasse = "Weg 1"): HabenKontakt => ({
+  id,
+  kundennummer: "K-1",
+  name,
+  strasse,
+  plz: "83734",
+  ort: "Hausham",
+  email: "",
+  telefon: "",
+  archived: false,
+  url: "http://haben.test/kontakte/x",
+});
+const ARTIKEL: HabenArtikel = {
+  id: ART,
+  number: "A-1",
+  description: "Wintergartenreinigung",
+  detail: "Glasflächen innen und außen",
+  unit: "Psch.",
+  unitPrice: 0,
+  taxRate: 1900,
+  priceIncludesTax: true,
+  arbeitskosten: true,
+};
+
+type Aufruf = { art: "anlegen" | "aendern" | "lesen"; id?: string; koerper?: unknown };
+type Fake = { client: HabenClient; aufrufe: Aufruf[]; steuern: Partial<Record<"anlegen" | "aendern" | "lesen", () => never>> & { id: string } };
+
+function fakeHaben(): Fake {
+  const f: Fake = { client: {} as HabenClient, aufrufe: [], steuern: { id: Q1 } };
+  const angebot = (id: string): HabenAngebot =>
+    ({
+      id,
+      status: "draft",
+      number: null,
+      url: `http://haben.test/angebote/${id}`,
+      lines: [],
+      net: 0,
+      tax: 0,
+      gross: 0,
+      updatedAt: new Date().toISOString(),
+    }) as unknown as HabenAngebot;
+  const bekannt = new Set<string>();
+  f.client = {
+    pruefen: async () => ({ ok: true }),
+    artikel: { liste: async () => [], lesen: async (id) => (id === ART ? ARTIKEL : null) },
+    kontakte: {
+      suchen: async () => [],
+      lesen: async (id) => [kontakt(K1, "Maria Huber"), kontakt(K2, "Hans Huber", "Bergstraße 3")].find((k) => k.id === id) ?? null,
+      anlegen: async () => kontakt(K1, "Maria Huber"),
+    },
+    angebote: {
+      anlegen: async (koerper) => {
+        f.aufrufe.push({ art: "anlegen", koerper });
+        f.steuern.anlegen?.();
+        // Haben beantwortet dieselbe externe Referenz mit dem vorhandenen Angebot
+        const vorhanden = bekannt.has(f.steuern.id);
+        bekannt.add(f.steuern.id);
+        return { angebot: angebot(f.steuern.id), vorhanden };
+      },
+      aendern: async (id, koerper) => {
+        f.aufrufe.push({ art: "aendern", id, koerper });
+        f.steuern.aendern?.();
+        return angebot(id);
+      },
+      lesen: async (id) => {
+        f.aufrufe.push({ art: "lesen", id });
+        f.steuern.lesen?.();
+        return angebot(id);
+      },
+      loeschen: async () => {},
+      festschreiben: async (id) => angebot(id),
+      pdf: async () => new Uint8Array(),
+    },
+  };
+  return f;
+}
+
+const zaehle = (f: Fake, art: Aufruf["art"]) => f.aufrufe.filter((a) => a.art === art).length;
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () => {
+  let testDb: BetriebTestDb;
+  let db: Db;
+  let e: typeof import("./entwurf.ts");
+  let kalk: typeof import("./kalkulation.ts");
+  let eigentuemer: ReturnType<BetriebTestDb["sql"]>;
+  let angebotId = "";
+  let objektId = "";
+  let haben: Fake;
+
+  beforeAll(async () => {
+    const { betriebTestDb } = await import("../db/test-db.ts");
+    testDb = await betriebTestDb();
+    eigentuemer = testDb.sql("eigentuemer");
+    db = drizzle(testDb.sql("innen"), { schema }) as unknown as Db;
+    e = await import("./entwurf.ts");
+    kalk = await import("./kalkulation.ts");
+  }, 60_000);
+  afterAll(async () => {
+    await testDb?.close();
+  });
+  beforeEach(async () => {
+    await eigentuemer`delete from kunde.anfrage`;
+    await eigentuemer`delete from innen.objekt`;
+    await eigentuemer`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ANFRAGE}, 'website', 'Maria Huber', 'Hausham', ${["wintergarten"]})`;
+    await eigentuemer`update innen.leistung set grundpreis_cent = 1000, mindestpreis_cent = 0, haben_artikel_id = ${ART} where schluessel = 'wintergarten'`;
+    const [wg] = await eigentuemer`select id from innen.leistung where schluessel = 'wintergarten'`;
+    angebotId = (await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
+    await kalk.kalkulationSpeichern(db, angebotId, wg?.id, { eingabe: { mengen: { menge: 100 }, zuschlaege: [] } });
+    const [o] = await eigentuemer`insert into innen.objekt (haben_kontakt_id, strasse, plz, ort) values (${K1}, 'Weg 1', '83734', 'Hausham') returning id`;
+    objektId = o?.id;
+    await eigentuemer`update innen.angebot set haben_kontakt_id = ${K1}, objekt_id = ${objektId} where id = ${angebotId}`;
+    haben = fakeHaben();
+    setHabenClientForTests(haben.client);
+  });
+  afterEach(() => setHabenClientForTests(null));
+
+  const gespeichert = async () => (await eigentuemer`select haben_angebot_id, gueltig_bis::text as gueltig_bis from innen.angebot where id = ${angebotId}`)[0];
+  const ZEILE = {
+    description: "Wintergartenreinigung",
+    detail: "ca. 10 m² Glasfläche\nGlasflächen innen und außen",
+    quantity: 1000,
+    unit: "Psch.",
+    unitPrice: 10_000,
+    taxRate: 1900,
+    arbeitskosten: true,
+  };
+
+  it("Review Focus 2: zweimal anlegen ergibt genau ein POST, danach PATCH; die ID ist gespeichert", async () => {
+    const a = await e.entwurfInHaben(db, angebotId);
+    expect(a.id).toBe(Q1);
+    expect((await gespeichert())?.haben_angebot_id).toBe(Q1);
+    expect(haben.aufrufe[0]).toEqual({
+      art: "anlegen",
+      koerper: { contactId: K1, priceMode: "brutto", deliveryAddress: null, externalSource: "betrieb", externalId: angebotId, lines: [ZEILE] },
+    });
+    await e.entwurfInHaben(db, angebotId);
+    expect(zaehle(haben, "anlegen")).toBe(1);
+    expect(haben.aufrufe.filter((x) => x.art === "aendern")).toEqual([
+      { art: "aendern", id: Q1, koerper: { contactId: K1, priceMode: "brutto", deliveryAddress: null, lines: [ZEILE] } },
+    ]);
+    expect(haben.aufrufe.at(-1)).toEqual({ art: "lesen", id: Q1 });
+  });
+
+  it("Doppelklick (gleichzeitig): ein POST", async () => {
+    await Promise.all([e.entwurfInHaben(db, angebotId), e.entwurfInHaben(db, angebotId)]);
+    expect(zaehle(haben, "anlegen")).toBe(1);
+    expect((await gespeichert())?.haben_angebot_id).toBe(Q1);
+  });
+
+  it("Antwort ging verloren: Haben liefert das vorhandene Angebot zur externen Referenz, es wird genutzt und aktualisiert", async () => {
+    await e.entwurfInHaben(db, angebotId);
+    await eigentuemer`update innen.angebot set haben_angebot_id = null where id = ${angebotId}`;
+    await e.entwurfInHaben(db, angebotId);
+    expect(haben.aufrufe.filter((x) => x.art === "anlegen").map((x) => (x.koerper as { externalId: string }).externalId)).toEqual([angebotId, angebotId]);
+    expect(zaehle(haben, "aendern")).toBe(1);
+    expect((await gespeichert())?.haben_angebot_id).toBe(Q1);
+  });
+
+  it("die ID ist gespeichert, bevor der nächste Aufruf an Haben scheitert", async () => {
+    haben.steuern.lesen = () => {
+      throw new HabenApiError(0, "nicht_erreichbar", "weg");
+    };
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("Haben ist gerade nicht erreichbar.");
+    expect((await gespeichert())?.haben_angebot_id).toBe(Q1);
+  });
+
+  it("422 von Haben: Hinweise als Liste, nichts gespeichert", async () => {
+    haben.steuern.anlegen = () => {
+      throw new HabenApiError(422, "validation_error", "Ungültige Eingabe", [{ path: "lines.0.taxRate", message: "Unbekannter Steuersatz" }]);
+    };
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow(/abgelehnt: Ungültige Eingabe\n• lines\.0\.taxRate: Unbekannter Steuersatz/);
+    expect((await gespeichert())?.haben_angebot_id).toBeNull();
+  });
+
+  it("Kunde und Einsatzort geändert: der nächste PATCH trägt contactId und die abweichende Lieferanschrift", async () => {
+    await e.entwurfInHaben(db, angebotId);
+    const [o] =
+      await eigentuemer`insert into innen.objekt (haben_kontakt_id, bezeichnung, strasse, plz, ort) values (${K2}, 'Ferienhaus', 'Seestraße 9', '83727', 'Schliersee') returning id`;
+    await eigentuemer`update innen.angebot set haben_kontakt_id = ${K2}, objekt_id = ${o?.id} where id = ${angebotId}`;
+    await e.entwurfInHaben(db, angebotId);
+    expect(haben.aufrufe.find((x) => x.art === "aendern")?.koerper).toMatchObject({
+      contactId: K2,
+      deliveryAddress: { name: "Hans Huber", adresszusatz: "Ferienhaus", strasse: "Seestraße 9", plz: "83727", ort: "Schliersee", land: "DE" },
+    });
+  });
+
+  it("in Haben gelöschter Entwurf (404 beim PATCH): ein neuer wird angelegt und gespeichert", async () => {
+    await e.entwurfInHaben(db, angebotId);
+    haben.steuern.aendern = () => {
+      throw new HabenApiError(404, "not_found", "Unbekannt");
+    };
+    haben.steuern.id = Q2;
+    await e.entwurfInHaben(db, angebotId);
+    expect((await gespeichert())?.haben_angebot_id).toBe(Q2);
+    expect(zaehle(haben, "anlegen")).toBe(2);
+  });
+
+  it("Voraussetzungen: Kunde, Einsatzort, Kalkulation und Artikel; ohne sie kein Aufruf an Haben", async () => {
+    await eigentuemer`update innen.angebot set objekt_id = null where id = ${angebotId}`;
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("Wähle zuerst Kunde und Einsatzort.");
+    await eigentuemer`update innen.angebot set objekt_id = ${objektId} where id = ${angebotId}`;
+    await eigentuemer`update innen.leistung set haben_artikel_id = null where schluessel = 'wintergarten'`;
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow(
+      "Für Wintergartenreinigung ist kein Haben-Artikel gewählt. Bitte in den Einstellungen verknüpfen.",
+    );
+    await eigentuemer`update innen.leistung set haben_artikel_id = ${crypto.randomUUID()} where schluessel = 'wintergarten'`;
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("Den Haben-Artikel für Wintergartenreinigung gibt es in Haben nicht mehr.");
+    await eigentuemer`delete from innen.kalkulation`;
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("Kalkuliere zuerst mindestens eine Leistung.");
+    await eigentuemer`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("festgeschrieben");
+    expect(haben.aufrufe).toHaveLength(0);
+  });
+
+  it("gültig bis: wird gespeichert, beim Anlegen mitgeschickt und am vorhandenen Entwurf geändert; Unsinn wird abgelehnt", async () => {
+    await expect(e.gueltigBisSetzen(db, angebotId, "2027-02-30")).rejects.toThrow("Das Datum ist ungültig");
+    await e.gueltigBisSetzen(db, angebotId, "2027-01-31");
+    expect(haben.aufrufe).toHaveLength(0);
+    await e.entwurfInHaben(db, angebotId);
+    expect(haben.aufrufe[0]?.koerper).toMatchObject({ validUntil: "2027-01-31" });
+    await e.gueltigBisSetzen(db, angebotId, "2027-02-15");
+    expect(haben.aufrufe.at(-1)).toEqual({ art: "aendern", id: Q1, koerper: { validUntil: "2027-02-15" } });
+    expect(await gespeichert()).toMatchObject({ gueltig_bis: "2027-02-15" });
+  });
+
+  it("Anzeige: ohne Entwurf leer, sonst wie Haben ihn liefert; Haben-Fehler als Meldung", async () => {
+    expect(await e.habenAngebotAnzeigen(db, angebotId)).toMatchObject({ ansicht: null, habenFehler: null, bereit: true });
+    await e.entwurfInHaben(db, angebotId);
+    expect(await e.habenAngebotAnzeigen(db, angebotId)).toMatchObject({ ansicht: { id: Q1, entwurf: true }, habenFehler: null, geaendert: false });
+    await eigentuemer`update innen.angebot set geaendert_am = now() + interval '1 minute' where id = ${angebotId}`;
+    expect(await e.habenAngebotAnzeigen(db, angebotId)).toMatchObject({ geaendert: true });
+    haben.steuern.lesen = () => {
+      throw new HabenApiError(401, "unauthorized", "x");
+    };
+    expect(await e.habenAngebotAnzeigen(db, angebotId)).toMatchObject({ ansicht: null, habenFehler: expect.stringContaining("API-Schlüssel") });
+  });
+});
