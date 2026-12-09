@@ -176,6 +176,45 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
     });
   });
 
+  describe("GET /angebote/{id}/vorschau", () => {
+    const vorschau = (tokenValue: string, id: string) => call(tokenValue, `/angebote/${id}/vorschau`);
+
+    it("liefert das PDF eines API-Entwurfs als Entwurf, ohne Nummer und ohne etwas zu speichern", async () => {
+      const id = await apiDraft();
+      const response = await vorschau(entwuerfe, id);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toContain("application/pdf");
+      // Derselbe Weg wie „Entwurf als PDF“ in Haben: statt der Nummer steht ENTWURF im Kopf und im Dateinamen
+      expect(response.headers.get("Content-Disposition")).toContain("Angebot-Entwurf-");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
+      const quote = await stored(id);
+      expect(quote).toMatchObject({ status: "draft", number: null });
+      expect((await sql`select pdf from quotes where id = ${id}`)[0]).toMatchObject({ pdf: null });
+      expect(await sql`select * from quote_number_counters`).toHaveLength(0);
+    });
+
+    it("lehnt festgeschriebene Angebote mit 409 ab", async () => {
+      const id = await apiDraft();
+      await rechnungen.finalizeQuote(actor, id);
+      expect((await vorschau(entwuerfe, id)).status).toBe(409);
+    });
+
+    it("lehnt von Hand angelegte Entwürfe mit 403 ab", async () => {
+      expect((await vorschau(entwuerfe, await manualDraft())).status).toBe(403);
+    });
+
+    it("kennt unbekannte Angebote nicht", async () => {
+      expect((await vorschau(entwuerfe, "00000000-0000-4000-8000-000000000000")).status).toBe(404);
+    });
+
+    it("braucht das Recht angebote:entwuerfe", async () => {
+      const id = await apiDraft();
+      expect((await vorschau(await token(["angebote:lesen"]), id)).status).toBe(403);
+      expect((await vorschau(fest, id)).status).toBe(403);
+    });
+  });
+
   describe("POST /angebote/{id}/antwort", () => {
     let antwort: string;
     beforeEach(async () => {
@@ -263,6 +302,7 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
       const doc = (await response.json()) as { paths: Record<string, Record<string, { security: { token: string[] }[] }>> };
       expect(doc.paths["/angebote/{id}/festschreiben"]!.post!.security).toEqual([{ token: ["angebote:festschreiben"] }]);
       expect(doc.paths["/angebote/{id}/antwort"]!.post!.security).toEqual([{ token: ["angebote:antwort"] }]);
+      expect(doc.paths["/angebote/{id}/vorschau"]!.get!.security).toEqual([{ token: ["angebote:entwuerfe"] }]);
     });
   });
 });

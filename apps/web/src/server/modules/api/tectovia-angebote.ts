@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { finalizeQuote, getQuote, QuoteChoiceError, QuoteError, quoteIssues, setQuoteDecision } from "../rechnungen/index.ts";
-import { fail, notFound, validate, type ApiRequest, type ApiResult } from "./http.ts";
+import { DraftPdfError, finalizeQuote, getQuote, QuoteChoiceError, QuoteError, quoteDraftPdf, quoteIssues, setQuoteDecision } from "../rechnungen/index.ts";
+import { fail, fileResult, notFound, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { getQuoteHandler } from "./quotes.ts";
 import type { ApiRoute } from "./routes.ts";
 import { requestSchemas } from "./schemas.ts";
@@ -10,6 +10,8 @@ import { requestSchemas } from "./schemas.ts";
  * seine Angebotsentwürfe über die REST-API fest. Derselbe Weg wie der Knopf in Haben (finalizeQuote); nur Entwürfe mit
  * externer Referenz, also aus der API, damit ein Token keine von Hand angelegten Entwürfe festschreibt. Dazu die Antwort des
  * Kunden aus der Online-Annahme in Betrieb, wie „Angenommen“ bzw. „Abgelehnt“ am Angebot in Haben (setQuoteDecision).
+ * Vor dem Festschreiben das echte PDF eines Entwurfs, wie „Entwurf als PDF“ in Haben (quoteDraftPdf): dieselbe Vorlage wie
+ * beim Festschreiben, „ENTWURF“ statt der Nummer, ohne Nummer zu ziehen und ohne etwas zu speichern.
  */
 
 const QUOTE_NOT_FOUND = "Angebot nicht gefunden.";
@@ -42,6 +44,25 @@ async function festschreibenHandler(request: ApiRequest): Promise<ApiResult> {
     return fail("conflict", error.message);
   }
   return getQuoteHandler(request);
+}
+
+async function vorschauHandler(request: ApiRequest): Promise<ApiResult> {
+  const id = request.params.id!;
+  const data = await getQuote(id);
+  if (!data) return notFound(QUOTE_NOT_FOUND);
+  if (data.quote.externalSource !== BETRIEB_SOURCE) {
+    return fail("forbidden", `Nur Entwürfe mit der externen Quelle „${BETRIEB_SOURCE}“ haben eine Vorschau über die API.`);
+  }
+  const notDraft = () => fail("conflict", "Das Angebot ist festgeschrieben; sein PDF liefert GET /angebote/{id}/pdf.");
+  if (data.quote.status !== "draft") return notDraft();
+  try {
+    // null nur, wenn der Entwurf inzwischen festgeschrieben wurde
+    const file = await quoteDraftPdf(id);
+    return file ? fileResult(file.pdf, "application/pdf", file.filename) : notDraft();
+  } catch (error) {
+    if (error instanceof DraftPdfError) return fail("unprocessable", error.message);
+    throw error;
+  }
 }
 
 const decisionRequestSchema = z
@@ -103,6 +124,23 @@ export const TECTOVIA_QUOTE_ROUTES: ApiRoute[] = [
       422: "Nicht bereit (Hinweise wie im Editor in issues); der Entwurf bleibt unverändert",
     },
     handler: festschreibenHandler,
+  },
+  {
+    method: "GET",
+    path: "/angebote/{id}/vorschau",
+    scope: "angebote:entwuerfe",
+    tag: "Angebote",
+    summary: "PDF eines Angebotsentwurfs (Tectovia)",
+    description:
+      "Wie „Entwurf als PDF“ in Haben: dieselbe Vorlage wie beim Festschreiben, mit „ENTWURF“ statt der Nummer. Vergibt keine " +
+      "Nummer und speichert nichts. Nur Entwürfe mit der externen Quelle „betrieb“.",
+    responses: { 200: { schema: null, mediaType: "application/pdf", description: "Das PDF des Entwurfs" } },
+    errors: {
+      403: "Dem Token fehlt das Recht angebote:entwuerfe, oder das Angebot hat nicht die externe Quelle „betrieb“",
+      409: "Das Angebot ist festgeschrieben",
+      422: "Dem Entwurf fehlt der Kunde",
+    },
+    handler: vorschauHandler,
   },
   {
     method: "POST",
