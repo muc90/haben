@@ -7,7 +7,7 @@ import type { AuswahlEreignis } from "../../lib/plan/auswahl.ts";
 import { caZeit, uhrzeit, rund5 } from "../../lib/plan/datum.ts";
 import type { EintragAnzeige } from "../../server/plan/stand.ts";
 import { Icon, type IconName } from "../Icon.tsx";
-import { dauerRund, dauerText, eintragName } from "./plan-daten.ts";
+import { dauerRund, eintragName } from "./plan-daten.ts";
 
 export type KartenBedienung = { gewaehlt: string | null; schritt: (e: AuswahlEreignis) => void };
 
@@ -41,7 +41,7 @@ const BEDIENUNG = "Klick: wählen/abwählen · Doppelklick: Details";
 
 function tooltip(e: EintragAnzeige, zeit: string): string {
   const a = e.aufteilung;
-  const teile = a ? `Aufbau ${dauerText(a.aufbau)} · Putzen ${dauerText(a.putzen)} · Abbau ${dauerText(a.abbau)}\n` : "";
+  const teile = a ? `Aufbau ${dauerRund(a.aufbau)} · Putzen ${dauerRund(a.putzen)} · Abbau ${dauerRund(a.abbau)}\n` : "";
   return `${eintragName(e)}, ${zeit}\n${teile}${BEDIENUNG}`;
 }
 

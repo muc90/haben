@@ -7,7 +7,8 @@ import { dauerText } from "./plan-daten.ts";
 
 export function FreiKasten(props: { r: Rechteck; passt: boolean; nah: boolean; blockName: string }) {
   const { r, passt, nah } = props;
-  const dauer = dauerText(r.segment.ende - r.segment.start);
+  // Auf 5 Min. abgerundet: freie Zeit nie größer zeigen, als sie ist
+  const dauer = dauerText(Math.floor((r.segment.ende - r.segment.start) / 5) * 5);
   const voll = `${props.blockName}: frei ${dauer}${passt ? ", passt" : ""}${nah ? ", in der Nähe" : ""}`;
   const haken = passt ? (
     <span className="hinweis-passt">

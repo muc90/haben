@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freieBloecke, passtIn } from "./frei.ts";
+import { freieBloecke, passtIn, passtInKasten } from "./frei.ts";
 import { tagesablauf } from "./tagesablauf.ts";
 import { eintrag, fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "./testdaten.ts";
 import { type Eintrag, type TagStatus, TAGSTATUS_LEER } from "./typen.ts";
@@ -65,5 +65,15 @@ describe("passtIn", () => {
     expect(passtIn(dienstag, "nachmittag", 210)).toBe(true);
     expect(passtIn(weihnacht, "vormittag", 15)).toBe(false); // Feiertag
     expect(passtIn(donnerstag, "vormittag", 15)).toBe(false); // überbucht
+  });
+});
+
+describe("passtInKasten (gemeinsam für freieBloecke und die Hinweise der Tafel)", () => {
+  const kasten = { art: "frei" as const, start: 620, ende: 690, block: "vormittag" as const, vonOrt: ORTE.Miesbach };
+  it("Dauer plus Fahrt vom Ort vor der Lücke muss hineinpassen", () => {
+    expect(passtInKasten(kasten, 70, () => 0)).toBe(true);
+    expect(passtInKasten(kasten, 60, () => 10)).toBe(true);
+    expect(passtInKasten(kasten, 60, () => 11)).toBe(false);
+    expect(passtInKasten(kasten, 60, (von) => (von === ORTE.Miesbach ? 20 : 0))).toBe(false);
   });
 });

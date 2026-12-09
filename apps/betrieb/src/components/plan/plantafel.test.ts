@@ -1,12 +1,15 @@
-import { createElement } from "react";
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { rechtecke, ACHSE_STANDARD } from "../../lib/plan/achse.ts";
 import { plusTage } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import { tagesablauf } from "../../lib/plan/tagesablauf.ts";
 import { fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "../../lib/plan/testdaten.ts";
 import { type Fahrt, type Ort, TAGSTATUS_LEER } from "../../lib/plan/typen.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
+import { plantafelAktiv } from "../NavLeiste.tsx";
+import { FreiKasten } from "./FreiKasten.tsx";
 import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
 import { dauerRund, dauerText, eintragName, finde, ortKurz, sperrGrund, wahlFuer, wetterInfo } from "./plan-daten.ts";
 import { Zeitachse } from "./Zeitachse.tsx";
@@ -112,7 +115,10 @@ describe("Woche mit Zeitachse", () => {
     expect(html).toMatch(/<li class="karte besichtigung kurz"/);
     expect(html).toContain('<li class="mittag-karte" style="top:360px;height:69px;">');
     expect(html).toContain("12:00–13:00");
-    expect(html).toMatch(/class="fahrt-karte"[^>]*title="Fahrt 15 Min\., 10 km: Hofer, Hausham → Rieder, Miesbach"/);
+    expect(html).toMatch(/class="fahrt-karte"[^>]*title="Fahrt 15 Min\., 10 km: Hofer, Hausham → Rieder, Miesbach">/);
+    // Name für Hilfstechnik als versteckter Text, nicht als aria-label an einem <li>
+    expect(html).toContain('<span class="visually-hidden">Fahrt 15 Min., 10 km: Hofer, Hausham → Rieder, Miesbach</span>');
+    expect(html).not.toMatch(/<li class="fahrt-karte[^>]*aria-label/);
   });
 
   it("kennzeichnet eine geschätzte Fahrt mit „ca.“", () => {
@@ -138,6 +144,43 @@ describe("Woche mit Zeitachse", () => {
     expect(html.match(/class="wetter/g)).toHaveLength(1);
     expect(html).toContain('class="wetter nass" title="Regen, Regen 80 %, Wind 25 km/h. Quelle: Deutscher Wetterdienst (Bright Sky)"');
     expect(html).toContain("nur nach Absprache");
+  });
+});
+
+describe("Schlüssel im Raster der Woche", () => {
+  // Kopf und Spalte eines Tages stehen nebeneinander im selben Raster; gleiche Schlüssel ließen React beim Wochenwechsel
+  // alte Köpfe stehen (Fehler aus dem Browser: nach drei Mal › 37 Kinder statt 16, Achse weg)
+  it("jedes Kind des Rasters hat einen eigenen Schlüssel", () => {
+    const s = stand();
+    const raster = Zeitachse({
+      stand: s,
+      heute: "2026-12-14",
+      hinweise: new Map(),
+      eintragVon: new Map(),
+      bedienung: { gewaehlt: null, schritt: () => {} },
+    }) as ReactElement<{ children: ReactNode }>;
+    const schluessel = Children.toArray(raster.props.children)
+      .filter(isValidElement)
+      .map((k) => k.key);
+    expect(schluessel).toHaveLength(16);
+    expect(new Set(schluessel).size).toBe(16);
+  });
+});
+
+describe("Freie Zeit und Navigation", () => {
+  it("rundet freie Zeit auf 5 Min. ab, sichtbar und für Hilfstechnik", () => {
+    const [r] = rechtecke(ACHSE_STANDARD, [{ art: "frei", start: 620, ende: 667, block: "vormittag" }]);
+    if (!r) throw new Error("kein Rechteck");
+    const html = renderToStaticMarkup(createElement(FreiKasten, { r, passt: false, nah: false, blockName: "Mo 14.12. vormittags" }));
+    expect(html).toContain("frei 45 Min.");
+    expect(html).not.toContain("47");
+  });
+
+  it("Plantafel ist auf /plan und darunter aktiv", () => {
+    expect(plantafelAktiv("/plan")).toBe(true);
+    expect(plantafelAktiv("/plan/")).toBe(true);
+    expect(plantafelAktiv("/plan/tag")).toBe(true);
+    expect(plantafelAktiv("/planung")).toBe(false);
   });
 });
 

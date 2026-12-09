@@ -45,6 +45,10 @@ export function usePlan(stand: PlanStand) {
   // Nach dem Neuladen kann die gewählte Sache fehlen (eingeplant, gelöscht): dann gilt nichts als gewählt
   const gewaehlt = useMemo(() => finde(stand, auswahl.gewaehlt), [stand, auswahl.gewaehlt]);
   const imDrawer = useMemo(() => finde(stand, drawer), [stand, drawer]);
+  // Fehlt die gewählte Sache nach dem Neuladen (eingeplant, gelöscht), gilt nichts mehr als gewählt
+  useEffect(() => {
+    if (aktuell.current.gewaehlt && !gewaehlt) schritt({ typ: "aufheben" });
+  }, [gewaehlt, schritt]);
 
   const hinweise = useMemo(() => {
     const wahl = wahlFuer(stand, gewaehlt);

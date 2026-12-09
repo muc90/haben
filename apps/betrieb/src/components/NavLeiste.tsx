@@ -75,9 +75,9 @@ export function eingangAktiv(pfad: string): boolean {
   return pfad === "/eingang" || pfad.startsWith("/anfragen/");
 }
 
-/** Plantafel ist auf /plan aktiv, mit jeder Woche */
+/** Plantafel ist auf /plan aktiv (mit jeder Woche) und auf jeder Seite darunter */
 export function plantafelAktiv(pfad: string): boolean {
-  return pfad === "/plan";
+  return pfad === "/plan" || pfad.startsWith("/plan/");
 }
 
 /**

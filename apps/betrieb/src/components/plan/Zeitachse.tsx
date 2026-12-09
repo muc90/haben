@@ -24,7 +24,7 @@ export function Zeitachse(props: {
     <div className="raster zeit" style={{ gridTemplateColumns: `48px repeat(${stand.tage.length}, minmax(148px, 1fr))` }}>
       <div className="achse-ecke" />
       {stand.tage.map((t) => (
-        <TagKopf key={t.datum} tag={t} stand={stand} heute={props.heute} />
+        <TagKopf key={`kopf-${t.datum}`} tag={t} stand={stand} heute={props.heute} />
       ))}
       <div className="achse" style={{ height: hoehe }} aria-hidden="true">
         {stunden(achse)
@@ -37,7 +37,7 @@ export function Zeitachse(props: {
       </div>
       {stand.tage.map((t) => (
         <TagLeib
-          key={t.datum}
+          key={`leib-${t.datum}`}
           tag={t}
           stand={stand}
           achse={achse}

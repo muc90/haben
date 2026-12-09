@@ -25,7 +25,8 @@ export function FahrtKasten(props: {
     f.geschaetzt ? " (geschätzt aus der Luftlinie)" : ""
   }`;
   return (
-    <li className={`fahrt-karte${f.geschaetzt ? " geschaetzt" : ""}`} style={{ top: r.top, height: r.hoehe }} title={voll} aria-label={voll}>
+    <li className={`fahrt-karte${f.geschaetzt ? " geschaetzt" : ""}`} style={{ top: r.top, height: r.hoehe }} title={voll}>
+      <span className="visually-hidden">{voll}</span>
       {r.zeilen >= 1 ? (
         <span aria-hidden="true" className="fk-text">
           <Icon name="car" size={12} />

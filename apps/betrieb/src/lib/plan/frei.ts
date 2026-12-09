@@ -1,6 +1,6 @@
 // Freie Blöcke für Kunden (Spec §5 „Für Kunden“, genutzt ab Phase 6) und „passt“ auf der Tafel
 import { wochentag } from "./datum.ts";
-import { BLOECKE, type Block, type FahrtZwischen, type Ort, type TagErgebnis } from "./typen.ts";
+import { BLOECKE, type Block, type FahrtZwischen, type Ort, type Segment, type TagErgebnis } from "./typen.ts";
 
 const kaesten = (tag: TagErgebnis, block: Block) => (tag.gesperrt ? [] : tag.segmente.filter((s) => s.art === "frei" && s.block === block));
 
@@ -10,6 +10,11 @@ const kaesten = (tag: TagErgebnis, block: Block) => (tag.gesperrt ? [] : tag.seg
  */
 export function passtIn(tag: TagErgebnis, block: Block, dauerMinuten: number): boolean {
   return kaesten(tag, block).some((s) => s.ende - s.start >= dauerMinuten);
+}
+
+/** Passt etwas mit `dauerMinuten` plus Fahrt vom Ort vor der Lücke (`fahrMinuten`) in dieses freie Kästchen? */
+export function passtInKasten(kasten: Segment, dauerMinuten: number, fahrMinuten: (von: Ort | undefined) => number): boolean {
+  return kasten.ende - kasten.start >= dauerMinuten + fahrMinuten(kasten.vonOrt);
 }
 
 /**
@@ -30,10 +35,7 @@ export function freieBloecke(tage: TagErgebnis[], dauerMinuten: number, ort: Ort
       const wahl = tag.vonHand[block];
       const angeboten =
         wahl === "offen" ||
-        (wahl === "auto" &&
-          wt < 5 &&
-          tag.status[block] === "frei" &&
-          kaesten(tag, block).some((s) => s.ende - s.start >= dauerMinuten + fahrMinuten(s.vonOrt)));
+        (wahl === "auto" && wt < 5 && tag.status[block] === "frei" && kaesten(tag, block).some((s) => passtInKasten(s, dauerMinuten, fahrMinuten)));
       if (angeboten) treffer.push({ datum: tag.datum, block });
     }
   }

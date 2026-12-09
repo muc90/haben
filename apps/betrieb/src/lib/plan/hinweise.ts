@@ -1,5 +1,5 @@
 // Hinweise beim Wählen (Spec §7): „passt“ an freien Kästchen, „in der Nähe“ an Blöcken. Rein, nur Luftlinie (keine Abfragen).
-import { passtIn } from "./frei.ts";
+import { passtIn, passtInKasten } from "./frei.ts";
 import { fahrMinutenLuftlinie, inDerNaehe, luftlinieMeter } from "./naehe.ts";
 import { BLOECKE, type Block, type Eintrag, type Ort, type TagErgebnis } from "./typen.ts";
 
@@ -21,7 +21,7 @@ export function hinweiseFuer(tag: TagErgebnis, eintraege: readonly Eintrag[], wa
   for (const b of BLOECKE) {
     if (eigen(b) || !passtIn(tag, b, wahl.dauerMinuten)) continue;
     for (const s of tag.segmente)
-      if (s.art === "frei" && s.block === b && s.ende - s.start >= wahl.dauerMinuten + fahrMinuten(s.vonOrt, wahl.ort)) passt.push(s.start);
+      if (s.art === "frei" && s.block === b && passtInKasten(s, wahl.dauerMinuten, (von) => fahrMinuten(von, wahl.ort))) passt.push(s.start);
   }
   const nah = inDerNaehe(
     tag,
