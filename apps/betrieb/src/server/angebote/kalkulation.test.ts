@@ -66,13 +66,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     expect(z).toMatchObject({ endpreis_cent: 10_000, ueberschrieben_cent: 9000 });
     expect(z?.ueberschrieben_am).toBeInstanceOf(Date);
     expect(z?.ergebnis.endpreisCent).toBe(10_000);
-    // Neu speichern ohne ueberschriebenCent: Überschreiben bleibt
+    // Neu rechnen ohne ueberschriebenCent: Überschreiben bleibt, ist aber veraltet; alter Rechenwert bleibt im Protokoll
     await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(200) });
-    [z] = await sql()`select endpreis_cent, ueberschrieben_cent from innen.kalkulation`;
-    expect(z).toMatchObject({ endpreis_cent: 20_000, ueberschrieben_cent: 9000 });
-    expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ wirksamCent: 9000, endpreisCent: 20_000 });
+    [z] = await sql()`select endpreis_cent, ueberschrieben_cent, ueberschrieben_von_cent from innen.kalkulation`;
+    expect(z).toMatchObject({ endpreis_cent: 20_000, ueberschrieben_cent: 9000, ueberschrieben_von_cent: 10_000 });
+    expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ wirksamCent: 9000, endpreisCent: 20_000, ueberschriebenVeraltet: true });
+    // Erneut überschreiben mit anderem Wert: neuer Rechenwert wird festgehalten
+    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(200), ueberschriebenCent: 15_000 });
+    expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ ueberschriebenVeraltet: false });
+    [z] = await sql()`select ueberschrieben_von_cent from innen.kalkulation`;
+    expect(z).toMatchObject({ ueberschrieben_von_cent: 20_000 });
     const aufgehoben = await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(200), ueberschriebenCent: null });
     expect(aufgehoben).toMatchObject({ ueberschriebenCent: null, ueberschriebenAm: null, wirksamCent: 20_000 });
+    [z] = await sql()`select ueberschrieben_von_cent from innen.kalkulation`;
+    expect(z).toMatchObject({ ueberschrieben_von_cent: null });
   });
 
   it("Zod: negative, gebrochene und zu große Mengen sowie Preise werden mit deutscher Meldung abgelehnt", async () => {
@@ -153,6 +160,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     expect((await s.angebotStand(db, ANFRAGE))?.anfahrt).toBeNull();
     await k.kalkulationEntfernen(db, angebotId, solar);
     expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen).toHaveLength(1);
+  });
+
+  it("Anfahrt ist ein Schnappschuss: Einstellungen ändern lässt die Summe stehen, anfahrtGeaendert = true, km neu setzen aktualisiert", async () => {
+    await k.angebotKmSetzen(db, angebotId, 25);
+    expect((await s.angebotStand(db, ANFRAGE))?.anfahrtGeaendert).toBe(false);
+    await sql()`update innen.anfahrt set pauschale_cent = 5000`;
+    let stand = await s.angebotStand(db, ANFRAGE);
+    expect(stand?.anfahrt?.betragCent).toBe(1500);
+    expect(stand?.summeBruttoCent).toBe(1500);
+    expect(stand?.anfahrtGeaendert).toBe(true);
+    await k.angebotKmSetzen(db, angebotId, 25);
+    stand = await s.angebotStand(db, ANFRAGE);
+    expect(stand?.anfahrt?.betragCent).toBe(5500);
+    expect(stand?.anfahrtGeaendert).toBe(false);
+    await k.angebotKmSetzen(db, angebotId, null);
+    expect((await sql()`select anfahrt_regel from innen.angebot`)[0]?.anfahrt_regel).toBeNull();
+  });
+
+  it("festgeschrieben: regelnGeaendert und anfahrtGeaendert sind false, die Summe bleibt", async () => {
+    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100) });
+    await k.angebotKmSetzen(db, angebotId, 25);
+    await sql()`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
+    await sql()`update innen.leistung set grundpreis_cent = 2000 where id = ${wintergarten}`;
+    await sql()`update innen.anfahrt set pauschale_cent = 5000`;
+    const stand = await s.angebotStand(db, ANFRAGE);
+    expect(stand?.kalkulationen[0]?.regelnGeaendert).toBe(false);
+    expect(stand?.anfahrtGeaendert).toBe(false);
+    expect(stand?.summeBruttoCent).toBe(10_000 + 1500);
+  });
+
+  it("angebotEntwurfHolen legt bei vorhandenem festgeschriebenem oder ersetztem Angebot keinen neuen Entwurf an", async () => {
+    await sql()`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
+    expect((await k.angebotEntwurfHolen(db, ANFRAGE)).angebotId).toBe(angebotId);
+    await sql()`update innen.angebot set status = 'ersetzt' where id = ${angebotId}`;
+    expect((await k.angebotEntwurfHolen(db, ANFRAGE)).angebotId).toBe(angebotId);
+    expect(await sql()`select 1 from innen.angebot where anfrage_id = ${ANFRAGE}`).toHaveLength(1);
   });
 
   it("Zeilen: ändern, löschen, fremde Zeile und ungültige Werte", async () => {

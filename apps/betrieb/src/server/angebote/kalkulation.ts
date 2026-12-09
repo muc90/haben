@@ -1,11 +1,11 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { type Ergebnis, rechnen } from "../../lib/kalkulation.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, angebotZeile, kalkulation } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { kalkulationSpeichernEingabe, kmEingabe, uuid, zeileEingabe } from "./eingabe.ts";
 import type { KalkulationSpeichernEingabe, ZeileEingabe } from "./eingabe.ts";
-import { regelnLaden } from "./regeln.ts";
+import { anfahrtRegelLaden, regelnLaden } from "./regeln.ts";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -16,19 +16,29 @@ async function entwurfSperren(tx: Tx, angebotId: string): Promise<void> {
   if (a.status !== "entwurf") throw new EingabeFehler("Das Angebot ist festgeschrieben und lässt sich nicht mehr ändern");
 }
 
-/** Der Entwurf zur Anfrage; legt ihn an, falls keiner da ist. Zwei gleichzeitige Aufrufe finden denselben Entwurf (der Teilindex lässt nur einen zu). */
+/** Der Entwurf zur Anfrage; legt ihn an, falls die Anfrage noch kein Angebot hat. Gibt es nur ein festgeschriebenes oder ersetztes, kommt dessen ID zurück (einen neuen Entwurf gibt es nur über „Neues Angebot daraus“). Zwei gleichzeitige Aufrufe finden denselben Entwurf (der Teilindex lässt nur einen zu). */
 export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ angebotId: string }> {
   const id = pruefe(uuid("Die Anfrage-ID ist ungültig"), anfrageId);
   const [da] = await db.select({ id: anfrage.id }).from(anfrage).where(eq(anfrage.id, id));
   if (!da) throw new EingabeFehler("Diese Anfrage gibt es nicht.");
+  const [vorhanden] = await db
+    .select({ id: angebot.id, status: angebot.status })
+    .from(angebot)
+    .where(eq(angebot.anfrageId, id))
+    .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
+    .limit(1);
+  if (vorhanden) return { angebotId: vorhanden.id };
   await db
     .insert(angebot)
     .values({ anfrageId: id })
     .onConflictDoNothing({ target: angebot.anfrageId, where: sql`${angebot.status} = 'entwurf'` });
+  // Bei gleichzeitigem Aufruf hat der andere angelegt: das jüngste Angebot, Entwurf zuerst
   const [entwurf] = await db
     .select({ id: angebot.id })
     .from(angebot)
-    .where(and(eq(angebot.anfrageId, id), eq(angebot.status, "entwurf")));
+    .where(eq(angebot.anfrageId, id))
+    .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
+    .limit(1);
   if (!entwurf) throw new Error("Der Entwurf wurde nicht angelegt");
   return { angebotId: entwurf.id };
 }
@@ -41,6 +51,8 @@ export type KalkulationStand = {
   endpreisCent: number;
   ueberschriebenCent: number | null;
   ueberschriebenAm: Date | null;
+  /** Der Rechenwert hat sich seit dem Überschreiben geändert */
+  ueberschriebenVeraltet: boolean;
   /** Überschriebener Preis, sonst der berechnete */
   wirksamCent: number;
 };
@@ -66,14 +78,26 @@ export async function kalkulationSpeichern(db: Db, angebotId: string, leistungId
       .where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, leistungId)));
     let cent = alt?.ueberschriebenCent ?? null;
     let am = alt?.ueberschriebenAm ?? null;
+    let von = alt?.ueberschriebenVonCent ?? null;
     if (ueberschriebenCent === null) {
       cent = null;
       am = null;
-    } else if (ueberschriebenCent !== undefined && ueberschriebenCent !== cent) {
+      von = null;
+    } else if (ueberschriebenCent !== undefined) {
+      // Ausdrücklich gesetzt: der aktuelle Rechenwert gehört zum Überschreiben; der Zeitpunkt ändert sich nur bei einem anderen Wert
+      if (ueberschriebenCent !== cent) am = new Date();
       cent = ueberschriebenCent;
-      am = new Date();
+      von = ergebnis.endpreisCent;
     }
-    const werte = { eingabe, regeln, ergebnis, endpreisCent: ergebnis.endpreisCent, ueberschriebenCent: cent, ueberschriebenAm: am };
+    const werte = {
+      eingabe,
+      regeln,
+      ergebnis,
+      endpreisCent: ergebnis.endpreisCent,
+      ueberschriebenCent: cent,
+      ueberschriebenAm: am,
+      ueberschriebenVonCent: von,
+    };
     const [zeile] = await tx
       .insert(kalkulation)
       .values({ angebotId, leistungId, ...werte })
@@ -88,6 +112,7 @@ export async function kalkulationSpeichern(db: Db, angebotId: string, leistungId
       endpreisCent: zeile.endpreisCent,
       ueberschriebenCent: zeile.ueberschriebenCent,
       ueberschriebenAm: zeile.ueberschriebenAm,
+      ueberschriebenVeraltet: zeile.ueberschriebenCent !== null && zeile.endpreisCent !== zeile.ueberschriebenVonCent,
       wirksamCent: wirksam(zeile),
     };
   });
@@ -144,6 +169,8 @@ export async function angebotKmSetzen(db: Db, angebotId: string, km: number | nu
   const wert = pruefe(kmEingabe, km);
   await db.transaction(async (tx) => {
     await entwurfSperren(tx, angebotId);
-    await tx.update(angebot).set({ km: wert, geaendertAm: new Date() }).where(eq(angebot.id, angebotId));
+    // Die Regel zum Zeitpunkt des Setzens bleibt am Angebot stehen, auch wenn sich die Einstellungen ändern
+    const regel = wert === null ? null : await anfahrtRegelLaden(tx as unknown as Db);
+    await tx.update(angebot).set({ km: wert, anfahrtRegel: regel, geaendertAm: new Date() }).where(eq(angebot.id, angebotId));
   });
 }

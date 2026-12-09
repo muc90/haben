@@ -334,6 +334,8 @@ export const angebot = innen.table(
     gueltigBis: date("gueltig_bis"),
     /** Entfernung für die Anfahrt */
     km: integer("km"),
+    /** Schnappschuss der Anfahrtsregel (inklusiveKm, pauschaleCent, centJeKmDarueber) zum Zeitpunkt, an dem km gesetzt wurde */
+    anfahrtRegel: jsonb("anfahrt_regel"),
     ersetztDurch: uuid("ersetzt_durch").references((): AnyPgColumn => angebot.id),
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
     geaendertAm: timestamp("geaendert_am", { withTimezone: true }).notNull().defaultNow(),
@@ -361,6 +363,8 @@ export const kalkulation = innen.table(
     ergebnis: jsonb("ergebnis").notNull(),
     endpreisCent: integer("endpreis_cent").notNull(),
     ueberschriebenCent: integer("ueberschrieben_cent"),
+    /** Berechneter Endpreis in dem Moment, in dem von Hand überschrieben wurde (zusammen mit dem Überschreiben gelöscht) */
+    ueberschriebenVonCent: integer("ueberschrieben_von_cent"),
     ueberschriebenAm: timestamp("ueberschrieben_am", { withTimezone: true }),
   },
   (t) => [unique("kalkulation_angebot_leistung").on(t.angebotId, t.leistungId)],

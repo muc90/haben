@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Regeln } from "../../lib/kalkulation.ts";
 import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
-import { leistung, leistungTyp, zuschlag } from "../db/schema.ts";
+import { anfahrt, leistung, leistungTyp, zuschlag } from "../db/schema.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 
 /** Die aktuellen Preisregeln einer Leistung aus den Einstellungen; Grundlage der Berechnung und des Schnappschusses */
@@ -56,4 +56,13 @@ function normal(wert: unknown): unknown {
 /** Strukturvergleich zweier Regelsätze, unabhängig von Schlüssel- und Listenreihenfolge */
 export function regelnGleich(a: unknown, b: unknown): boolean {
   return JSON.stringify(normal(a)) === JSON.stringify(normal(b));
+}
+
+export type AnfahrtRegel = { inklusiveKm: number; pauschaleCent: number; centJeKmDarueber: number };
+
+/** Die aktuelle Anfahrtsregel (nur die Felder, die in die Berechnung eingehen) */
+export async function anfahrtRegelLaden(db: Db): Promise<AnfahrtRegel> {
+  const [zeile] = await db.select().from(anfahrt).limit(1);
+  if (!zeile) throw new Error("Die Anfahrt fehlt in der Datenbank (Migration nicht ausgeführt?)");
+  return { inklusiveKm: zeile.inklusiveKm, pauschaleCent: zeile.pauschaleCent, centJeKmDarueber: zeile.centJeKmDarueber };
 }
