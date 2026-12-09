@@ -57,7 +57,7 @@ type Zuschlag = Regeln["zuschlaege"][number];
 const euro = (cent: number) => `${centZuEuro(cent)} €`;
 
 /** Zehntel × Preis / 10 als ganze Cent, halbe Cent aufwärts (ganzzahlig, ohne Gleitkomma-Division) */
-function malZehntel(zehntel: number, preisCent: number): number {
+export function malZehntel(zehntel: number, preisCent: number): number {
   return Math.floor((zehntel * preisCent + 5) / 10);
 }
 
