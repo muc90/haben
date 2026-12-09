@@ -12,6 +12,8 @@ const K1 = "00000000-0000-4000-8000-000000000101";
 const ART = "00000000-0000-4000-8000-0000000000c1";
 const Q1 = "00000000-0000-4000-8000-0000000000a1";
 
+const LOCKED = "2026-12-01T10:15:00.000Z";
+
 const KONTAKT: HabenKontakt = {
   id: K1,
   kundennummer: "K-1",
@@ -37,10 +39,26 @@ const ARTIKEL: HabenArtikel = {
 };
 
 type Aufruf = { art: string; id?: string };
-type Fake = { client: HabenClient; aufrufe: Aufruf[]; final: boolean; festschreibenFehler: (() => never) | null; lesenFehler: (() => never) | null };
+type Fake = {
+  client: HabenClient;
+  aufrufe: Aufruf[];
+  final: boolean;
+  nachAendern: (() => Promise<void>) | null;
+  waehrendFestschreiben: (() => void) | null;
+  festschreibenFehler: (() => never) | null;
+  lesenFehler: (() => never) | null;
+};
 
 function fakeHaben(): Fake {
-  const f: Fake = { client: {} as HabenClient, aufrufe: [], final: false, festschreibenFehler: null, lesenFehler: null };
+  const f: Fake = {
+    client: {} as HabenClient,
+    aufrufe: [],
+    final: false,
+    nachAendern: null,
+    waehrendFestschreiben: null,
+    festschreibenFehler: null,
+    lesenFehler: null,
+  };
   const quote = (id: string): HabenAngebot =>
     ({
       id,
@@ -53,6 +71,7 @@ function fakeHaben(): Fake {
       gross: 0,
       issueDate: "2026-12-09",
       validUntil: "2027-01-08",
+      lockedAt: f.final ? LOCKED : null,
       updatedAt: new Date().toISOString(),
     }) as unknown as HabenAngebot;
   f.client = {
@@ -67,6 +86,7 @@ function fakeHaben(): Fake {
       aendern: async (id) => {
         f.aufrufe.push({ art: "aendern", id });
         if (f.final) throw new HabenApiError(409, "conflict", "Nur Entwürfe lassen sich ändern");
+        await f.nachAendern?.();
         return quote(id);
       },
       lesen: async (id) => {
@@ -78,6 +98,7 @@ function fakeHaben(): Fake {
       festschreiben: async (id) => {
         f.aufrufe.push({ art: "festschreiben", id });
         f.festschreibenFehler?.();
+        f.waehrendFestschreiben?.();
         f.final = true;
         return quote(id);
       },
@@ -150,6 +171,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     const a = await zeile();
     expect(a).toMatchObject({ status: "festgeschrieben", haben_nummer: "AN-2026-0042", gueltig_bis: "2027-01-08", haben_angebot_id: Q1 });
     expect(a?.festgeschrieben_am).toBeInstanceOf(Date);
+    expect(a?.festgeschrieben_am.toISOString()).toBe(LOCKED);
   });
 
   it("erneut festschreiben ist harmlos und ruft Haben nicht noch einmal", async () => {
@@ -183,6 +205,38 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     await f.festschreiben(db, angebotId);
     expect(haben.aufrufe.map((a) => a.art)).toEqual(["lesen"]);
     expect(await zeile()).toMatchObject({ status: "festgeschrieben", haben_nummer: "AN-2026-0042", gueltig_bis: "2027-01-08" });
+    expect((await zeile())?.festgeschrieben_am.toISOString()).toBe(LOCKED);
+  });
+
+  it("Änderung zwischen Abgleich und Festschreiben (Rechner): wird nicht festgeschrieben, Status bleibt entwurf", async () => {
+    // Haben hat den Entwurf schon bekommen (PATCH), dann ändert der Inhaber im Rechner
+    await f.festschreiben(db, angebotId).catch(() => {});
+    await eigentuemer`update innen.angebot set status = 'entwurf', haben_nummer = null, festgeschrieben_am = null where id = ${angebotId}`;
+    haben.final = false;
+    haben.aufrufe.length = 0;
+    haben.nachAendern = async () => {
+      await kalk.angebotKmSetzen(db, angebotId, 99);
+    };
+    await expect(f.festschreiben(db, angebotId)).rejects.toThrow("Das Angebot wurde gerade geändert. Bitte prüfe es und schreibe es noch einmal fest.");
+    expect(zaehle(haben, "festschreiben")).toBe(0);
+    expect(await zeile()).toMatchObject({ status: "entwurf", haben_nummer: null, km: 99 });
+    // Ein neuer Versuch gleicht neu ab und klappt
+    haben.nachAendern = null;
+    await f.festschreiben(db, angebotId);
+    expect((await zeile())?.status).toBe("festgeschrieben");
+  });
+
+  it("Änderung während des Festschreibens: sie wartet auf die Sperre und wird danach abgelehnt, nie ein stiller Unterschied", async () => {
+    let spaeter: Promise<unknown> = Promise.resolve();
+    haben.waehrendFestschreiben = () => {
+      spaeter = kalk.angebotKmSetzen(db, angebotId, 77).then(
+        () => "geaendert",
+        (e: Error) => e.message,
+      );
+    };
+    await f.festschreiben(db, angebotId);
+    expect(await spaeter).toContain("festgeschrieben");
+    expect((await zeile())?.km).toBe(12);
   });
 
   it("Review Focus 5: danach lehnen Rechner-Funktionen Änderungen ab", async () => {
