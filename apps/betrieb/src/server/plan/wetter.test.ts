@@ -4,7 +4,7 @@ import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import type { BetriebTestDb } from "../db/test-db.ts";
 import type { Ort } from "../../lib/plan/typen.ts";
-import { wetterAbrufen, wetterFuer } from "./wetter.ts";
+import { tageswerte, wetterAbrufen, wetterFuer } from "./wetter.ts";
 
 const START: NonNullable<Ort> = { schluessel: "hausham", lat: 47.73, lon: 11.85 };
 const JETZT = new Date("2026-12-09T10:00:00Z");
@@ -25,6 +25,21 @@ function fake(antwort: () => Response | Promise<Response>) {
   }) as typeof fetch;
   return { fetch: f, aufrufe };
 }
+
+describe("tageswerte (ohne Datenbank)", () => {
+  it("nimmt nur Stunden von 8 bis 17 Uhr; Tage ohne solche Stunde entfallen", () => {
+    const w = tageswerte([
+      stunde("2026-12-09", 22, "snow", 99, 80), // Randtag: nur Abend
+      stunde("2026-12-10", 0, "snow", 95, 70),
+      stunde("2026-12-10", 8, "clear-day", 5, 10.4),
+      stunde("2026-12-10", 17, "clear-day", null, 14.6),
+      stunde("2026-12-10", 18, "rain", 90, 50),
+      stunde("2026-12-11", 0, "fog", 50, 9), // 25. Stunde der Abfrage: nur Mitternacht
+    ]);
+    expect([...w.keys()]).toEqual(["2026-12-10"]);
+    expect(w.get("2026-12-10")).toEqual({ symbol: "clear-day", regenProzent: 5, windKmh: 15 });
+  });
+});
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("Wetter", () => {
   let testDb: BetriebTestDb;
@@ -55,7 +70,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Wetter", () => {
     expect(Object.fromEntries(u.searchParams)).toEqual({ lat: "47.73", lon: "11.85", date: "2026-12-09", last_date: "2026-12-19", tz: "Europe/Berlin" });
   });
 
-  it("bildet Tageswerte: häufigstes Symbol 8–17 Uhr, höchste Regenwahrscheinlichkeit, stärkster Wind gerundet", async () => {
+  it("bildet Tageswerte: häufigstes Symbol 8–17 Uhr, höchste Regenwahrscheinlichkeit und stärkster Wind (ebenfalls nur 8–17 Uhr, gerundet)", async () => {
     const t = "2026-12-10";
     const stunden = [
       stunde(t, 3, "snow", 90, 60), // nachts: zählt nicht für das Symbol
@@ -68,7 +83,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Wetter", () => {
     ];
     const { fetch: f } = fake(() => json({ weather: stunden, sources: [] }));
     expect(await wetterAbrufen(db, START, { fetch: f, jetzt: JETZT })).toBe(true);
-    expect(await wetterFuer(db, [t])).toEqual({ [t]: { symbol: "rain", regenProzent: 90, windKmh: 60 } });
+    expect(await wetterFuer(db, [t])).toEqual({ [t]: { symbol: "rain", regenProzent: 70, windKmh: 21 } });
   });
 
   it("alle Wahrscheinlichkeiten null: 0 Prozent; Tage getrennt nach Ortszeit", async () => {

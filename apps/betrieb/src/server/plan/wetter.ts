@@ -13,7 +13,7 @@ export type Tageswetter = { symbol: string; regenProzent: number; windKmh: numbe
 const BASIS = "https://api.brightsky.dev/weather";
 export const WETTER_ZEITLIMIT_MS = 8000;
 export const WETTER_TAGE = 10;
-/** Arbeitstag, aus dem das Symbol stammt (Stunden 8 bis 17 Uhr Ortszeit) */
+/** Arbeitszeit, aus der Symbol, Regen und Wind stammen (Stunden 8 bis 17 Uhr Ortszeit) */
 const ARBEIT_VON = 8;
 const ARBEIT_BIS = 17;
 
@@ -21,18 +21,17 @@ type Stunde = { timestamp?: unknown; icon?: unknown; precipitation_probability?:
 
 const zahl = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
-/** Tageswerte aus den Stunden eines Tages; Symbol: häufigstes der Arbeitszeit (sonst aller Stunden) */
+/** Tageswerte aus den Arbeitsstunden (8 bis 17 Uhr Ortszeit); ohne eine solche Stunde (Randtag) kein Wert */
 function tagWert(stunden: { stunde: number; s: Stunde }[]): Tageswetter | null {
-  const icons = (liste: typeof stunden) => liste.map(({ s }) => s.icon).filter((i): i is string => typeof i === "string" && i !== "");
-  let kandidaten = icons(stunden.filter(({ stunde }) => stunde >= ARBEIT_VON && stunde <= ARBEIT_BIS));
-  if (!kandidaten.length) kandidaten = icons(stunden);
+  const arbeit = stunden.filter(({ stunde }) => stunde >= ARBEIT_VON && stunde <= ARBEIT_BIS).map(({ s }) => s);
+  const kandidaten = arbeit.map((s) => s.icon).filter((i): i is string => typeof i === "string" && i !== "");
   if (!kandidaten.length) return null;
   const anzahl = new Map<string, number>();
   for (const i of kandidaten) anzahl.set(i, (anzahl.get(i) ?? 0) + 1);
   // Bei Gleichstand gewinnt das zuerst vorkommende Symbol (Map behält die Einfügereihenfolge)
   const symbol = [...anzahl.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-  const regen = stunden.map(({ s }) => s.precipitation_probability).filter(zahl);
-  const wind = stunden.map(({ s }) => s.wind_speed).filter(zahl);
+  const regen = arbeit.map((s) => s.precipitation_probability).filter(zahl);
+  const wind = arbeit.map((s) => s.wind_speed).filter(zahl);
   return {
     symbol,
     regenProzent: regen.length ? Math.round(Math.max(...regen)) : 0,
