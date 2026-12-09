@@ -2,7 +2,7 @@
 // apps/web/src/lib/use-einklapp-kuerzel.ts. Ohne Flyouts, Firmen und Schnellsuche, die Betrieb nicht hat.
 import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
 import type { FlyoutWeg } from "./flyout-logik.ts";
-import { readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "./nav-rail.ts";
+import { readNavCollapsed, schalteNavUm, setzeNavPfad, subscribeNavCollapsed } from "./nav-rail.ts";
 import { isDialogOpen } from "../components/ConfirmDialog.tsx";
 import { EINKLAPP_KUERZEL, passtTaste } from "./tastatur.ts";
 
@@ -41,6 +41,22 @@ export function einklappenErlaubt(lage: { desktop: boolean; imFeld: boolean; imD
   return lage.desktop && !lage.imFeld && !lage.imDialog;
 }
 
+/** Führt `aendern` aus; verschwindet dabei die Fassung mit dem Fokus, geht er auf den Knopf der sichtbaren */
+function umschaltenMitFokus(aendern: () => unknown): void {
+  const fokusInFassung = document.activeElement?.closest(".nav-variante");
+  const vorher = readNavCollapsed();
+  aendern();
+  const eingeklappt = readNavCollapsed();
+  if (fokusInFassung && eingeklappt !== vorher) {
+    document.querySelector<HTMLElement>(`.nav-variante-${eingeklappt ? "rail" : "voll"} .nav-collapse-btn`)?.focus();
+  }
+}
+
+/** Auf Anfrage-Seiten klappt die Leiste von selbst ein (ohne die Vorliebe zu ändern); beim Verlassen gilt die Vorliebe wieder */
+export function useNavPfad(pfad: string): void {
+  useEffect(() => umschaltenMitFokus(() => setzeNavPfad(pfad)), [pfad]);
+}
+
 export function useEinklappKuerzel(): void {
   useEffect(() => {
     const desktop = window.matchMedia(DESKTOP_MEDIA);
@@ -49,10 +65,7 @@ export function useEinklappKuerzel(): void {
       const imFeld = event.target instanceof Element && event.target.closest(FELD) !== null;
       if (!einklappenErlaubt({ desktop: desktop.matches, imFeld, imDialog: isDialogOpen() })) return;
       event.preventDefault();
-      const eingeklappt = !readNavCollapsed();
-      const fokusInFassung = document.activeElement?.closest(".nav-variante");
-      saveNavCollapsed(eingeklappt);
-      if (fokusInFassung) document.querySelector<HTMLElement>(`.nav-variante-${eingeklappt ? "rail" : "voll"} .nav-collapse-btn`)?.focus();
+      umschaltenMitFokus(schalteNavUm);
     }
     window.addEventListener("keydown", taste);
     return () => window.removeEventListener("keydown", taste);
@@ -109,4 +122,4 @@ export function useMobileMenuEscape(menuOpen: boolean, onClose: () => void, togg
   }, [menuOpen, onClose, toggle]);
 }
 
-export { saveNavCollapsed };
+export { schalteNavUm };

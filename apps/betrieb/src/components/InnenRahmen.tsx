@@ -1,8 +1,15 @@
 // Rahmen des Innenteils nach apps/web/src/routes/_app.tsx (Haben): Navigation links, am Handy oben mit „Menü“
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { uebernehmeNavZustand } from "../lib/nav-rail.ts";
 import { uebernehmeModus } from "../lib/theme.ts";
-import { saveNavCollapsed, useEingeklappt, useEinklappKuerzel, useFlyoutZustand, useMobileMenuEscape, useNavTipEscape } from "../lib/navigation-zustand.ts";
+import {
+  schalteNavUm,
+  useEingeklappt,
+  useEinklappKuerzel,
+  useFlyoutZustand,
+  useMobileMenuEscape,
+  useNavPfad,
+  useNavTipEscape,
+} from "../lib/navigation-zustand.ts";
 import { Icon } from "./Icon.tsx";
 import { NavVarianten, symbolWechseln } from "./NavLeiste.tsx";
 import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
@@ -26,9 +33,10 @@ export function InnenRahmen(props: {
   const toggle = useRef<HTMLButtonElement>(null);
   const eingeklappt = useEingeklappt();
   const flyouts = useFlyoutZustand(eingeklappt);
-  // Das Skript im <head> läuft nur beim Laden der Seite; nach einer Navigation im Browser (etwa der Anmeldung) übernimmt das hier den Zustand
+  // Das Skript im <head> läuft nur beim Laden der Seite; nach einer Navigation im Browser (etwa der Anmeldung oder dem
+  // Öffnen einer Anfrage) übernimmt das hier den Zustand der Leiste
+  useNavPfad(props.pfad);
   useEffect(() => {
-    uebernehmeNavZustand();
     uebernehmeModus();
   }, []);
   useNavTipEscape();
@@ -64,7 +72,7 @@ export function InnenRahmen(props: {
             bereich={props.bereich}
             {...flyouts}
             eingeklappt={eingeklappt}
-            onToggleCollapse={() => saveNavCollapsed(!eingeklappt)}
+            onToggleCollapse={schalteNavUm}
             onAbmelden={props.onAbmelden}
             abmeldenBusy={props.abmeldenBusy}
             habenUrl={props.habenUrl}
