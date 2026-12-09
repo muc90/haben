@@ -41,7 +41,7 @@ export function useBreite<T extends HTMLElement>(): [React.RefObject<T | null>, 
 export function useUebernahme(r: ReturnType<typeof useRechnerStand>, anfrageId: string): string[] {
   const [hinweise, setHinweise] = useState<string[]>([]);
   const { altesFormat } = r.stand;
-  const { laden, setMeldung } = r;
+  const { laden, melden } = r;
   useEffect(() => {
     if (!altesFormat) return;
     angebotEntwurfHolenFn({ data: anfrageId })
@@ -49,13 +49,16 @@ export function useUebernahme(r: ReturnType<typeof useRechnerStand>, anfrageId: 
         setHinweise(x.hinweise);
         await laden();
       })
-      .catch((error: unknown) => setMeldung({ ton: "danger", text: `Der Entwurf ließ sich nicht übernehmen. ${fehlerText(error)}` }));
-  }, [altesFormat, anfrageId, laden, setMeldung]);
+      .catch((error: unknown) => melden("uebernahme", `Der Entwurf ließ sich nicht übernehmen. ${fehlerText(error)}`));
+  }, [altesFormat, anfrageId, laden, melden]);
   return hinweise;
 }
 
-/** Ziehen mit HTML5 Drag and Drop: Baustein auf Bereich, Position am Griff auf Position oder Bereich; das Ziel ist markiert */
-export function useZiehen(a: RechnerAktionen, ziehbar: boolean) {
+/**
+ * Ziehen mit HTML5 Drag and Drop: Baustein auf Bereich, Position am Griff auf Position oder Bereich, Zuschlag-Marke auf Position oder
+ * Bereichskopf; das Ziel ist markiert. `onZuschlag` bekommt die Marke und den Ort.
+ */
+export function useZiehen(a: RechnerAktionen, ziehbar: boolean, onZuschlag: (schluessel: string, bereichId: string, positionId: string | null) => void) {
   const [markiert, setMarkiert] = useState<string | null>(null);
   const ziehen = useRef<{ was: Ziehen; kachel?: Kachel; position?: StandPosition }>({ was: null });
   const ende = () => {
@@ -76,7 +79,7 @@ export function useZiehen(a: RechnerAktionen, ziehbar: boolean) {
         setTimeout(() => zeile.classList.add("wird-gezogen"));
       }
     },
-    onUeber(e, bereichId, positionId) {
+    onUeber(e, bereichId, positionId, kopf) {
       const { was } = ziehen.current;
       // Über der gezogenen Zeile selbst: kein Ziel, auch nicht der Bereich darunter
       if (was?.art === "position" && was.id === positionId) {
@@ -84,22 +87,23 @@ export function useZiehen(a: RechnerAktionen, ziehbar: boolean) {
         setMarkiert(null);
         return;
       }
-      const ab = ablage(was, { bereichId, positionId });
+      const ab = ablage(was, { bereichId, positionId, kopf });
       if (!ab) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = was?.art === "position" ? "move" : "copy";
       if (markiert !== ab.markiert) setMarkiert(ab.markiert);
     },
-    onAblegen(e, bereichId, positionId) {
+    onAblegen(e, bereichId, positionId, kopf) {
       const { was, kachel, position } = ziehen.current;
-      const ab = ablage(was, { bereichId, positionId });
+      const ab = ablage(was, { bereichId, positionId, kopf });
       if (!ab) return;
       e.preventDefault();
       e.stopPropagation();
       ende();
       if (ab.aktion.art === "einfuegen" && kachel) a.einfuegen(kachel, ab.aktion.bereichId);
       if (ab.aktion.art === "verschieben" && position) a.verschieben(position, ab.aktion.ziel);
+      if (ab.aktion.art === "zuschlag" && was?.art === "zuschlag") onZuschlag(was.schluessel, ab.aktion.bereichId, ab.aktion.positionId);
     },
     onEnde: ende,
   };
@@ -108,7 +112,12 @@ export function useZiehen(a: RechnerAktionen, ziehbar: boolean) {
     e.dataTransfer.effectAllowed = "copy";
     e.dataTransfer.setData("text/plain", k.schluessel);
   };
-  return { z, ziehStart, ende, markiert, setMarkiert };
+  const markeStart = (e: DragEvent<HTMLElement>, schluessel: string) => {
+    ziehen.current = { was: { art: "zuschlag", schluessel } };
+    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.setData("text/plain", schluessel);
+  };
+  return { z, ziehStart, markeStart, ende, markiert, setMarkiert };
 }
 
 /** „Passt so“ am Hinweis „Vom Kunden …“ gilt für diesen Entwurf in diesem Tab */
@@ -125,7 +134,7 @@ export function useHinweisWeg(angebotId: string): [boolean, () => void] {
   ];
 }
 
-/** km der Anfahrt (Task 7 setzt das Feld über die Vorschau); nach dem Speichern kommt die Summe vom Server */
+/** km der Anfahrt (Feld über der Vorschau); nach dem Speichern kommt die Summe vom Server */
 export function useAnfahrtAmStand(r: ReturnType<typeof useRechnerStand>, aktuell: AnfahrtRegel) {
   return useAnfahrt({
     angebotId: r.stand.angebot.id,
@@ -133,7 +142,7 @@ export function useAnfahrtAmStand(r: ReturnType<typeof useRechnerStand>, aktuell
     schnappschuss: r.stand.angebot.anfahrtRegel,
     aktuell,
     geaendert: r.stand.anfahrtGeaendert,
-    onFehler: (text) => r.setMeldung({ ton: "danger", text }),
+    melden: (text) => r.melden("anfahrt", text),
     onGespeichert: () => void r.ausfuehren(async () => undefined),
   });
 }

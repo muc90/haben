@@ -23,11 +23,12 @@ export function useAnfahrt(p: {
   schnappschuss: Regel | null;
   aktuell: Regel;
   geaendert: boolean;
-  onFehler: (t: string) => void;
+  /** Fehler der Anfahrt als Meldung; null räumt sie nach einem Erfolg */
+  melden: (t: string | null) => void;
   /** Nach dem Speichern: die Summe kommt vom Server */
   onGespeichert?: () => void;
 }) {
-  const { angebotId, aktuell, onFehler } = p;
+  const { angebotId, aktuell, melden } = p;
   const gespeichert = useRef(p.onGespeichert);
   gespeichert.current = p.onGespeichert;
   const [text, setText] = useState(p.km === null ? "" : String(p.km));
@@ -37,6 +38,7 @@ export function useAnfahrt(p: {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const kette = useRef<Promise<void>>(Promise.resolve());
   const letzter = useRef(text);
+  const gescheitert = useRef(false);
 
   const km = kmLesen(text);
   const gilt = text === letzter.current && regel ? regel : aktuell;
@@ -54,15 +56,18 @@ export function useAnfahrt(p: {
           setRegel(wert === null ? null : aktuell);
           setRegelGeaendert(false);
           setStatus({ art: "gespeichert" });
+          gescheitert.current = false;
+          melden(null);
           gespeichert.current?.();
         } catch (error) {
           setStatus({ art: "fehler", meldung: "nicht gespeichert" });
-          onFehler(`Anfahrt: ${fehlerText(error)}`);
+          gescheitert.current = true;
+          melden(`Anfahrt: ${fehlerText(error)}`);
         }
       });
       return kette.current;
     },
-    [angebotId, aktuell, onFehler],
+    [angebotId, aktuell, melden],
   );
 
   const aendern = (neu: string) => {
@@ -81,10 +86,21 @@ export function useAnfahrt(p: {
   };
   useEffect(() => () => offen.current(), []);
 
+  /** Vor „Weiter“: was in der Ruhezeit steckt, jetzt speichern; false, wenn die Entfernung ungültig ist oder nicht gespeichert wurde */
+  const fertig = useCallback(async (): Promise<boolean> => {
+    if (km === "ungueltig") {
+      melden("Anfahrt: Bitte eine ganze Zahl von 0 bis 2000 km eingeben.");
+      return false;
+    }
+    if (timer.current) void speichern(km);
+    await kette.current;
+    return !gescheitert.current;
+  }, [km, melden, speichern]);
+
   /** „Mit aktuellen Preisen neu rechnen“: dieselbe Entfernung mit der aktuellen Regel */
   const neuRechnen = useCallback(async () => {
     if (regelGeaendert && typeof km === "number") await speichern(km);
   }, [regelGeaendert, km, speichern]);
 
-  return { text, aendern, km, betrag, status, regelGeaendert, neuRechnen };
+  return { text, aendern, km, betrag, status, regelGeaendert, neuRechnen, fertig };
 }

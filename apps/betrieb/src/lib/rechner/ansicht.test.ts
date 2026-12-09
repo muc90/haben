@@ -3,6 +3,7 @@ import {
   ablage,
   einheitKurz,
   euroKurz,
+  hatMenge,
   ergebnisseMitEntwurf,
   hoeheText,
   istZweizeilig,
@@ -100,6 +101,18 @@ describe("Sortierung beim Verschieben", () => {
     expect(ablage(zug, { bereichId: "eg", positionId: "a" })).toBeNull();
     expect(ablage(null, { bereichId: "eg", positionId: null })).toBeNull();
   });
+
+  it("Ablegen einer Zuschlag-Marke: auf eine Position oder den Kopf eines Bereichs, nicht auf die freie Fläche darunter", () => {
+    const marke = { art: "zuschlag" as const, schluessel: "verschmutzung:Stark" };
+    expect(ablage(marke, { bereichId: "og", positionId: "c" })).toEqual({ markiert: "p:c", aktion: { art: "zuschlag", bereichId: "og", positionId: "c" } });
+    expect(ablage(marke, { bereichId: "og", positionId: null, kopf: true })).toEqual({
+      markiert: "b:og",
+      aktion: { art: "zuschlag", bereichId: "og", positionId: null },
+    });
+    expect(ablage(marke, { bereichId: "og", positionId: null })).toBeNull();
+    // Baustein und Position gelten auf dem Kopf wie auf dem Bereich
+    expect(ablage({ art: "position", id: "a" }, { bereichId: "og", positionId: null, kopf: true })?.markiert).toBe("b:og");
+  });
 });
 
 describe("Neue Bereiche", () => {
@@ -168,5 +181,15 @@ describe("Hinweis „Vom Kunden“", () => {
     expect(vorbelegungHinweis({ ...angebot, geaendertAm: new Date(2000) }, [eg, og], ps, false)).toBe(false);
     expect(vorbelegungHinweis(angebot, [eg, og], [], false)).toBe(false);
     expect(vorbelegungHinweis({ ...angebot, status: "festgeschrieben" }, [eg], ps, false)).toBe(false);
+  });
+
+  it("„Weiter“ nur mit mindestens einer Position mit Menge; eine getippte Menge zählt schon", () => {
+    const a = position("a", "eg", "normal", 0);
+    const b2 = position("b", "eg", "normal", 0);
+    expect(hatMenge([], new Map())).toBe(false);
+    expect(hatMenge([a, b2], new Map())).toBe(false);
+    expect(hatMenge([a, b2], new Map([["b", 10]]))).toBe(true);
+    expect(hatMenge([a, { ...b2, mengeZehntel: 10 }], new Map([["b", 0]]))).toBe(false);
+    expect(hatMenge([{ ...a, mengeZehntel: 5 }], new Map())).toBe(true);
   });
 });

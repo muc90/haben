@@ -1,8 +1,9 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { massgeblicheSumme } from "../../lib/festschreiben.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
 import {
+  hatMenge,
   istZweizeilig,
   naechstesGeschoss,
   spaltenVorlage,
@@ -19,16 +20,20 @@ import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { angebotNeuRechnenFn } from "../../server/functions/angebote.ts";
 import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
-import { Zusatzzeilen } from "../angebot/Zusatzzeilen.tsx";
 import { type RechnerAktionen, alleKacheln, rechnerAktionen } from "./aktionen.ts";
+import { BausteinBlatt } from "./BausteinBlatt.tsx";
 import { BereichKarte } from "./BereichKarte.tsx";
 import { Bausteine } from "./Bausteine.tsx";
 import { FotoSpalte } from "./FotoSpalte.tsx";
+import { Fusszeile, SpeicherHinweis } from "./Fusszeile.tsx";
 import { Menue } from "./Menue.tsx";
 import type { ZiehenHilfen } from "./PositionZeile.tsx";
-import { AnfahrtKarte, Leiste, SpeicherHinweis } from "./Unten.tsx";
 import { useAnfahrtAmStand, useBreite, useHinweisWeg, useUebernahme, useZiehbar, useZiehen } from "./use-seite.ts";
 import { useRechnerStand } from "./use-rechner-stand.ts";
+import { useZuschlaege } from "./use-zuschlaege.ts";
+import { Vorschau } from "./Vorschau.tsx";
+import { Zuschlagleiste } from "./Zuschlagleiste.tsx";
+import type { ZuschlagHilfen } from "./ZuschlagZelle.tsx";
 
 const STATUS: Record<string, string | undefined> = { entwurf: "Entwurf", festgeschrieben: "Festgeschrieben", ersetzt: "Ersetzt" };
 
@@ -53,37 +58,6 @@ function Kopf(props: { anfrage: AnfrageDetail; status: string }) {
         </p>
       </div>
     </header>
-  );
-}
-
-/**
- * „Weiter zu Kunde und Angebot“: erst speichern, was noch ansteht (getippte Mengen, laufende Aktionen), dann wechseln. Kein Vorladen beim
- * Überfahren, damit die nächste Seite nicht einen Stand vor dem Speichern zeigt. Mit Strg oder mittlerer Taste wie ein normaler Link.
- */
-function Weiter(props: { anfrageId: string; fertig: () => Promise<void> }) {
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  return (
-    <Link
-      to="/anfragen/$id/angebot/kunde"
-      params={{ id: props.anfrageId }}
-      preload={false}
-      className="btn btn-primary"
-      aria-disabled={busy || undefined}
-      onClick={(e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        if (busy) return;
-        setBusy(true);
-        void props
-          .fertig()
-          .then(() => navigate({ to: "/anfragen/$id/angebot/kunde", params: { id: props.anfrageId } }))
-          .finally(() => setBusy(false));
-      }}
-    >
-      <span className="nur-desktop">Weiter zu Kunde und Angebot</span>
-      <span className="nur-handy">Weiter</span>
-    </Link>
   );
 }
 
@@ -150,7 +124,7 @@ function BereichNeu({ bereiche, a }: { bereiche: AngebotStand["bereiche"]; a: Re
   );
 }
 
-/** Mittlere Karte: Kopf mit „gespeichert“, die Bereiche mit ihren Positionen, „+ Geschoss“ und „+ Bereich“ */
+/** Mittlere Karte: Kopf mit „gespeichert“, Zuschlagleiste, die Bereiche mit ihren Positionen, „+ Geschoss“ und „+ Bereich“ */
 function RechnerKarte(props: {
   karte: React.RefObject<HTMLElement | null>;
   r: ReturnType<typeof useRechnerStand>;
@@ -161,12 +135,16 @@ function RechnerKarte(props: {
   hinweis: boolean;
   onHinweisWeg: () => void;
   setZiel: (id: string) => void;
+  onPositionNeu: (bereichId: string) => void;
   nurLesen: boolean;
+  ziehbar: boolean;
   a: RechnerAktionen;
   z: ZiehenHilfen;
+  zh: ZuschlagHilfen & { setScharf: (m: ZuschlagHilfen["scharf"]) => void };
 }) {
-  const { karte, r, bereiche, zielId, spalten, zweizeilig, hinweis, onHinweisWeg, setZiel, nurLesen, a, z } = props;
+  const { karte, r, bereiche, zielId, spalten, zweizeilig, hinweis, onHinweisWeg, setZiel, nurLesen, a, z, zh } = props;
   const raster = { "--pos-spalten": spaltenVorlage(spalten.length, zweizeilig) } as CSSProperties;
+  const klassen = ["rk-bereiche", zweizeilig ? "zweizeilig" : "", zh.scharf ? "ist-scharf" : ""].filter(Boolean).join(" ");
   return (
     <section ref={karte} className="card rk-rechner" aria-labelledby="rk-titel">
       <div className="rk-rechner-kopf">
@@ -174,8 +152,17 @@ function RechnerKarte(props: {
         <SpeicherHinweis status={r.status} />
         <span className="muted rk-klein">Preise und Höhen aus den Einstellungen</span>
       </div>
-      {/* Erweiterungspunkt: Zuschlagleiste (Task 7) */}
-      <div className={zweizeilig ? "rk-bereiche zweizeilig" : "rk-bereiche"} style={raster}>
+      {nurLesen ? null : (
+        <Zuschlagleiste
+          marken={zh.marken}
+          scharf={zh.scharf}
+          ziehbar={props.ziehbar}
+          onScharf={zh.setScharf}
+          onZiehStart={zh.ziehStart}
+          onZiehEnde={zh.ziehEnde}
+        />
+      )}
+      <div className={klassen} style={raster}>
         {bereiche.map((b, i) => (
           <BereichKarte
             key={b.id}
@@ -199,9 +186,11 @@ function RechnerKarte(props: {
               setZiel(b.id);
               r.ansagen(`Ziel für Bausteine: ${b.name}`);
             }}
+            onPositionNeu={() => props.onPositionNeu(b.id)}
             nurLesen={nurLesen}
             a={a}
             z={z}
+            zh={zh}
           />
         ))}
       </div>
@@ -210,9 +199,70 @@ function RechnerKarte(props: {
   );
 }
 
+/** Reiter „Rechner“ und „Fotos“ (nur am Handy sichtbar) */
+function Reiter(props: { reiter: "rechner" | "fotos"; onReiter: (r: "rechner" | "fotos") => void }) {
+  return (
+    <div className="rk-reiter" role="tablist" aria-label="Rechner oder Fotos">
+      {(["rechner", "fotos"] as const).map((x) => (
+        <button key={x} type="button" role="tab" aria-selected={props.reiter === x} aria-controls={`rk-teil-${x}`} onClick={() => props.onReiter(x)}>
+          {x === "rechner" ? "Rechner" : "Fotos"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Bausteine als Blatt am Handy: „+ Hinzufügen“ in der Leiste oder „+ Position“ im Bereich (dieser Bereich wird Ziel) */
+function useBlatt(r: ReturnType<typeof useRechnerStand>, setZiel: (id: string) => void) {
+  const [offen, setOffen] = useState(false);
+  const beimOeffnen = useRef("");
+  return {
+    offen,
+    ansage: offen && r.ansage !== beimOeffnen.current ? r.ansage : "",
+    auf(bereichId?: string) {
+      if (bereichId) setZiel(bereichId);
+      beimOeffnen.current = r.ansage;
+      setOffen(true);
+    },
+    zu: () => setOffen(false),
+  };
+}
+
+/** Seitenkopf, Meldungen und Hinweise über den Spalten; „Mit aktuellen Preisen neu rechnen“ rechnet auch die Anfahrt neu */
+function Oben(props: {
+  r: ReturnType<typeof useRechnerStand>;
+  anfrage: AnfrageDetail;
+  uebernahme: string[];
+  warnung: string | null;
+  regelnGeaendert: boolean;
+  anf: ReturnType<typeof useAnfahrtAmStand>;
+}) {
+  const { r, anf } = props;
+  const { stand } = r;
+  return (
+    <>
+      <Kopf anfrage={props.anfrage} status={stand.angebot.status} />
+      {r.meldungen.map((m) => (
+        <MeldungBanner key={m.quelle} meldung={m.meldung} />
+      ))}
+      <Hinweise
+        stand={stand}
+        uebernahme={props.uebernahme}
+        warnung={props.warnung}
+        regelnGeaendert={props.regelnGeaendert}
+        onNeuRechnen={() => {
+          void r.ausfuehren(() => angebotNeuRechnenFn({ data: stand.angebot.id }), { ansage: "Mit aktuellen Preisen neu gerechnet" });
+          void anf.neuRechnen();
+        }}
+      />
+    </>
+  );
+}
+
 /**
- * Rechner nach Bereichen am Desktop: Fotos links (einklappbar), Bereiche mit Positionen in der Mitte, Bausteine rechts. Die Seite rollt
- * nicht; jede Spalte rollt für sich. Jede Bedienung speichert sofort, danach gilt der Stand des Servers. Festgeschrieben: nur lesen.
+ * Rechner nach Bereichen. Desktop: Fotos links (einklappbar), Bereiche mit Positionen in der Mitte, Bausteine rechts; die Seite rollt
+ * nicht, jede Spalte rollt für sich. Handy: Reiter „Rechner“/„Fotos“, normaler Bildlauf, Bausteine als Blatt, feste Leiste unten. Jede
+ * Bedienung speichert sofort, danach gilt der Stand des Servers. Festgeschrieben: nur lesen.
  */
 export function Rechner({ anfrage, stand: start, regeln }: Props) {
   const r = useRechnerStand({ anfrageId: anfrage.id, start, regeln: regeln.leistungen });
@@ -221,43 +271,42 @@ export function Rechner({ anfrage, stand: start, regeln }: Props) {
   const ziehbar = useZiehbar() && !nurLesen;
   const [gewaehlt, setZiel] = useState<string | null>(null);
   const [fotosZu, setFotosZu] = useState(false);
+  const [reiter, setReiter] = useState<"rechner" | "fotos">("rechner");
   const [karte, breite] = useBreite<HTMLElement>();
   const uebernahme = useUebernahme(r, anfrage.id);
   const [hinweisWeg, hinweisWegklicken] = useHinweisWeg(stand.angebot.id);
   const anf = useAnfahrtAmStand(r, regeln.anfahrt);
+  const blatt = useBlatt(r, setZiel);
 
-  // Bis 1199 px starten die Fotos eingeklappt, damit Rechner und Bausteine Platz haben
-  useEffect(() => setFotosZu(innerWidth < 1200), []);
+  // Von 900 bis 1199 px starten die Fotos eingeklappt, damit Rechner und Bausteine Platz haben (am Handy gibt es dafür den Reiter)
+  useEffect(() => setFotosZu(innerWidth >= 900 && innerWidth < 1200), []);
 
   const bereiche = [...stand.bereiche].sort((a, b) => a.reihenfolge - b.reihenfolge);
   const zielId = zielBereich(bereiche, gewaehlt);
   const ziel = bereiche.find((b) => b.id === zielId) ?? null;
-  const spalten = zuschlagSpalten(stand.bereiche, stand.positionen, stand.hoehen);
-  const zweizeilig = breite > 0 && istZweizeilig(breite, spalten.length);
   const a = rechnerAktionen(r, setZiel);
+  const ablegen = useRef<(schluessel: string, bereichId: string, positionId: string | null) => void>(() => {});
+  const { z, ziehStart, markeStart, ende, markiert, setMarkiert } = useZiehen(a, ziehbar, (s, b, p) => ablegen.current(s, b, p));
+  const zus = useZuschlaege(r, a, regeln.leistungen, { markeStart, ende });
+  ablegen.current = zus.abgelegt;
+  const spalten = zuschlagSpalten(stand.bereiche, stand.positionen, stand.hoehen, zus.scharf?.gruppe ?? null);
+  const zweizeilig = breite > 0 && istZweizeilig(breite, spalten.length);
   const hinweis = vorbelegungHinweis(stand.angebot, stand.bereiche, stand.positionen, hinweisWeg);
   const fest = nurLesen ? massgeblicheSumme({ ...stand.angebot, betriebCent: stand.summeBruttoCent }) : null;
   const regelnGeaendert = !nurLesen && (stand.kalkulationen.some((k) => k.regelnGeaendert) || anf.regelGeaendert);
-
-  const { z, ziehStart, ende, markiert, setMarkiert } = useZiehen(a, ziehbar);
+  const fertig = async () => (await Promise.all([r.fertig(), anf.fertig()])).every(Boolean);
 
   return (
     <div className="rk-seite">
-      <Kopf anfrage={anfrage} status={stand.angebot.status} />
-      <MeldungBanner meldung={r.meldung} />
-      <Hinweise
-        stand={stand}
-        uebernahme={uebernahme}
-        warnung={fest?.warnung ?? null}
-        regelnGeaendert={regelnGeaendert}
-        onNeuRechnen={() => {
-          void r.ausfuehren(() => angebotNeuRechnenFn({ data: stand.angebot.id }), { ansage: "Mit aktuellen Preisen neu gerechnet" });
-          void anf.neuRechnen();
-        }}
-      />
-      <div className={`rk-raster${fotosZu ? " fotos-zu" : ""}${nurLesen ? " nur-lesen" : ""}`} onDragOver={() => markiert && setMarkiert(null)}>
+      <Oben r={r} anfrage={anfrage} uebernahme={uebernahme} warnung={fest?.warnung ?? null} regelnGeaendert={regelnGeaendert} anf={anf} />
+      <Reiter reiter={reiter} onReiter={setReiter} />
+      <div
+        className={`rk-raster${fotosZu ? " fotos-zu" : ""}${nurLesen ? " nur-lesen" : ""}`}
+        data-reiter={reiter}
+        onDragOver={() => markiert && setMarkiert(null)}
+      >
         <FotoSpalte anfrage={anfrage} zu={fotosZu} onZu={setFotosZu} />
-        <div className="rk-haupt">
+        <div className="rk-haupt" id="rk-teil-rechner">
           <RechnerKarte
             karte={karte}
             r={r}
@@ -268,19 +317,22 @@ export function Rechner({ anfrage, stand: start, regeln }: Props) {
             hinweis={hinweis}
             onHinweisWeg={hinweisWegklicken}
             setZiel={setZiel}
+            onPositionNeu={blatt.auf}
             nurLesen={nurLesen}
+            ziehbar={ziehbar}
             a={a}
             z={z}
+            zh={{ ...zus.zh, setScharf: zus.setScharf }}
           />
-          <Zusatzzeilen
-            angebotId={stand.angebot.id}
-            zeilen={stand.zeilen}
-            nurLesen={nurLesen}
-            onZeilen={() => void r.ausfuehren(async () => undefined)}
-            onFehler={(text) => r.setMeldung({ ton: "danger", text })}
+          <Vorschau r={r} anf={anf} nurLesen={nurLesen} a={a} />
+          <Fusszeile
+            gesamtCent={fest?.cent ?? stand.summeBruttoCent}
+            minuten={stand.minutenGesamt}
+            anfrageId={anfrage.id}
+            weiterMoeglich={hatMenge(stand.positionen, r.mengen)}
+            fertig={fertig}
+            onHinzufuegen={nurLesen ? undefined : () => blatt.auf()}
           />
-          <AnfahrtKarte text={anf.text} betrag={anf.betrag} ungueltig={anf.km === "ungueltig"} status={anf.status} nurLesen={nurLesen} onText={anf.aendern} />
-          <Leiste gesamtCent={fest?.cent ?? stand.summeBruttoCent} minuten={stand.minutenGesamt} weiter={<Weiter anfrageId={anfrage.id} fertig={r.fertig} />} />
         </div>
         {nurLesen ? null : (
           <Bausteine
@@ -294,6 +346,17 @@ export function Rechner({ anfrage, stand: start, regeln }: Props) {
           />
         )}
       </div>
+      <BausteinBlatt
+        offen={blatt.offen && !nurLesen}
+        bereiche={bereiche}
+        zielId={zielId}
+        onZiel={setZiel}
+        gruppen={stand.bausteine}
+        ansage={blatt.ansage}
+        onEinfuegen={(k) => zielId && a.einfuegen(k, zielId)}
+        onFavorit={a.favorit}
+        onZu={blatt.zu}
+      />
       <p className="visually-hidden" aria-live="polite">
         {r.ansage}
       </p>

@@ -11,7 +11,7 @@ import { uuid } from "./eingabe.ts";
 import { entwurfSperren } from "./kalkulation.ts";
 import { habenFehlerText } from "./kunde.ts";
 import { angebotStandVon } from "./stand.ts";
-import { angebotZeilen } from "./zeilen.ts";
+import { angebotZeilen } from "../../lib/angebot-zeilen.ts";
 
 /** Quelle der externen Referenz in Haben; die externalId ist die ID des Angebots in Betrieb */
 const QUELLE = "betrieb";

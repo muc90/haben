@@ -136,7 +136,21 @@ export async function bereichEntfernen(db: Db, bereichId: string): Promise<void>
   });
 }
 
-/** Zuschlag am ganzen Bereich an (ersetzt den der Gruppe) oder aus; er wirkt auf alle Positionen, deren Leistung ihn kennt */
+/** Nach einem Bereichszuschlag: an den Positionen gilt die Gruppe wieder (kein „aus“), derselbe Zuschlag an der Position ist doppelt */
+async function positionenAngleichen(tx: Tx, bereichId: string, z: ZuschlagRef): Promise<void> {
+  const positionen = await tx.select().from(angebotPosition).where(eq(angebotPosition.bereichId, bereichId));
+  for (const p of positionen) {
+    const aus = p.aus.filter((g) => g !== z.gruppe);
+    const zuschlaege = p.zuschlaege.filter((x) => !(x.gruppe === z.gruppe && x.name === z.name));
+    if (aus.length === p.aus.length && zuschlaege.length === p.zuschlaege.length) continue;
+    await tx.update(angebotPosition).set({ aus, zuschlaege }).where(eq(angebotPosition.id, p.id));
+  }
+}
+
+/**
+ * Zuschlag am ganzen Bereich an (ersetzt den der Gruppe) oder aus; er wirkt auf alle Positionen, deren Leistung ihn kennt. Danach gilt
+ * die Gruppe an jeder Position des Bereichs wieder, und derselbe Zuschlag an einer Position fällt weg (wie im Entwurf).
+ */
 export async function bereichZuschlag(db: Db, bereichId: string, ref: ZuschlagRef, an: boolean): Promise<void> {
   const z = pruefe(zuschlagRefEingabe, ref);
   const angebotId = await angebotVon(db, bereichId);
@@ -150,6 +164,7 @@ export async function bereichZuschlag(db: Db, bereichId: string, ref: ZuschlagRe
       .update(angebotBereich)
       .set({ zuschlaege: an ? [...ohne, z] : ohne })
       .where(eq(angebotBereich.id, bereichId));
+    await positionenAngleichen(tx, bereichId, z);
     return { wert: undefined, leistungen: await leistungenIn(tx, [bereichId]) };
   });
 }

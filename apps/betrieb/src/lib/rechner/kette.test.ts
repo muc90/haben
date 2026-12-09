@@ -39,6 +39,25 @@ describe("kette", () => {
       .catch(() => undefined);
     await k.leer();
     expect(log).toEqual(["1", "2"]);
-    await expect(kette().leer()).resolves.toBeUndefined();
+    await expect(kette().leer()).resolves.toBe(true);
+  });
+
+  it("leer() meldet, ob seitdem etwas scheiterte (Fehler oder Ergebnis false); was vorher scheiterte, zählt nicht mehr", async () => {
+    const k = kette();
+    void k.einreihen(async () => {
+      await warte(10);
+      return false;
+    });
+    await expect(k.leer()).resolves.toBe(false);
+    await expect(k.leer()).resolves.toBe(true);
+    void k
+      .einreihen(async () => {
+        throw new Error("weg");
+      })
+      .catch(() => undefined);
+    void k.einreihen(async () => true);
+    await expect(k.leer()).resolves.toBe(false);
+    void k.einreihen(async () => "ok");
+    await expect(k.leer()).resolves.toBe(true);
   });
 });

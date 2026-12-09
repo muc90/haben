@@ -124,4 +124,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
     );
     await expect(bereichZuschlag(u.db, u.eg, { gruppe: "hoehe", name: "Höhe" } as never, true)).rejects.toThrow("Die Gruppe des Zuschlags ist ungültig");
   });
+  it("bereichZuschlag an den Bereich: an dessen Positionen gilt er wieder (aus fällt weg), derselbe Zuschlag an der Position fällt weg", async () => {
+    const { bereichZuschlag } = await b();
+    const pos = await p();
+    const eins = await pos.bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
+    const zwei = await pos.bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "tuer" });
+    await bereichZuschlag(u.db, u.eg, VERSCHMUTZUNG, true);
+    await pos.positionAus(u.db, eins.positionId, "verschmutzung", true);
+    await pos.positionAus(u.db, eins.positionId, "hoehe", true);
+    await bereichZuschlag(u.db, u.eg, VERSCHMUTZUNG, false);
+    await pos.positionZuschlag(u.db, zwei.positionId, VERSCHMUTZUNG, true);
+    await bereichZuschlag(u.db, u.eg, VERSCHMUTZUNG, true);
+    const [a, c] = await positionenVon(u);
+    expect([a?.aus, a?.zuschlaege, c?.aus, c?.zuschlaege]).toEqual([["hoehe"], [], [], []]);
+    // 8 € + 12 €, beide mit 15 %
+    expect(await endpreise(u)).toEqual({ fenster: 920 + 1380 });
+  });
 });

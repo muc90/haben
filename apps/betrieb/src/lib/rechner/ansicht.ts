@@ -68,16 +68,30 @@ export function reiheZiel(positionen: readonly Position[], id: string, richtung:
   return { bereichId: p.bereichId, vorPositionId: liste[i + 2]?.id ?? null };
 }
 
-export type Ziehen = { art: "baustein"; leistung: LeistungSchluessel; artSchluessel: string } | { art: "position"; id: string } | null;
+export type Ziehen =
+  | { art: "baustein"; leistung: LeistungSchluessel; artSchluessel: string }
+  | { art: "position"; id: string }
+  | { art: "zuschlag"; schluessel: string }
+  | null;
 export type Ablage = {
   markiert: string;
-  aktion: { art: "einfuegen"; bereichId: string } | { art: "verschieben"; ziel: { bereichId: string; vorPositionId: string | null } };
+  aktion:
+    | { art: "einfuegen"; bereichId: string }
+    | { art: "verschieben"; ziel: { bereichId: string; vorPositionId: string | null } }
+    | { art: "zuschlag"; bereichId: string; positionId: string | null };
 };
 
-/** Wo etwas landet: ein Baustein im Bereich; eine Position vor der Position darunter oder am Ende des Bereichs; auf sich selbst nirgends */
-export function ablage(ziehen: Ziehen, ort: { bereichId: string; positionId: string | null }): Ablage | null {
+/**
+ * Wo etwas landet: ein Baustein im Bereich; eine Position vor der Position darunter oder am Ende des Bereichs; auf sich selbst nirgends;
+ * eine Zuschlag-Marke an einer Position oder am Kopf eines Bereichs (`kopf`), nicht auf der freien Fläche darunter.
+ */
+export function ablage(ziehen: Ziehen, ort: { bereichId: string; positionId: string | null; kopf?: boolean }): Ablage | null {
   if (!ziehen) return null;
   if (ziehen.art === "baustein") return { markiert: `b:${ort.bereichId}`, aktion: { art: "einfuegen", bereichId: ort.bereichId } };
+  if (ziehen.art === "zuschlag") {
+    if (ort.positionId) return { markiert: `p:${ort.positionId}`, aktion: { art: "zuschlag", bereichId: ort.bereichId, positionId: ort.positionId } };
+    return ort.kopf ? { markiert: `b:${ort.bereichId}`, aktion: { art: "zuschlag", bereichId: ort.bereichId, positionId: null } } : null;
+  }
   if (ort.positionId === ziehen.id) return null;
   return {
     markiert: ort.positionId ? `p:${ort.positionId}` : `b:${ort.bereichId}`,
@@ -184,4 +198,9 @@ export function vorbelegungHinweis(
   if (new Date(angebot.geaendertAm).getTime() !== new Date(angebot.erstelltAm).getTime()) return false;
   const erster = nachReihe(bereiche)[0];
   return erster !== undefined && positionen.some((p) => p.bereichId === erster.id);
+}
+
+/** „Weiter zu Kunde und Angebot“ erst mit einer Position mit Menge (sonst wäre jede Leistung leer und das Angebot ohne Zeile); getippte Mengen zählen */
+export function hatMenge(positionen: readonly Pick<Position, "id" | "mengeZehntel">[], mengen: ReadonlyMap<string, number>): boolean {
+  return positionen.some((p) => (mengen.get(p.id) ?? p.mengeZehntel) > 0);
 }

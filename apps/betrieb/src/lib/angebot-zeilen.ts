@@ -1,7 +1,7 @@
-import { basispunkteZuProzent } from "../../lib/geld.ts";
-import { EingabeFehler } from "../einstellungen/schema.ts";
-import type { HabenArtikel, HabenZeile } from "../haben/client.ts";
-import type { AngebotStand } from "./stand.ts";
+import { basispunkteZuProzent } from "./geld.ts";
+import { EingabeFehler } from "./eingabe-fehler.ts";
+import type { HabenArtikel, HabenZeile } from "../server/haben/client.ts";
+import type { AngebotStand } from "../server/angebote/stand.ts";
 
 /** Was `angebotZeilen` aus dem Stand braucht; `angebotStand` liefert mehr */
 export type ZeilenStand = {

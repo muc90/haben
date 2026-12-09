@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { basispunkteZuProzent } from "../../lib/geld.ts";
 import { EBENEN } from "../../lib/katalog.ts";
-import { SPALTEN_KOPF, hoeheText } from "../../lib/rechner/ansicht.ts";
+import { SPALTEN_KOPF, bereichKurz, hoeheText } from "../../lib/rechner/ansicht.ts";
 import type { Kachel } from "../../lib/rechner/bausteine.ts";
 import type { Hoehen, PositionErgebnis, ZellenSchluessel } from "../../lib/rechner/typen.ts";
 import { euroText } from "../../lib/rechner-anzeige.ts";
@@ -9,6 +9,7 @@ import { Icon } from "../Icon.tsx";
 import type { RechnerAktionen, StandBereich, StandPosition } from "./aktionen.ts";
 import { type MenueEintrag, Menue } from "./Menue.tsx";
 import { PositionZeile, type ZiehenHilfen } from "./PositionZeile.tsx";
+import type { ZuschlagHilfen } from "./ZuschlagZelle.tsx";
 
 export type BereichProps = {
   b: StandBereich;
@@ -30,6 +31,9 @@ export type BereichProps = {
   nurLesen: boolean;
   a: RechnerAktionen;
   z: ZiehenHilfen;
+  zh: ZuschlagHilfen;
+  /** Handy: „+ Position“ öffnet das Blatt mit den Bausteinen, dieser Bereich ist Ziel */
+  onPositionNeu: () => void;
 };
 
 function bereichMenue(p: BereichProps, index: number, onUmbenennen: () => void): MenueEintrag[] {
@@ -97,12 +101,25 @@ function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }
   const summe = p.positionen.reduce((s, x) => s + (p.ergebnisse.get(x.id)?.betragCent ?? 0), 0);
   const anzahl = p.positionen.length === 1 ? "1 Position" : `${p.positionen.length} Positionen`;
   const hoehe = hoeheText(b, p.hoehen);
+  const scharf = p.nurLesen ? null : p.zh.scharf;
+  // Scharfe Marke: Knopf „+ … für ganzes EG“ (gedrückt, wenn der Bereich sie schon hat); „Höhe von Hand“ nicht, wo die Höhe schon gilt
+  const anh =
+    scharf && !(scharf.ref === null && hoehe)
+      ? {
+          da: scharf.ref !== null && b.zuschlaege.some((z) => z.gruppe === scharf.ref?.gruppe && z.name === scharf.ref.name),
+          text: `${scharf.name} für ganzes ${bereichKurz(b)}`,
+        }
+      : null;
   return (
     <div
       className={p.z.markiert === `b:${b.id}` ? "rk-kopf drop-hier" : "rk-kopf"}
+      onDragOver={(e) => p.z.onUeber(e, b.id, null, true)}
+      onDrop={(e) => p.z.onAblegen(e, b.id, null, true)}
       onClick={(e) => {
-        // Ein Klick auf die freie Fläche des Kopfs wählt das Ziel wie ein Klick auf den Namen
-        if (!p.nurLesen && !(e.target as HTMLElement).closest("button, input, a")) p.onZiel();
+        // Freie Fläche des Kopfs: mit scharfer Marke anhängen, sonst wählt sie das Ziel wie ein Klick auf den Namen
+        if (p.nurLesen || (e.target as HTMLElement).closest("button, input, a")) return;
+        if (p.zh.scharf) p.zh.anBereich(b);
+        else p.onZiel();
       }}
     >
       <button
@@ -146,16 +163,28 @@ function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }
             <span className="rk-marke-text">{hoehe}</span>
           </span>
         ) : null}
-        {b.zuschlaege.map((z) => (
-          <span key={z.gruppe} className="rk-marke" title={`${z.name} für ${b.name}`}>
-            <span className="rk-marke-text">{z.name}</span>
-            {p.nurLesen ? null : (
-              <button type="button" aria-label={`${z.name} vom Bereich ${b.name} entfernen`} onClick={() => a.bereichZuschlagWeg(b, z)}>
-                <Icon name="close" size={12} />
-              </button>
-            )}
-          </span>
-        ))}
+        {b.zuschlaege
+          .filter((z) => !(scharf?.ref?.gruppe === z.gruppe && scharf.ref.name === z.name))
+          .map((z) => {
+            const wert = p.zh.marken.find((m) => m.ref?.gruppe === z.gruppe && m.ref.name === z.name)?.wert;
+            const text = wert && wert !== "je Leistung" ? `${z.name} ${wert}` : z.name;
+            return (
+              <span key={z.gruppe} className="rk-marke" title={`${text} fürs ganze ${b.name}`}>
+                <span className="rk-marke-text">{text}</span>
+                {p.nurLesen ? null : (
+                  <button type="button" aria-label={`${z.name} vom Bereich ${b.name} entfernen`} onClick={() => a.bereichZuschlagWeg(b, z)}>
+                    <Icon name="close" size={12} />
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        {anh ? (
+          <button type="button" className="rk-anh" data-k={`banh-${b.id}`} aria-pressed={anh.da} onClick={() => p.zh.anBereich(b, `banh-${b.id}`)}>
+            {anh.da ? <Icon name="check" size={12} /> : "+ "}
+            {anh.text}
+          </button>
+        ) : null}
       </span>
       <div className="rk-kopf-rechts">
         <span className="rk-kopf-summe num">{euroText(summe)}</span>
@@ -229,6 +258,7 @@ export function BereichKarte(p: BereichProps & { index: number }) {
                     nurLesen={p.nurLesen}
                     a={p.a}
                     z={z}
+                    zh={p.zh}
                   />
                 );
               })}
@@ -239,6 +269,11 @@ export function BereichKarte(p: BereichProps & { index: number }) {
             Noch nichts in {b.name}.{" "}
             {p.nurLesen ? "" : z.ziehbar ? "Zieh Bausteine oder Positionen hierher." : "Wähle den Bereich als Ziel und klicke einen Baustein an."}
           </p>
+        )}
+        {p.nurLesen ? null : (
+          <button type="button" className="btn btn-dashed btn-sm rk-pos-neu" data-k={`posneu-${b.id}`} onClick={p.onPositionNeu}>
+            <Icon name="plus" size={16} /> Position
+          </button>
         )}
       </div>
     </section>

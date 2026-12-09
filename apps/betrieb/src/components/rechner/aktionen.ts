@@ -4,7 +4,8 @@ import { EBENEN, type Ebene } from "../../lib/katalog.ts";
 import { type NeuerBereich, type PositionZiel, bereichKurz, einheitKurz, positionenVerschieben, reiheZiel } from "../../lib/rechner/ansicht.ts";
 import type { Kachel } from "../../lib/rechner/bausteine.ts";
 import { hoeheVon } from "../../lib/rechner/rechnen.ts";
-import type { Zelle, ZuschlagRef } from "../../lib/rechner/typen.ts";
+import type { ZuschlagRef } from "../../lib/rechner/typen.ts";
+import type { Entscheidung } from "../../lib/rechner/zuschlaege.ts";
 import { zehntelText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import {
@@ -15,11 +16,13 @@ import {
   bereichKopierenFn,
   bereichVerschiebenFn,
   bereichZuschlagFn,
+  festpreisSetzenFn,
   positionAendernFn,
   positionAusFn,
   positionEntfernenFn,
   positionKopierenFn,
   positionVerschiebenFn,
+  positionZuschlagFn,
 } from "../../server/functions/angebote.ts";
 import { favoritSetzenFn } from "../../server/functions/einstellungen.ts";
 import type { RechnerStand } from "./use-rechner-stand.ts";
@@ -111,21 +114,6 @@ function positionAktionen(r: RechnerStand, setZiel: (id: string) => void) {
     entfernen(p: StandPosition) {
       void r.ausfuehren(() => positionEntfernenFn({ data: p.id }), { ansage: `${name(p)} entfernt`, fokus: `ziel-${p.bereichId}` });
     },
-    /** Zelle Höhe: Bereichshöhe an dieser Position aus bzw. wieder an; Höhe von Hand entfernen */
-    hoehe(p: StandPosition, zelle: Zelle) {
-      if (zelle.zustand === "eigen") {
-        void r.ausfuehren(() => positionAendernFn({ data: { positionId: p.id, aenderung: { hoeheHand: false } } }), {
-          ansage: `Höhe von Hand an ${name(p)} entfernt`,
-          fokus: `rw-${p.id}`,
-        });
-        return;
-      }
-      const aus = zelle.zustand === "bereich";
-      void r.ausfuehren(() => positionAusFn({ data: { positionId: p.id, gruppe: "hoehe", aus } }), {
-        ansage: `Höhe für ${name(p)} ${aus ? "aus" : "an"}`,
-        fokus: `zs-${p.id}-hoehe`,
-      });
-    },
   };
 }
 
@@ -183,10 +171,38 @@ function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
   };
 }
 
+/** Zuschläge (Zelle, Leiste, Ziehen) nach einer `Entscheidung` aus lib/rechner/zuschlaege.ts; Festpreis je Leistung von Hand */
+function zuschlagAktionen(r: RechnerStand) {
+  const { stand } = r;
+  return {
+    /** Nur eine Ansage (etwa „… gibt es bei Solarreinigung nicht“) speichert nichts; sonst die passende Server Function */
+    zuschlag(e: Entscheidung, ort: { positionId?: string; bereichId?: string }, fokus?: string) {
+      const nachher = { ansage: e.art === "ansage" ? undefined : e.text, fokus };
+      const { positionId, bereichId } = ort;
+      if (e.art === "ansage") r.ansagen(e.text);
+      else if (e.art === "positionZuschlag" && positionId) void r.ausfuehren(() => positionZuschlagFn({ data: { positionId, ref: e.ref, an: e.an } }), nachher);
+      else if (e.art === "positionAus" && positionId) void r.ausfuehren(() => positionAusFn({ data: { positionId, gruppe: e.gruppe, aus: e.aus } }), nachher);
+      else if (e.art === "bereichZuschlag" && bereichId) void r.ausfuehren(() => bereichZuschlagFn({ data: { bereichId, ref: e.ref, an: e.an } }), nachher);
+      else if (e.art === "hoeheHand") {
+        void r.ausfuehren(async () => {
+          for (const id of e.positionIds) await positionAendernFn({ data: { positionId: id, aenderung: { hoeheHand: e.an } } });
+        }, nachher);
+      }
+    },
+    /** Festpreis einer Leistung von Hand; null übernimmt das Rechenergebnis */
+    festpreis(leistungId: string, name: string, cent: number | null) {
+      void r.ausfuehren(() => festpreisSetzenFn({ data: { angebotId: stand.angebot.id, leistungId, cent } }), {
+        ansage: cent === null ? `${name}: Rechenergebnis übernommen` : `${name}: Festpreis von Hand gespeichert`,
+        fokus: `fp-${leistungId}`,
+      });
+    },
+  };
+}
+
 /**
  * Die Aktionen für die aktuelle Anzeige. `setZiel` wechselt das Ziel der Bausteine (neuer Bereich, Ablegen eines Bausteins).
  * Fokus-Schlüssel (`data-k`): `ziel-<Bereich>` Name im Kopf, `bmehr-<Bereich>` ⋯ des Bereichs, `griff-`/`mehr-`/`menge-<Position>`.
  */
 export function rechnerAktionen(r: RechnerStand, setZiel: (id: string) => void) {
-  return { ...positionAktionen(r, setZiel), ...bereichAktionen(r, setZiel) };
+  return { ...positionAktionen(r, setZiel), ...bereichAktionen(r, setZiel), ...zuschlagAktionen(r) };
 }

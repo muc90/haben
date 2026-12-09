@@ -6,6 +6,7 @@ import { bereich, fensterRegeln, hoehen, position } from "../../lib/rechner/test
 import type { RechnerAktionen } from "./aktionen.ts";
 import { BereichKarte, type BereichProps } from "./BereichKarte.tsx";
 import { verschiebePunkte } from "./PositionZeile.tsx";
+import type { ZuschlagHilfen } from "./ZuschlagZelle.tsx";
 
 const og = bereich("og", "og1");
 const pos = { ...position("p1", "og", "normal", 30), leistungId: "l1" };
@@ -22,6 +23,24 @@ const kacheln = [
   },
 ];
 const ergebnis = rechnenLeistung(fensterRegeln, [og], [pos], hoehen).positionen[0];
+const STARK = {
+  schluessel: "verschmutzung:Starke Verschmutzung",
+  gruppe: "verschmutzung" as const,
+  name: "Starke Verschmutzung",
+  wert: "+15 %",
+  ref: { gruppe: "verschmutzung" as const, name: "Starke Verschmutzung" },
+};
+const zh = (extra: Partial<ZuschlagHilfen> = {}): ZuschlagHilfen => ({
+  marken: [STARK],
+  scharf: null,
+  plus: () => true,
+  anPosition: () => {},
+  anBereich: () => {},
+  zelle: () => {},
+  ziehStart: () => {},
+  ziehEnde: () => {},
+  ...extra,
+});
 
 function karte(extra: Partial<BereichProps> = {}): string {
   const props: BereichProps & { index: number } = {
@@ -42,6 +61,8 @@ function karte(extra: Partial<BereichProps> = {}): string {
     nurLesen: false,
     a: {} as RechnerAktionen,
     z: { ziehbar: true, markiert: null, onGriffStart: () => {}, onUeber: () => {}, onAblegen: () => {}, onEnde: () => {} },
+    zh: zh(),
+    onPositionNeu: () => {},
     ...extra,
   };
   return renderToStaticMarkup(createElement(BereichKarte, props));
@@ -83,6 +104,39 @@ describe("BereichKarte", () => {
   it("leerer Bereich nennt, wie man etwas hineinbekommt; der Hinweis „Vom Kunden“ hat „Passt so“", () => {
     expect(karte({ positionen: [] })).toContain("Zieh Bausteine oder Positionen hierher.");
     expect(karte({ hinweis: true })).toContain("Passt so");
+  });
+});
+
+describe("Zuschläge im Bereich", () => {
+  const mit = (zuschlaege: (typeof pos)["zuschlaege"], b = og) => {
+    const p = { ...pos, zuschlaege };
+    const e = rechnenLeistung(fensterRegeln, [b], [p], hoehen).positionen[0];
+    return { positionen: [p], ergebnisse: new Map(e ? [[p.id, e]] : []) };
+  };
+
+  it("Zellen nach dem Ergebnis: eigener Zuschlag hervorgehoben, ohne Zuschlag „–“; mit scharfer Marke „+“ und Knopf am Kopf", () => {
+    const eigen = karte({ ...mit([STARK.ref]), spalten: ["hoehe", "verschmutzung"] });
+    expect(eigen).toMatch(/class="rk-zs eigen" data-k="zs-p1-verschmutzung"[^>]*>15 %</);
+    // Am Handy dieselbe Zelle als Schalter unter dem Namen
+    expect(eigen).toMatch(/data-k="zsp-p1-verschmutzung"[^>]*>Schmutz 15 %</);
+    const leer = karte({ spalten: ["hoehe", "verschmutzung"] });
+    expect(leer).toContain('aria-label="Verschmutzung: keiner"');
+    const scharf = karte({ spalten: ["hoehe", "verschmutzung"], zh: zh({ scharf: STARK }) });
+    expect(scharf).toMatch(/class="rk-anh" data-k="zs-p1-verschmutzung" aria-label="Starke Verschmutzung an Fenster normal anhängen">\+</);
+    expect(scharf).toContain("Starke Verschmutzung für ganzes 1. OG");
+  });
+
+  it("vom Bereich: Marke im Kopf mit Wert und ×, Zelle „15 %“; kennt die Leistung den Zuschlag nicht, bleibt die Zelle leer", () => {
+    const b = bereich("og", "og1", { zuschlaege: [STARK.ref] });
+    const html = karte({ b, ...mit([], b), spalten: ["verschmutzung"] });
+    expect(html).toContain("Starke Verschmutzung +15 %");
+    expect(html).toContain('aria-label="Starke Verschmutzung vom Bereich 1. Obergeschoss entfernen"');
+    expect(html).toMatch(/class="rk-zs" data-k="zs-p1-verschmutzung" aria-pressed="true"[^>]*>15 %</);
+    // Ohne den Zuschlag bei der Leistung: kein Knopf, kein „–“ (nicht_moeglich)
+    const fremd = { ...b, zuschlaege: [{ gruppe: "verschmutzung" as const, name: "Gibt es nur bei Solar" }] };
+    const nicht = karte({ b: fremd, ...mit([], fremd), spalten: ["verschmutzung"] });
+    expect(nicht).not.toContain('data-k="zs-p1-verschmutzung"');
+    expect(nicht).not.toContain("Verschmutzung: keiner");
   });
 });
 

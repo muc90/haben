@@ -1,21 +1,22 @@
 import { type DragEvent, useRef, useState } from "react";
-import { basispunkteZuProzent, centZuEuro, euroZuCent } from "../../lib/geld.ts";
-import { SPALTEN_KOPF, bereichKurz, einheitKurz, euroKurz } from "../../lib/rechner/ansicht.ts";
+import { centZuEuro, euroZuCent } from "../../lib/geld.ts";
+import { bereichKurz, einheitKurz } from "../../lib/rechner/ansicht.ts";
 import type { Kachel } from "../../lib/rechner/bausteine.ts";
-import type { PositionErgebnis, Zelle, ZellenSchluessel } from "../../lib/rechner/typen.ts";
+import type { PositionErgebnis, ZellenSchluessel } from "../../lib/rechner/typen.ts";
 import { euroText, zehntelLesen, zehntelText } from "../../lib/rechner-anzeige.ts";
 import { Icon } from "../Icon.tsx";
 import type { RechnerAktionen, StandBereich, StandPosition } from "./aktionen.ts";
 import { ArtWahl } from "./ArtWahl.tsx";
 import { MengeStepper } from "./MengeStepper.tsx";
 import { type MenueEintrag, Menue } from "./Menue.tsx";
+import { type ZuschlagHilfen, ZuschlagZelle } from "./ZuschlagZelle.tsx";
 
 export type ZiehenHilfen = {
   ziehbar: boolean;
   markiert: string | null;
   onGriffStart: (e: DragEvent<HTMLElement>, p: StandPosition) => void;
-  onUeber: (e: DragEvent<HTMLElement>, bereichId: string, positionId: string | null) => void;
-  onAblegen: (e: DragEvent<HTMLElement>, bereichId: string, positionId: string | null) => void;
+  onUeber: (e: DragEvent<HTMLElement>, bereichId: string, positionId: string | null, kopf?: boolean) => void;
+  onAblegen: (e: DragEvent<HTMLElement>, bereichId: string, positionId: string | null, kopf?: boolean) => void;
   onEnde: () => void;
 };
 
@@ -32,54 +33,8 @@ type Props = {
   nurLesen: boolean;
   a: RechnerAktionen;
   z: ZiehenHilfen;
+  zh: ZuschlagHilfen;
 };
-
-/**
- * Zelle einer Zuschlagsspalte. Höhe: Bereichshöhe „20 %“ (Klick schaltet sie an dieser Position aus, gestrichelt „aus“, erneut an), Höhe von
- * Hand hervorgehoben (Klick entfernt), sonst „–“. Die übrigen Gruppen zeigen hier nur ihren Stand; Anhängen und Abschalten kommt mit der
- * Zuschlagleiste (Erweiterungspunkt: `ZuschlagZelle`).
- */
-function ZuschlagZelle(props: { p: StandPosition; name: string; spalte: ZellenSchluessel; zelle: Zelle | undefined; nurLesen: boolean; a: RechnerAktionen }) {
-  const { zelle, spalte } = props;
-  const voll = SPALTEN_KOPF[spalte].name;
-  const wert = zelle?.prozent !== undefined ? `${basispunkteZuProzent(zelle.prozent)} %` : zelle && zelle.betragCent > 0 ? euroKurz(zelle.betragCent) : "";
-  if (!zelle || zelle.zustand === "leer" || zelle.zustand === "nicht_moeglich") {
-    return (
-      <div className="rk-zelle">
-        <span className="rk-zelle-leer" aria-label={`${voll}: keiner`}>
-          –
-        </span>
-      </div>
-    );
-  }
-  const klick = spalte === "hoehe" && !props.nurLesen ? () => props.a.hoehe(props.p, zelle) : undefined;
-  const aus = zelle.zustand === "aus";
-  const eigen = zelle.zustand === "eigen";
-  const label = eigen
-    ? `${voll} ${wert} nur an ${props.name}${klick ? ", entfernen" : ""}`
-    : `${voll} ${wert} vom Bereich für ${props.name}${aus ? ", aus" : ""}`;
-  const title = eigen
-    ? "Nur diese Position. Klick entfernt."
-    : aus
-      ? "Aus an dieser Position. Klick schaltet ein."
-      : "Gilt für den ganzen Bereich. Klick schaltet ihn hier aus.";
-  return (
-    <div className="rk-zelle">
-      <button
-        type="button"
-        className={eigen ? "rk-zs eigen" : "rk-zs"}
-        data-k={`zs-${props.p.id}-${spalte}`}
-        aria-pressed={eigen ? undefined : !aus}
-        aria-label={label}
-        title={klick ? title : undefined}
-        disabled={!klick}
-        onClick={klick}
-      >
-        {aus ? "aus" : wert}
-      </button>
-    </div>
-  );
-}
 
 /** Einzelpreis: Klick öffnet das Feld „von Hand“; Enter übernimmt, Esc bricht ab; der Listenpreis selbst hebt den Preis von Hand auf */
 function Einzelpreis(props: { p: StandPosition; name: string; listeCent: number | undefined; nurLesen: boolean; a: RechnerAktionen }) {
@@ -269,9 +224,12 @@ function mehrPunkte(p: StandPosition, kachel: Kachel | undefined, a: RechnerAkti
   ];
 }
 
-/** Eine Position in einer Zeile: Griff · Art · Menge · Zuschlagsspalten · Einzelpreis · Betrag · ⋯; darunter Rechenweg bzw. „Teil verschieben“ */
+/**
+ * Eine Position in einer Zeile: Griff · Art · Menge · Zuschlagsspalten · Einzelpreis · Betrag · ⋯; darunter Rechenweg bzw. „Teil
+ * verschieben“. Am Handy zweizeilig, die Zuschläge als Schalter unter dem Namen. Ist eine Marke scharf, hängt ein Klick auf die Zeile sie an.
+ */
 export function PositionZeile(props: Props) {
-  const { p, a, z, kachel } = props;
+  const { p, a, z, zh, kachel } = props;
   const [rechenweg, setRechenweg] = useState(false);
   const [teilen, setTeilen] = useState(false);
   const name = kachel?.name ?? p.art;
@@ -285,6 +243,10 @@ export function PositionZeile(props: Props) {
     <li
       className={z.markiert === `p:${p.id}` ? "rk-pos drop-hier" : "rk-pos"}
       data-pos={p.id}
+      onClick={(e) => {
+        // Freie Fläche der Zeile: mit scharfer Marke anhängen (Knöpfe und Felder behalten ihre eigene Aufgabe)
+        if (zh.scharf && !props.nurLesen && !(e.target as HTMLElement).closest("button, input, select, a, label")) zh.anPosition(p, props.bereich);
+      }}
       onDragOver={(e) => z.onUeber(e, p.bereichId, p.id)}
       onDrop={(e) => z.onAblegen(e, p.bereichId, p.id)}
     >
@@ -302,7 +264,7 @@ export function PositionZeile(props: Props) {
         <MengeStepper zehntel={props.menge} einheit={kachel?.einheit ?? ""} name={`${name} in ${wo}`} k={`menge-${p.id}`} onZehntel={(x) => a.menge(p, x)} />
       )}
       {props.spalten.map((s) => (
-        <ZuschlagZelle key={s} p={p} name={name} spalte={s} zelle={props.ergebnis?.zellen[s]} nurLesen={props.nurLesen} a={a} />
+        <ZuschlagZelle key={s} p={p} b={props.bereich} name={name} spalte={s} zelle={props.ergebnis?.zellen[s]} nurLesen={props.nurLesen} zh={zh} />
       ))}
       <div className="rk-ep-zelle">
         <Einzelpreis p={p} name={name} listeCent={kachel?.preisCent} nurLesen={props.nurLesen} a={a} />
@@ -319,7 +281,7 @@ export function PositionZeile(props: Props) {
         {euroText(betrag)}
       </button>
       {props.nurLesen ? (
-        <span />
+        <span className="rk-mehr-wrap" />
       ) : (
         <Menue
           label={`Aktionen für ${name}`}
@@ -330,6 +292,11 @@ export function PositionZeile(props: Props) {
           eintraege={() => mitTrenner(verschieben(`mehr-${p.id}`), mehrPunkte(p, kachel, a))}
         />
       )}
+      <div className="rk-pillen">
+        {props.spalten.map((s) => (
+          <ZuschlagZelle key={s} p={p} b={props.bereich} name={name} spalte={s} zelle={props.ergebnis?.zellen[s]} nurLesen={props.nurLesen} zh={zh} pille />
+        ))}
+      </div>
       {rechenweg && props.ergebnis ? <Rechenweg ergebnis={props.ergebnis} betrag={betrag} /> : null}
       {teilen ? (
         <Teilen

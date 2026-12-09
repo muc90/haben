@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EingabeFehler } from "../../lib/eingabe-fehler.ts";
 
 export const MAX_PROZENT_BASISPUNKTE = 50_000;
 
@@ -53,13 +54,8 @@ export const anfahrtEingabe = z.object({
 });
 export type AnfahrtEingabe = z.infer<typeof anfahrtEingabe>;
 
-/** Fehler in der Eingabe; die Meldung ist für den Inhaber bestimmt */
-export class EingabeFehler extends Error {
-  constructor(meldung: string) {
-    super(meldung);
-    this.name = "EingabeFehler";
-  }
-}
+/** Fehler in der Eingabe (rein in lib, damit die Vorschau im Browser denselben nutzt) */
+export { EingabeFehler };
 
 /** Prüft die Eingabe und wirft den ersten Fehler als EingabeFehler mit deutscher Meldung */
 export function pruefe<T>(schema: z.ZodType<T>, eingabe: unknown): T {

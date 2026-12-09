@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { HabenArtikel } from "../haben/client.ts";
-import { summeRechnen } from "../../lib/angebot-summe.ts";
-import { angebotZeilen, type ZeilenStand } from "./zeilen.ts";
+import type { HabenArtikel } from "../server/haben/client.ts";
+import { summeRechnen } from "./angebot-summe.ts";
+import { angebotZeilen, type ZeilenStand } from "./angebot-zeilen.ts";
 
 const FENSTER = "00000000-0000-4000-8000-0000000000f1";
 const SOLAR = "00000000-0000-4000-8000-0000000000f2";

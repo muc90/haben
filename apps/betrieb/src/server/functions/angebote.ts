@@ -30,6 +30,7 @@ import {
 } from "../angebote/positionen.ts";
 import { rechnerRegelnLaden } from "../angebote/regeln.ts";
 import { angebotStand } from "../angebote/stand.ts";
+import { vorschauArtikel } from "../angebote/vorschau-artikel.ts";
 import { db } from "../db/index.ts";
 import { pruefe } from "../einstellungen/schema.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
@@ -43,6 +44,11 @@ const id = z.guid("Die ID ist ungültig");
 export const rechnerRegelnFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .handler(async () => rechnerRegelnLaden(db));
+
+/** Haben-Artikel je Leistung für die Angebotsvorschau; Haben nicht erreichbar ist kein Fehler (nur lesen) */
+export const vorschauArtikelFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .handler(async () => vorschauArtikel(db));
 
 /** Legt den Entwurf zur Anfrage an, falls keiner da ist (mehrfach aufrufbar) */
 export const angebotEntwurfHolenFn = createServerFn({ method: "POST" })
