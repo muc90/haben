@@ -8,6 +8,7 @@ import { limitAuthBody } from "./body-limit.ts";
 import { CLIENT_IP_HEADER, mitClientIp } from "./client-ip.ts";
 import { db, schema } from "./db/index.ts";
 import { env } from "./env.ts";
+import { passkeyRegeln } from "./passkey-regeln.ts";
 import { checkSetupCode, eingerichtet, SETUP_CODE_HEADER } from "./setup-code.ts";
 
 /*
@@ -53,6 +54,7 @@ function createAuth() {
       hooks: {
         before: createAuthMiddleware(async (ctx) => {
           if (ctx.path.startsWith("/sign-up/")) await anlegenPruefen(ctx);
+          return passkeyRegeln(ctx);
         }),
       },
       databaseHooks: {

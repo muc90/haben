@@ -18,9 +18,9 @@ const leistung = (extra: Partial<TabellenLeistung> = {}): TabellenLeistung => ({
 });
 
 describe("Bereiche", () => {
-  it("zeigt die drei Bereiche mit Untertext und markiert den aktiven", () => {
+  it("zeigt die Bereiche mit Untertext und markiert den aktiven", () => {
     const html = renderToStaticMarkup(createElement(Bereiche, { bereich: "anfahrt" }, "Inhalt"));
-    for (const name of ["Verbindung", "Leistungen", "Anfahrt"]) expect(html).toContain(`<span class="einst-name">${name}</span>`);
+    for (const name of ["Verbindung", "Leistungen", "Anfahrt", "Konto"]) expect(html).toContain(`<span class="einst-name">${name}</span>`);
     expect(html).toContain("Startort, Kilometer, Pauschale");
     expect(html).toMatch(/<a href="\/einstellungen\?bereich=anfahrt" aria-current="page">/);
     expect(html.match(/aria-current/g)).toHaveLength(1);
@@ -34,8 +34,9 @@ describe("Bereiche", () => {
     expect(html).toContain("‹ Einstellungen");
   });
 
-  it("kennt nur die drei Bereiche", () => {
+  it("kennt nur diese Bereiche", () => {
     expect(bereichAus("anfahrt")).toBe("anfahrt");
+    expect(bereichAus("konto")).toBe("konto");
     expect(bereichAus("quatsch")).toBeUndefined();
   });
 });
@@ -59,6 +60,18 @@ describe("LeistungenTabelle", () => {
     expect(html).toContain("6 Monate");
     expect(renderToStaticMarkup(createElement(LeistungenTabelle, { leistungen: [leistung({ erinnerungMonate: 1 })] }))).toContain("1 Monat<");
     expect(html).toContain('href="/einstellungen/leistungen/fenster"');
+  });
+
+  it("zeigt bei Leistungen mit Typen die Preisspanne oder „nach Typen“ und keine Zeit", () => {
+    const typ = (preisCent: number, extra = {}) => ({ preisCent, aktiv: true, ...extra });
+    const mit = (typen: object[]) =>
+      renderToStaticMarkup(createElement(LeistungenTabelle, { leistungen: [leistung({ eingabeEinheit: "typen", typen } as Partial<TabellenLeistung>)] }));
+    const spanne = mit([typ(0), typ(1200), typ(300), typ(9900, { aktiv: false })]);
+    expect(spanne).toContain('<td data-label="Grundpreis" class="num">3,00–12,00 € je Typ</td>');
+    expect(spanne).not.toContain("4,50 €/m²");
+    expect(spanne).not.toContain("12 Min.");
+    expect(spanne).toContain('<td data-label="Zeit je 10 Einheiten" class="num">–</td>');
+    expect(mit([typ(0), typ(0)])).toContain('<td data-label="Grundpreis" class="num">nach Typen</td>');
   });
 
   it("zeigt ohne Artikel oder bei Haben-Fehler einen Strich", () => {

@@ -17,11 +17,16 @@ function gegenstelle(request: Request): string {
   return node ? (node.req?.socket?.remoteAddress ?? "") : "127.0.0.1";
 }
 
+/** Die ermittelte Adresse des Clients; null, wenn keine zu bestimmen ist */
+export function clientIpVon(request: Request): string | null {
+  return ermitteln(request.headers, gegenstelle(request)) || null;
+}
+
 /** Kopie der Anfrage mit der ermittelten Adresse in CLIENT_IP_HEADER, ohne einen mitgeschickten Wert */
 export function mitClientIp(request: Request): Request {
   const headers = new Headers(request.headers);
   headers.delete(CLIENT_IP_HEADER);
-  const ip = ermitteln(request.headers, gegenstelle(request));
+  const ip = clientIpVon(request);
   if (ip) headers.set(CLIENT_IP_HEADER, ip);
   // Nicht new Request(request, { headers }): Bun übernimmt bei leeren Headers wieder die der alten Anfrage
   return new Request(request.url, { method: request.method, headers, body: request.body, signal: request.signal, duplex: "half" } as RequestInit);

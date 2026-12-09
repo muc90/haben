@@ -5,12 +5,12 @@ import { Auswahl } from "../Auswahl.tsx";
 import { Meldung } from "./felder.tsx";
 
 /** Fakten des Artikels aus Haben, nur zum Lesen: Grundpreis, Umsatzsteuer, § 35a */
-export function ArtikelFakten(props: { artikel: HabenArtikel }) {
+export function ArtikelFakten(props: { artikel: HabenArtikel; ohnePreis?: boolean }) {
   const a = props.artikel;
-  const fakten: [string, string][] = [
-    ["Grundpreis", `${centZuEuro(a.unitPrice)} € / ${a.unit}${a.priceIncludesTax ? " brutto" : " netto"}`],
-    ["Umsatzsteuer", `${basispunkteZuProzent(a.taxRate)} %`],
-  ];
+  const fakten: [string, string][] = props.ohnePreis
+    ? []
+    : [["Grundpreis", `${centZuEuro(a.unitPrice)} € / ${a.unit}${a.priceIncludesTax ? " brutto" : " netto"}`]];
+  fakten.push(["Umsatzsteuer", `${basispunkteZuProzent(a.taxRate)} %`]);
   if (a.arbeitskosten) fakten.push(["Steuerermäßigung", "§ 35a (Arbeitskosten)"]);
   return (
     <dl className="fakten">
@@ -36,11 +36,14 @@ export function PreisKarte(props: {
   habenGrund: HabenGrund | null;
   /** Der Artikel ist verknüpft, aber Haben liefert ihn nicht (anderer Grund als beim Laden der Liste) */
   artikelGrund: HabenGrund | null;
+  /** Leistung mit Typen: Die Preise stehen in der Karte „Preise je Typ“, der Artikel liefert nur Text und Steuersatz */
+  nachTypen?: boolean;
 }) {
   const grund = props.habenGrund ?? props.artikelGrund;
   return (
     <section className="card preis-karte" aria-labelledby="preis-titel">
-      <h2 id="preis-titel">Preis aus Haben</h2>
+      <h2 id="preis-titel">{props.nachTypen ? "Artikel aus Haben" : "Preis aus Haben"}</h2>
+      {props.nachTypen ? <p className="muted">Für Text und Steuersatz im Angebot; die Preise kommen aus den Typen.</p> : null}
       {grund ? <Meldung art="fehler">{`${habenMeldung(grund)} Der Preis lässt sich gerade nicht anzeigen.`}</Meldung> : null}
       {props.artikelListe ? (
         <Auswahl
@@ -51,10 +54,14 @@ export function PreisKarte(props: {
         />
       ) : null}
       {props.gewaehlt ? (
-        <ArtikelFakten artikel={props.gewaehlt} />
+        <ArtikelFakten artikel={props.gewaehlt} ohnePreis={props.nachTypen} />
       ) : !grund ? (
         <p className="muted">
-          {props.artikelId ? "Artikel gewählt, der Preis erscheint nach dem Speichern." : "Noch kein Artikel verknüpft, der Grundpreis fehlt."}
+          {props.artikelId
+            ? "Artikel gewählt, die Angaben erscheinen nach dem Speichern."
+            : props.nachTypen
+              ? "Noch kein Artikel verknüpft."
+              : "Noch kein Artikel verknüpft, der Grundpreis fehlt."}
         </p>
       ) : null}
     </section>

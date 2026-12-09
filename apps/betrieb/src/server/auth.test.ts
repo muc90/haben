@@ -60,6 +60,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anmeldung des Inhabers", () => 
       BETRIEB_AUTH_SECRET: "test-geheimnis-mindestens-32-zeichen-lang",
       HABEN_API_URL: "http://haben.test/api",
       HABEN_API_TOKEN: "test-token",
+      BETRIEB_DATEIEN: "/tmp/betrieb-test",
+      BETRIEB_KUNDE_URL: "http://localhost:3101",
       BETRIEB_SETUP_CODE: CODE,
     });
     ({ handleAuth, sitzung } = await import("./auth.ts"));

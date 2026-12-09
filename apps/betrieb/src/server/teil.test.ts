@@ -36,6 +36,12 @@ const faelle: [teil: "innen" | "kunde", pfad: string, erlaubt: boolean][] = [
   ["innen", "/%6b/abc", false],
   ["innen", "/kalender", true],
   ["innen", "/_serverFn/abc", true],
+  // Fotos der Anfragen liefert nur der Innenteil aus (mit Sitzung des Inhabers), nie der Kundenteil
+  ["innen", "/dateien/fotos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", true],
+  ["innen", "/dateien/anfragen/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/fotos", true],
+  ["kunde", "/dateien/fotos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", false],
+  ["kunde", "/dateien/anfragen/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/fotos", false],
+  ["kunde", "/k/../dateien/fotos/x", false],
 ];
 
 describe("pfadErlaubt", () => {

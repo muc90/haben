@@ -1,4 +1,6 @@
 @import "./nav.css";
+@import "./anfragen.css";
+@import "./anfrage-detail.css";
 
 /* Innenteil: Gestaltung nach DESIGN.md von Haben (schlichtes CSS mit Variablen, Farbe nur mit Bedeutung, keine Verläufe,
    Leuchteffekte oder Endlos-Animationen). Werte aus apps/web/src/styles.css, Farbthema „Ozean“, kopiert statt importiert.
@@ -240,6 +242,23 @@ h1 { font-size: 24px; line-height: 32px; }
 .fakten > div { display: flex; flex-direction: column; gap: 2px; }
 .fakten dt { color: var(--muted); font-size: 13px; }
 .fakten dd { margin: 0; font-weight: 500; }
+.leistung-raster .raster-voll-breit { grid-column: 1 / -1; }
+/* Reihenfolge: Meldung, Artikel, Preise je Typ, dann Grundangaben und Zuschläge nebeneinander */
+.leistung-raster .raster-voll { order: -2; }
+.leistung-raster .preis-karte { order: -1; }
+.leistung-raster .card:not(.preis-karte, .raster-voll-breit) { order: 1; }
+.typen-text { margin: 0; }
+.typ-hinweis { display: block; font-weight: 400; }
+.typen-tabelle .typ-feld { min-width: 0; }
+@media (min-width: 900px) { .typen-tabelle .typ-feld { min-width: 190px; } }
+.typen-tabelle .typ-aktiv { text-align: left; }
+.typen-tabelle .typ-aktiv input { width: 20px; height: 20px; }
+@media (max-width: 899px) {
+  .typen-tabelle { padding: 0; }
+  /* Auf dem Handy steht die Beschriftung über dem Feld, das Feld nimmt die ganze Breite der Karte */
+  .typen-tabelle td.typ-feld[data-label] { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; }
+  .typen-tabelle td.typ-feld > .feld { width: 100%; min-width: 0; }
+}
 .feld-gitter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 480px) { .feld-gitter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Einheit hinter dem Wert im selben Rahmen, im Fluss und nicht darüber gelegt: Der Wert bleibt auch bei langen Zahlen und schmalen Feldern sichtbar */
@@ -271,3 +290,13 @@ h1 { font-size: 24px; line-height: 32px; }
 .menue-punkt:disabled { color: var(--muted); cursor: default; }
 .menue-punkt-danger { color: var(--danger-ink); }
 .fehlerseite { max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+/* „Nicht gefunden“ im Rahmen einer Seite, wie .fehlerseite in Haben */
+.nicht-gefunden { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 0; }
+.nicht-gefunden h1, .nicht-gefunden p { margin: 0; }
+
+/* Einstellungen › Konto (Passkeys wie in Haben): Zeilen mit Name und Knöpfen; am Handy stehen die Knöpfe unter dem Namen */
+.konto { max-width: 720px; }
+.konto-daten { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.history-row:first-of-type { border-top: 0; padding-top: 0; }
+@media (max-width: 600px) { .history-row { flex-direction: column; align-items: stretch; } .history-row .actions .btn { flex: 1 1 auto; min-height: 44px; } }

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf: Foto-Seite für Kunden (Phase 3)</title>
+<style>
+@font-face { font-family: "Figtree"; font-weight: 300 900; src: url("../../../apps/betrieb/src/styles/fonts/figtree-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 700; src: url("../../../apps/betrieb/src/styles/fonts/bricolage-grotesque-latin-700.woff2") format("woff2-variations"); }
+:root { --ink:#13222e; --lake:#1f4e6b; --water:#3d7393; --mist:#dce8ef; --snow:#f7f6f2; --foehn:#d9a05b; --line:#c9d6de; --ok:#2f6b4f;
+  --titel:"Bricolage Grotesque","Figtree",system-ui,sans-serif; --sans:"Figtree",system-ui,sans-serif; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--snow); color:var(--ink); font:1rem/1.6 var(--sans); -webkit-font-smoothing:antialiased; }
+.hinweis-entwurf { background:var(--foehn); color:var(--ink); padding:.5rem 1.25rem; font-size:.875rem; font-weight:600; }
+.kopf { background:var(--ink); color:var(--snow); padding:1rem 1.25rem; }
+.logo { font:700 1.25rem var(--titel); letter-spacing:-.02em; }
+main { max-width:68rem; margin:0 auto; padding:2rem 1.25rem 3rem; }
+h1 { font:700 2.25rem/1.12 var(--titel); letter-spacing:-.02em; margin:0 0 .75rem; text-wrap:balance; }
+h2 { font:700 1.35rem/1.2 var(--titel); margin:0; }
+p { margin:0 0 1rem; text-wrap:pretty; }
+.lead { font-size:1.125rem; color:#2c3e4b; }
+.meta { font-size:.9rem; color:#4a5d6a; }
+.raster { display:grid; gap:2rem; }
+/* Fortschritt: am Handy als Leiste oben, am Desktop als Liste links */
+.fortschritt { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1rem 1.25rem; }
+.fortschritt ol { list-style:none; margin:.5rem 0 0; padding:0; display:grid; gap:.25rem; }
+.fortschritt li { display:flex; gap:.6rem; align-items:center; min-height:2.5rem; }
+.punkt { width:1.6rem; height:1.6rem; border-radius:50%; border:2px solid var(--line); display:grid; place-items:center; font-size:.8rem; font-weight:700; flex:none; }
+.fertig .punkt { background:var(--ok); border-color:var(--ok); color:#fff; }
+.aktiv .punkt { border-color:var(--lake); color:var(--lake); }
+.balken { height:.4rem; background:var(--mist); border-radius:1rem; overflow:hidden; margin-top:.25rem; }
+.balken span { display:block; height:100%; width:40%; background:var(--lake); }
+.schritt { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem; margin-bottom:1rem; }
+.schritt-kopf { display:flex; justify-content:space-between; gap:1rem; align-items:baseline; margin-bottom:.5rem; }
+.marke { font-size:.8rem; font-weight:700; padding:.3rem .75rem; border-radius:1rem; background:var(--mist); color:var(--lake); white-space:nowrap; }
+.marke.ok { background:#e2efe7; color:var(--ok); }
+.bilder { display:grid; grid-template-columns:repeat(auto-fill,minmax(5.5rem,1fr)); gap:.5rem; margin:.75rem 0; }
+.bild { aspect-ratio:1; border-radius:.6rem; background:linear-gradient(135deg,#9fb8c7,#5f8299); position:relative; }
+.bild button { position:absolute; top:.25rem; right:.25rem; width:2rem; height:2rem; border-radius:50%; border:0; background:rgba(19,34,46,.75); color:#fff; font-size:1rem; }
+.hinzu { aspect-ratio:1; border:2px dashed var(--water); border-radius:.6rem; display:grid; place-items:center; text-align:center; color:var(--lake); font-weight:600; font-size:.85rem; padding:.25rem; background:#f3f8fb; }
+.btn { display:inline-flex; align-items:center; justify-content:center; min-height:3rem; padding:.75rem 1.5rem; border:0; border-radius:.75rem; background:var(--foehn); color:var(--ink); font:600 1rem var(--sans); cursor:pointer; }
+.btn-leise { background:transparent; border:2px solid var(--lake); color:var(--lake); }
+.btn-breit { width:100%; }
+.typen { display:grid; gap:.25rem; margin:.5rem 0 .75rem; }
+.typ { display:flex; justify-content:space-between; align-items:center; gap:1rem; min-height:3.25rem; border-bottom:1px solid var(--mist); }
+.typ small { display:block; color:#4a5d6a; font-size:.85rem; }
+.zaehler { display:flex; align-items:center; gap:.25rem; flex:none; }
+.zaehler button { width:2.75rem; height:2.75rem; border-radius:.6rem; border:1px solid var(--line); background:var(--snow); font-size:1.25rem; color:var(--ink); }
+.zaehler output { width:2.25rem; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; }
+.m2 { display:flex; align-items:center; gap:.4rem; flex:none; }
+.m2 input { width:5rem; min-height:2.75rem; border:1px solid var(--line); border-radius:.6rem; padding:.4rem .6rem; font:inherit; text-align:right; }
+label.feld { display:block; font-weight:600; margin:.75rem 0 .35rem; }
+textarea { width:100%; min-height:7rem; border:1px solid var(--line); border-radius:.75rem; padding:.75rem; font:inherit; background:#fff; }
+.unterteil { font-weight:700; margin:1rem 0 .25rem; }
+.abschluss { background:var(--mist); border-radius:1rem; padding:1.25rem; }
+.trenner { margin:3rem 0 1.5rem; padding-top:1.5rem; border-top:2px dashed var(--line); color:#4a5d6a; font-size:.9rem; font-weight:600; }
+.danke { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.5rem; max-width:40rem; }
+.fuss { display:flex; gap:1.5rem; padding:1.5rem 1.25rem; background:var(--mist); font-size:.875rem; }
+.fuss a { color:var(--lake); }
+@media (min-width:900px) {
+  main { padding:3.5rem 2rem 4rem; }
+  h1 { font-size:3.25rem; }
+  .raster { grid-template-columns:17rem 1fr; gap:3rem; align-items:start; }
+  .fortschritt { position:sticky; top:1.5rem; }
+  .handy-nur { display:none; }
+  .schritt { padding:1.75rem; }
+  .bilder { grid-template-columns:repeat(auto-fill,minmax(7rem,1fr)); }
+}
+@media (max-width:899px) {
+  .desktop-nur { display:none; }
+  .fortschritt ol { display:none; }
+}
+</style>
+</head>
+<body>
+<div class="hinweis-entwurf">Entwurf zum Anschauen: Beispielkunde mit Fenster und Solar. Am Handy und am Desktop öffnen, die Seite passt sich an.</div>
+<header class="kopf"><span class="logo">Tectovia</span></header>
+<main>
+  <h1>Fotos für Ihren Festpreis</h1>
+  <p class="lead">Guten Tag Maria Huber, mit ein paar Handyfotos kann ich Ihnen einen Festpreis nennen, ohne vorbeizukommen. Das dauert etwa fünf Minuten.</p>
+  <p class="meta">Sie können jederzeit unterbrechen. Was Sie hochgeladen haben, bleibt gespeichert. Dieser Link gilt bis zum 7. Januar.</p>
+
+  <div class="raster">
+    <aside class="fortschritt" aria-label="Fortschritt">
+      <strong>2 von 5 Schritten erledigt</strong>
+      <div class="balken"><span></span></div>
+      <ol>
+        <li class="fertig"><span class="punkt">✓</span>Jede Hausseite</li>
+        <li class="fertig"><span class="punkt">✓</span>Fenster</li>
+        <li class="aktiv"><span class="punkt">3</span>Solaranlage</li>
+        <li><span class="punkt">4</span>Schwer erreichbar</li>
+        <li><span class="punkt">5</span>Zugang und Hinweise</li>
+      </ol>
+    </aside>
+
+    <div>
+      <section class="schritt">
+        <div class="schritt-kopf"><h2>1. Jede Hausseite einmal</h2><span class="marke ok">4 Fotos</span></div>
+        <p>Ein Foto pro Seite, auf dem alle Fenster und Glasflächen zu sehen sind.</p>
+        <div class="bilder">
+          <div class="bild"><button aria-label="Foto entfernen">×</button></div>
+          <div class="bild"><button aria-label="Foto entfernen">×</button></div>
+          <div class="bild"><button aria-label="Foto entfernen">×</button></div>
+          <div class="bild"><button aria-label="Foto entfernen">×</button></div>
+          <div class="hinzu">+ Foto<br>hinzufügen</div>
+        </div>
+      </section>
+
+      <section class="schritt">
+        <div class="schritt-kopf"><h2>2. Ihre Fenster</h2><span class="marke ok">erledigt</span></div>
+        <p>Wie viele gibt es von jeder Art? Ungefähr genügt, ich sehe es auf den Fotos nach.</p>
+        <div class="typen">
+          <div class="typ"><span>Fenster klein<small>z. B. Bad oder Keller</small></span><span class="zaehler"><button>−</button><output>2</output><button>+</button></span></div>
+          <div class="typ"><span>Fenster normal<small>etwa 0,80 × 1,20 m</small></span><span class="zaehler"><button>−</button><output>9</output><button>+</button></span></div>
+          <div class="typ"><span>Fenster groß oder bodentief</span><span class="zaehler"><button>−</button><output>0</output><button>+</button></span></div>
+          <div class="typ"><span>Balkon- oder Terrassentür</span><span class="zaehler"><button>−</button><output>2</output><button>+</button></span></div>
+          <div class="typ"><span>Hebeschiebetür</span><span class="zaehler"><button>−</button><output>1</output><button>+</button></span></div>
+          <div class="typ"><span>Dachfenster</span><span class="zaehler"><button>−</button><output>0</output><button>+</button></span></div>
+        </div>
+        <p class="unterteil">Weitere Glasflächen, ungefähr in m²</p>
+        <div class="typen">
+          <div class="typ"><span>Glasgeländer</span><span class="m2"><input inputmode="decimal" value="6"> m²</span></div>
+          <div class="typ"><span>Vordach</span><span class="m2"><input inputmode="decimal" placeholder="0"> m²</span></div>
+          <div class="typ"><span>Schaufenster oder Sonstiges</span><span class="m2"><input inputmode="decimal" placeholder="0"> m²</span></div>
+        </div>
+        <p class="unterteil">Ein Foto je Fensterart, aus der Nähe</p>
+        <div class="bilder">
+          <div class="bild"><button aria-label="Foto entfernen">×</button></div>
+          <div class="bild"><button aria-label="Foto entfernen">×</button></div>
+          <div class="hinzu">+ Foto<br>hinzufügen</div>
+        </div>
+      </section>
+
+      <section class="schritt">
+        <div class="schritt-kopf"><h2>3. Ihre Solaranlage</h2><span class="marke">offen</span></div>
+        <p>Ein Foto vom Dach mit den Modulen, wenn möglich vom Garten oder der Straße aus. Wie viele Module sind es ungefähr?</p>
+        <div class="typen"><div class="typ"><span>Anzahl Module</span><span class="zaehler"><button>−</button><output>0</output><button>+</button></span></div></div>
+        <div class="bilder"><div class="hinzu">+ Foto<br>hinzufügen</div></div>
+      </section>
+
+      <section class="schritt">
+        <div class="schritt-kopf"><h2>4. Schwer erreichbare Stellen</h2><span class="marke">freiwillig</span></div>
+        <p>Hohe Fenster, Glasdächer oder Stellen hinter Pflanzen. Dann sage ich Ihnen vorher, was ich sicher erreiche.</p>
+        <div class="bilder"><div class="hinzu">+ Foto<br>hinzufügen</div></div>
+      </section>
+
+      <section class="schritt">
+        <div class="schritt-kopf"><h2>5. Zugang und Hinweise</h2><span class="marke">freiwillig</span></div>
+        <label class="feld" for="hinweise">Was sollte ich vor Ort wissen?</label>
+        <textarea id="hinweise" placeholder="Zum Beispiel: Tor hinten links, Hund im Garten, Wasserhahn an der Garage, Parken in der Einfahrt"></textarea>
+      </section>
+
+      <div class="abschluss">
+        <p><strong>Fertig?</strong> Schicken Sie mir die Fotos. Danach können Sie nichts mehr ändern. Falls Ihnen noch etwas einfällt, antworten Sie einfach auf meine E-Mail.</p>
+        <button class="btn btn-breit">Fotos abschicken</button>
+        <p class="meta" style="margin:.75rem 0 0">Ihre Fotos nutze ich nur für Ihr Angebot. Standortdaten entferne ich beim Hochladen. Mehr in der <a href="#">Datenschutzerklärung</a>.</p>
+      </div>
+    </div>
+  </div>
+
+  <p class="trenner">Nach dem Abschicken sieht dieselbe Adresse so aus:</p>
+  <div class="danke">
+    <h2 style="margin-bottom:.75rem">Vielen Dank, Maria Huber!</h2>
+    <p>Ich habe Ihre 7 Fotos und Angaben bekommen und melde mich mit Ihrem Festpreis per E-Mail.</p>
+    <p class="meta" style="margin:0">Fenster, Solaranlage · 7 Fotos · abgeschickt am 8. Dezember</p>
+  </div>
+</main>
+<footer class="fuss"><a href="#">Impressum</a><a href="#">Datenschutz</a></footer>
+</body>
+</html>

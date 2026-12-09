@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { FENSTERTYPEN } from "../../lib/katalog.ts";
 import type { BetriebTestDb } from "../db/test-db.ts";
 import { HabenApiError } from "../haben/fehler.ts";
 import { type HabenArtikel, type HabenClient, setHabenClientForTests } from "../haben/client.ts";
@@ -42,6 +43,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
       BETRIEB_AUTH_SECRET: "test-geheimnis-mindestens-32-zeichen-lang",
       HABEN_API_URL: "http://localhost:3000",
       HABEN_API_TOKEN: "test-token",
+      BETRIEB_DATEIEN: "/tmp/betrieb-test",
+      BETRIEB_KUNDE_URL: "http://localhost:3101",
     });
     l = await import("./leistungen.ts");
     a = await import("./anfahrt.ts");
@@ -61,7 +64,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     setHabenClientForTests(fakeHaben("da"));
     const alle = await l.leistungenLaden();
     expect(alle.map((x) => [x.schluessel, x.eingabeEinheit])).toEqual([
-      ["fenster", "m2"],
+      ["fenster", "typen"],
       ["wintergarten", "m2"],
       ["solar", "modul"],
       ["stein", "m2"],
@@ -69,6 +72,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     ]);
     expect(alle.every((x) => x.mindestpreisCent === 0 && x.zuschlaege.length === 0 && x.habenArtikelId === null)).toBe(true);
     expect(await a.anfahrtLaden()).toMatchObject({ inklusiveKm: 20, startort: "Hausham", pauschaleCent: 0, centJeKmDarueber: 0 });
+  });
+
+  it("fenster hat genau die Fenstertypen aus dem Katalog mit Preis 0; nur fenster hat Typen", async () => {
+    setHabenClientForTests(fakeHaben("da"));
+    const alle = await l.leistungenLaden();
+    const f = alle.find((x) => x.schluessel === "fenster");
+    expect(f?.typen.map((t) => [t.schluessel, t.name, t.einheit])).toEqual(FENSTERTYPEN.map((t) => [t.schluessel, t.name, t.einheit]));
+    expect(f?.typen.every((t) => t.preisCent === 0 && t.minutenJe10Einheiten === 0 && t.aktiv)).toBe(true);
+    expect(alle.filter((x) => x.schluessel !== "fenster").every((x) => x.typen.length === 0)).toBe(true);
+  });
+
+  it("typSpeichern lehnt einen negativen Preis mit deutscher Meldung ab und speichert gültige Werte", async () => {
+    setHabenClientForTests(fakeHaben("da"));
+    const typ = (await fenster())?.typen[0];
+    if (!typ) throw new Error("kein Typ");
+    await expect(l.typSpeichern(typ.id, { preisCent: -1, minutenJe10Einheiten: 0, aktiv: true })).rejects.toThrow("Der Betrag muss eine ganze Zahl ab 0 sein");
+    await l.typSpeichern(typ.id, { preisCent: 450, minutenJe10Einheiten: 12, aktiv: false });
+    expect((await fenster())?.typen[0]).toMatchObject({ preisCent: 450, minutenJe10Einheiten: 12, aktiv: false });
+    await l.typSpeichern(typ.id, { preisCent: 0, minutenJe10Einheiten: 0, aktiv: true });
+    await expect(l.typSpeichern("11111111-1111-4111-8111-999999999999", { preisCent: 1, minutenJe10Einheiten: 0, aktiv: true })).rejects.toThrow(
+      "Den Typ gibt es nicht",
+    );
   });
 
   it("speichert Artikel und Werte; leistungenLaden liefert den Artikel mit Preis aus Haben", async () => {

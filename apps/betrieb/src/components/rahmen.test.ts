@@ -8,10 +8,10 @@ import { Auswahl } from "./Auswahl.tsx";
 import { InnenRahmen } from "./InnenRahmen.tsx";
 import { ConfirmDialogInhalt } from "./ConfirmDialog.tsx";
 import { Meldung } from "./einstellungen/felder.tsx";
-import { NavVarianten, aktiverBereich } from "./NavLeiste.tsx";
-import type { VerweisKomponente } from "./verweis.tsx";
+import { NavVarianten, aktiverBereich, eingangAktiv } from "./NavLeiste.tsx";
+import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
 import { KundeRahmen } from "./KundeRahmen.tsx";
-import { InnenFehler, KundeFehler, StandardFehler } from "./Fehlerseite.tsx";
+import { InnenFehler, InnenNichtGefunden, KundeFehler, StandardFehler } from "./Fehlerseite.tsx";
 import { UngueltigerLink } from "./UngueltigerLink.tsx";
 
 const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
@@ -33,9 +33,24 @@ describe("InnenRahmen", () => {
     expect(voll).toMatch(/<a href="\/einstellungen\?bereich=leistungen" class="nav-link" data-status="active" aria-current="page">Leistungen<\/a>/);
     expect(voll).toContain('href="/einstellungen?bereich=verbindung"');
     expect(voll).toContain('href="/einstellungen?bereich=anfahrt"');
+    expect(voll).toContain('href="/einstellungen?bereich=konto"');
     expect(voll).toContain("Start</a>");
     expect(voll.match(/aria-current/g)).toHaveLength(1);
     expect(html).toContain("Inhalt");
+  });
+
+  it("führt Eingang mit Symbol direkt unter Start und markiert ihn auf dem Eingang und den Seiten der Anfragen", () => {
+    expect(voll).toMatch(/Start<\/a><a href="\/eingang" class="nav-link"><svg[^>]*data-icon="mail"[^>]*>.*?<\/svg>Eingang<\/a>/);
+    expect(rail).toMatch(/Start<\/span><\/a><a href="\/eingang" class="nav-link nav-rail-link nav-tip-anker" aria-label="Eingang">/);
+    expect(eingangAktiv("/eingang")).toBe(true);
+    expect(eingangAktiv("/anfragen/neu")).toBe(true);
+    expect(eingangAktiv("/anfragen/11111111-1111-4111-8111-111111111111")).toBe(true);
+    expect(eingangAktiv("/")).toBe(false);
+    expect(eingangAktiv("/einstellungen")).toBe(false);
+    const aufEingang = renderToStaticMarkup(
+      createElement(NavVarianten, { pfad: "/anfragen/neu", eingeklappt: false, onToggleCollapse: () => {}, onAbmelden: () => {}, Verweis: EinfacherVerweis }),
+    );
+    expect(aufEingang).toMatch(/<a href="\/eingang"[^>]*aria-current="page"/);
   });
 
   it("verlinkt Haben und bietet Abmelden an, ausgeklappt mit Text", () => {
@@ -45,7 +60,7 @@ describe("InnenRahmen", () => {
   });
 
   it("hat eine eingeklappte Fassung mit Namen und Hinweisen je Symbol", () => {
-    for (const name of ["Start", "Zu Haben", "Abmelden"]) {
+    for (const name of ["Start", "Eingang", "Zu Haben", "Abmelden"]) {
       expect(rail).toContain(`aria-label="${name}"`);
       expect(rail).toContain(`<span class="nav-tip" aria-hidden="true">${name}</span>`);
     }
@@ -74,7 +89,7 @@ describe("InnenRahmen", () => {
     expect(rail).toMatch(/<button[^>]*class="nav-link nav-rail-trigger"[^>]*aria-expanded="false"[^>]*aria-label="Einstellungen"/);
     expect(rail).toMatch(/<div id="[^"]*" class="nav-flyout" role="group" aria-label="Einstellungen" hidden="">/);
     const flyout = rail.slice(rail.indexOf("nav-flyout"));
-    for (const bereich of ["verbindung", "leistungen", "anfahrt"]) expect(flyout).toContain(`href="/einstellungen?bereich=${bereich}"`);
+    for (const bereich of ["verbindung", "leistungen", "anfahrt", "konto"]) expect(flyout).toContain(`href="/einstellungen?bereich=${bereich}"`);
   });
 
   it("hat den Einklappknopf mit aria-expanded, Kürzel und Namen für die ausgeklappte Leiste", () => {
@@ -215,6 +230,7 @@ describe("Flyout-Zustand (Logik von NavFlyout)", () => {
 
   it("markiert den aktiven Bereich der Einstellungen genau einmal", () => {
     expect(aktiverBereich("/einstellungen", "anfahrt")).toBe("anfahrt");
+    expect(aktiverBereich("/einstellungen", "konto")).toBe("konto");
     expect(aktiverBereich("/einstellungen", undefined)).toBe("leistungen");
     expect(aktiverBereich("/einstellungen/leistungen/fenster", undefined)).toBe("leistungen");
     expect(aktiverBereich("/", undefined)).toBeNull();
@@ -228,6 +244,27 @@ describe("Fehlerseiten", () => {
     expect(html).toContain("<svg");
     expect(html).toContain("Etwas ist schiefgelaufen");
     expect(html).toContain("Erneut versuchen");
+  });
+
+  it("„Nicht gefunden“ im Innenteil wie in Haben: Überschrift, Erklärung, Knopf zurück", () => {
+    const zurueck = createElement("a", { href: "/eingang", className: "btn" }, "Zum Eingang");
+    const html = renderToStaticMarkup(createElement(InnenNichtGefunden, { titel: "Anfrage nicht gefunden", text: "Gibt es nicht.", zurueck }));
+    expect(html).toContain('<div class="nicht-gefunden"><h1>Anfrage nicht gefunden</h1><p class="muted">Gibt es nicht.</p><div class="actions">');
+    expect(links(html)).toEqual(["/eingang"]);
+  });
+
+  it("die Seite einer Anfrage und einer Leistung nutzen die Seite „Nicht gefunden“", () => {
+    for (const datei of ["../routes/_innen/anfragen/$id.tsx", "../routes/_innen/einstellungen/leistungen.$schluessel.tsx"]) {
+      const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
+      expect(quelle).toMatch(/notFoundComponent: \(\) => \(\s*<InnenNichtGefunden/);
+    }
+  });
+
+  it("Fehler bei Preis und Minuten der Fenstertypen sind rot (feld-fehler)", () => {
+    const quelle = readFileSync(new URL("./einstellungen/TypenKarte.tsx", import.meta.url), "utf8");
+    const meldungen = [...quelle.matchAll(/<small[^>]*role="alert"[^>]*>/g)].map((m) => m[0]);
+    expect(meldungen).toHaveLength(2);
+    for (const m of meldungen) expect(m).toContain('className="feld-fehler"');
   });
 
   it("zeigt im Kundenteil einen neutralen Text in Sie-Form ohne Verweise in die App", () => {

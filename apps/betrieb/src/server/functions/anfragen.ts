@@ -1,0 +1,65 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen/anfragen.ts";
+import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
+import { eingangLaden, startStand } from "../anfragen/eingang.ts";
+import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
+import { db } from "../db/index.ts";
+import { pruefe } from "../einstellungen/schema.ts";
+import { mailEingerichtet } from "../mail/versand.ts";
+import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
+
+/** Zuerst die Sitzung, dann übersetzt fehlerMiddleware jeden Fehler aus Validator und Handler für den Browser (wie in Haben) */
+const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware];
+
+export const eingangLadenFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ archiv: z.boolean() }))
+  .handler(async ({ data }) => eingangLaden(db, { archiv: data.archiv }));
+
+/** Die Prüfung mit deutschen Meldungen schon an der Grenze; anfrageAnlegen prüft für andere Aufrufer noch einmal */
+export const anfrageAnlegenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator((eingabe: AnfrageEingabe) => pruefe(anfrageEingabe, eingabe))
+  .handler(async ({ data }) => anfrageAnlegen(db, data));
+
+export const startStandFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .handler(async () => startStand(db));
+
+/** Alles für die Seite der Anfrage; null, wenn es sie nicht gibt. Ohne Nebenwirkung, der Router lädt beim Überfahren vor. */
+export const anfrageDetailFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(z.guid())
+  .handler(async ({ data: id }) => {
+    const detail = await anfrageDetail(db, id);
+    return detail ? { ...detail, mailEingerichtet: mailEingerichtet() } : null;
+  });
+
+/** Die Seite ist wirklich offen: gelesen_am setzen, nur beim ersten Mal */
+export const alsGelesenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.guid())
+  .handler(async ({ data: id }) => alsGelesen(db, id));
+
+/** Erstellt oder erneuert den Foto-Link; scheitert die Mail, kommt die Adresse trotzdem zurück und der Grund in `mail` */
+export const fotoLinkSendenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ id: z.guid(), perMail: z.boolean() }))
+  .handler(async ({ data }) => fotoLinkSenden(db, data.id, { perMail: data.perMail }));
+
+export const fotoLinkSperrenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.guid())
+  .handler(async ({ data: id }) => fotoLinkSperren(db, id));
+
+export const statusSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ id: z.guid(), status: z.enum(STATUS_WAHL) }))
+  .handler(async ({ data }) => statusSetzen(db, data.id, data.status));
+
+/** Die Länge prüft notizSpeichern mit deutscher Meldung */
+export const notizSpeichernFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ id: z.guid(), text: z.string() }))
+  .handler(async ({ data }) => notizSpeichern(db, data.id, data.text));

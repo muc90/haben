@@ -29,11 +29,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     expect(await fehler(testDb.sql("kunde")`select * from innen.testtabelle`)).toContain("permission denied");
   });
 
-  it("Kunde darf kunde.link nur lesen, nicht anlegen oder löschen", async () => {
+  it("Kunde darf kunde.link lesen und anlegen, aber nicht löschen", async () => {
     await testDb.sql("innen")`insert into kunde.link (token_hash, zweck, gueltig_bis) values ('hash-1', 'angebot', now() + interval '1 day')`;
     const sql = testDb.sql("kunde");
     expect(await sql`select token_hash from kunde.link where token_hash = 'hash-1'`).toHaveLength(1);
-    expect(await fehler(sql`insert into kunde.link (token_hash, zweck, gueltig_bis) values ('hash-x', 'x', now())`)).toContain("permission denied");
     expect(await fehler(sql`delete from kunde.link where token_hash = 'hash-1'`)).toContain("permission denied");
   });
 
@@ -57,5 +56,94 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
 
   it("Kunde darf keine Tabellen anlegen", async () => {
     expect(await fehler(testDb.sql("kunde")`create table kunde.x (id int)`)).toContain("permission denied");
+  });
+
+  describe("Anfrage, Angabe und Foto", () => {
+    const anfrageId = "00000000-0000-4000-8000-000000000001";
+    const fremdeId = "00000000-0000-4000-8000-000000000002";
+
+    it("Kunde darf eine Anfrage mit eigener ID anlegen, aber weder lesen noch ändern", async () => {
+      const sql = testDb.sql("kunde");
+      await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrageId}, 'website', 'Test', 'Hausham', ${["fenster"]})`;
+      expect(await fehler(sql`select * from kunde.anfrage`)).toContain("permission denied");
+      expect(await fehler(sql`update kunde.anfrage set status = 'erledigt'`)).toContain("permission denied");
+      expect(await fehler(sql`delete from kunde.anfrage`)).toContain("permission denied");
+    });
+
+    it("Kunde darf Link, Angabe und Foto zur Anfrage anlegen (Fremdschlüssel braucht kein SELECT)", async () => {
+      const sql = testDb.sql("kunde");
+      await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('hash-k1', 'fotos', now() + interval '1 day', ${anfrageId})`;
+      await sql`insert into kunde.angabe (anfrage_id, schluessel, menge) values (${anfrageId}, 'fenster.normal', 12.5)`;
+      await sql`update kunde.angabe set menge = 13 where anfrage_id = ${anfrageId}`;
+      await sql`insert into kunde.foto (id, anfrage_id, schritt, datei, breite, hoehe, bytes, quelle) values (${fremdeId}, ${anfrageId}, 'haus', 'a/b.jpg', 10, 10, 100, 'kunde')`;
+      expect(await sql`select id from kunde.foto where anfrage_id = ${anfrageId}`).toHaveLength(1);
+      await sql`delete from kunde.foto where id = ${fremdeId}`;
+      expect(await fehler(sql`update kunde.foto set schritt = 'x'`)).toContain("permission denied");
+    });
+
+    it("Kunde darf am Link nur erledigt_am und zuletzt_benutzt_am ändern", async () => {
+      const sql = testDb.sql("kunde");
+      expect(await fehler(sql`update kunde.link set token_hash = 'neu' where token_hash = 'hash-k1'`)).toContain("permission denied");
+      expect(await fehler(sql`update kunde.link set gesperrt_am = now() where token_hash = 'hash-k1'`)).toContain("permission denied");
+      await sql`update kunde.link set erledigt_am = now() where token_hash = 'hash-k1'`;
+      await sql`update kunde.link set zuletzt_benutzt_am = now() where token_hash = 'hash-k1'`;
+    });
+
+    it("Kunde darf Angaben nicht löschen und nichts aus innen lesen", async () => {
+      const sql = testDb.sql("kunde");
+      expect(await fehler(sql`delete from kunde.angabe`)).toContain("permission denied");
+      expect(await fehler(sql`select * from innen.leistung_typ`)).toContain("permission denied");
+      expect(await fehler(sql`select * from innen.mail_versand`)).toContain("permission denied");
+    });
+
+    it("Kunde darf an einer Angabe nur Menge und Text ändern, das Upsert des Kundenteils geht", async () => {
+      const sql = testDb.sql("kunde");
+      expect(await fehler(sql`update kunde.angabe set anfrage_id = ${fremdeId} where anfrage_id = ${anfrageId}`)).toContain("permission denied");
+      expect(await fehler(sql`update kunde.angabe set schluessel = 'x' where anfrage_id = ${anfrageId}`)).toContain("permission denied");
+      await sql`update kunde.angabe set menge = 14, text = null where anfrage_id = ${anfrageId}`;
+      await sql`insert into kunde.angabe (anfrage_id, schluessel, menge) values (${anfrageId}, 'fenster.normal', 15)
+        on conflict (anfrage_id, schluessel) do update set menge = excluded.menge, text = excluded.text`;
+      const [z] = await testDb.sql("innen")`select menge from kunde.angabe where anfrage_id = ${anfrageId}`;
+      expect(Number(z?.menge)).toBe(15);
+    });
+
+    it("Prüfungen: Kanal, Status, leere Leistungen, Menge, Text, Quelle, Eindeutigkeit", async () => {
+      const sql = testDb.sql("innen");
+      const neu = "00000000-0000-4000-8000-000000000003";
+      expect(await fehler(sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${neu}, 'brief', 'x', 'y', ${["a"]})`)).toContain(
+        "anfrage_kanal",
+      );
+      expect(
+        await fehler(sql`insert into kunde.anfrage (id, kanal, status, name, ort, leistungen) values (${neu}, 'email', 'x', 'x', 'y', ${["a"]})`),
+      ).toContain("anfrage_status");
+      expect(await fehler(sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${neu}, 'email', 'x', 'y', ${[]})`)).toContain(
+        "anfrage_leistungen",
+      );
+      expect(await fehler(sql`insert into kunde.angabe (anfrage_id, schluessel, menge) values (${anfrageId}, 'solar.module', -1)`)).toContain("angabe_menge");
+      expect(await fehler(sql`insert into kunde.angabe (anfrage_id, schluessel, text) values (${anfrageId}, 'hinweise', ${"x".repeat(2001)})`)).toContain(
+        "angabe_text",
+      );
+      expect(await fehler(sql`insert into kunde.angabe (anfrage_id, schluessel) values (${anfrageId}, 'fenster.normal')`)).toContain(
+        "angabe_anfrage_id_schluessel",
+      );
+      expect(
+        await fehler(
+          sql`insert into kunde.foto (id, anfrage_id, schritt, datei, breite, hoehe, bytes, quelle) values (${neu}, ${anfrageId}, 's', 'd', 1, 1, 1, 'dritte')`,
+        ),
+      ).toContain("foto_quelle");
+      expect(await fehler(sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('hash-k2', 'fotos', now(), ${anfrageId})`)).toContain(
+        "link_anfrage_zweck",
+      );
+    });
+
+    it("Innen darf alles auf allen vier Tabellen; Löschen der Anfrage räumt auf", async () => {
+      const sql = testDb.sql("innen");
+      await sql`update kunde.anfrage set status = 'besichtigung', notiz = 'n', gelesen_am = now() where id = ${anfrageId}`;
+      expect(await sql`select id from kunde.anfrage`).toHaveLength(1);
+      expect(await sql`select id from kunde.angabe`).toHaveLength(1);
+      await sql`delete from kunde.angabe`;
+      await sql`delete from kunde.anfrage where id = ${anfrageId}`;
+      expect(await sql`select id from kunde.link where token_hash = 'hash-k1'`).toHaveLength(0);
+    });
   });
 });

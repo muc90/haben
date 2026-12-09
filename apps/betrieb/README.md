@@ -97,6 +97,12 @@ funktionieren in diesem Rahmen nicht. Betrieb öffnet sich deshalb als eigener T
 `Content-Security-Policy: frame-ancestors 'self'` (wie Haben); unter einer anderen Adresse als Haben lässt er sich daher nicht
 einbetten. Der Kundenteil sendet `frame-ancestors 'none'` und `X-Frame-Options: DENY`.
 
+## E-Mail in der Entwicklung (Mailpit)
+
+`docker compose up -d mailpit betrieb-innen` startet Mailpit mit. Der Innenteil schickt dorthin (`BETRIEB_SMTP_HOST=mailpit`, Port 1025
+nur im Compose-Netz, ohne Verschlüsselung); keine Mail verlässt den Rechner. Alle Mails stehen unter http://localhost:8025. Jeder
+Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_versand`.
+
 ## Umgebungsvariablen
 
 | Variable | Teil | Bedeutung |
@@ -110,7 +116,67 @@ einbetten. Der Kundenteil sendet `frame-ancestors 'none'` und `X-Frame-Options: 
 | `HABEN_OEFFENTLICHE_URL` | nur innen, optional | Adresse von Haben im Browser (http oder https); ohne sie zeigt Betrieb keinen Link „Zu Haben“ |
 | `HABEN_API_TOKEN` | nur innen | API-Token aus Haben |
 | `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung (mindestens 12 Zeichen); ohne ihn erzeugt der Innenteil einen und schreibt ihn ins Log |
+| `BETRIEB_DATEIEN` | beide | Ordner für Fotos der Kunden (in Compose das Volume `betrieb_dateien` unter `/daten`) |
+| `BETRIEB_KUNDE_URL` | nur innen | Öffentliche Adresse des Kundenteils (http oder https), für persönliche Links |
+| `BETRIEB_SMTP_HOST`, `BETRIEB_SMTP_PORT` | nur innen, optional | Mailserver; ohne Host verschickt Betrieb nichts und sagt das auf der Seite. Port ohne Angabe: 465 (`tls`), 587 (`starttls`) |
+| `BETRIEB_SMTP_SICHERHEIT` | nur innen, optional | `tls` (Standard), `starttls` oder `keine`; `keine` nur bei den Hosts `mailpit` und `localhost` |
+| `BETRIEB_SMTP_BENUTZER`, `BETRIEB_SMTP_PASSWORT` | nur innen, optional | Zugangsdaten, nur zusammen |
+| `BETRIEB_MAIL_ABSENDER` | nur innen, Pflicht mit `BETRIEB_SMTP_HOST` | Absender, z. B. `Tectovia <info@tectovia.de>` |
+| `BETRIEB_MAIL_INHABER` | nur innen, optional | Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos |
+| `BETRIEB_FORMULAR_HERKUNFT` | nur kunde, optional | Erlaubte Origin des Website-Formulars (z. B. `https://tectovia.de`, ohne Pfad); ohne Angabe ist `/api/kunde/anfrage` aus (404) |
+| `BETRIEB_TURNSTILE_SECRET` | nur kunde | Cloudflare-Turnstile-Secret; Pflicht, sobald `BETRIEB_FORMULAR_HERKUNFT` gesetzt ist |
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
-Im Kundenteil sind `HABEN_API_TOKEN` und `BETRIEB_AUTH_SECRET` verboten; sind sie gesetzt, bricht er beim Start mit einer
-deutschen Meldung ab. Gebaut wird mit `bun run build`, gestartet mit `bun run start` (`.output/server/index.mjs`, Port über `PORT`).
+Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
+deutschen Meldung ab. **Keine `.env` im Kundenteil.** `apps/betrieb/.env` (Geheimnisse des Innenteils) darf der Kundenteil nie laden. In der Entwicklung
+verhindern das drei Dinge: Der Dienst `betrieb-kunde` legt in `compose.override.yml` eine leere Datei (`tectovia/leere.env`) über
+die `.env` (Nitro lädt sie im Dev-Server selbst), `bunfig.toml` schaltet Buns Laden von `.env` ab, und `bun run start` ruft
+`bun --no-env-file` auf. Im Betrieb kommt die Umgebung allein von außen (Dienstverwaltung, Compose), nie aus einer Datei neben der App.
+Gebaut wird mit `bun run build`, gestartet mit `bun run start` (`.output/server/index.mjs`, Port über `PORT`).
+
+## Konto und Passkeys
+
+Unter Einstellungen › Konto (`/einstellungen?bereich=konto`) steht die E-Mail des Kontos (nur lesend) und die Karte „Passkeys“ wie in
+Haben: Liste mit Name und Anlegedatum, „Umbenennen“, „Entfernen“ (mit Rückfrage) und „Passkey hinzufügen“. Der letzte Passkey lässt
+sich nur entfernen, solange es ein Passwort gibt; das prüft der Server (`src/server/passkey-regeln.ts`), nicht nur die Seite.
+
+## Fotos (Dateiordner)
+
+`BETRIEB_DATEIEN` ist der Ordner für die Fotos der Kunden; beide Teile brauchen ihn (in Compose das Volume `betrieb_dateien` unter
+`/daten`). Der Kundenteil legt dort Fotos ab, der Innenteil liest sie. Den Ordner muss der Benutzer der App beschreiben können, und er
+gehört ins Backup (zusammen mit der Datenbank `betrieb`).
+
+Testlink für die Foto-Seite, nur in der Entwicklung (legt eine Testanfrage mit Foto-Link an und gibt die Adresse aus; `loeschen` räumt
+sie samt Dateien wieder auf):
+
+```sh
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts anlegen
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts loeschen
+```
+
+## Formular-Endpunkt für die Website
+
+`POST /api/kunde/anfrage` (nur Kundenteil). Aus, solange `BETRIEB_FORMULAR_HERKUNFT` fehlt (404). Sonst:
+
+- Erlaubt ist nur die Origin aus `BETRIEB_FORMULAR_HERKUNFT`; sie bekommt `Access-Control-Allow-Origin` (Preflight `OPTIONS` ebenso). Jede andere: 403.
+- Body: JSON bis 16 KB mit `name`, `email`, `ort`, `leistungen` (1 bis 5 Schlüssel), `turnstile` (Token) und optional `telefon`, `plz`,
+  `wunschzeitraum`, `nachricht`; das Feld `website` ist ein Honigtopf und muss leer bleiben.
+- Das Turnstile-Token prüft der Server bei Cloudflare (`BETRIEB_TURNSTILE_SECRET`).
+- Je IP höchstens 5 Anfragen in der Stunde (sonst 429).
+- Antwort bei Erfolg: `201 {"fotoAdresse":"/k/f/<token>"}`. Die Adresse hängt man an die öffentliche Adresse des Kundenteils.
+
+Die Website ruft den Endpunkt noch nicht auf.
+
+## Kundenteil öffentlich betreiben
+
+Checkliste für den Host, der den Kundenteil aus dem Internet erreichbar macht:
+
+- [ ] Der Proxy leitet **nur** `/gesund`, `/k`, `/api/kunde` und `/assets` weiter; alles andere (insbesondere `/_serverFn`, `/api/auth`, `/dateien`) bleibt auf dem öffentlichen Host unerreichbar. Der Kundenteil sperrt es zusätzlich selbst (404), aber das ist die zweite Linie.
+- [ ] Antworten tragen `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer` und `Content-Security-Policy: frame-ancestors 'none'` (setzt der Kundenteil; der Proxy darf sie nicht entfernen oder ersetzen).
+- [ ] **Genau ein** Reverse-Proxy vor dem Kundenteil: Die Client-IP wird mit `maxProxies: 1` aus `X-Forwarded-For` gelesen. Mit zwei Proxys oder ohne erkennbare Adresse landen alle Anfragen in einem gemeinsamen Zähler der Begrenzung (Foto-Links und Formular).
+- [ ] Zeitgrenzen des Proxys für Uploads mindestens so lang wie die des Kundenteils: Der Body eines Foto-Uploads wird höchstens 3 Minuten gelesen (20 Sekunden ohne neues Stück).
+- [ ] Arbeitsspeicher des Containers einplanen: Die Verkleinerung eines Fotos braucht kurzzeitig etwa 200 bis 400 MB.
+- [ ] `BETRIEB_DATEIEN` ist für den Benutzer der App beschreibbar und im Backup.
+- [ ] `BETRIEB_TURNSTILE_SECRET` ist gesetzt (Pflicht mit `BETRIEB_FORMULAR_HERKUNFT`).
+- [ ] Kein SMTP (`BETRIEB_SMTP_*`), kein `HABEN_API_TOKEN` und kein `BETRIEB_AUTH_SECRET` im Kundenteil; er startet sonst nicht. Auch keine `.env` neben der App; die Umgebung kommt von außen.
+- [ ] Rechte je Tabelle: Die Rolle `betrieb_kunde` hat in `kunde` nur die ausdrücklich vergebenen Rechte (`INSERT` auf `anfrage`, `SELECT`/`INSERT` auf `link` mit `UPDATE` nur der Spalten `erledigt_am` und `zuletzt_benutzt_am`, `SELECT`/`INSERT`/`UPDATE` auf `angabe`, `SELECT`/`INSERT`/`DELETE` auf `foto`) und nichts im Schema `innen`. Jede neue Tabelle braucht eine eigene Freigabe und einen Test in `rechte.test.ts`.

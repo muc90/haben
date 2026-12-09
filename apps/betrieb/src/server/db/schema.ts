@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
@@ -7,14 +7,92 @@ export const innen = pgSchema("innen");
 /** Beide Teile (Rollen betrieb_innen und betrieb_kunde) */
 export const kunde = pgSchema("kunde");
 
+/** Anfrage eines Kunden; die ID vergibt die App, damit der Kundenteil ohne RETURNING (und ohne SELECT-Recht) einfügen kann */
+export const anfrage = kunde.table(
+  "anfrage",
+  {
+    id: uuid("id").primaryKey(),
+    kanal: text("kanal").notNull(),
+    status: text("status").notNull().default("offen"),
+    name: text("name").notNull(),
+    email: text("email"),
+    telefon: text("telefon"),
+    strasse: text("strasse"),
+    plz: text("plz"),
+    ort: text("ort").notNull(),
+    leistungen: text("leistungen").array().notNull(),
+    wunschzeitraum: text("wunschzeitraum"),
+    nachricht: text("nachricht"),
+    /** Interne Notiz des Inhabers */
+    notiz: text("notiz"),
+    gelesenAm: timestamp("gelesen_am", { withTimezone: true }),
+    benachrichtigtAm: timestamp("benachrichtigt_am", { withTimezone: true }),
+    fotosGemeldetAm: timestamp("fotos_gemeldet_am", { withTimezone: true }),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("anfrage_kanal", sql`${t.kanal} in ('website', 'telefon', 'whatsapp', 'email', 'manuell')`),
+    check("anfrage_status", sql`${t.status} in ('offen', 'besichtigung', 'abgesagt', 'erledigt')`),
+    check("anfrage_leistungen", sql`cardinality(${t.leistungen}) > 0`),
+  ],
+);
+
 /** Link für Kunden aus dem Internet; gespeichert wird nur der Hash des Tokens */
-export const link = kunde.table("link", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  tokenHash: text("token_hash").notNull().unique(),
-  zweck: text("zweck").notNull(),
-  gueltigBis: timestamp("gueltig_bis", { withTimezone: true }).notNull(),
-  erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
-});
+export const link = kunde.table(
+  "link",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    zweck: text("zweck").notNull(),
+    gueltigBis: timestamp("gueltig_bis", { withTimezone: true }).notNull(),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+    /** Nullable für spätere Zwecke ohne Anfrage */
+    anfrageId: uuid("anfrage_id").references(() => anfrage.id, { onDelete: "cascade" }),
+    inhalt: jsonb("inhalt").notNull().default(sql`'{}'::jsonb`),
+    erledigtAm: timestamp("erledigt_am", { withTimezone: true }),
+    gesperrtAm: timestamp("gesperrt_am", { withTimezone: true }),
+    zuletztBenutztAm: timestamp("zuletzt_benutzt_am", { withTimezone: true }),
+  },
+  (t) => [unique("link_anfrage_zweck").on(t.anfrageId, t.zweck)],
+);
+
+/** Vom Kunden genannte Menge oder Text, z. B. fenster.normal, solar.module, hinweise */
+export const angabe = kunde.table(
+  "angabe",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id")
+      .notNull()
+      .references(() => anfrage.id, { onDelete: "cascade" }),
+    schluessel: text("schluessel").notNull(),
+    menge: numeric("menge", { precision: 8, scale: 1, mode: "number" }),
+    text: text("text"),
+  },
+  (t) => [
+    unique("angabe_anfrage_id_schluessel").on(t.anfrageId, t.schluessel),
+    check("angabe_menge", sql`${t.menge} is null or ${t.menge} >= 0`),
+    check("angabe_text", sql`${t.text} is null or char_length(${t.text}) <= 2000`),
+  ],
+);
+
+export const foto = kunde.table(
+  "foto",
+  {
+    id: uuid("id").primaryKey(),
+    anfrageId: uuid("anfrage_id")
+      .notNull()
+      .references(() => anfrage.id, { onDelete: "cascade" }),
+    schritt: text("schritt").notNull(),
+    /** Relativer Pfad unter BETRIEB_DATEIEN */
+    datei: text("datei").notNull(),
+    breite: integer("breite").notNull(),
+    hoehe: integer("hoehe").notNull(),
+    bytes: integer("bytes").notNull(),
+    quelle: text("quelle").notNull(),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("foto_anfrage_idx").on(t.anfrageId), check("foto_quelle", sql`${t.quelle} in ('kunde', 'inhaber')`)],
+);
 
 // Tabellen für Better Auth (Kern und Passkey), wie in Haben (apps/web/src/server/db/auth-schema.ts), ohne Rollen, Einladungen und SSO
 
@@ -121,9 +199,32 @@ export const leistung = innen.table(
     reihenfolge: integer("reihenfolge").notNull().default(0),
   },
   (t) => [
-    check("leistung_einheit", sql`${t.eingabeEinheit} in ('m2', 'modul', 'meter', 'pauschale')`),
+    check("leistung_einheit", sql`${t.eingabeEinheit} in ('m2', 'modul', 'meter', 'pauschale', 'typen')`),
     check("leistung_nicht_negativ", sql`${t.mindestpreisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0 and ${t.ruestzeitMinuten} >= 0`),
     check("leistung_erinnerung", sql`${t.erinnerungMonate} is null or ${t.erinnerungMonate} > 0`),
+  ],
+);
+
+/** Typen einer Leistung mit eigenem Preis je Stück oder m² (bisher nur die Fensterreinigung); die Liste ist fest, siehe lib/katalog.ts */
+export const leistungTyp = innen.table(
+  "leistung_typ",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    leistungId: uuid("leistung_id")
+      .notNull()
+      .references(() => leistung.id, { onDelete: "cascade" }),
+    schluessel: text("schluessel").notNull(),
+    name: text("name").notNull(),
+    einheit: text("einheit").notNull(),
+    preisCent: integer("preis_cent").notNull().default(0),
+    minutenJe10Einheiten: integer("minuten_je_10_einheiten").notNull().default(0),
+    aktiv: boolean("aktiv").notNull().default(true),
+    reihenfolge: integer("reihenfolge").notNull().default(0),
+  },
+  (t) => [
+    unique("leistung_typ_schluessel").on(t.leistungId, t.schluessel),
+    check("leistung_typ_einheit", sql`${t.einheit} in ('stueck', 'm2')`),
+    check("leistung_typ_nicht_negativ", sql`${t.preisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0`),
   ],
 );
 
@@ -163,4 +264,19 @@ export const anfahrt = innen.table(
     check("anfahrt_eine_zeile", sql`${t.id} = 1`),
     check("anfahrt_nicht_negativ", sql`${t.inklusiveKm} >= 0 and ${t.pauschaleCent} >= 0 and ${t.centJeKmDarueber} >= 0`),
   ],
+);
+
+/** Protokoll jedes Mailversuchs des Innenteils, auch der gescheiterten */
+export const mailVersand = innen.table(
+  "mail_versand",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id").references(() => anfrage.id, { onDelete: "cascade" }),
+    art: text("art").notNull(),
+    an: text("an").notNull(),
+    ok: boolean("ok").notNull(),
+    fehler: text("fehler"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
 );

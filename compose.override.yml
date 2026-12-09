@@ -29,6 +29,8 @@ x-betrieb: &betrieb
     - node_modules_elster:/app/packages/elster/node_modules
     - node_modules_import:/app/packages/import/node_modules
     - cache:/home/bun/.cache
+    # Fotos der Kunden, in beiden Teilen unter /daten
+    - betrieb_dateien:/daten
 
 services:
   # Auch Haben braucht das Volume, sonst legt bun install dort node_modules im Projektordner an
@@ -39,11 +41,19 @@ services:
       # Haben (Vite) lehnt sonst Anfragen mit dem Hostnamen `app` ab (403), also auch die von Betrieb; siehe docs/entwicklung.md
       __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: app
 
+  # Fängt die Mails von Betrieb ab, nichts geht nach außen. Oberfläche: http://localhost:8025; SMTP (1025) nur im Compose-Netz.
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:8025:8025"
+
   betrieb-innen:
     <<: *betrieb
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     env_file:
       - path: apps/betrieb/.env
         required: false
@@ -59,6 +69,14 @@ services:
       HABEN_API_URL: http://app:3000
       # Adresse von Haben im Browser (HABEN_API_URL gilt nur im Compose-Netz); für den Link „Zu Haben“
       HABEN_OEFFENTLICHE_URL: http://localhost:3000
+      BETRIEB_DATEIEN: /daten
+      # Öffentliche Adresse des Kundenteils, für die Links an Kunden
+      BETRIEB_KUNDE_URL: http://localhost:3101
+      # Mails landen in Mailpit (http://localhost:8025); SMTP ohne Verschlüsselung gibt es nur für den Host mailpit
+      BETRIEB_SMTP_HOST: mailpit
+      BETRIEB_SMTP_PORT: "1025"
+      BETRIEB_SMTP_SICHERHEIT: keine
+      BETRIEB_MAIL_ABSENDER: ${BETRIEB_MAIL_ABSENDER:-Tectovia <info@tectovia.de>}
     ports:
       - "127.0.0.1:3100:3100"
     healthcheck:
@@ -74,14 +92,32 @@ services:
         condition: service_healthy
       betrieb-innen:
         condition: service_healthy
-    # Bewusst ohne env_file, HABEN_API_TOKEN und BETRIEB_AUTH_SECRET: Mit ihnen startet der Kundenteil nicht
+    # Bewusst ohne env_file, HABEN_API_TOKEN und BETRIEB_AUTH_SECRET: Mit ihnen startet der Kundenteil nicht.
+    # Auch apps/betrieb/.env (Geheimnisse des Innenteils) darf er nicht sehen: Nitro lädt sie im Dev-Server selbst aus dem
+    # Ordner der App, Bun ebenfalls (bunfig.toml). Darum liegt über der Datei eine leere.
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+      - node_modules_web:/app/apps/web/node_modules
+      - node_modules_betrieb:/app/apps/betrieb/node_modules
+      - node_modules_elster_helfer:/app/apps/elster-helfer/node_modules
+      - node_modules_firmenportal:/app/apps/firmenportal/node_modules
+      - node_modules_core:/app/packages/core/node_modules
+      - node_modules_dokumente:/app/packages/dokumente/node_modules
+      - node_modules_elster:/app/packages/elster/node_modules
+      - node_modules_import:/app/packages/import/node_modules
+      - cache:/home/bun/.cache
+      - betrieb_dateien:/daten
+      - ./tectovia/leere.env:/app/apps/betrieb/.env:ro
     environment:
       BETRIEB_TEIL: kunde
       BETRIEB_PORT: "3101"
       BETRIEB_DATABASE_URL: postgres://betrieb_kunde:betrieb@db:5432/betrieb
       BETRIEB_AUTH_URL: http://localhost:3101
+      BETRIEB_DATEIEN: /daten
     ports:
       - "127.0.0.1:3101:3101"
 
 volumes:
+  betrieb_dateien:
   node_modules_betrieb:

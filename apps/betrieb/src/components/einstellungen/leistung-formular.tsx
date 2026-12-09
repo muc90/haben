@@ -33,6 +33,7 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
   const artikel = typeof leistung.artikel === "object" && leistung.artikel ? leistung.artikel : null;
   const artikelGrund = typeof leistung.artikel === "string" ? leistung.artikel : null;
   const gewaehlt = props.artikelListe?.find((a) => a.id === artikelId) ?? (artikel?.id === artikelId ? artikel : null);
+  const nachTypen = leistung.eingabeEinheit === "typen";
   const einheit = EINHEIT_PLURAL[leistung.eingabeEinheit as keyof typeof EINHEIT_PLURAL] ?? leistung.eingabeEinheit;
 
   async function speichern(event: FormEvent) {
@@ -78,6 +79,7 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
         gewaehlt={gewaehlt}
         habenGrund={props.habenGrund}
         artikelGrund={props.artikelListe ? artikelGrund : null}
+        nachTypen={nachTypen}
       />
       <section className="card" aria-labelledby="grund-titel">
         <h2 id="grund-titel">Grundangaben</h2>
@@ -106,18 +108,20 @@ export function LeistungFormular(props: { leistung: LeistungMitArtikel; artikelL
             einheit="Monate"
             hinweis="Leer lassen für keine Erinnerung"
           />
-          <ZahlFeld
-            label={
-              <>
-                Zeit je 10 {einheit}
-                <Zusatz text="in Minuten" />
-              </>
-            }
-            wert={leistung.minutenJe10Einheiten}
-            onChange={setMinuten}
-            einheit="Min."
-            hinweis="Zeitschätzung für Termine"
-          />
+          {nachTypen ? null : (
+            <ZahlFeld
+              label={
+                <>
+                  Zeit je 10 {einheit}
+                  <Zusatz text="in Minuten" />
+                </>
+              }
+              wert={leistung.minutenJe10Einheiten}
+              onChange={setMinuten}
+              einheit="Min."
+              hinweis="Zeitschätzung für Termine"
+            />
+          )}
           <ZahlFeld
             label={
               <>

@@ -1,0 +1,3 @@
+# Bun liest sonst apps/betrieb/.env (Geheimnisse des Innenteils) in jedem Prozess, auch im Kundenteil, der aus dem Internet erreichbar ist.
+# Die Umgebung kommt allein von außen (Compose, Dienstverwaltung).
+env = false

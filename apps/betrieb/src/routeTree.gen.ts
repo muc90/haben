@@ -14,10 +14,23 @@ import { Route as AnmeldenRouteImport } from './routes/anmelden'
 import { Route as EinrichtenRouteImport } from './routes/einrichten'
 import { Route as GesundRouteImport } from './routes/gesund'
 import { Route as InnenIndexRouteImport } from './routes/_innen/index'
+import { Route as InnenEingangRouteImport } from './routes/_innen/eingang'
 import { Route as KIndexRouteImport } from './routes/k/index'
+import { Route as InnenAnfragenIdRouteImport } from './routes/_innen/anfragen/$id'
+import { Route as InnenAnfragenNeuRouteImport } from './routes/_innen/anfragen/neu'
 import { Route as InnenEinstellungenIndexRouteImport } from './routes/_innen/einstellungen/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiKundeAnfrageRouteImport } from './routes/api/kunde/anfrage'
+import { Route as DateienFotosIdRouteImport } from './routes/dateien/fotos/$id'
+import { Route as KFTokenRouteImport } from './routes/k/f/$token'
 import { Route as InnenEinstellungenLeistungenSchluesselRouteImport } from './routes/_innen/einstellungen/leistungen.$schluessel'
+import { Route as ApiKundeFotosTokenRouteImport } from './routes/api/kunde/fotos/$token'
+import { Route as DateienAnfragenIdFotosRouteImport } from './routes/dateien/anfragen/$id.fotos'
+import { Route as ApiKundeFotosTokenAbschickenRouteImport } from './routes/api/kunde/fotos/$token.abschicken'
+import { Route as ApiKundeFotosTokenAngabenRouteImport } from './routes/api/kunde/fotos/$token.angaben'
+import { Route as ApiKundeFotosTokenFotoRouteImport } from './routes/api/kunde/fotos/$token.foto'
+import { Route as ApiKundeFotosTokenBildIdRouteImport } from './routes/api/kunde/fotos/$token.bild.$id'
+import { Route as ApiKundeFotosTokenFotoIdRouteImport } from './routes/api/kunde/fotos/$token.foto.$id'
 
 const InnenRoute = InnenRouteImport.update({
   id: '/_innen',
@@ -43,10 +56,25 @@ const InnenIndexRoute = InnenIndexRouteImport.update({
   path: '/',
   getParentRoute: () => InnenRoute,
 } as any)
+const InnenEingangRoute = InnenEingangRouteImport.update({
+  id: '/eingang',
+  path: '/eingang',
+  getParentRoute: () => InnenRoute,
+} as any)
 const KIndexRoute = KIndexRouteImport.update({
   id: '/k/',
   path: '/k/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const InnenAnfragenIdRoute = InnenAnfragenIdRouteImport.update({
+  id: '/anfragen/$id',
+  path: '/anfragen/$id',
+  getParentRoute: () => InnenRoute,
+} as any)
+const InnenAnfragenNeuRoute = InnenAnfragenNeuRouteImport.update({
+  id: '/anfragen/neu',
+  path: '/anfragen/neu',
+  getParentRoute: () => InnenRoute,
 } as any)
 const InnenEinstellungenIndexRoute = InnenEinstellungenIndexRouteImport.update({
   id: '/einstellungen/',
@@ -58,11 +86,65 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKundeAnfrageRoute = ApiKundeAnfrageRouteImport.update({
+  id: '/api/kunde/anfrage',
+  path: '/api/kunde/anfrage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DateienFotosIdRoute = DateienFotosIdRouteImport.update({
+  id: '/dateien/fotos/$id',
+  path: '/dateien/fotos/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KFTokenRoute = KFTokenRouteImport.update({
+  id: '/k/f/$token',
+  path: '/k/f/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InnenEinstellungenLeistungenSchluesselRoute =
   InnenEinstellungenLeistungenSchluesselRouteImport.update({
     id: '/einstellungen/leistungen/$schluessel',
     path: '/einstellungen/leistungen/$schluessel',
     getParentRoute: () => InnenRoute,
+  } as any)
+const ApiKundeFotosTokenRoute = ApiKundeFotosTokenRouteImport.update({
+  id: '/api/kunde/fotos/$token',
+  path: '/api/kunde/fotos/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DateienAnfragenIdFotosRoute = DateienAnfragenIdFotosRouteImport.update({
+  id: '/dateien/anfragen/$id/fotos',
+  path: '/dateien/anfragen/$id/fotos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiKundeFotosTokenAbschickenRoute =
+  ApiKundeFotosTokenAbschickenRouteImport.update({
+    id: '/abschicken',
+    path: '/abschicken',
+    getParentRoute: () => ApiKundeFotosTokenRoute,
+  } as any)
+const ApiKundeFotosTokenAngabenRoute =
+  ApiKundeFotosTokenAngabenRouteImport.update({
+    id: '/angaben',
+    path: '/angaben',
+    getParentRoute: () => ApiKundeFotosTokenRoute,
+  } as any)
+const ApiKundeFotosTokenFotoRoute = ApiKundeFotosTokenFotoRouteImport.update({
+  id: '/foto',
+  path: '/foto',
+  getParentRoute: () => ApiKundeFotosTokenRoute,
+} as any)
+const ApiKundeFotosTokenBildIdRoute =
+  ApiKundeFotosTokenBildIdRouteImport.update({
+    id: '/bild/$id',
+    path: '/bild/$id',
+    getParentRoute: () => ApiKundeFotosTokenRoute,
+  } as any)
+const ApiKundeFotosTokenFotoIdRoute =
+  ApiKundeFotosTokenFotoIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => ApiKundeFotosTokenFotoRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -70,20 +152,46 @@ export interface FileRoutesByFullPath {
   '/anmelden': typeof AnmeldenRoute
   '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/eingang': typeof InnenEingangRoute
   '/k/': typeof KIndexRoute
+  '/anfragen/$id': typeof InnenAnfragenIdRoute
+  '/anfragen/neu': typeof InnenAnfragenNeuRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
+  '/dateien/fotos/$id': typeof DateienFotosIdRoute
+  '/k/f/$token': typeof KFTokenRoute
   '/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
+  '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
+  '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
+  '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
+  '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
+  '/api/kunde/fotos/$token/foto': typeof ApiKundeFotosTokenFotoRouteWithChildren
+  '/api/kunde/fotos/$token/bild/$id': typeof ApiKundeFotosTokenBildIdRoute
+  '/api/kunde/fotos/$token/foto/$id': typeof ApiKundeFotosTokenFotoIdRoute
 }
 export interface FileRoutesByTo {
   '/anmelden': typeof AnmeldenRoute
   '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/eingang': typeof InnenEingangRoute
   '/': typeof InnenIndexRoute
   '/k': typeof KIndexRoute
+  '/anfragen/$id': typeof InnenAnfragenIdRoute
+  '/anfragen/neu': typeof InnenAnfragenNeuRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
+  '/dateien/fotos/$id': typeof DateienFotosIdRoute
+  '/k/f/$token': typeof KFTokenRoute
   '/einstellungen': typeof InnenEinstellungenIndexRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
+  '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
+  '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
+  '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
+  '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
+  '/api/kunde/fotos/$token/foto': typeof ApiKundeFotosTokenFotoRouteWithChildren
+  '/api/kunde/fotos/$token/bild/$id': typeof ApiKundeFotosTokenBildIdRoute
+  '/api/kunde/fotos/$token/foto/$id': typeof ApiKundeFotosTokenFotoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -91,11 +199,24 @@ export interface FileRoutesById {
   '/anmelden': typeof AnmeldenRoute
   '/einrichten': typeof EinrichtenRoute
   '/gesund': typeof GesundRoute
+  '/_innen/eingang': typeof InnenEingangRoute
   '/_innen/': typeof InnenIndexRoute
   '/k/': typeof KIndexRoute
+  '/_innen/anfragen/$id': typeof InnenAnfragenIdRoute
+  '/_innen/anfragen/neu': typeof InnenAnfragenNeuRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
+  '/dateien/fotos/$id': typeof DateienFotosIdRoute
+  '/k/f/$token': typeof KFTokenRoute
   '/_innen/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/_innen/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
+  '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
+  '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
+  '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
+  '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
+  '/api/kunde/fotos/$token/foto': typeof ApiKundeFotosTokenFotoRouteWithChildren
+  '/api/kunde/fotos/$token/bild/$id': typeof ApiKundeFotosTokenBildIdRoute
+  '/api/kunde/fotos/$token/foto/$id': typeof ApiKundeFotosTokenFotoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -104,31 +225,70 @@ export interface FileRouteTypes {
     | '/anmelden'
     | '/einrichten'
     | '/gesund'
+    | '/eingang'
     | '/k/'
+    | '/anfragen/$id'
+    | '/anfragen/neu'
     | '/api/auth/$'
+    | '/api/kunde/anfrage'
+    | '/dateien/fotos/$id'
+    | '/k/f/$token'
     | '/einstellungen/'
     | '/einstellungen/leistungen/$schluessel'
+    | '/api/kunde/fotos/$token'
+    | '/dateien/anfragen/$id/fotos'
+    | '/api/kunde/fotos/$token/abschicken'
+    | '/api/kunde/fotos/$token/angaben'
+    | '/api/kunde/fotos/$token/foto'
+    | '/api/kunde/fotos/$token/bild/$id'
+    | '/api/kunde/fotos/$token/foto/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/anmelden'
     | '/einrichten'
     | '/gesund'
+    | '/eingang'
     | '/'
     | '/k'
+    | '/anfragen/$id'
+    | '/anfragen/neu'
     | '/api/auth/$'
+    | '/api/kunde/anfrage'
+    | '/dateien/fotos/$id'
+    | '/k/f/$token'
     | '/einstellungen'
     | '/einstellungen/leistungen/$schluessel'
+    | '/api/kunde/fotos/$token'
+    | '/dateien/anfragen/$id/fotos'
+    | '/api/kunde/fotos/$token/abschicken'
+    | '/api/kunde/fotos/$token/angaben'
+    | '/api/kunde/fotos/$token/foto'
+    | '/api/kunde/fotos/$token/bild/$id'
+    | '/api/kunde/fotos/$token/foto/$id'
   id:
     | '__root__'
     | '/_innen'
     | '/anmelden'
     | '/einrichten'
     | '/gesund'
+    | '/_innen/eingang'
     | '/_innen/'
     | '/k/'
+    | '/_innen/anfragen/$id'
+    | '/_innen/anfragen/neu'
     | '/api/auth/$'
+    | '/api/kunde/anfrage'
+    | '/dateien/fotos/$id'
+    | '/k/f/$token'
     | '/_innen/einstellungen/'
     | '/_innen/einstellungen/leistungen/$schluessel'
+    | '/api/kunde/fotos/$token'
+    | '/dateien/anfragen/$id/fotos'
+    | '/api/kunde/fotos/$token/abschicken'
+    | '/api/kunde/fotos/$token/angaben'
+    | '/api/kunde/fotos/$token/foto'
+    | '/api/kunde/fotos/$token/bild/$id'
+    | '/api/kunde/fotos/$token/foto/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -138,6 +298,11 @@ export interface RootRouteChildren {
   GesundRoute: typeof GesundRoute
   KIndexRoute: typeof KIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiKundeAnfrageRoute: typeof ApiKundeAnfrageRoute
+  DateienFotosIdRoute: typeof DateienFotosIdRoute
+  KFTokenRoute: typeof KFTokenRoute
+  ApiKundeFotosTokenRoute: typeof ApiKundeFotosTokenRouteWithChildren
+  DateienAnfragenIdFotosRoute: typeof DateienAnfragenIdFotosRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -177,12 +342,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InnenIndexRouteImport
       parentRoute: typeof InnenRoute
     }
+    '/_innen/eingang': {
+      id: '/_innen/eingang'
+      path: '/eingang'
+      fullPath: '/eingang'
+      preLoaderRoute: typeof InnenEingangRouteImport
+      parentRoute: typeof InnenRoute
+    }
     '/k/': {
       id: '/k/'
       path: '/k'
       fullPath: '/k/'
       preLoaderRoute: typeof KIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_innen/anfragen/$id': {
+      id: '/_innen/anfragen/$id'
+      path: '/anfragen/$id'
+      fullPath: '/anfragen/$id'
+      preLoaderRoute: typeof InnenAnfragenIdRouteImport
+      parentRoute: typeof InnenRoute
+    }
+    '/_innen/anfragen/neu': {
+      id: '/_innen/anfragen/neu'
+      path: '/anfragen/neu'
+      fullPath: '/anfragen/neu'
+      preLoaderRoute: typeof InnenAnfragenNeuRouteImport
+      parentRoute: typeof InnenRoute
     }
     '/_innen/einstellungen/': {
       id: '/_innen/einstellungen/'
@@ -198,6 +384,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/kunde/anfrage': {
+      id: '/api/kunde/anfrage'
+      path: '/api/kunde/anfrage'
+      fullPath: '/api/kunde/anfrage'
+      preLoaderRoute: typeof ApiKundeAnfrageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dateien/fotos/$id': {
+      id: '/dateien/fotos/$id'
+      path: '/dateien/fotos/$id'
+      fullPath: '/dateien/fotos/$id'
+      preLoaderRoute: typeof DateienFotosIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/k/f/$token': {
+      id: '/k/f/$token'
+      path: '/k/f/$token'
+      fullPath: '/k/f/$token'
+      preLoaderRoute: typeof KFTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_innen/einstellungen/leistungen/$schluessel': {
       id: '/_innen/einstellungen/leistungen/$schluessel'
       path: '/einstellungen/leistungen/$schluessel'
@@ -205,23 +412,109 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InnenEinstellungenLeistungenSchluesselRouteImport
       parentRoute: typeof InnenRoute
     }
+    '/api/kunde/fotos/$token': {
+      id: '/api/kunde/fotos/$token'
+      path: '/api/kunde/fotos/$token'
+      fullPath: '/api/kunde/fotos/$token'
+      preLoaderRoute: typeof ApiKundeFotosTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dateien/anfragen/$id/fotos': {
+      id: '/dateien/anfragen/$id/fotos'
+      path: '/dateien/anfragen/$id/fotos'
+      fullPath: '/dateien/anfragen/$id/fotos'
+      preLoaderRoute: typeof DateienAnfragenIdFotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/kunde/fotos/$token/abschicken': {
+      id: '/api/kunde/fotos/$token/abschicken'
+      path: '/abschicken'
+      fullPath: '/api/kunde/fotos/$token/abschicken'
+      preLoaderRoute: typeof ApiKundeFotosTokenAbschickenRouteImport
+      parentRoute: typeof ApiKundeFotosTokenRoute
+    }
+    '/api/kunde/fotos/$token/angaben': {
+      id: '/api/kunde/fotos/$token/angaben'
+      path: '/angaben'
+      fullPath: '/api/kunde/fotos/$token/angaben'
+      preLoaderRoute: typeof ApiKundeFotosTokenAngabenRouteImport
+      parentRoute: typeof ApiKundeFotosTokenRoute
+    }
+    '/api/kunde/fotos/$token/foto': {
+      id: '/api/kunde/fotos/$token/foto'
+      path: '/foto'
+      fullPath: '/api/kunde/fotos/$token/foto'
+      preLoaderRoute: typeof ApiKundeFotosTokenFotoRouteImport
+      parentRoute: typeof ApiKundeFotosTokenRoute
+    }
+    '/api/kunde/fotos/$token/bild/$id': {
+      id: '/api/kunde/fotos/$token/bild/$id'
+      path: '/bild/$id'
+      fullPath: '/api/kunde/fotos/$token/bild/$id'
+      preLoaderRoute: typeof ApiKundeFotosTokenBildIdRouteImport
+      parentRoute: typeof ApiKundeFotosTokenRoute
+    }
+    '/api/kunde/fotos/$token/foto/$id': {
+      id: '/api/kunde/fotos/$token/foto/$id'
+      path: '/$id'
+      fullPath: '/api/kunde/fotos/$token/foto/$id'
+      preLoaderRoute: typeof ApiKundeFotosTokenFotoIdRouteImport
+      parentRoute: typeof ApiKundeFotosTokenFotoRoute
+    }
   }
 }
 
 interface InnenRouteChildren {
+  InnenEingangRoute: typeof InnenEingangRoute
   InnenIndexRoute: typeof InnenIndexRoute
+  InnenAnfragenIdRoute: typeof InnenAnfragenIdRoute
+  InnenAnfragenNeuRoute: typeof InnenAnfragenNeuRoute
   InnenEinstellungenIndexRoute: typeof InnenEinstellungenIndexRoute
   InnenEinstellungenLeistungenSchluesselRoute: typeof InnenEinstellungenLeistungenSchluesselRoute
 }
 
 const InnenRouteChildren: InnenRouteChildren = {
+  InnenEingangRoute: InnenEingangRoute,
   InnenIndexRoute: InnenIndexRoute,
+  InnenAnfragenIdRoute: InnenAnfragenIdRoute,
+  InnenAnfragenNeuRoute: InnenAnfragenNeuRoute,
   InnenEinstellungenIndexRoute: InnenEinstellungenIndexRoute,
   InnenEinstellungenLeistungenSchluesselRoute:
     InnenEinstellungenLeistungenSchluesselRoute,
 }
 
 const InnenRouteWithChildren = InnenRoute._addFileChildren(InnenRouteChildren)
+
+interface ApiKundeFotosTokenFotoRouteChildren {
+  ApiKundeFotosTokenFotoIdRoute: typeof ApiKundeFotosTokenFotoIdRoute
+}
+
+const ApiKundeFotosTokenFotoRouteChildren: ApiKundeFotosTokenFotoRouteChildren =
+  {
+    ApiKundeFotosTokenFotoIdRoute: ApiKundeFotosTokenFotoIdRoute,
+  }
+
+const ApiKundeFotosTokenFotoRouteWithChildren =
+  ApiKundeFotosTokenFotoRoute._addFileChildren(
+    ApiKundeFotosTokenFotoRouteChildren,
+  )
+
+interface ApiKundeFotosTokenRouteChildren {
+  ApiKundeFotosTokenAbschickenRoute: typeof ApiKundeFotosTokenAbschickenRoute
+  ApiKundeFotosTokenAngabenRoute: typeof ApiKundeFotosTokenAngabenRoute
+  ApiKundeFotosTokenFotoRoute: typeof ApiKundeFotosTokenFotoRouteWithChildren
+  ApiKundeFotosTokenBildIdRoute: typeof ApiKundeFotosTokenBildIdRoute
+}
+
+const ApiKundeFotosTokenRouteChildren: ApiKundeFotosTokenRouteChildren = {
+  ApiKundeFotosTokenAbschickenRoute: ApiKundeFotosTokenAbschickenRoute,
+  ApiKundeFotosTokenAngabenRoute: ApiKundeFotosTokenAngabenRoute,
+  ApiKundeFotosTokenFotoRoute: ApiKundeFotosTokenFotoRouteWithChildren,
+  ApiKundeFotosTokenBildIdRoute: ApiKundeFotosTokenBildIdRoute,
+}
+
+const ApiKundeFotosTokenRouteWithChildren =
+  ApiKundeFotosTokenRoute._addFileChildren(ApiKundeFotosTokenRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   InnenRoute: InnenRouteWithChildren,
@@ -230,6 +523,11 @@ const rootRouteChildren: RootRouteChildren = {
   GesundRoute: GesundRoute,
   KIndexRoute: KIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiKundeAnfrageRoute: ApiKundeAnfrageRoute,
+  DateienFotosIdRoute: DateienFotosIdRoute,
+  KFTokenRoute: KFTokenRoute,
+  ApiKundeFotosTokenRoute: ApiKundeFotosTokenRouteWithChildren,
+  DateienAnfragenIdFotosRoute: DateienAnfragenIdFotosRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

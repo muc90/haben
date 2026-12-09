@@ -11,6 +11,8 @@ describe("Schutz vor Anfragen fremder Seiten", () => {
       BETRIEB_AUTH_SECRET: "x".repeat(32),
       HABEN_API_URL: "http://localhost:3000",
       HABEN_API_TOKEN: "t",
+      BETRIEB_DATEIEN: "/tmp/betrieb-test",
+      BETRIEB_KUNDE_URL: "http://localhost:3101",
     });
   });
 
