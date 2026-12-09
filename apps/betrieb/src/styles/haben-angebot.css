@@ -16,7 +16,7 @@
 .haben-detail { display: block; color: var(--muted); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
 
 .haben-summen { display: flex; flex-direction: column; gap: 12px; align-self: flex-end; width: min(100%, 360px); }
-.haben-hinweis { color: var(--muted); font-size: 13px; }
+.haben-marke { display: inline-block; width: fit-content; margin-top: 4px; padding: 0 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; line-height: 20px; }
 .haben-gueltig { display: flex; align-items: flex-end; gap: 8px; }
 .haben-gueltig .feld { flex: 1 1 auto; }
 .haben-knoepfe { flex-direction: column; }

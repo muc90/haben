@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { formatDatum } from "../../lib/datum.ts";
-import { euroText, type HabenAnsicht, type HabenPosition } from "../../lib/haben-angebot.ts";
+import { arbeitskostenMarke, euroText, type HabenAnsicht, type HabenPosition } from "../../lib/haben-angebot.ts";
 import type { HabenSeite } from "../../server/angebote/entwurf.ts";
 import { entwurfInHabenFn, gueltigBisSetzenFn } from "../../server/functions/angebote.ts";
 import { Field } from "../Field.tsx";
@@ -17,11 +17,13 @@ const mengeZeile = (p: HabenPosition) => (p.mengeText === "1 Psch." ? null : `${
 
 function Bezeichnung({ p }: { p: HabenPosition }) {
   const menge = mengeZeile(p);
+  const marke = arbeitskostenMarke(p);
   return (
     <>
       <span className="haben-bezeichnung">{p.bezeichnung}</span>
       {p.detail ? <span className="haben-detail">{p.detail}</span> : null}
       {menge ? <span className="haben-detail">{menge}</span> : null}
+      {marke ? <span className="haben-marke">{marke}</span> : null}
     </>
   );
 }
@@ -121,7 +123,6 @@ function Summen({ a }: { a: HabenAnsicht }) {
           </div>
         ) : null}
       </dl>
-      {a.hinweis35a ? <p className="haben-hinweis">{a.hinweis35a}</p> : null}
     </div>
   );
 }

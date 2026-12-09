@@ -43,8 +43,6 @@ export type HabenAnsicht = {
   bruttoCent: number;
   /** Summe der optionalen Positionen (nicht in der Summe) */
   optionalCent: number;
-  /** Satz zu § 35a EStG wie im PDF von Haben; null, wenn keine Position das Kennzeichen trägt */
-  hinweis35a: string | null;
   aktualisiertAm: string;
 };
 
@@ -63,20 +61,10 @@ const MENGE = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 });
 const zaehlt = (line: AngebotAusHaben["lines"][number]) => line.kind === null || line.kind === undefined;
 
 /**
- * Anteil der Arbeits-, Maschinen- und Fahrtkosten als Satz, nachgebaut nach arbeitskostenHinweis (packages/dokumente) und
- * arbeitskostenAnteil (packages/core) von Haben: die gekennzeichneten Positionen ohne optionale, bei Nettopreisen je Satz mit
- * Steuer. Die API von Haben liefert den Satz nicht mit; ein Gesamtrabatt aus Haben ist hier nicht berücksichtigt (Betrieb setzt keinen).
+ * Kennzeichen „Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG)“ einer Position, wie Haben es in der Zeile liefert. Einen Satz
+ * mit Betrag rechnet Betrieb nicht nach: den verbindlichen Satz (mit Rabatten und Steuerbehandlung) setzt Haben ins PDF.
  */
-export function arbeitskostenSatz(q: Pick<AngebotAusHaben, "lines" | "priceMode" | "taxTreatment">): string | null {
-  const markiert = q.lines.filter((l) => zaehlt(l) && l.arbeitskosten);
-  if (markiert.length === 0) return null;
-  const jeSatz = new Map<number, number>();
-  for (const l of markiert) jeSatz.set(l.taxRate, (jeSatz.get(l.taxRate) ?? 0) + zeilenBetrag(l.quantity, l.unitPrice));
-  let betrag = 0;
-  for (const [satz, anteil] of jeSatz) betrag += q.priceMode === "netto" ? anteil + runden((anteil * satz) / 10_000) : anteil;
-  const inklUst = q.taxTreatment === "regulaer" && markiert.some((l) => l.taxRate > 0);
-  return `Darin sind Arbeits-, Maschinen- und Fahrtkosten von ${euroText(betrag)}${inklUst ? " inkl. USt" : ""} enthalten (§ 35a EStG).`;
-}
+export const arbeitskostenMarke = (p: Pick<HabenPosition, "arbeitskosten">): string | null => (p.arbeitskosten ? "Arbeitskosten (§ 35a)" : null);
 
 export function habenAnsicht(q: AngebotAusHaben): HabenAnsicht {
   const positionen = q.lines.map((l) => ({
@@ -105,7 +93,6 @@ export function habenAnsicht(q: AngebotAusHaben): HabenAnsicht {
     ustCent: q.tax,
     bruttoCent: q.gross,
     optionalCent: positionen.filter((p) => p.optional).reduce((s, p) => s + p.betragCent, 0),
-    hinweis35a: arbeitskostenSatz(q),
     aktualisiertAm: q.updatedAt,
   };
 }

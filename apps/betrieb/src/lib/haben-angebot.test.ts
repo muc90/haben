@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AngebotAusHaben, arbeitskostenSatz, habenAnsicht } from "./haben-angebot.ts";
+import { type AngebotAusHaben, arbeitskostenMarke, habenAnsicht } from "./haben-angebot.ts";
 
 const zeile = (extra: Partial<AngebotAusHaben["lines"][number]>): AngebotAusHaben["lines"][number] => ({
   position: 1,
@@ -51,22 +51,9 @@ describe("habenAnsicht", () => {
     expect(a.positionen[2]?.mengeText).toBe("2,5 Stk.");
   });
 
-  it("§ 35a: Satz wie im PDF von Haben, nur gekennzeichnete Positionen ohne optionale", () => {
-    expect(habenAnsicht(quote()).hinweis35a).toBe("Darin sind Arbeits-, Maschinen- und Fahrtkosten von 113,00 € inkl. USt enthalten (§ 35a EStG).");
-  });
-});
-
-describe("arbeitskostenSatz", () => {
-  it("ohne gekennzeichnete Position kein Satz", () => {
-    expect(arbeitskostenSatz(quote({ lines: [zeile({ arbeitskosten: false })] }))).toBeNull();
-    expect(arbeitskostenSatz(quote({ lines: [zeile({ kind: "optional" })] }))).toBeNull();
-  });
-
-  it("Nettopreise: die Steuer des Satzes kommt dazu; ohne Umsatzsteuer-Ausweis kein „inkl. USt“", () => {
-    const netto = quote({ priceMode: "netto", lines: [zeile({ unitPrice: 10_000 }), zeile({ unitPrice: 123_456, taxRate: 700 })] });
-    expect(arbeitskostenSatz(netto)).toBe("Darin sind Arbeits-, Maschinen- und Fahrtkosten von 1.439,98 € inkl. USt enthalten (§ 35a EStG).");
-    expect(arbeitskostenSatz(quote({ taxTreatment: "kleinunternehmer" }))).toBe(
-      "Darin sind Arbeits-, Maschinen- und Fahrtkosten von 113,00 € enthalten (§ 35a EStG).",
-    );
+  it("§ 35a: nur das Kennzeichen der Zeile aus Haben, kein eigener Satz und kein eigener Betrag", () => {
+    const a = habenAnsicht(quote());
+    expect(a).not.toHaveProperty("hinweis35a");
+    expect(a.positionen.map((p) => arbeitskostenMarke(p))).toEqual(["Arbeitskosten (§ 35a)", "Arbeitskosten (§ 35a)", null, "Arbeitskosten (§ 35a)"]);
   });
 });
