@@ -1,0 +1,140 @@
+import { asc, eq } from "drizzle-orm";
+import type { Db } from "../db/index.ts";
+import { angebot, angebotZeile, kalkulation } from "../db/schema.ts";
+import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
+import { type HabenAngebot, habenClient } from "../haben/client.ts";
+import { uuid } from "./eingabe.ts";
+import { entwurfInHaben } from "./entwurf.ts";
+import { habenFehlerText } from "./kunde.ts";
+
+const RECHT = "API: Angebote festschreiben";
+const angebotsId = uuid("Die Angebots-ID ist ungültig");
+
+async function ausHaben<T>(arbeit: () => Promise<T>): Promise<T> {
+  try {
+    return await arbeit();
+  } catch (error) {
+    throw error instanceof EingabeFehler ? error : new EingabeFehler(habenFehlerText(error, RECHT));
+  }
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+const GEAENDERT = "Das Angebot wurde gerade geändert. Bitte prüfe es und schreibe es noch einmal fest.";
+
+/**
+ * Nummer, Datum (Zeitpunkt des Festschreibens laut Haben), gültig bis und Brutto aus Haben; setzt den Status. Die Zeile muss gesperrt
+ * sein. Haben ist verbindlich: Der Status wird immer übernommen, auch wenn Habens Brutto nicht zur Rechnung in Betrieb passt (etwa nach
+ * einer Wiederholung, wenn Betrieb inzwischen geändert wurde, oder wenn in Haben festgeschrieben wurde). Den Unterschied zeigt
+ * `massgeblicheSumme` überall, wo Betrieb die Summe zeigt, als Warnung; maßgeblich ist das Brutto aus Haben.
+ */
+async function uebernehmen(tx: Tx, angebotId: string, q: HabenAngebot): Promise<void> {
+  if (!q.number) throw new EingabeFehler("Haben hat keine Angebotsnummer geliefert. Versuch es bitte noch einmal.");
+  await tx
+    .update(angebot)
+    .set({
+      status: "festgeschrieben",
+      habenNummer: q.number,
+      gueltigBis: q.validUntil,
+      festgeschriebenAm: q.lockedAt ? new Date(q.lockedAt) : new Date(),
+      habenBruttoCent: q.gross,
+    })
+    .where(eq(angebot.id, angebotId));
+}
+
+/** Schon in Haben festgeschrieben (Wiederholung nach einem Abbruch, oder in Haben selbst): übernimmt Nummer, Zeitpunkt und Brutto aus Haben, nur solange Betrieb noch Entwurf ist */
+async function festgeschriebenSpeichern(db: Db, angebotId: string, q: HabenAngebot): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [a] = await tx.select({ status: angebot.status }).from(angebot).where(eq(angebot.id, angebotId)).for("update");
+    if (a?.status !== "entwurf") return;
+    await uebernehmen(tx, angebotId, q);
+  });
+}
+
+/**
+ * Schreibt das Angebot in Haben fest (vergibt die Nummer) und übernimmt Nummer, Datum und gültig bis. Zuerst bekommt Haben den
+ * letzten Stand (`entwurfInHaben`), dann folgt der Fork-Endpunkt, der wiederholbar ist. Bei einem Fehler (422 mit Hinweisen, Netz) bleibt
+ * der Status `entwurf`; ein neuer Klick ist sicher. Hat Haben schon festgeschrieben, Betrieb aber nicht mehr speichern können, wird
+ * Nummer, Zeitpunkt (lockedAt) und Brutto ohne weiteren Aufruf übernommen; passt das Brutto nicht zu Betrieb, gilt Haben (mit Warnung).
+ * Ändert sich Betrieb zwischen dem Abgleich und dem Festschreiben, bleibt es Entwurf und der Inhaber bekommt eine Meldung. Ein schon
+ * festgeschriebenes Angebot bleibt, wie es ist.
+ */
+export async function festschreiben(db: Db, angebotId: string): Promise<void> {
+  pruefe(angebotsId, angebotId);
+  const [kopf] = await db.select().from(angebot).where(eq(angebot.id, angebotId));
+  if (!kopf) throw new EingabeFehler("Das Angebot gibt es nicht");
+  if (kopf.status === "festgeschrieben") return;
+  if (kopf.status !== "entwurf") throw new EingabeFehler("Das Angebot wurde ersetzt und lässt sich nicht festschreiben");
+  // Stand von Betrieb, den Haben festschreiben soll; jede Änderung (Rechner, Kunde, Einsatzort) setzt geaendert_am neu
+  const stand0 = kopf.geaendertAm.getTime();
+  const habenId = kopf.habenAngebotId;
+  if (habenId) {
+    const schon = await ausHaben(() => habenClient().angebote.lesen(habenId));
+    if (schon && schon.status === "final") return festgeschriebenSpeichern(db, angebotId, schon);
+  }
+  const stand = await entwurfInHaben(db, angebotId);
+  if (stand.status === "final") return festgeschriebenSpeichern(db, angebotId, stand);
+  // Die Zeile bleibt gesperrt, bis Haben festgeschrieben hat und Betrieb gespeichert ist: Änderungen warten und werden danach abgelehnt.
+  // Hat sich Betrieb seit dem Stand geändert, den Haben bekommen hat, wird nicht festgeschrieben.
+  await db.transaction(async (tx) => {
+    const [a] = await tx.select({ status: angebot.status, geaendertAm: angebot.geaendertAm }).from(angebot).where(eq(angebot.id, angebotId)).for("update");
+    if (a?.status !== "entwurf") return;
+    if (a.geaendertAm.getTime() !== stand0) throw new EingabeFehler(GEAENDERT);
+    const fest = await ausHaben(() => habenClient().angebote.festschreiben(stand.id));
+    await uebernehmen(tx, angebotId, fest);
+  });
+}
+
+/** Fehler für die PDF-Route mit dem passenden Status */
+export class PdfFehler extends EingabeFehler {
+  readonly status: 404 | 409 | 502;
+  constructor(meldung: string, status: 404 | 409 | 502) {
+    super(meldung);
+    this.status = status;
+  }
+}
+
+/** Das PDF aus Haben, nur für ein festgeschriebenes Angebot; mit der Angebotsnummer für den Dateinamen */
+export async function angebotPdf(db: Db, angebotId: string): Promise<{ nummer: string; bytes: Uint8Array }> {
+  pruefe(angebotsId, angebotId);
+  const [kopf] = await db.select().from(angebot).where(eq(angebot.id, angebotId));
+  if (!kopf) throw new PdfFehler("Das Angebot gibt es nicht", 404);
+  if (kopf.status === "ersetzt") throw new PdfFehler("Das Angebot wurde ersetzt. Das PDF steht in Haben.", 409);
+  if (kopf.status !== "festgeschrieben") throw new PdfFehler("Das Angebot ist noch nicht festgeschrieben", 409);
+  const habenId = kopf.habenAngebotId;
+  if (!habenId || !kopf.habenNummer) throw new PdfFehler("Das Angebot ist noch nicht festgeschrieben", 409);
+  try {
+    return { nummer: kopf.habenNummer, bytes: await habenClient().angebote.pdf(habenId) };
+  } catch (error) {
+    throw new PdfFehler(habenFehlerText(error, "Angebote lesen"), 502);
+  }
+}
+
+/**
+ * Neuer Entwurf aus einem festgeschriebenen Angebot: Kalkulationen (mit Eingabe, Regeln und Überschreiben), Zeilen, Kilometer,
+ * Anfahrtsregel, Kunde und Einsatzort werden kopiert. Das alte Angebot wird `ersetzt` und zeigt auf das neue. In Haben ändert sich
+ * nichts. Die alte Zeile ist gesperrt; ein zweiter Klick wartet und findet dann `ersetzt`.
+ */
+export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ angebotId: string }> {
+  pruefe(angebotsId, angebotId);
+  return db.transaction(async (tx) => {
+    const [alt] = await tx.select().from(angebot).where(eq(angebot.id, angebotId)).for("update");
+    if (!alt) throw new EingabeFehler("Das Angebot gibt es nicht");
+    if (alt.status !== "festgeschrieben") throw new EingabeFehler("Nur ein festgeschriebenes Angebot lässt sich ersetzen");
+    const [neu] = await tx
+      .insert(angebot)
+      .values({ anfrageId: alt.anfrageId, habenKontaktId: alt.habenKontaktId, objektId: alt.objektId, km: alt.km, anfahrtRegel: alt.anfahrtRegel })
+      .returning({ id: angebot.id });
+    if (!neu) throw new Error("Das neue Angebot wurde nicht angelegt");
+    const kalks = await tx.select().from(kalkulation).where(eq(kalkulation.angebotId, angebotId));
+    if (kalks.length > 0) await tx.insert(kalkulation).values(kalks.map(({ id: _id, ...k }) => ({ ...k, angebotId: neu.id })));
+    const zeilen = await tx
+      .select()
+      .from(angebotZeile)
+      .where(eq(angebotZeile.angebotId, angebotId))
+      .orderBy(asc(angebotZeile.reihenfolge), asc(angebotZeile.id));
+    if (zeilen.length > 0) await tx.insert(angebotZeile).values(zeilen.map(({ id: _id, ...z }) => ({ ...z, angebotId: neu.id })));
+    await tx.update(angebot).set({ status: "ersetzt", ersetztDurch: neu.id }).where(eq(angebot.id, angebotId));
+    return { angebotId: neu.id };
+  });
+}

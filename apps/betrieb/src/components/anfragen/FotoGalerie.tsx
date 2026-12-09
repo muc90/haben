@@ -93,6 +93,8 @@ export function FotoGalerie(props: {
   onHochgeladen: (e: UploadErgebnis) => void;
   /** Nach dem Löschen eines eigenen Fotos: null = gelöscht, sonst die Meldung */
   onGeloescht: (fehler: string | null) => void;
+  /** Nur ansehen (Rechner): ohne „Löschen“ an eigenen Fotos */
+  nurAnsehen?: boolean;
 }) {
   const [offen, setOffen] = useState<number | null>(null);
   const [loeschen, setLoeschen] = useState<{ id: string; titel: string } | null>(null);
@@ -127,7 +129,7 @@ export function FotoGalerie(props: {
                       <img src={fotoUrl(f.id)} alt={`${g.titel}, Foto ${i + 1}${f.quelle === "inhaber" ? ", von dir" : ""}`} loading="lazy" decoding="async" />
                       {f.quelle === "inhaber" ? <span className="foto-marke">von dir</span> : null}
                     </button>
-                    {f.quelle === "inhaber" ? (
+                    {f.quelle === "inhaber" && !props.nurAnsehen ? (
                       <button
                         type="button"
                         className="btn btn-sm foto-loeschen"

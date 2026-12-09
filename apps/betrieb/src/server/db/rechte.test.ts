@@ -146,4 +146,69 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       expect(await sql`select id from kunde.link where token_hash = 'hash-k1'`).toHaveLength(0);
     });
   });
+  describe("Objekt, Angebot, Kalkulation und Zeilen", () => {
+    const anfrageId = "00000000-0000-4000-8000-0000000000a1";
+
+    async function entwurfAnlegen(sql: ReturnType<BetriebTestDb["sql"]>) {
+      const [a] = await sql`insert into innen.angebot (anfrage_id) values (${anfrageId}) returning id`;
+      return String(a?.id);
+    }
+
+    it("Kunde hat auf die neuen Tabellen keinen Zugriff", async () => {
+      const sql = testDb.sql("kunde");
+      for (const tabelle of ["objekt", "angebot", "kalkulation", "angebot_zeile"]) {
+        expect(await fehler(sql.unsafe(`select * from innen.${tabelle}`))).toContain("permission denied");
+      }
+    });
+
+    it("Zweiter Entwurf zur selben Anfrage scheitert, ein festgeschriebener daneben nicht", async () => {
+      const sql = testDb.sql("innen");
+      await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrageId}, 'telefon', 'Test', 'Hausham', ${["fenster"]})`;
+      const erster = await entwurfAnlegen(sql);
+      expect(await fehler(entwurfAnlegen(sql))).toContain("angebot_ein_entwurf");
+      await sql`update innen.angebot set status = 'festgeschrieben' where id = ${erster}`;
+      await entwurfAnlegen(sql);
+      expect(await fehler(sql`update innen.angebot set status = 'fertig' where id = ${erster}`)).toContain("angebot_status");
+    });
+
+    it("Prüfungen auf Zeilen und Kalkulation", async () => {
+      const sql = testDb.sql("innen");
+      const [a] = await sql`select id from innen.angebot where status = 'entwurf' and anfrage_id = ${anfrageId}`;
+      const angebotId = String(a?.id);
+      expect(
+        await fehler(sql`insert into innen.angebot_zeile (angebot_id, art, bezeichnung, preis_cent, arbeitskosten) values (${angebotId}, 'x', 'a', 1, true)`),
+      ).toContain("angebot_zeile_art");
+      expect(
+        await fehler(
+          sql`insert into innen.angebot_zeile (angebot_id, art, bezeichnung, preis_cent, steuersatz, arbeitskosten) values (${angebotId}, 'zusatz', 'a', 1, 1600, true)`,
+        ),
+      ).toContain("angebot_zeile_steuersatz");
+      await sql`insert into innen.angebot_zeile (angebot_id, art, bezeichnung, preis_cent, steuersatz, arbeitskosten) values (${angebotId}, 'optional', 'a', 1, 700, false)`;
+      const [l] = await sql`select id from innen.leistung limit 1`;
+      const kalk = sql`insert into innen.kalkulation (angebot_id, leistung_id, eingabe, regeln, ergebnis, endpreis_cent) values (${angebotId}, ${String(l?.id)}, '{}', '{}', '{}', 100)`;
+      await kalk;
+      expect(
+        await fehler(
+          sql`insert into innen.kalkulation (angebot_id, leistung_id, eingabe, regeln, ergebnis, endpreis_cent) values (${angebotId}, ${String(l?.id)}, '{}', '{}', '{}', 100)`,
+        ),
+      ).toContain("kalkulation_angebot_leistung");
+    });
+
+    it("Objekt braucht Straße, PLZ und Ort", async () => {
+      const sql = testDb.sql("innen");
+      const kontakt = "00000000-0000-4000-8000-0000000000b1";
+      expect(await fehler(sql`insert into innen.objekt (haben_kontakt_id, plz, ort) values (${kontakt}, '83734', 'Hausham')`)).toContain("strasse");
+      expect(await fehler(sql`insert into innen.objekt (haben_kontakt_id, strasse, ort) values (${kontakt}, 'Weg 1', 'Hausham')`)).toContain("plz");
+      await sql`insert into innen.objekt (haben_kontakt_id, strasse, plz, ort) values (${kontakt}, 'Weg 1', '83734', 'Hausham')`;
+      await sql`delete from innen.objekt`;
+    });
+
+    it("Anfrage löschen löscht Angebote, Kalkulation und Zeilen", async () => {
+      const sql = testDb.sql("innen");
+      await sql`delete from kunde.anfrage where id = ${anfrageId}`;
+      for (const tabelle of ["angebot", "kalkulation", "angebot_zeile"]) {
+        expect(await sql.unsafe(`select 1 from innen.${tabelle}`)).toHaveLength(0);
+      }
+    });
+  });
 });

@@ -1,0 +1,3 @@
+ALTER TABLE "innen"."leistung" DROP CONSTRAINT "leistung_nicht_negativ";--> statement-breakpoint
+ALTER TABLE "innen"."leistung" ADD COLUMN "grundpreis_cent" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "innen"."leistung" ADD CONSTRAINT "leistung_nicht_negativ" CHECK ("innen"."leistung"."grundpreis_cent" >= 0 and "innen"."leistung"."mindestpreis_cent" >= 0 and "innen"."leistung"."minuten_je_10_einheiten" >= 0 and "innen"."leistung"."ruestzeit_minuten" >= 0);

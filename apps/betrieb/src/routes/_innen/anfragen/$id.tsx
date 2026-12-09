@@ -1,5 +1,6 @@
-import { Link, createFileRoute, notFound, useRouter } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { AngebotKarte } from "../../../components/anfragen/AngebotKarte.tsx";
 import { Angaben } from "../../../components/anfragen/Angaben.tsx";
 import { FotoGalerie, type UploadErgebnis } from "../../../components/anfragen/FotoGalerie.tsx";
 import { FotoLinkKarte, type NeuerLink } from "../../../components/anfragen/FotoLinkKarte.tsx";
@@ -14,6 +15,7 @@ import { formatDatumZeit } from "../../../lib/datum.ts";
 import { leistungenKurz } from "../../../lib/katalog.ts";
 import { useAktion } from "../../../lib/use-aktion.ts";
 import type { StatusWahl } from "../../../server/anfragen/detail.ts";
+import { angebotEntwurfHolenFn } from "../../../server/functions/angebote.ts";
 import { alsGelesenFn, anfrageDetailFn, fotoLinkSendenFn, fotoLinkSperrenFn, notizSpeichernFn, statusSetzenFn } from "../../../server/functions/anfragen.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,6 +103,23 @@ function AnfrageSeite() {
     else setMeldung({ ton: "danger", text: [`${fotos} hochgeladen, ${e.fehler.length} nicht:`, ...e.fehler].join("\n") });
   };
 
+  const navigate = useNavigate();
+  const angebotKalkulieren = () =>
+    void run(async () => {
+      await angebotEntwurfHolenFn({ data: a.id });
+      await navigate({ to: "/anfragen/$id/angebot", params: { id: a.id } });
+    });
+  // Abgesagt: kein neues Angebot; ein vorhandenes bleibt erreichbar
+  const angebotKnopf = a.angebot ? (
+    <Link to="/anfragen/$id/angebot" params={{ id: a.id }} className="btn btn-primary">
+      {a.angebot.status === "entwurf" ? "Angebot weiter bearbeiten" : "Angebot ansehen"}
+    </Link>
+  ) : a.status === "abgesagt" ? null : (
+    <button type="button" className="btn btn-primary" disabled={busy} onClick={angebotKalkulieren}>
+      Angebot kalkulieren
+    </button>
+  );
+
   const statusText = STATUS_TEXT[a.status];
   const aktionen = <StatusAktionen status={a.status} name={a.name} busy={busy} onSetzen={statusSetzen} />;
   const nachricht = a.wunschzeitraum || a.nachricht;
@@ -124,9 +143,13 @@ function AnfrageSeite() {
             {a.ort} · {leistungenKurz(a.leistungen)} · {KANAL_TEXT[a.kanal] ?? a.kanal} · {formatDatumZeit(a.erstelltAm)}
           </p>
         </div>
-        <div className="actions nur-desktop">{aktionen}</div>
+        <div className="actions nur-desktop">
+          {aktionen}
+          {angebotKnopf}
+        </div>
       </header>
       <MeldungBanner meldung={meldung} />
+      {angebotKnopf ? <div className="actions anfrage-angebot nur-handy">{angebotKnopf}</div> : null}
       <div className="anfrage-detail">
         <div className="anfrage-haupt">
           <Angaben angaben={a.angaben} hinweise={a.hinweise} />
@@ -145,6 +168,7 @@ function AnfrageSeite() {
         <div className="anfrage-seite">
           <Kontakt anfrage={a} />
           <FotoLinkKarte anfrage={a} neu={neu} busy={busy} onSenden={linkSenden} onSperren={sperren} />
+          {a.angebot ? <AngebotKarte anfrageId={a.id} angebot={a.angebot} /> : null}
           {nachricht ? (
             <section className="card anfrage-nachricht" aria-labelledby="nachricht-titel">
               <h2 id="nachricht-titel">Wunschzeitraum und Nachricht</h2>

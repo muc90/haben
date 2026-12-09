@@ -1,5 +1,20 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgSchema,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
@@ -179,7 +194,7 @@ export const passkey = innen.table(
   (t) => [index("passkey_user_id_idx").on(t.userId), index("passkey_credential_id_idx").on(t.credentialID)],
 );
 
-// Einstellungen (Innenteil): Beträge in Cent, Prozente in Basispunkten (1 % = 100). Den Grundpreis liefert der Haben-Artikel, er steht hier nicht.
+// Einstellungen (Innenteil): Beträge in Cent, Prozente in Basispunkten (1 % = 100). Alle Preise stehen in Betrieb und sind brutto (inkl. USt); der Haben-Artikel liefert nur Text, Steuersatz und § 35a.
 
 export const leistung = innen.table(
   "leistung",
@@ -187,9 +202,11 @@ export const leistung = innen.table(
     id: uuid("id").primaryKey().defaultRandom(),
     schluessel: text("schluessel").notNull().unique(),
     name: text("name").notNull(),
-    /** Artikel in Haben (Grundpreis = unitPrice); null, solange keiner gewählt ist */
+    /** Artikel in Haben (nur Bezeichnung, Steuersatz, § 35a; nie der Preis); null, solange keiner gewählt ist */
     habenArtikelId: uuid("haben_artikel_id"),
     eingabeEinheit: text("eingabe_einheit").notNull(),
+    /** Brutto-Grundpreis je Eingabeeinheit in Cent; bei Leistungen mit Typen immer 0 (die Preise stehen in den Typen) */
+    grundpreisCent: integer("grundpreis_cent").notNull().default(0),
     mindestpreisCent: integer("mindestpreis_cent").notNull().default(0),
     minutenJe10Einheiten: integer("minuten_je_10_einheiten").notNull().default(0),
     ruestzeitMinuten: integer("ruestzeit_minuten").notNull().default(0),
@@ -200,7 +217,10 @@ export const leistung = innen.table(
   },
   (t) => [
     check("leistung_einheit", sql`${t.eingabeEinheit} in ('m2', 'modul', 'meter', 'pauschale', 'typen')`),
-    check("leistung_nicht_negativ", sql`${t.mindestpreisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0 and ${t.ruestzeitMinuten} >= 0`),
+    check(
+      "leistung_nicht_negativ",
+      sql`${t.grundpreisCent} >= 0 and ${t.mindestpreisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0 and ${t.ruestzeitMinuten} >= 0`,
+    ),
     check("leistung_erinnerung", sql`${t.erinnerungMonate} is null or ${t.erinnerungMonate} > 0`),
   ],
 );
@@ -279,4 +299,102 @@ export const mailVersand = innen.table(
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
+);
+
+/** Ort, an dem eine Leistung erbracht wird; gehört zu einem Kontakt in Haben */
+export const objekt = innen.table(
+  "objekt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    habenKontaktId: uuid("haben_kontakt_id").notNull(),
+    bezeichnung: text("bezeichnung"),
+    strasse: text("strasse").notNull(),
+    plz: text("plz").notNull(),
+    ort: text("ort").notNull(),
+    /** Tor, Hund, Wasser, Parken */
+    hinweise: text("hinweise"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("objekt_kontakt_idx").on(t.habenKontaktId)],
+);
+
+/** Angebot zu einer Anfrage; die ID ist die externalId in Haben */
+export const angebot = innen.table(
+  "angebot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id")
+      .notNull()
+      .references(() => anfrage.id, { onDelete: "cascade" }),
+    habenKontaktId: uuid("haben_kontakt_id"),
+    objektId: uuid("objekt_id").references(() => objekt.id),
+    habenAngebotId: uuid("haben_angebot_id").unique(),
+    status: text("status").notNull().default("entwurf"),
+    habenNummer: text("haben_nummer"),
+    gueltigBis: date("gueltig_bis"),
+    /** Entfernung für die Anfahrt */
+    km: integer("km"),
+    /** Schnappschuss der Anfahrtsregel (inklusiveKm, pauschaleCent, centJeKmDarueber) zum Zeitpunkt, an dem km gesetzt wurde */
+    anfahrtRegel: jsonb("anfahrt_regel"),
+    ersetztDurch: uuid("ersetzt_durch").references((): AnyPgColumn => angebot.id),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+    geaendertAm: timestamp("geaendert_am", { withTimezone: true }).notNull().defaultNow(),
+    festgeschriebenAm: timestamp("festgeschrieben_am", { withTimezone: true }),
+    /** Brutto in Cent, mit dem Haben festgeschrieben hat (maßgeblich, auch wenn Betrieb anders rechnet) */
+    habenBruttoCent: integer("haben_brutto_cent"),
+  },
+  (t) => [
+    check("angebot_status", sql`${t.status} in ('entwurf', 'festgeschrieben', 'ersetzt')`),
+    uniqueIndex("angebot_ein_entwurf").on(t.anfrageId).where(sql`${t.status} = 'entwurf'`),
+  ],
+);
+
+/** Kalkulation einer Leistung im Angebot; `regeln` ist der Schnappschuss der Preisregeln zum Zeitpunkt der Berechnung */
+export const kalkulation = innen.table(
+  "kalkulation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    angebotId: uuid("angebot_id")
+      .notNull()
+      .references(() => angebot.id, { onDelete: "cascade" }),
+    leistungId: uuid("leistung_id")
+      .notNull()
+      .references(() => leistung.id),
+    eingabe: jsonb("eingabe").notNull(),
+    regeln: jsonb("regeln").notNull(),
+    ergebnis: jsonb("ergebnis").notNull(),
+    endpreisCent: integer("endpreis_cent").notNull(),
+    ueberschriebenCent: integer("ueberschrieben_cent"),
+    /** Berechneter Endpreis in dem Moment, in dem von Hand überschrieben wurde (zusammen mit dem Überschreiben gelöscht) */
+    ueberschriebenVonCent: integer("ueberschrieben_von_cent"),
+    ueberschriebenAm: timestamp("ueberschrieben_am", { withTimezone: true }),
+  },
+  (t) => [unique("kalkulation_angebot_leistung").on(t.angebotId, t.leistungId)],
+);
+
+/** Zusatzzeilen und optionale Positionen eines Angebots */
+export const angebotZeile = innen.table(
+  "angebot_zeile",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    angebotId: uuid("angebot_id")
+      .notNull()
+      .references(() => angebot.id, { onDelete: "cascade" }),
+    art: text("art").notNull(),
+    bezeichnung: text("bezeichnung").notNull(),
+    detail: text("detail"),
+    mengeZehntel: integer("menge_zehntel").notNull().default(10),
+    einheit: text("einheit").notNull().default("Psch."),
+    /** Einzelpreis brutto, in Cent */
+    preisCent: integer("preis_cent").notNull(),
+    /** 1900, 700 oder 0 */
+    steuersatz: integer("steuersatz"),
+    arbeitskosten: boolean("arbeitskosten").notNull(),
+    reihenfolge: integer("reihenfolge"),
+  },
+  (t) => [
+    index("angebot_zeile_angebot_idx").on(t.angebotId),
+    check("angebot_zeile_art", sql`${t.art} in ('zusatz', 'optional')`),
+    check("angebot_zeile_steuersatz", sql`${t.steuersatz} in (1900, 700, 0)`),
+  ],
 );

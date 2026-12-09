@@ -14,6 +14,8 @@ function fakeHaben(modus: "da" | "weg" | "token" | "rechte"): HabenClient {
     async pruefen() {
       return { ok: true };
     },
+    kontakte: { suchen: async () => [], lesen: async () => null, anlegen: async () => Promise.reject(new Error("nicht vorgesehen")) },
+    angebote: {} as HabenClient["angebote"],
     artikel: {
       async liste() {
         return [artikel];
@@ -56,7 +58,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     await testDb.close();
   });
 
-  const eingabe = { habenArtikelId: ARTIKEL_ID, mindestpreisCent: 8000, minutenJe10Einheiten: 30, ruestzeitMinuten: 20, erinnerungMonate: 3 };
+  const eingabe = {
+    habenArtikelId: ARTIKEL_ID,
+    grundpreisCent: 0,
+    mindestpreisCent: 8000,
+    minutenJe10Einheiten: 30,
+    ruestzeitMinuten: 20,
+    erinnerungMonate: 3,
+  };
   const fenster = async () => (await l.leistungenLaden()).find((x) => x.schluessel === "fenster");
   const zeile = async () => (await testDb.sql("eigentuemer")`select * from innen.leistung where schluessel = 'fenster'`)[0];
 
@@ -101,9 +110,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     await l.leistungSpeichern("fenster", eingabe);
     const f = await fenster();
     expect(f).toMatchObject({ habenArtikelId: ARTIKEL_ID, mindestpreisCent: 8000, minutenJe10Einheiten: 30, ruestzeitMinuten: 20, erinnerungMonate: 3 });
-    expect(f?.artikel).toMatchObject({ unitPrice: 450 });
-    // Der Grundpreis wird nicht in Betrieb gespeichert
-    expect(Object.keys((await zeile()) ?? {})).not.toContain("unit_price");
+    expect(f?.artikel).toMatchObject({ id: ARTIKEL_ID });
+  });
+
+  it("grundpreisCent: Standard 0, ungültiger Wert wird deutsch abgelehnt, gültiger gespeichert, bei typen bleibt 0", async () => {
+    setHabenClientForTests(fakeHaben("da"));
+    const alle = await l.leistungenLaden();
+    expect(alle.every((x) => x.grundpreisCent === 0)).toBe(true);
+    await expect(l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: -1 })).rejects.toThrow(
+      "Der Betrag muss eine ganze Zahl ab 0 sein",
+    );
+    await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: 450 });
+    expect((await testDb.sql("eigentuemer")`select grundpreis_cent from innen.leistung where schluessel = 'wintergarten'`)[0]).toMatchObject({
+      grundpreis_cent: 450,
+    });
+    await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: 0 });
+    // Fenster hat Typen: Der Grundpreis wird ignoriert
+    await l.leistungSpeichern("fenster", { ...eingabe, grundpreisCent: 999 });
+    expect(await zeile()).toMatchObject({ grundpreis_cent: 0 });
   });
 
   it("lehnt eine unbekannte Artikel-ID ab und speichert nichts", async () => {
@@ -137,7 +161,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     expect((await fenster())?.artikel).toBe("nicht_erreichbar");
     await l.leistungSpeichern("fenster", { ...eingabe, mindestpreisCent: 9000 });
     expect(await zeile()).toMatchObject({ mindestpreis_cent: 9000 });
-    await l.leistungSpeichern("fenster", { mindestpreisCent: 9500, minutenJe10Einheiten: 30, ruestzeitMinuten: 20, erinnerungMonate: 3 });
+    await l.leistungSpeichern("fenster", { grundpreisCent: 0, mindestpreisCent: 9500, minutenJe10Einheiten: 30, ruestzeitMinuten: 20, erinnerungMonate: 3 });
     expect(await zeile()).toMatchObject({ mindestpreis_cent: 9500, haben_artikel_id: ARTIKEL_ID });
     await expect(l.leistungSpeichern("fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
       "Haben ist gerade nicht erreichbar",
@@ -195,7 +219,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
   });
 
   it("eine Leistung lässt sich nur deaktivieren, nicht löschen", async () => {
-    await l.leistungSpeichern("stein", { mindestpreisCent: 0, minutenJe10Einheiten: 0, ruestzeitMinuten: 0, erinnerungMonate: null, aktiv: false });
+    await l.leistungSpeichern("stein", {
+      grundpreisCent: 0,
+      mindestpreisCent: 0,
+      minutenJe10Einheiten: 0,
+      ruestzeitMinuten: 0,
+      erinnerungMonate: null,
+      aktiv: false,
+    });
     expect((await l.leistungenLaden()).find((x) => x.schluessel === "stein")?.aktiv).toBe(false);
     expect(l).not.toHaveProperty("leistungLoeschen");
   });

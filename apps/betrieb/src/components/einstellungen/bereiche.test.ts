@@ -10,6 +10,8 @@ const leistung = (extra: Partial<TabellenLeistung> = {}): TabellenLeistung => ({
   name: "Fensterreinigung",
   aktiv: true,
   habenArtikelId: "a1",
+  eingabeEinheit: "m2",
+  grundpreisCent: 450,
   artikel: { id: "a1", number: "A-1", description: "Fensterreinigung", unit: "m²", unitPrice: 450, priceIncludesTax: false } as TabellenLeistung["artikel"],
   mindestpreisCent: 8000,
   minutenJe10Einheiten: 12,
@@ -54,7 +56,7 @@ describe("LeistungenTabelle", () => {
   });
 
   it("zeigt Preise rechtsbündig mit Beschriftung für die gestapelte Ansicht", () => {
-    expect(html).toContain('<td data-label="Grundpreis" class="num">4,50 €/m²</td>');
+    expect(html).toContain('<td data-label="Grundpreis" class="num">4,50 € je m²</td>');
     expect(html).toContain('<td data-label="Mindestpreis" class="num">80,00 €</td>');
     expect(html).toContain("12 Min.");
     expect(html).toContain("6 Monate");
@@ -68,16 +70,17 @@ describe("LeistungenTabelle", () => {
       renderToStaticMarkup(createElement(LeistungenTabelle, { leistungen: [leistung({ eingabeEinheit: "typen", typen } as Partial<TabellenLeistung>)] }));
     const spanne = mit([typ(0), typ(1200), typ(300), typ(9900, { aktiv: false })]);
     expect(spanne).toContain('<td data-label="Grundpreis" class="num">3,00–12,00 € je Typ</td>');
-    expect(spanne).not.toContain("4,50 €/m²");
+    expect(spanne).not.toContain("4,50 € je m²");
     expect(spanne).not.toContain("12 Min.");
     expect(spanne).toContain('<td data-label="Zeit je 10 Einheiten" class="num">–</td>');
     expect(mit([typ(0), typ(0)])).toContain('<td data-label="Grundpreis" class="num">nach Typen</td>');
   });
 
-  it("zeigt ohne Artikel oder bei Haben-Fehler einen Strich", () => {
-    expect(grundpreisText(leistung({ artikel: null }))).toBe("–");
-    // Der Grund steht einmal über der Tabelle, nicht in der Zahlenspalte
-    expect(grundpreisText(leistung({ artikel: "token_ungueltig" }))).toBe("–");
-    expect(grundpreisText(leistung({ artikel: "nicht_erreichbar" }))).toBe("–");
+  it("zeigt den Grundpreis aus Betrieb mit Einheit, unabhängig vom Artikel", () => {
+    expect(grundpreisText(leistung())).toBe("4,50 € je m²");
+    expect(grundpreisText(leistung({ eingabeEinheit: "modul", grundpreisCent: 1200 }))).toBe("12,00 € je Modul");
+    expect(grundpreisText(leistung({ artikel: null }))).toBe("4,50 € je m²");
+    expect(grundpreisText(leistung({ artikel: "token_ungueltig" }))).toBe("4,50 € je m²");
+    expect(grundpreisText(leistung({ grundpreisCent: 0 }))).toBe("0,00 € je m²");
   });
 });

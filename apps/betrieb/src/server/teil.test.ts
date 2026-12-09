@@ -39,6 +39,8 @@ const faelle: [teil: "innen" | "kunde", pfad: string, erlaubt: boolean][] = [
   // Fotos der Anfragen liefert nur der Innenteil aus (mit Sitzung des Inhabers), nie der Kundenteil
   ["innen", "/dateien/fotos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", true],
   ["innen", "/dateien/anfragen/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/fotos", true],
+  ["innen", "/dateien/angebote/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/pdf", true],
+  ["kunde", "/dateien/angebote/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/pdf", false],
   ["kunde", "/dateien/fotos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", false],
   ["kunde", "/dateien/anfragen/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/fotos", false],
   ["kunde", "/k/../dateien/fotos/x", false],

@@ -76,6 +76,36 @@ Aus dem Schema erzeugt `bun run db:generate` eine Migration. Von Hand geschriebe
 Eingespielt werden alle mit `bun run db:migrate` (als Eigentümer, siehe oben). Die Rechte für `betrieb_innen` und `betrieb_kunde`
 stehen in den Migrationen `0001_rechte.sql` und `0002_rechte_knapp.sql`.
 
+## Kalkulation und Angebot
+
+Der Rechner liegt unter `/anfragen/<id>/angebot`. Er rechnet aus den Angaben des Kunden (Mengen, Typen) und den Preisen aus den Einstellungen einen
+Festpreis je Leistung, mit Zuschlägen, Mindestpreis und Anfahrt. Der Server rechnet bei jedem Speichern neu; ein Preis aus dem Browser
+gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
+
+- **Bruttopreise:** Alle Preise sind Bruttopreise, inklusive 19 % USt, wie auf der Website. Die Felder heißen „€ inkl. USt“. Das Angebot in Haben
+  nutzt `priceMode: "brutto"`. Geld steht in ganzen Cent, Prozente in Basispunkten, Mengen in Zehnteln.
+- **Preise ändern sich später:** Gespeicherte Kalkulationen und Angebote behalten die Regeln, mit denen sie gerechnet wurden (Schnappschuss, bei
+  der Anfahrt in `angebot.anfahrt_regel`). Weichen die Einstellungen ab, fragt die Seite „Neu rechnen?“.
+- **Ablauf:** Rechner, dann „Weiter zu Kunde und Objekt“ (Kunde in Haben wählen oder anlegen, Einsatzort festlegen), dann „Angebot in Haben anlegen“
+  (Entwurf in Haben, Seite `/anfragen/<id>/angebot/haben`). Dort „Festschreiben“; Haben vergibt die Nummer. Danach ist das Angebot in Betrieb
+  nicht mehr änderbar. Das PDF kommt aus Haben (`/dateien/angebote/<id>/pdf`). „Neues Angebot daraus“ kopiert die Kalkulation in einen neuen
+  Entwurf und markiert das alte als „ersetzt“; in Haben wird nichts gelöscht.
+- **Wiederholbar:** Das Angebot in Haben trägt `externalSource: "betrieb"` und die Angebots-ID als `externalId`. Ein zweiter Klick legt kein
+  zweites Angebot an. Auch beim Kontakt verhindert die Zeilensperre einen zweiten bei Doppelklick. Ausnahme: Läuft `kundeAnlegen` in eine
+  Zeitüberschreitung oder scheitert das Speichern nach dem Anlegen in Haben, kann ein erneuter Klick einen zweiten Kontakt anlegen, weil
+  Kontakte in Haben keine externe Referenz haben. Der zweite Kontakt erscheint dann in den Vorschlägen; den überzähligen archiviert man in Haben.
+- **Haben ist verbindlich:** Beim Festschreiben speichert Betrieb das Brutto aus Haben (`angebot.haben_brutto_cent`). Ab dann zeigen
+  Anfrage-Seite, Haben-Seite und Rechner diese Summe. Weicht sie von der Rechnung in Betrieb ab (etwa nach einer Wiederholung oder wenn in
+  Haben geändert wurde), erscheint die Warnung „In Haben mit X € festgeschrieben, Betrieb hatte Y €. Maßgeblich ist das Angebot in Haben.“
+  Festschreiben gibt es nur, wenn der Entwurf in Haben aktuell ist; sonst zuerst „Entwurf aktualisieren“.
+- **Grundpreise setzen:** Unter Einstellungen › Leistungen für jede Leistung Grundpreis und Mindestpreis eintragen; ohne Grundpreis rechnet der
+  Rechner 0 €.
+- **Haben-Artikel je Leistung verknüpfen:** Unter Einstellungen › Leistungen jeder Leistung einen Haben-Artikel zuordnen, bevor Betrieb echt benutzt wird.
+  Der Artikel liefert Text und Steuersatz, den Preis liefert Betrieb.
+- **Testdaten in Haben aufräumen:** Wer Betrieb gegen eine Haben-Instanz ausprobiert, räumt danach auf. Entwürfe löscht man über `DELETE /angebote/{id}`
+  oder in Haben. Kontakte lassen sich über die API weder archivieren noch löschen; sie archiviert man in Haben von Hand
+  (der Testkontakt der Entwicklung heißt „ZZ Test Betrieb (bitte archivieren)“).
+
 ## Token-Rechte in Haben
 
 Unter Einstellungen › API-Token in Haben ein Token anlegen und in `apps/betrieb/.env` als `HABEN_API_TOKEN` eintragen. Nötige Rechte:
@@ -147,10 +177,11 @@ sich nur entfernen, solange es ein Passwort gibt; das prüft der Server (`src/se
 gehört ins Backup (zusammen mit der Datenbank `betrieb`).
 
 Testlink für die Foto-Seite, nur in der Entwicklung (legt eine Testanfrage mit Foto-Link an und gibt die Adresse aus; `loeschen` räumt
-sie samt Dateien wieder auf):
+sie samt Dateien wieder auf; `rechner` legt eine Testanfrage mit Angaben und Testfotos für den Rechner an):
 
 ```sh
 docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts anlegen
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts rechner
 docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts loeschen
 ```
 

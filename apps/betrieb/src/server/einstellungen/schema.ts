@@ -16,6 +16,8 @@ export const ARTEN = ["prozent", "cent_je_einheit", "cent_fest"] as const;
 /** `habenArtikelId`: fehlt = Verknüpfung bleibt, null = lösen, sonst verknüpfen (nur dann wird Haben gefragt, und nur bei einer Änderung) */
 export const leistungEingabe = z.object({
   habenArtikelId: artikelId.nullable().optional(),
+  /** Brutto je Eingabeeinheit; bei Leistungen mit Typen ignoriert */
+  grundpreisCent: betrag,
   mindestpreisCent: betrag,
   minutenJe10Einheiten: betrag,
   ruestzeitMinuten: betrag,
