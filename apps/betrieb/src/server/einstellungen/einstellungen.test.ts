@@ -14,6 +14,7 @@ function fakeHaben(modus: "da" | "weg" | "token" | "rechte"): HabenClient {
     async pruefen() {
       return { ok: true };
     },
+    kontakte: { suchen: async () => [], lesen: async () => null, anlegen: async () => Promise.reject(new Error("nicht vorgesehen")) },
     artikel: {
       async liste() {
         return [artikel];

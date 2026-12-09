@@ -38,7 +38,13 @@ function AngebotSeite() {
   const { anfrage, stand, regeln } = Route.useLoaderData();
   if (!stand) return <OhneAngebot anfrageId={anfrage.id} name={anfrage.name} />;
   // Neu aufbauen, wenn ein anderes Angebot geladen wird (etwa nach dem Anlegen)
-  return <Rechner key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} />;
+  const weiter = (
+    <Link to="/anfragen/$id/angebot/kunde" params={{ id: anfrage.id }} className="btn btn-primary">
+      <span className="nur-desktop">Weiter zu Kunde und Objekt</span>
+      <span className="nur-handy">Weiter</span>
+    </Link>
+  );
+  return <Rechner key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} weiter={weiter} />;
 }
 
 /** Noch kein Angebot zur Anfrage: ein Schritt, „Angebot kalkulieren“ */

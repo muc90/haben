@@ -179,3 +179,81 @@ describe("habenClient", () => {
     }
   });
 });
+
+describe("kontakte", () => {
+  const kontakt = (nr: number) => ({
+    id: `00000000-0000-4000-8000-00000000010${nr}`,
+    kundennummer: `K-${nr}`,
+    name: `Kunde ${nr}`,
+    strasse: "Weg 1",
+    plz: "83734",
+    ort: "Hausham",
+    email: "a@b.de",
+    telefon: "",
+    archived: false,
+    url: "http://haben.test/kontakte/x",
+  });
+
+  it("suchen ruft /kontakte mit q und limit=10 auf und kodiert die Eingabe", async () => {
+    const { fetch: f, aufrufe } = fake(() => json(200, { data: [kontakt(1)], total: 1, limit: 10, offset: 0 }));
+    const treffer = await client(f).kontakte.suchen(" max@müller.de&x=1 ");
+    expect(treffer.map((k) => k.name)).toEqual(["Kunde 1"]);
+    const url = new URL(aufrufe[0]?.url ?? "");
+    expect(url.pathname).toBe("/api/v1/kontakte");
+    expect(url.searchParams.get("q")).toBe("max@müller.de&x=1");
+    expect(url.searchParams.get("limit")).toBe("10");
+    expect(url.searchParams.get("x")).toBeNull();
+  });
+
+  it("eine leere Suche ruft Haben nicht auf und liefert eine leere Liste", async () => {
+    const { fetch: f, aufrufe } = fake(() => json(200, { data: [kontakt(1)], total: 1, limit: 10, offset: 0 }));
+    expect(await client(f).kontakte.suchen("  ")).toEqual([]);
+    expect(aufrufe).toHaveLength(0);
+  });
+
+  it("eine Suche ohne Treffer liefert eine leere Liste", async () => {
+    const { fetch: f } = fake(() => json(200, { data: [], total: 0, limit: 10, offset: 0 }));
+    expect(await client(f).kontakte.suchen("Niemand")).toEqual([]);
+  });
+
+  it("lesen: 404 ist null, sonst der Kontakt", async () => {
+    expect(await client(fake(() => json(404, { error: { code: "not_found", message: "x" } })).fetch).kontakte.lesen("abc")).toBeNull();
+    const { fetch: f, aufrufe } = fake(() => json(200, kontakt(2)));
+    expect((await client(f).kontakte.lesen("abc"))?.name).toBe("Kunde 2");
+    expect(new URL(aufrufe[0]?.url ?? "").pathname).toBe("/api/v1/kontakte/abc");
+  });
+
+  it("anlegen sendet POST mit JSON, Token und isCustomer: true", async () => {
+    const angefragt: { methode?: string; koerper?: unknown; typ?: string | null; auth?: string | null } = {};
+    const f = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      angefragt.methode = init?.method;
+      angefragt.koerper = JSON.parse(String(init?.body));
+      const h = new Headers(init?.headers);
+      angefragt.typ = h.get("content-type");
+      angefragt.auth = h.get("authorization");
+      return json(201, kontakt(3));
+    }) as typeof fetch;
+    const neu = await client(f).kontakte.anlegen({ name: "Maria Huber", strasse: "Weg 1", plz: "83734", ort: "Hausham", email: "m@h.de" });
+    expect(neu.id).toContain("0103");
+    expect(angefragt).toMatchObject({ methode: "POST", typ: "application/json", auth: `Bearer ${TOKEN}` });
+    expect(angefragt.koerper).toEqual({ name: "Maria Huber", strasse: "Weg 1", plz: "83734", ort: "Hausham", email: "m@h.de", isCustomer: true });
+  });
+
+  it("anlegen: 422 wirft HabenApiError mit Hinweisen, Haben nicht erreichbar mit nicht_erreichbar", async () => {
+    const issues = [{ path: "plz", message: "Zu lang" }];
+    const f422 = fake(() => json(422, { error: { code: "validation_error", message: "Ungültig", issues } })).fetch;
+    expect(
+      await client(f422)
+        .kontakte.anlegen({ name: "A", strasse: "B", plz: "C", ort: "D" })
+        .catch((e: unknown) => e),
+    ).toMatchObject({ status: 422, issues });
+    const weg = fake(() => {
+      throw new TypeError("fetch failed");
+    }).fetch;
+    expect(
+      await client(weg)
+        .kontakte.anlegen({ name: "A", strasse: "B", plz: "C", ort: "D" })
+        .catch((e: unknown) => e),
+    ).toMatchObject({ code: "nicht_erreichbar" });
+  });
+});

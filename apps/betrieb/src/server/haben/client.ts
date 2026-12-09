@@ -9,6 +9,15 @@ export type HabenArtikel = Pick<
   "id" | "number" | "description" | "detail" | "unit" | "unitPrice" | "taxRate" | "priceIncludesTax" | "arbeitskosten"
 >;
 
+/** Kontakt, wie ihn Betrieb braucht; die Felder stammen aus dem Schema `Contact` in api.d.ts */
+export type HabenKontakt = Pick<
+  components["schemas"]["Contact"],
+  "id" | "kundennummer" | "name" | "strasse" | "plz" | "ort" | "email" | "telefon" | "archived" | "url"
+>;
+
+/** Felder für einen neuen Kunden; Haben legt ihn mit `isCustomer: true` an */
+export type HabenKontaktNeu = { name: string; strasse: string; plz: string; ort: string; email?: string; telefon?: string };
+
 export type PruefErgebnis = { ok: true } | { ok: false; grund: "nicht_erreichbar" | "token_ungueltig" | "rechte_fehlen" | "unbekannt"; meldung: string };
 
 export type HabenClient = {
@@ -18,6 +27,13 @@ export type HabenClient = {
     liste(): Promise<HabenArtikel[]>;
     /** `null`, wenn es den Artikel nicht gibt */
     lesen(id: string): Promise<HabenArtikel | null>;
+  };
+  kontakte: {
+    /** Sucht in Name, E-Mail und Kundennummer (ohne archivierte); höchstens 10 Treffer. Leere Suche: keine Treffer, ohne Aufruf */
+    suchen(q: string): Promise<HabenKontakt[]>;
+    /** `null`, wenn es den Kontakt nicht gibt */
+    lesen(id: string): Promise<HabenKontakt | null>;
+    anlegen(daten: HabenKontaktNeu): Promise<HabenKontakt>;
   };
 };
 
@@ -46,14 +62,23 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
   const ohneToken = (text: string): string => (opts.token === "" ? text : text.split(opts.token).join("***"));
 
   /** Antwort samt Textkörper; das Zeitlimit gilt, bis der Körper gelesen ist */
-  async function anfrage(pfad: string): Promise<{ status: number; ok: boolean; text: string }> {
+  async function anfrage(pfad: string, methode = "GET", koerper?: unknown): Promise<{ status: number; ok: boolean; text: string }> {
     const abbruch = new AbortController();
     const abgebrochen = new Promise<never>((_, abgelehnt) => abbruch.signal.addEventListener("abort", () => abgelehnt(new Error("abgebrochen"))));
     abgebrochen.catch(() => {});
     const timer = setTimeout(() => abbruch.abort(), zeitlimit);
     try {
       const antwort = await Promise.race([
-        holen(`${basis}${pfad}`, { headers: { authorization: `Bearer ${opts.token}`, accept: "application/json" }, signal: abbruch.signal }),
+        holen(`${basis}${pfad}`, {
+          method: methode,
+          headers: {
+            authorization: `Bearer ${opts.token}`,
+            accept: "application/json",
+            ...(koerper === undefined ? {} : { "content-type": "application/json" }),
+          },
+          ...(koerper === undefined ? {} : { body: JSON.stringify(koerper) }),
+          signal: abbruch.signal,
+        }),
         abgebrochen,
       ]);
       const text = await Promise.race([antwort.text(), abgebrochen]);
@@ -94,6 +119,13 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
     return parsen(antwort.status, antwort.text) as T;
   }
 
+  /** POST/PATCH mit JSON-Körper; Fehler wie beim Lesen */
+  async function senden<T>(methode: "POST" | "PATCH", pfad: string, koerper: unknown): Promise<T> {
+    const antwort = await anfrage(pfad, methode, koerper);
+    if (!antwort.ok) throw fehlerAus(antwort.status, antwort.text);
+    return parsen(antwort.status, antwort.text) as T;
+  }
+
   return {
     async pruefen() {
       try {
@@ -118,6 +150,20 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
       },
       async lesen(id) {
         return lesenJson<HabenArtikel>(`/artikel/${encodeURIComponent(id)}`, true);
+      },
+    },
+    kontakte: {
+      async suchen(q) {
+        const text = q.trim();
+        if (text === "") return [];
+        const seite = await lesenJson<components["schemas"]["ContactList"]>(`/kontakte?q=${encodeURIComponent(text.slice(0, 200))}&limit=10`);
+        return seite?.data ?? [];
+      },
+      async lesen(id) {
+        return lesenJson<HabenKontakt>(`/kontakte/${encodeURIComponent(id)}`, true);
+      },
+      async anlegen(daten) {
+        return senden<HabenKontakt>("POST", "/kontakte", { ...daten, isCustomer: true });
       },
     },
   };

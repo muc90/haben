@@ -82,3 +82,28 @@
   .tabs { gap: 0; }
   .tab { flex: 1 1 auto; justify-content: center; padding: 0 4px; font-size: 13px; }
 }
+
+/* Kunde und Einsatzort: zwei Karten nebeneinander (ab 900 px), am Handy untereinander mit Knöpfen über die ganze Breite */
+.kunde-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.kunde-suche { display: flex; align-items: flex-start; gap: 8px; }
+.kunde-suche .btn { margin-top: 22px; }
+.kunde-suche .feld { flex: 1 1 auto; min-width: 0; }
+.kunde-liste { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.kunde-treffer { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0; }
+.kunde-treffer + .kunde-treffer { border-top: 1px solid var(--line-soft); }
+.kunde-treffer-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.kunde-name { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.kunde-gewaehlt { flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; }
+.kunde-gewaehlt p { margin: 0; }
+.kunde-hinweise { white-space: pre-line; }
+.kunde-formular { display: flex; flex-direction: column; gap: 12px; }
+.kunde-plz-ort { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 480px) { .kunde-plz-ort { grid-template-columns: 7rem minmax(0, 1fr); } }
+@media (max-width: 899px) {
+  .kunde-raster { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .kunde-raster .actions .btn, .kunde-suche .btn, .kunde-treffer .btn { min-height: 44px; }
+  .kunde-raster .actions .btn { flex: 1 1 100%; }
+  .kunde-suche { flex-direction: column; align-items: stretch; }
+  .kunde-suche .btn { margin-top: 0; }
+  .kunde-treffer { flex-direction: column; align-items: stretch; }
+}
