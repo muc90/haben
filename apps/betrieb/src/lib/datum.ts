@@ -5,7 +5,7 @@ const datumFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2
 const datumZeitFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone });
 
 /** Kalendertag in Deutschland als „2026-12-08“ (wie germanDay in @haben/core) */
-const deutscherTag = (wert: Date) => tagFormat.format(wert);
+export const deutscherTag = (wert: Date) => tagFormat.format(wert);
 
 export const formatDatum = (wert: string | Date) => datumFormat.format(new Date(wert));
 export const formatDatumZeit = (wert: string | Date) => datumZeitFormat.format(new Date(wert));
