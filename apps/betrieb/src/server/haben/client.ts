@@ -69,6 +69,8 @@ export type HabenClient = {
     festschreiben(id: string): Promise<HabenAngebot>;
     /** PDF eines festgeschriebenen Angebots */
     pdf(id: string): Promise<Uint8Array>;
+    /** Fork-Endpunkt (nur Quelle „betrieb“): PDF eines Entwurfs, „ENTWURF“ statt Nummer; Haben speichert nichts */
+    vorschau(id: string): Promise<Uint8Array>;
   };
 };
 
@@ -236,6 +238,11 @@ type Werkzeug = {
 
 function angeboteNamensraum({ anfrage, parsen, fehlerAus, lesenJson, senden }: Werkzeug): HabenClient["angebote"] {
   const angebotPfad = (id: string) => `/angebote/${encodeURIComponent(id)}`;
+  const pdfLesen = async (pfad: string) => {
+    const antwort = await anfrage(pfad, "GET", undefined, true);
+    if (!antwort.ok || !antwort.bytes) throw fehlerAus(antwort.status, antwort.text);
+    return antwort.bytes;
+  };
   return {
     async anlegen(daten) {
       const antwort = await anfrage("/angebote", "POST", daten);
@@ -256,9 +263,10 @@ function angeboteNamensraum({ anfrage, parsen, fehlerAus, lesenJson, senden }: W
       return senden<HabenAngebot>("POST", `${angebotPfad(id)}/festschreiben`, {});
     },
     async pdf(id) {
-      const antwort = await anfrage(`${angebotPfad(id)}/pdf`, "GET", undefined, true);
-      if (!antwort.ok || !antwort.bytes) throw fehlerAus(antwort.status, antwort.text);
-      return antwort.bytes;
+      return pdfLesen(`${angebotPfad(id)}/pdf`);
+    },
+    async vorschau(id) {
+      return pdfLesen(`${angebotPfad(id)}/vorschau`);
     },
   };
 }

@@ -1655,6 +1655,108 @@
         }
       }
     },
+    "/angebote/{id}/vorschau": {
+      "get": {
+        "operationId": "getAngeboteIdVorschau",
+        "summary": "PDF eines Angebotsentwurfs (Tectovia)",
+        "description": "Wie „Entwurf als PDF“ in Haben: dieselbe Vorlage wie beim Festschreiben, mit „ENTWURF“ statt der Nummer. Vergibt keine Nummer und speichert nichts. Nur Entwürfe mit der externen Quelle „betrieb“.",
+        "tags": ["Angebote"],
+        "security": [
+          {
+            "token": ["angebote:entwuerfe"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Das PDF des Entwurfs",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "401": {
+            "description": "Kein gültiges Token, oder der Zugang ist in Haben ausgeschaltet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dem Token fehlt das Recht angebote:entwuerfe, oder das Angebot hat nicht die externe Quelle „betrieb“",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Das Angebot ist festgeschrieben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dem Entwurf fehlt der Kunde",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Mehr als 120 Anfragen je Minute und Token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler, Details im Server-Log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/angebote/{id}/antwort": {
       "post": {
         "operationId": "postAngeboteIdAntwort",

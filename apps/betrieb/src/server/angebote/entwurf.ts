@@ -58,6 +58,8 @@ async function felderFuerHaben(db: Db, angebotId: string) {
   const stand = await angebotStandVon(db, angebotId);
   if (!stand) throw new EingabeFehler("Das Angebot gibt es nicht");
   if (stand.kalkulationen.length === 0) throw new EingabeFehler("Kalkuliere zuerst mindestens eine Leistung.");
+  // Sonst ginge ein Entwurf ohne Leistung (nur Zusatzzeilen oder gar keine Position) nach Haben
+  if (stand.kalkulationen.every((k) => k.leer)) throw new EingabeFehler("Noch keine Position mit Menge.");
   const [o] = await db.select().from(objekt).where(eq(objekt.id, kopf.objektId));
   if (!o) throw new EingabeFehler("Wähle zuerst Kunde und Einsatzort.");
   const links = await db

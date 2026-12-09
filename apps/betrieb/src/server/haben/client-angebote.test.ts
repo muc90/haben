@@ -113,6 +113,21 @@ describe("angebote", () => {
     expect(await haengt.angebote.pdf(Q1).catch((e: unknown) => e)).toMatchObject({ status: 0, code: "nicht_erreichbar" });
   });
 
+  it("vorschau: PDF des Entwurfs vom Fork-Endpunkt, Fehler ohne Token", async () => {
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x00, 0xff]);
+    const { fetch: f, aufrufe } = fake(() => new Response(bytes, { status: 200, headers: { "content-type": "application/pdf" } }));
+    expect([...(await client(f).angebote.vorschau(Q1))]).toEqual([...bytes]);
+    expect(aufrufe[0]?.url).toBe(`http://haben.test/api/v1/angebote/${Q1}/vorschau`);
+    expect(aufrufe[0]?.methode).toBe("GET");
+    expect(aufrufe[0]?.headers.get("accept")).toBe("application/pdf");
+    const c409 = client(fake(() => json(409, { error: { code: "conflict", message: `Festgeschrieben ${TOKEN}` } })).fetch);
+    const fehler = (await c409.angebote.vorschau(Q1).catch((e: unknown) => e)) as HabenApiError;
+    expect(fehler).toMatchObject({ status: 409 });
+    expect(fehler.message).not.toContain(TOKEN);
+    const haengt = client(fake(() => new Response(new ReadableStream({ start() {} }), { status: 200 })).fetch, 50);
+    expect(await haengt.angebote.vorschau(Q1).catch((e: unknown) => e)).toMatchObject({ status: 0, code: "nicht_erreichbar" });
+  });
+
   it("IDs werden im Pfad kodiert", async () => {
     const { fetch: f, aufrufe } = fake(() => json(404, { error: { code: "not_found", message: "x" } }));
     await client(f).angebote.lesen("a/b?c");

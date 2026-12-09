@@ -122,6 +122,7 @@ function fakeHaben(): Fake {
         f.aufrufe.push({ art: "pdf", id });
         return new Uint8Array([37, 80, 68, 70]);
       },
+      vorschau: async () => new Uint8Array([37, 80, 68, 70]),
     },
   };
   return f;

@@ -86,6 +86,7 @@ function fakeHaben(): Fake {
       loeschen: async () => {},
       festschreiben: async (id) => angebot(id),
       pdf: async () => new Uint8Array(),
+      vorschau: async () => new Uint8Array(),
     },
   };
   return f;
@@ -227,6 +228,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
     await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("Kalkuliere zuerst mindestens eine Leistung.");
     await eigentuemer`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
     await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("festgeschrieben");
+    expect(haben.aufrufe).toHaveLength(0);
+  });
+
+  it("alle Leistungen leer: Meldung statt eines Entwurfs ohne Positionen, kein Aufruf an Haben", async () => {
+    await eigentuemer`update innen.angebot_position set menge_zehntel = 0`;
+    await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("Noch keine Position mit Menge.");
     expect(haben.aufrufe).toHaveLength(0);
   });
 

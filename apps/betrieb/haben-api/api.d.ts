@@ -159,6 +159,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/angebote/{id}/vorschau": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * PDF eines Angebotsentwurfs (Tectovia)
+     * @description Wie „Entwurf als PDF“ in Haben: dieselbe Vorlage wie beim Festschreiben, mit „ENTWURF“ statt der Nummer. Vergibt keine Nummer und speichert nichts. Nur Entwürfe mit der externen Quelle „betrieb“.
+     */
+    get: operations["getAngeboteIdVorschau"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/angebote/{id}/antwort": {
     parameters: {
       query?: never;
@@ -4117,6 +4137,91 @@ export interface operations {
         };
       };
       /** @description Nicht bereit (Hinweise wie im Editor in issues); der Entwurf bleibt unverändert */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Mehr als 120 Anfragen je Minute und Token */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Interner Fehler, Details im Server-Log */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  getAngeboteIdVorschau: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Das PDF des Entwurfs */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
+        };
+      };
+      /** @description Kein gültiges Token, oder der Zugang ist in Haben ausgeschaltet */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Dem Token fehlt das Recht angebote:entwuerfe, oder das Angebot hat nicht die externe Quelle „betrieb“ */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Nicht gefunden */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Das Angebot ist festgeschrieben */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Dem Entwurf fehlt der Kunde */
       422: {
         headers: {
           [name: string]: unknown;
