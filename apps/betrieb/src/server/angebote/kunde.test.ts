@@ -137,6 +137,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kunde und Objekt", () => {
     expect((await zeile())?.haben_kontakt_id).toBe(ANDERER);
   });
 
+  it("Vormerken überschreibt keinen Kunden, der während des Wartens auf die Sperre gewählt wurde", async () => {
+    let vormerken: Promise<void> | null = null;
+    await eigentuemer.begin(async (t) => {
+      await t`select id from innen.angebot where id = ${angebotId} for update`;
+      vormerken = k.kundeVormerken(db, ANFRAGE, K1);
+      // Vormerken hat den Entwurf ohne Kunden gefunden und wartet jetzt auf die Sperre
+      await new Promise((r) => setTimeout(r, 300));
+      await t`update innen.angebot set haben_kontakt_id = ${ANDERER} where id = ${angebotId}`;
+    });
+    await vormerken;
+    expect(await anfrageKontakt()).toBe(K1);
+    expect((await zeile())?.haben_kontakt_id).toBe(ANDERER);
+  });
+
   it("Neuer Entwurf übernimmt den vorgemerkten Kunden", async () => {
     await eigentuemer`delete from innen.angebot where id = ${angebotId}`;
     await k.kundeVormerken(db, ANFRAGE, K1);

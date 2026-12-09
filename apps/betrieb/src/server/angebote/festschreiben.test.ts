@@ -363,7 +363,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     expect(n?.objekt_id).toBe(alt?.objekt_id);
     expect(n?.anfahrt_regel).toEqual(alt?.anfahrt_regel);
     const k = (id: string) =>
-      eigentuemer`select leistung_id, eingabe, regeln, ergebnis, endpreis_cent, ueberschrieben_cent, ueberschrieben_von_cent, ueberschrieben_am from innen.kalkulation where angebot_id = ${id}`;
+      eigentuemer`select leistung_id, eingabe, regeln, endpreis_cent, ueberschrieben_cent, ueberschrieben_von_cent, ueberschrieben_am from innen.kalkulation where angebot_id = ${id}`;
     expect(await k(neu.angebotId)).toEqual(await k(angebotId));
     expect((await k(neu.angebotId))[0]?.ueberschrieben_cent).toBe(4321);
     const z = (id: string) =>
@@ -375,6 +375,40 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     await expect(kalk.angebotKmSetzen(db, angebotId, 20)).rejects.toThrow("festgeschrieben");
     // Die Anfrage zeigt den neuen Entwurf
     expect((await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId).toBe(neu.angebotId);
+  });
+
+  it("Neues Angebot daraus: jede Position hat ihr Ergebnis unter der neuen ID, Beträge wie vorher, Preise nicht neu gerechnet", async () => {
+    const [p1] =
+      await eigentuemer`select p.id from innen.angebot_position p join innen.angebot_bereich b on b.id = p.bereich_id where b.angebot_id = ${angebotId}`;
+    const kopie = await pos.positionKopieren(db, String(p1?.id));
+    await pos.positionAendern(db, kopie.id, { mengeZehntel: 30 });
+    await f.festschreiben(db, angebotId);
+    // Preis nach dem Festschreiben ändern: die Kopie behält den Schnappschuss
+    await eigentuemer`update innen.leistung set grundpreis_cent = 9999 where schluessel = 'wintergarten'`;
+    const neu = await f.neuesAngebotDaraus(db, angebotId);
+    type Erg = { positionen: { positionId: string; betragCent: number }[] };
+    const lesen = async (id: string) => {
+      const ps =
+        await eigentuemer`select p.id from innen.angebot_position p join innen.angebot_bereich b on b.id = p.bereich_id where b.angebot_id = ${id} order by b.reihenfolge, p.reihenfolge`;
+      const kalks = await eigentuemer`select ergebnis, endpreis_cent from innen.kalkulation where angebot_id = ${id} order by leistung_id`;
+      return { ps, erg: kalks.flatMap((k) => (k.ergebnis as Erg).positionen), endpreise: kalks.map((k) => k.endpreis_cent) };
+    };
+    const a = await lesen(angebotId);
+    const n = await lesen(neu.angebotId);
+    expect(n.ps.length).toBe(2);
+    expect(n.ps.length).toBe(a.ps.length);
+    expect(n.erg.length).toBe(n.ps.length);
+    n.ps.forEach((p, i) => {
+      const altId = a.ps[i]?.id;
+      expect(p.id).not.toBe(altId);
+      const e = n.erg.find((x) => x.positionId === p.id);
+      expect(e).toBeDefined();
+      expect(e?.betragCent).toBe(a.erg.find((x) => x.positionId === altId)?.betragCent);
+    });
+    expect(new Set(n.erg.map((x) => x.betragCent)).size).toBe(2);
+    expect(n.endpreise).toEqual(a.endpreise);
+    // Das alte Angebot behält seine eigenen IDs
+    expect(a.erg.every((x) => a.ps.some((p) => p.id === x.positionId))).toBe(true);
   });
 
   it("Neues Angebot daraus: nur aus festgeschrieben, nicht zweimal", async () => {

@@ -14,10 +14,12 @@ Aus dem Protokoll der Umsetzung (Stand Abschluss Rechner-Umbau). Die Spec `2026-
 - Handy-Grenze der Anfrage-Seite ist 860 px (nicht 900 px), passend zu den übrigen Seiten (Task 9).
 - Das PDF der Seite „Angebot in Haben“ liegt unter den Summen und wird nur am Desktop eingebettet (am Handy kein `iframe`). Es nutzt Habens eigenes `quoteDraftPdf` (neuer Fork-Pfad `GET /angebote/{id}/vorschau`, in `FORK-AENDERUNGEN.md` eingetragen), also kein eigener PDF-Bau in Betrieb (Task 8).
 - Die Rolle `kunde` hat auf `kunde.anfrage` ein INSERT nur auf Spalten (Migration 0019, neue Spalte `haben_kontakt_id`). Kundenteil und Migration müssen gemeinsam ausgerollt werden; `anfrage-eingang.ts` schreibt über eine schmale Tabellendefinition (Task 9).
-- Einsatzort ist eine Zeile („wie Rechnungsadresse“ oder eigene Adresse); ohne gewählten Einsatzort legt „Weiter zum Angebot“ ihn mit der Rechnungsanschrift an (Task 9).
+- Einsatzort ist eine Zeile („wie Rechnungsadresse“ oder eigene Adresse); ohne gewählten Einsatzort legt „Weiter zum Angebot“ ihn mit der Rechnungsanschrift an (Task 9). „Wie Rechnungsadresse“ gilt nur mit dem Kontakt aus Haben; ist Haben nicht erreichbar, ist der Einsatzort festzulegen (Abschluss-Review).
+- „Neues Angebot daraus“ übernimmt das gespeicherte Ergebnis (nicht neu gerechnet) und schreibt darin die IDs der kopierten Positionen um (Abschluss-Review).
+- Ein Baustein einer Pauschal-Leistung bleibt bei erneutem Klick bei einer Pauschale (Abschluss-Review).
 
 ## Aufgaben für den Inhaber
-- Unter Einstellungen › Höhe die Höhen je Ebene und deren Zuschläge setzen; ohne sie rechnet der Rechner keine Höhenzuschläge.
+- Unter Einstellungen › Höhe die Höhenzuschläge je Ebene prüfen und anpassen. Migration 0017 hat Startwerte eingetragen; der Rechner rechnet mit ihnen, bis du sie änderst.
 - In den Einstellungen für jede Leistung Grundpreis und Mindestpreis setzen. Ohne Grundpreis rechnet der Rechner 0 €.
 - Jeder Leistung einen Haben-Artikel zuordnen, bevor Betrieb echt benutzt wird. Ohne Artikel fehlen Text und Steuersatz im Angebot, und der Entwurf in Haben kann nicht angelegt werden.
 - Die Favoriten der Bausteine in den Einstellungen prüfen.
@@ -28,8 +30,7 @@ Aus dem Protokoll der Umsetzung (Stand Abschluss Rechner-Umbau). Die Spec `2026-
 Gruppiert aus den Prüfungen der Tasks. Reine Kleinigkeiten stehen nicht hier.
 
 ### Datenfehler und Rennen (zuerst ansehen)
-- Fällt Haben bei „Weiter zum Angebot“ aus, kann ein falscher Einsatzort „wie Rechnungsadresse“ gespeichert werden.
-- `kundeVormerken` hat ein Rennen vor der Sperre; „Neu anlegen“ für den gewählten Kunden ist nicht atomar.
+- „Neu anlegen“ für den gewählten Kunden ist nicht atomar.
 - Favoriten: Reihenfolge `max+1` ist nicht nebenläufigkeitsfest; die Höhenkarte speichert Felder einzeln.
 - „Höhe von Hand“ für einen ganzen Bereich ist nicht atomar.
 - „Weiter“ navigiert auch bei einem Speicherfehler (`fertig()` ohne Ergebnis); `fertig()` wiederholt die Kilometer nicht bei `km = null`.
@@ -54,5 +55,5 @@ Gruppiert aus den Prüfungen der Tasks. Reine Kleinigkeiten stehen nicht hier.
 - Das Handy lädt das `iframe` evtl. trotzdem (lazy) wegen `display:none`; zwei Haben-Aufrufe je Vorschau; der 403-Text ist knapp. Das PDF liegt unter den Summen, nicht neben „Festschreiben“.
 - `AnfrageFormular` löscht Eingaben beim Kundenwechsel; die PLZ-Regex ist grob.
 - Barrierefreiheit: `h2` in `label` (Notiz), Foto-Link ohne Überschrift, `aside`-Label, `display: contents`; `KundeHinweis` mit `role=status` um den Knopf, „lösen“ ohne Kontext, Fehlertext; Fokus der `ActionBar` nur für `button`.
-- Reihenfolge am Handy; `KundeAusHaben` hat etwa 88 Zeilen; `einsatzAdresse` ist ungenutzt.
+- Reihenfolge am Handy; `KundeAusHaben` hat etwa 88 Zeilen.
 - `minutenGesamt` filtert „leer“ nur implizit (`rechnen` liefert 0).

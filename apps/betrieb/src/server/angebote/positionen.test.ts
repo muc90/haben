@@ -26,6 +26,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     await expect((await p()).bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "gibtsnicht" })).rejects.toThrow("Die Art");
   });
 
+  it("bausteinEinfuegen bei einer Pauschale: ein zweiter Klick lässt die Menge bei einer Pauschale", async () => {
+    await u.sql`update innen.leistung set eingabe_einheit = 'pauschale' where schluessel = 'solar'`;
+    try {
+      const { bausteinEinfuegen } = await p();
+      const a = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+      const c = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+      expect(c.positionId).toBe(a.positionId);
+      const pos = await positionenVon(u);
+      expect(pos.map((x) => [x.leistung, x.menge_zehntel])).toEqual([["solar", 10]]);
+    } finally {
+      await u.sql`update innen.leistung set eingabe_einheit = 'modul' where schluessel = 'solar'`;
+    }
+  });
+
   it("Review Focus 4: zwei gleichzeitige Klicks auf denselben Baustein ergeben eine Position mit Menge 2", async () => {
     const { bausteinEinfuegen, positionAendern } = await p();
     const [a, c] = await Promise.all([

@@ -94,12 +94,9 @@ function NameFeld(props: { name: string; onFertig: (neu: string | null) => void 
   );
 }
 
-/** Kopf des Bereichs: Zuklappen, Name (Klick = Ziel, nur die Marke „Ziel“), Anzahl, Höhe und Bereichszuschläge als Marken, Summe, ⋯ */
-function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }) {
+/** Marken im Kopf: Höhe, Bereichszuschläge (mit ×) und bei scharfer Marke der Knopf „+ … für ganzes EG“ */
+function KopfMarken(p: BereichProps) {
   const { b, a } = p;
-  const [umbenennen, setUmbenennen] = useState(false);
-  const summe = p.positionen.reduce((s, x) => s + (p.ergebnisse.get(x.id)?.betragCent ?? 0), 0);
-  const anzahl = p.positionen.length === 1 ? "1 Position" : `${p.positionen.length} Positionen`;
   const hoehe = hoeheText(b, p.hoehen);
   const scharf = p.nurLesen ? null : p.zh.scharf;
   // Scharfe Marke: Knopf „+ … für ganzes EG“ (gedrückt, wenn der Bereich sie schon hat); „Höhe von Hand“ nicht, wo die Höhe schon gilt
@@ -110,6 +107,45 @@ function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }
           text: `${scharf.name} für ganzes ${bereichKurz(b)}`,
         }
       : null;
+  return (
+    <span className="rk-kopf-marken">
+      {hoehe ? (
+        <span className="rk-marke rk-marke-hoehe" title={`${hoehe}, aus den Einstellungen${b.art === "geschoss" ? ", Ebene im ⋯-Menü" : ""}`}>
+          <span className="rk-marke-text">{hoehe}</span>
+        </span>
+      ) : null}
+      {b.zuschlaege
+        .filter((z) => !(scharf?.ref?.gruppe === z.gruppe && scharf.ref.name === z.name))
+        .map((z) => {
+          const wert = p.zh.marken.find((m) => m.ref?.gruppe === z.gruppe && m.ref.name === z.name)?.wert;
+          const text = wert && wert !== "je Leistung" ? `${z.name} ${wert}` : z.name;
+          return (
+            <span key={z.gruppe} className="rk-marke" title={`${text} fürs ganze ${b.name}`}>
+              <span className="rk-marke-text">{text}</span>
+              {p.nurLesen ? null : (
+                <button type="button" aria-label={`${z.name} vom Bereich ${b.name} entfernen`} onClick={() => a.bereichZuschlagWeg(b, z)}>
+                  <Icon name="close" size={12} />
+                </button>
+              )}
+            </span>
+          );
+        })}
+      {anh ? (
+        <button type="button" className="rk-anh" data-k={`banh-${b.id}`} aria-pressed={anh.da} onClick={() => p.zh.anBereich(b, `banh-${b.id}`)}>
+          {anh.da ? <Icon name="check" size={12} /> : "+ "}
+          {anh.text}
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+/** Kopf des Bereichs: Zuklappen, Name (Klick = Ziel, nur die Marke „Ziel“), Anzahl, Höhe und Bereichszuschläge als Marken, Summe, ⋯ */
+function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }) {
+  const { b, a } = p;
+  const [umbenennen, setUmbenennen] = useState(false);
+  const summe = p.positionen.reduce((s, x) => s + (p.ergebnisse.get(x.id)?.betragCent ?? 0), 0);
+  const anzahl = p.positionen.length === 1 ? "1 Position" : `${p.positionen.length} Positionen`;
   return (
     <div
       className={p.z.markiert === `b:${b.id}` ? "rk-kopf drop-hier" : "rk-kopf"}
@@ -157,35 +193,7 @@ function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }
           </button>
         </h3>
       )}
-      <span className="rk-kopf-marken">
-        {hoehe ? (
-          <span className="rk-marke rk-marke-hoehe" title={`${hoehe}, aus den Einstellungen${b.art === "geschoss" ? ", Ebene im ⋯-Menü" : ""}`}>
-            <span className="rk-marke-text">{hoehe}</span>
-          </span>
-        ) : null}
-        {b.zuschlaege
-          .filter((z) => !(scharf?.ref?.gruppe === z.gruppe && scharf.ref.name === z.name))
-          .map((z) => {
-            const wert = p.zh.marken.find((m) => m.ref?.gruppe === z.gruppe && m.ref.name === z.name)?.wert;
-            const text = wert && wert !== "je Leistung" ? `${z.name} ${wert}` : z.name;
-            return (
-              <span key={z.gruppe} className="rk-marke" title={`${text} fürs ganze ${b.name}`}>
-                <span className="rk-marke-text">{text}</span>
-                {p.nurLesen ? null : (
-                  <button type="button" aria-label={`${z.name} vom Bereich ${b.name} entfernen`} onClick={() => a.bereichZuschlagWeg(b, z)}>
-                    <Icon name="close" size={12} />
-                  </button>
-                )}
-              </span>
-            );
-          })}
-        {anh ? (
-          <button type="button" className="rk-anh" data-k={`banh-${b.id}`} aria-pressed={anh.da} onClick={() => p.zh.anBereich(b, `banh-${b.id}`)}>
-            {anh.da ? <Icon name="check" size={12} /> : "+ "}
-            {anh.text}
-          </button>
-        ) : null}
-      </span>
+      <KopfMarken {...p} />
       <div className="rk-kopf-rechts">
         <span className="rk-kopf-summe num">{euroText(summe)}</span>
         {p.nurLesen ? null : (

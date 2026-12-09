@@ -6,7 +6,7 @@ import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { useAktion } from "../../../lib/use-aktion.ts";
 import { anfrageDetailFn } from "../../../server/functions/anfragen.ts";
 import { kundeSeiteFn, objektAnlegenFn } from "../../../server/functions/angebote.ts";
-import { objektHinweise, rechnungsAnschrift } from "../../../lib/objekt-adresse.ts";
+import { einsatzortStand, objektHinweise } from "../../../lib/objekt-adresse.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,12 +42,15 @@ function KundeSeite() {
   const router = useRouter();
   const navigate = useNavigate();
   const { busy, meldung, run } = useAktion();
-  const rechnung = rechnungsAnschrift(seite?.kontakt ?? null, anfrage);
-  const kannWeiter = !!seite?.angebot.habenKontaktId && (!!seite.angebot.objektId || rechnung.vollstaendig);
-  // Ohne gewählten Einsatzort gilt die Rechnungsanschrift: Er wird jetzt angelegt (derselbe Ort entsteht nicht doppelt)
+  const rechnung = seite
+    ? einsatzortStand({ habenKontaktId: seite.angebot.habenKontaktId, objekt: seite.objekt, kontakt: seite.kontakt, habenFehler: seite.habenFehler }, anfrage)
+    : null;
+  const kannWeiter = !!rechnung?.kannWeiter;
+  // Ohne gewählten Einsatzort gilt die Rechnungsanschrift aus Haben: Er wird jetzt angelegt (derselbe Ort entsteht nicht doppelt)
   const weiter = () =>
     void run(async () => {
-      if (seite && !seite.angebot.objektId && seite.angebot.status === "entwurf") {
+      if (seite && rechnung && !seite.angebot.objektId && seite.angebot.status === "entwurf") {
+        if (!rechnung.wieRechnung) return;
         const daten = { strasse: rechnung.strasse, plz: rechnung.plz, ort: rechnung.ort, hinweise: objektHinweise(anfrage.hinweise) };
         await objektAnlegenFn({ data: { angebotId: seite.angebot.id, daten } });
       }

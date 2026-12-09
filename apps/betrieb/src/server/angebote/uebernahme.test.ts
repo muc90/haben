@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Eingabe, rechnen } from "../../lib/kalkulation.ts";
+import type { Eingabe, Ergebnis } from "../../lib/kalkulation.ts";
 import { kalkulation } from "../db/schema.ts";
 import { regelnLaden } from "./regeln.ts";
 import { ANFRAGE, endpreise, positionenVon, rechnerTestumgebung } from "./rechner-testumgebung.ts";
@@ -12,10 +12,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
   const bereiche = (angebotId = u.angebotId) =>
     u.sql`select id, art, name, ebene, reihenfolge from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge`;
 
+  /** Ergebnis im alten Format (Phase 4), wie es der alte Rechenkern gespeichert hat */
+  const altesErgebnis = (schritte: Ergebnis["schritte"], grundCent: number, umfangText: string): Ergebnis => {
+    const endpreisCent = schritte.reduce((s, x) => s + x.betragCent, 0);
+    return {
+      schritte,
+      grundCent,
+      zuschlaegeCent: endpreisCent - grundCent,
+      vorMindestCent: endpreisCent,
+      endpreisCent,
+      mindestGegriffen: false,
+      minuten: 0,
+      umfangText,
+      fehler: [],
+    };
+  };
+
   /** Kalkulation im alten Format (Phase 4): Eingabe, Schnappschuss der Regeln und Ergebnis des alten Rechenkerns */
-  async function alteKalkulation(leistungId: string, eingabe: Eingabe, ueberschriebenCent: number | null = null) {
+  async function alteKalkulation(leistungId: string, eingabe: Eingabe, ergebnis: Ergebnis, ueberschriebenCent: number | null = null) {
     const regeln = await regelnLaden(u.db, leistungId);
-    const ergebnis = rechnen(regeln, eingabe);
     await u.db.insert(kalkulation).values({
       angebotId: u.angebotId,
       leistungId,
@@ -37,11 +52,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
       await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.fenster}, 'erschwernis', 'Zugang schwierig', 'cent_je_einheit', 100) returning id`;
     const [h] =
       await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.fenster}, 'hoehe', 'Leiter', 'prozent', 1000) returning id`;
-    await alteKalkulation(u.fenster, {
-      mengen: { normal: 60, tuer: 20 },
-      zuschlaege: [{ id: v?.id }, { id: e?.id, mengeZehntel: 20 }, { id: h?.id, typ: "tuer" }],
-    });
-    await alteKalkulation(u.solar, { mengen: { menge: 180 }, zuschlaege: [] }, 8000);
+    await alteKalkulation(
+      u.fenster,
+      { mengen: { normal: 60, tuer: 20 }, zuschlaege: [{ id: v?.id }, { id: e?.id, mengeZehntel: 20 }, { id: h?.id, typ: "tuer" }] },
+      altesErgebnis(
+        [
+          { text: "6 × Fenster normal à 8,00 €", betragCent: 4800 },
+          { text: "2 × Balkon- oder Terrassentür à 12,00 €", betragCent: 2400 },
+          { text: "Starke Verschmutzung: +15 %", betragCent: 1080 },
+          { text: "Zugang schwierig: 2 von 8 à 1,00 €", betragCent: 200 },
+          { text: "Leiter: +10 % auf 2 × Balkon- oder Terrassentür", betragCent: 240 },
+        ],
+        7200,
+        "6 × Fenster normal, 2 × Balkon- oder Terrassentür",
+      ),
+    );
+    await alteKalkulation(
+      u.solar,
+      { mengen: { menge: 180 }, zuschlaege: [] },
+      altesErgebnis([{ text: "18 Module à 5,00 €", betragCent: 9000 }], 9000, "ca. 18 Module"),
+      8000,
+    );
   }
 
   it("neuer Entwurf: Erdgeschoss mit allen Angaben des Kunden, dazu Dach, Außenflächen und Wintergarten, wenn angefragt", async () => {

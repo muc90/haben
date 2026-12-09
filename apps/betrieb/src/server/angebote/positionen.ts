@@ -58,7 +58,7 @@ async function platzNach(tx: Tx, bereichId: string, stelle: number): Promise<voi
     .where(and(eq(angebotPosition.bereichId, bereichId), gt(angebotPosition.reihenfolge, stelle)));
 }
 
-/** Klick oder Ziehen eines Bausteins: dieselbe Leistung und Art im Bereich → Menge + 1, sonst neue Position mit Menge 1 */
+/** Klick oder Ziehen eines Bausteins: dieselbe Leistung und Art im Bereich → Menge + 1 (Pauschale bleibt 1), sonst neue Position mit Menge 1 */
 export async function bausteinEinfuegen(
   db: Db,
   angebotId: string,
@@ -70,7 +70,10 @@ export async function bausteinEinfuegen(
   const b = pruefe(bausteinEingabe, baustein);
   return imEntwurf(db, angebotId, async (tx) => {
     await bereichLesen(tx, bereichId, angebotId);
-    const [l] = await tx.select({ id: leistung.id, aktiv: leistung.aktiv }).from(leistung).where(eq(leistung.schluessel, b.leistung));
+    const [l] = await tx
+      .select({ id: leistung.id, aktiv: leistung.aktiv, einheit: leistung.eingabeEinheit })
+      .from(leistung)
+      .where(eq(leistung.schluessel, b.leistung));
     if (!l?.aktiv) throw new EingabeFehler("Die Leistung gibt es nicht oder sie ist abgeschaltet");
     await artPruefen(tx, l.id, b.art);
     // Unter der Sperre des Entwurfs: ein zweiter gleichzeitiger Klick sieht die Position des ersten
@@ -81,11 +84,10 @@ export async function bausteinEinfuegen(
       .orderBy(asc(angebotPosition.reihenfolge))
       .limit(1);
     if (da) {
-      if (da.mengeZehntel + 10 > MAX_ZEHNTEL) throw new EingabeFehler("Die Menge ist zu groß");
-      await tx
-        .update(angebotPosition)
-        .set({ mengeZehntel: da.mengeZehntel + 10 })
-        .where(eq(angebotPosition.id, da.id));
+      // Eine Pauschale gibt es nur einmal: der Klick lässt (oder setzt) die Menge auf eine Pauschale
+      const menge = l.einheit === "pauschale" ? 10 : da.mengeZehntel + 10;
+      if (menge > MAX_ZEHNTEL) throw new EingabeFehler("Die Menge ist zu groß");
+      await tx.update(angebotPosition).set({ mengeZehntel: menge }).where(eq(angebotPosition.id, da.id));
       return { wert: { positionId: da.id }, leistungen: [l.id] };
     }
     const [neu] = await tx

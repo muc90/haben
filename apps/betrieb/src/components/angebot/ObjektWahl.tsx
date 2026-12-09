@@ -2,10 +2,9 @@ import { useState } from "react";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import type { KundeSeite } from "../../server/angebote/kunde.ts";
 import { objektAnlegenFn, objektWaehlenFn } from "../../server/functions/angebote.ts";
-import { gleicheAnschrift, objektHinweise, rechnungsAnschrift } from "../../lib/objekt-adresse.ts";
+import { einsatzortStand, gleicheAnschrift, objektHinweise, objektKurz as kurz } from "../../lib/objekt-adresse.ts";
 import { Field } from "../Field.tsx";
 
-type Objekt = KundeSeite["objekte"][number];
 type Props = {
   anfrage: AnfrageDetail;
   seite: KundeSeite;
@@ -14,8 +13,6 @@ type Props = {
   run: (arbeit: () => Promise<unknown>) => Promise<boolean>;
   onGeaendert: () => Promise<unknown>;
 };
-
-const kurz = (o: Objekt) => [o.bezeichnung, `${o.strasse}, ${o.plz} ${o.ort}`].filter(Boolean).join(" · ");
 
 /** Eigener Einsatzort: Felder mit der Anschrift des Kunden vorbelegt, Hinweise aus der Anfrage */
 function NeuFormular(props: {
@@ -71,15 +68,19 @@ function NeuFormular(props: {
 
 /**
  * Zeile „Einsatzort: wie Rechnungsadresse · ändern“ (Spec 8), erst wenn der Kunde gewählt ist. Ohne gewählten Einsatzort gilt die
- * Rechnungsanschrift; „Weiter zum Angebot“ legt ihn dann an. „ändern“ klappt die Einsatzorte des Kunden und „Neu anlegen“ auf.
+ * Rechnungsanschrift aus Haben; „Weiter zum Angebot“ legt ihn dann an. Ohne Haben-Kontakt ist er festzulegen. „ändern“ klappt die Einsatzorte des Kunden und „Neu anlegen“ auf.
  */
 export function ObjektWahl(props: Props) {
   const { seite, anfrage, run, onGeaendert } = props;
   const [offen, setOffen] = useState(false);
   if (!seite.angebot.habenKontaktId) return null;
-  const rechnung = rechnungsAnschrift(seite.kontakt, anfrage);
   const o = seite.objekt;
-  const text = o ? (gleicheAnschrift(o, rechnung) ? "wie Rechnungsadresse" : kurz(o)) : rechnung.vollstaendig ? "wie Rechnungsadresse" : null;
+  // „wie Rechnungsadresse“ nur mit dem Kontakt aus Haben; ist Haben nicht erreichbar, ist der Einsatzort festzulegen
+  const rechnung = einsatzortStand(
+    { habenKontaktId: seite.angebot.habenKontaktId, objekt: o, kontakt: seite.kontakt, habenFehler: seite.habenFehler },
+    anfrage,
+  );
+  const text = rechnung.text;
   const fertig = async (arbeit: () => Promise<unknown>) => {
     await arbeit();
     setOffen(false);
@@ -101,7 +102,7 @@ export function ObjektWahl(props: Props) {
   return (
     <section className="dlg-zeile" aria-labelledby="objekt-titel">
       <p>
-        <b id="objekt-titel">Einsatzort:</b> {text ?? <span className="muted">Die Anschrift des Kunden ist unvollständig, bitte festlegen</span>}
+        <b id="objekt-titel">Einsatzort:</b> {text ?? <span className="muted">{rechnung.leerText}</span>}
         {text !== null && !props.nurLesen ? (
           <>
             {" · "}
@@ -114,7 +115,7 @@ export function ObjektWahl(props: Props) {
       {o?.hinweise ? <p className="small muted kunde-hinweise">{o.hinweise}</p> : null}
       {aufgeklappt ? (
         <div className="dlg-aufgeklappt">
-          {o && rechnung.vollstaendig && !gleicheAnschrift(o, rechnung) ? (
+          {o && rechnung.wieRechnung && !gleicheAnschrift(o, rechnung) ? (
             <div className="actions">
               <button type="button" className="btn btn-sm" disabled={props.busy} onClick={wieRechnung}>
                 Wie Rechnungsadresse

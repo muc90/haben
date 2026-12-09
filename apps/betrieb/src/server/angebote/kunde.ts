@@ -199,6 +199,9 @@ export async function kundeVormerken(db: Db, anfrageId: string, habenKontaktId: 
       .where(and(eq(angebot.anfrageId, a.id), eq(angebot.status, "entwurf"), isNull(angebot.habenKontaktId)));
     if (!entwurf) return;
     await entwurfSperren(tx, entwurf.id);
+    // Unter der Sperre nochmal: wer zuerst einen Kunden gewählt hat, behält ihn
+    const [jetzt] = await tx.select({ kontakt: angebot.habenKontaktId }).from(angebot).where(eq(angebot.id, entwurf.id));
+    if (jetzt?.kontakt) return;
     await kontaktSetzen(tx, entwurf.id, kontaktId);
   });
 }
