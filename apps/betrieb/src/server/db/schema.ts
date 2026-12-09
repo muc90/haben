@@ -15,10 +15,10 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-export * from "./schema-rechner.ts"; // Tabellen des Rechners (schema.ts ist voll)
+export * from "./schema-rechner.ts"; // Tabellen des Rechners und der Plantafel (schema.ts ist voll)
+export * from "./schema-plan.ts";
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
-
 /** Beide Teile (Rollen betrieb_innen und betrieb_kunde) */
 export const kunde = pgSchema("kunde");
 

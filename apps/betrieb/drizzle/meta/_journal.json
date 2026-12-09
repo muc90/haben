@@ -141,6 +141,13 @@
       "when": 1796836451575,
       "tag": "0019_anfrage_haben_kontakt",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796851060727,
+      "tag": "0020_plantafel",
+      "breakpoints": true
     }
   ]
 }
