@@ -4,7 +4,7 @@ import { z } from "zod";
 import { type AngabeEinheit, schritteFuer } from "../../lib/foto-schritte.ts";
 import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angabe, foto, link, mailVersand } from "../db/schema.ts";
+import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type LinkStand, linkStandAus } from "./eingang.ts";
 
@@ -57,6 +57,8 @@ export type AnfrageDetail = {
   link: LinkDetail | null;
   /** Die letzten Foto-Link-Mails (art = foto_link) */
   mails: MailZeile[];
+  /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
+  angebot: { status: string } | null;
 };
 
 /**
@@ -67,7 +69,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
   if (!UUID.test(id)) return null;
   const [a] = await db.select().from(anfrage).where(eq(anfrage.id, id));
   if (!a) return null;
-  const [angaben, fotos, [l], mails] = await Promise.all([
+  const [angaben, fotos, [l], mails, [ang]] = await Promise.all([
     db.select().from(angabe).where(eq(angabe.anfrageId, id)),
     db
       .select({ id: foto.id, schritt: foto.schritt, quelle: foto.quelle, breite: foto.breite, hoehe: foto.hoehe })
@@ -85,6 +87,12 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
       .where(and(eq(mailVersand.anfrageId, id), eq(mailVersand.art, "foto_link")))
       .orderBy(desc(mailVersand.erstelltAm))
       .limit(LETZTE_MAILS),
+    db
+      .select({ status: angebot.status })
+      .from(angebot)
+      .where(eq(angebot.anfrageId, id))
+      .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
+      .limit(1),
   ]);
 
   const leistungen = a.leistungen as LeistungSchluessel[];
@@ -143,6 +151,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
         }
       : null,
     mails,
+    angebot: ang ?? null,
   };
 }
 

@@ -147,10 +147,11 @@ sich nur entfernen, solange es ein Passwort gibt; das prüft der Server (`src/se
 gehört ins Backup (zusammen mit der Datenbank `betrieb`).
 
 Testlink für die Foto-Seite, nur in der Entwicklung (legt eine Testanfrage mit Foto-Link an und gibt die Adresse aus; `loeschen` räumt
-sie samt Dateien wieder auf):
+sie samt Dateien wieder auf; `rechner` legt eine Testanfrage mit Angaben und Testfotos für den Rechner an):
 
 ```sh
 docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts anlegen
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts rechner
 docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/foto-testlink.ts loeschen
 ```
 

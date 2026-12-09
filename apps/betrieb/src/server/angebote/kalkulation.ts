@@ -51,6 +51,8 @@ export type KalkulationStand = {
   endpreisCent: number;
   ueberschriebenCent: number | null;
   ueberschriebenAm: Date | null;
+  /** Rechenergebnis zum Zeitpunkt des Überschreibens */
+  ueberschriebenVonCent: number | null;
   /** Der Rechenwert hat sich seit dem Überschreiben geändert */
   ueberschriebenVeraltet: boolean;
   /** Überschriebener Preis, sonst der berechnete */
@@ -112,6 +114,7 @@ export async function kalkulationSpeichern(db: Db, angebotId: string, leistungId
       endpreisCent: zeile.endpreisCent,
       ueberschriebenCent: zeile.ueberschriebenCent,
       ueberschriebenAm: zeile.ueberschriebenAm,
+      ueberschriebenVonCent: zeile.ueberschriebenVonCent,
       ueberschriebenVeraltet: zeile.ueberschriebenCent !== null && zeile.endpreisCent !== zeile.ueberschriebenVonCent,
       wirksamCent: wirksam(zeile),
     };

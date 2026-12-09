@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { type KalkulationSpeichernEingabe, type ZeileEingabe, kalkulationSpeichernEingabe, kmEingabe, zeileEingabe } from "../angebote/eingabe.ts";
 import { angebotEntwurfHolen, angebotKmSetzen, kalkulationEntfernen, kalkulationSpeichern, zeileLoeschen, zeileSpeichern } from "../angebote/kalkulation.ts";
+import { rechnerRegelnLaden } from "../angebote/regeln.ts";
 import { angebotStand } from "../angebote/stand.ts";
 import { db } from "../db/index.ts";
 import { pruefe } from "../einstellungen/schema.ts";
@@ -11,6 +12,11 @@ import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
 const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware];
 
 const id = z.guid("Die ID ist ungültig");
+
+/** Aktuelle Regeln aller Leistungen und die Anfahrtsregel für die Live-Rechnung im Browser (nur lesen) */
+export const rechnerRegelnFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .handler(async () => rechnerRegelnLaden(db));
 
 /** Legt den Entwurf zur Anfrage an, falls keiner da ist (mehrfach aufrufbar) */
 export const angebotEntwurfHolenFn = createServerFn({ method: "POST" })

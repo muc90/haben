@@ -1,4 +1,5 @@
 import { asc, desc, eq } from "drizzle-orm";
+import { STEUERSATZ_KALKULATION, type UstZeile, ustEnthalten } from "../../lib/angebot-summe.ts";
 import { type Ergebnis, type Regeln, anfahrt as anfahrtBetrag, malZehntel } from "../../lib/kalkulation.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, angebotZeile, kalkulation, leistung, objekt } from "../db/schema.ts";
@@ -6,17 +7,6 @@ import { pruefe } from "../einstellungen/schema.ts";
 import { uuid } from "./eingabe.ts";
 import { wirksam } from "./kalkulation.ts";
 import { type AnfahrtRegel, anfahrtRegelLaden, regelnGleich, regelnLaden } from "./regeln.ts";
-
-/** Steuersatz in Basispunkten für Kalkulationen und Anfahrt: der Haben-Artikel gehört nicht zum Stand (Haben-Aufruf), also 19 % */
-export const STEUERSATZ_KALKULATION = 1900;
-
-export type UstZeile = { steuersatz: number; bruttoCent: number; ustCent: number };
-
-/** In `bruttoCent` enthaltene USt: Netto = brutto / (1 + Satz), kaufmännisch gerundet */
-export function ustEnthalten(bruttoCent: number, steuersatz: number): number {
-  const netto = Math.floor((bruttoCent * 10_000 + (10_000 + steuersatz) / 2) / (10_000 + steuersatz));
-  return bruttoCent - netto;
-}
 
 export async function angebotStand(db: Db, anfrageId: string) {
   const id = pruefe(uuid("Die Anfrage-ID ist ungültig"), anfrageId);
@@ -51,6 +41,8 @@ export async function angebotStand(db: Db, anfrageId: string) {
       endpreisCent: k.endpreisCent,
       ueberschriebenCent: k.ueberschriebenCent,
       ueberschriebenAm: k.ueberschriebenAm,
+      /** Rechenergebnis zum Zeitpunkt des Überschreibens */
+      ueberschriebenVonCent: k.ueberschriebenVonCent,
       ueberschriebenVeraltet: k.ueberschriebenCent !== null && k.endpreisCent !== k.ueberschriebenVonCent,
       wirksamCent: wirksam(k),
       steuersatz: STEUERSATZ_KALKULATION,
