@@ -47,7 +47,7 @@ function blockVon(p: Planung, minute: number): Block | null {
   return BLOECKE.find((b) => minute >= fenster(p, b).start && minute < fenster(p, b).ende) ?? null;
 }
 
-type BlockRechnung = { frei: number; kaesten: Spanne[] };
+type BlockRechnung = { frei: number; ueber: number; kaesten: Spanne[] };
 
 /**
  * Restzeit = Lücken im Block − Puffer − Überlauf (Spec §5). Lücken = Blockfenster ohne Einträge, gezählte Fahrten,
@@ -57,19 +57,19 @@ function blockRechnen(b: Block, p: Planung, tour: TourErgebnis, feste: Fest[], a
   const w = fenster(p, b);
   const luecken = abziehen(w, [...tour.zaehlt, ...feste]);
   const puffer = b === "vormittag" && tour.durchlaufend ? 0 : p.pufferMinuten;
-  const ende = tour.letztesEnde[b];
-  const ueber = ende === null ? 0 : Math.max(0, ende - w.ende);
+  const ueber = tour.ueber[b];
   const roh = luecken.reduce((s, l) => s + laenge(l), 0) - puffer - ueber;
   // Ohne eigene Einträge ist ein Block höchstens voll (z. B. ganz blockiert), nie überbucht
-  const frei = ende === null ? Math.max(0, roh) : roh;
+  const frei = tour.eigene[b] ? roh : Math.max(0, roh);
   const kaesten = hintenKuerzen(luecken, puffer + ueber)
     .flatMap((k) => abziehen(k, alle))
     .filter((k) => laenge(k) >= FREI_AB_MINUTEN);
-  return { frei, kaesten };
+  return { frei, ueber, kaesten };
 }
 
 function blockStatus(b: Block, r: BlockRechnung, status: TagStatus, ganzerTag: boolean): TagErgebnis["status"][Block] {
-  if (r.frei < 0) return "ueberbucht";
+  // Überbucht nur, wenn die Tour über das Blockende läuft; fehlt nur Puffer, ist der Block bloß voll
+  if (r.ueber > 0) return "ueberbucht";
   if (status[b] !== "auto") return status[b] === "offen" ? "frei" : "voll";
   if (ganzerTag) return "voll"; // Einsatz über den ganzen Tag belegt für Kunden beide Blöcke (Spec §11.9)
   return r.kaesten.length ? "frei" : "voll";

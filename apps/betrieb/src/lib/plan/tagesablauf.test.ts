@@ -182,6 +182,61 @@ describe("Überbuchung", () => {
   });
 });
 
+describe("Überbuchung mit Mittagspause (Review)", () => {
+  const a = eintrag({ id: "a", art: "einsatz", block: "vormittag", reihenfolge: 1, dauerMinuten: 150, ort: ORTE.Hausham });
+  const b = eintrag({ id: "b", art: "einsatz", block: "vormittag", reihenfolge: 2, dauerMinuten: 60, ort: ORTE.Miesbach });
+
+  it("der überlaufende Eintrag rückt samt Fahrt hinter die Pause; über = Tour-Minuten nach Blockende ohne Pause", () => {
+    const t = plan([a, b]);
+    expect(achse(t)).toEqual([
+      "fahrt 7:55–8:00",
+      "einsatz a 8:00–10:50",
+      "mittagspause mittag 12:00–13:00",
+      "fahrt 13:00–13:15",
+      "einsatz b 13:15–14:35",
+      "frei 14:35–16:30",
+    ]);
+    // 15 Min. Fahrt + 80 Min. Einsatz nach 12:00; die Pause zählt nicht mit
+    expect(t.segmente.find((s) => s.eintragId === "b")?.ueberBlockende).toBe(95);
+    // 240 − 170 − 15 − 80 − 30 (Puffer) = −55, wie ohne Pause
+    expect(t.frei.vormittag).toBe(-55);
+    expect(t.status).toEqual({ vormittag: "ueberbucht", nachmittag: "frei" });
+  });
+
+  it("fehlt nur der Puffer, ist der Block voll, nicht überbucht", () => {
+    const t = plan([{ ...a, dauerMinuten: 205 }]); // 8:00–11:45 inkl. Abbau
+    expect(achse(t)).toContain("einsatz a 8:00–11:45");
+    expect(t.segmente.find((s) => s.eintragId === "a")?.ueberBlockende).toBeUndefined();
+    expect(t.frei.vormittag).toBe(-15);
+    expect(t.status.vormittag).toBe("voll");
+  });
+});
+
+describe("geteilter Einsatz (Review Focus 5)", () => {
+  const teil1 = eintrag({ id: "t1", art: "einsatz", block: "vormittag", reihenfolge: 1, dauerMinuten: 180, ort: ORTE.Schliersee });
+  const teil2 = eintrag({ id: "t2", art: "einsatz", block: "nachmittag", reihenfolge: 1, dauerMinuten: 150, ort: ORTE.Schliersee });
+
+  it("zwei Teile am selben Tag verhalten sich wie zwei eigene Einsätze, je mit Abbau", () => {
+    const t = plan([teil2, teil1]);
+    expect(achse(t)).toEqual([
+      "fahrt 7:49–8:00",
+      "einsatz t1 8:00–11:20",
+      "fahrt 11:55–12:00",
+      "mittagspause mittag 12:00–13:00",
+      "einsatz t2 13:00–15:50",
+      "frei 15:50–16:30",
+    ]);
+    expect(t.frei).toEqual({ vormittag: 10, nachmittag: 40 });
+    expect(t.status).toEqual({ vormittag: "voll", nachmittag: "frei" });
+  });
+
+  it("der zweite Teil an einem anderen Tag fährt vom Startort", () => {
+    const t = plan([teil2], { datum: "2026-12-15" });
+    expect(achse(t).slice(1, 4)).toEqual(["fahrt 11:49–12:00", "mittagspause mittag 12:00–13:00", "einsatz t2 13:00–15:50"]);
+    expect(t.segmente.find((s) => s.art === "fahrt")?.fahrt?.vonId).toBe("start");
+  });
+});
+
 describe("Blockstatus und gesperrte Tage", () => {
   it("von Hand voll/offen", () => {
     const voll = plan(MONTAG, { status: { vormittag: "voll" } });

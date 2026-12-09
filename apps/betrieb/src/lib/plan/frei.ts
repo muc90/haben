@@ -24,6 +24,7 @@ export function freieBloecke(tage: TagErgebnis[], dauerMinuten: number, ort: Ort
   const treffer: { datum: string; block: Block }[] = [];
   for (const tag of tage) {
     const wt = wochentag(tag.datum);
+    // Von Hand „offen“ hebt Feiertag, Abwesenheit, Ausfall und Sonntag nie auf
     if (tag.gesperrt || wt === 6) continue;
     for (const block of BLOECKE) {
       const wahl = tag.vonHand[block];
