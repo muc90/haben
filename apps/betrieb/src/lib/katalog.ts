@@ -11,6 +11,18 @@ export const LEISTUNGEN: readonly { schluessel: LeistungSchluessel; name: string
   { schluessel: "dachrinne", name: "Dachrinnenreinigung", kurz: "Dachrinne" },
 ];
 
+export type Ebene = "ug" | "eg" | "og1" | "og2" | "og3" | "dg";
+
+/** Geschosse von unten nach oben; `kurz` steht in Chips und Kopfzeilen */
+export const EBENEN: readonly { schluessel: Ebene; name: string; kurz: string }[] = [
+  { schluessel: "ug", name: "UG/Keller", kurz: "UG" },
+  { schluessel: "eg", name: "Erdgeschoss", kurz: "EG" },
+  { schluessel: "og1", name: "1. Obergeschoss", kurz: "1. OG" },
+  { schluessel: "og2", name: "2. Obergeschoss", kurz: "2. OG" },
+  { schluessel: "og3", name: "3. Obergeschoss", kurz: "3. OG" },
+  { schluessel: "dg", name: "Dachgeschoss", kurz: "DG" },
+];
+
 /** Kurznamen der Leistungen in der Reihenfolge des Katalogs, unbekannte Schlüssel wie gespeichert */
 export function leistungenKurz(schluessel: readonly string[]): string {
   return [...schluessel]

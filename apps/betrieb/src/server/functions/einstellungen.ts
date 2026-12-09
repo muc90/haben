@@ -3,6 +3,8 @@ import type { HabenGrund } from "../../lib/haben-grund.ts";
 import { habenClient, type HabenArtikel } from "../haben/client.ts";
 import { grundAus } from "../haben/grund.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
+import { db } from "../db/index.ts";
+import { type Hoehen, favoritenLaden, favoritSetzen, hoehenLaden, hoeheSpeichern } from "../einstellungen/hoehen.ts";
 import { type Anfahrt, anfahrtLaden, anfahrtSpeichern } from "../einstellungen/anfahrt.ts";
 import {
   type LeistungMitArtikel,
@@ -28,8 +30,8 @@ const durchreichen = <T>(daten: T) => daten;
 export const einstellungenUebersicht = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .handler(async () => {
-    const [haben, leistungen, anfahrt] = await Promise.all([habenClient().pruefen(), leistungenLaden(), anfahrtLaden()]);
-    return { haben, leistungen, anfahrt } satisfies { haben: unknown; leistungen: LeistungMitArtikel[]; anfahrt: Anfahrt };
+    const [haben, leistungen, anfahrt, hoehen] = await Promise.all([habenClient().pruefen(), leistungenLaden(), anfahrtLaden(), hoehenLaden(db)]);
+    return { haben, leistungen, anfahrt, hoehen } satisfies { haben: unknown; leistungen: LeistungMitArtikel[]; anfahrt: Anfahrt; hoehen: Hoehen };
   });
 
 /** Eine Leistung samt der Artikel zur Auswahl; `artikelListe` ist null, wenn Haben nicht antwortet */
@@ -79,3 +81,17 @@ export const anfahrtSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(durchreichen<AnfahrtEingabe>)
   .handler(async ({ data }) => anfahrtSpeichern(data));
+
+export const hoeheSpeichernFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(durchreichen<{ schluessel: string; prozent: number }>)
+  .handler(async ({ data }) => hoeheSpeichern(db, data.schluessel, data.prozent));
+
+export const favoritenFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .handler(async () => favoritenLaden(db));
+
+export const favoritSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(durchreichen<{ schluessel: string; an: boolean }>)
+  .handler(async ({ data }) => favoritSetzen(db, data.schluessel, data.an));
