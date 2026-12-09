@@ -54,6 +54,8 @@ export const auftrag = innen.table(
     sofortBeginnen: boolean("sofort_beginnen"),
     fruehestens: date("fruehestens"),
     status: text("status").$type<"offen" | "eingeplant" | "erledigt" | "storniert">().notNull().default("offen"),
+    /** Tag, der ausfiel, während der Auftrag dort eingeplant war: Hinweis „Kunde bekommt neue Terminvorschläge“ (Versand Phase 6) */
+    ausgefallenAm: date("ausgefallen_am"),
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("auftrag_status", sql`${t.status} in ('offen', 'eingeplant', 'erledigt', 'storniert')`), check("auftrag_dauer", sql`${t.dauerMinuten} > 0`)],
