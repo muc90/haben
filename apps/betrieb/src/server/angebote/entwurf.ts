@@ -71,6 +71,7 @@ async function felderFuerHaben(db: Db, angebotId: string) {
     );
   const artikel: Record<string, HabenArtikel> = {};
   for (const k of stand.kalkulationen) {
+    if (k.leer) continue; // leere Leistungen gehen nicht nach Haben
     const artikelId = links.find((l) => l.id === k.leistungId)?.artikelId;
     if (!artikelId) continue; // angebotZeilen meldet den fehlenden Artikel
     const gelesen = await ausHaben(() => habenClient().artikel.lesen(artikelId));
