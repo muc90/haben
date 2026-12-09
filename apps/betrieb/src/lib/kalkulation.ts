@@ -62,7 +62,7 @@ export function malZehntel(zehntel: number, preisCent: number): number {
 }
 
 /** Cent × Basispunkte / 10000, halbe Cent aufwärts */
-function prozentVon(cent: number, basispunkte: number): number {
+export function prozentVon(cent: number, basispunkte: number): number {
   return Math.floor((cent * basispunkte + 5000) / 10000);
 }
 
