@@ -29,6 +29,8 @@ export const anfrageEingabe = z
     leistungen: z.array(z.enum(SCHLUESSEL, { error: "Diese Leistung gibt es nicht" })).min(1, "Bitte mindestens eine Leistung wählen"),
     wunschzeitraum: optional(text(200, "Der Wunschzeitraum ist zu lang")),
     nachricht: optional(text(2000, "Die Nachricht ist zu lang (höchstens 2000 Zeichen)")),
+    /** Beim Anlegen gewählter Kunde aus Haben; wird an der Anfrage vorgemerkt (in Haben entsteht nichts) */
+    habenKontaktId: optional(z.guid("Der Kunde aus Haben ist ungültig")),
   })
   .refine((e) => e.telefon !== undefined || e.email !== undefined, { message: "Bitte Telefon oder E-Mail angeben", path: ["telefon"] });
 
@@ -53,6 +55,7 @@ export async function anfrageAnlegen(db: Db, eingabe: AnfrageEingabe): Promise<{
     leistungen: [...new Set(e.leistungen)],
     wunschzeitraum: e.wunschzeitraum,
     nachricht: e.nachricht,
+    habenKontaktId: e.habenKontaktId,
   });
   return { id };
 }

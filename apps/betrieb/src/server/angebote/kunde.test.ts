@@ -95,6 +95,72 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kunde und Objekt", () => {
     expect(treffer.map((t) => t.id)).toEqual([K1, ANDERER]);
   });
 
+  const anfrageKontakt = async () => (await eigentuemer`select haben_kontakt_id from kunde.anfrage where id = ${ANFRAGE}`)[0]?.haben_kontakt_id;
+
+  it("Treffer: gleiche E-Mail vor gleichem Namen, ähnliche zählen als weitere, Archivierte nie", async () => {
+    haben.steuern.suchen = (q) =>
+      q === "maria@huber.de"
+        ? [kontakt(K1, "M. Huber", { email: "Maria@Huber.de" })]
+        : [kontakt(ANDERER, "maria  huber"), kontakt(K1, "M. Huber"), kontakt(K2, "Maria Huber", { archived: true })];
+    expect(await k.kundeTreffer(db, ANFRAGE)).toMatchObject({ bester: { id: K1 }, grund: "email", weitere: 1 });
+    expect(haben.suchen).toEqual(["maria@huber.de", "Maria Huber"]);
+  });
+
+  it("Treffer: ohne gleiche E-Mail der gleiche Name; nur ähnliche ergeben keinen besten", async () => {
+    haben.steuern.suchen = (q) => (q === "maria@huber.de" ? [] : [kontakt(ANDERER, "Maria Huber-Müller"), kontakt(K1, "Maria Huber")]);
+    expect(await k.kundeTreffer(db, ANFRAGE)).toMatchObject({ bester: { id: K1 }, grund: "name", weitere: 1 });
+    haben.steuern.suchen = (q) => (q === "maria@huber.de" ? [] : [kontakt(ANDERER, "Maria Huber-Müller")]);
+    expect(await k.kundeTreffer(db, ANFRAGE)).toEqual({ bester: null, grund: null, weitere: 1 });
+  });
+
+  it("Treffer und Vorschläge: ohne E-Mail wird nur nach dem Namen gesucht", async () => {
+    await eigentuemer`update kunde.anfrage set email = null where id = ${ANFRAGE}`;
+    expect(await k.kundeTreffer(db, ANFRAGE)).toEqual({ bester: null, grund: null, weitere: 0 });
+    await k.kundeVorschlaege(db, ANFRAGE);
+    expect(haben.suchen).toEqual(["Maria Huber", "Maria Huber"]);
+  });
+
+  it("Vormerken: an der Anfrage und am Entwurf ohne Kunden; lösen; unbekannt und archiviert abgelehnt", async () => {
+    await k.kundeVormerken(db, ANFRAGE, K1);
+    expect(await anfrageKontakt()).toBe(K1);
+    expect((await zeile())?.haben_kontakt_id).toBe(K1);
+    await expect(k.kundeVormerken(db, ANFRAGE, ANDERER)).rejects.toThrow("gibt es in Haben nicht");
+    await expect(k.kundeVormerken(db, ANFRAGE, K2)).rejects.toThrow("archiviert");
+    await k.kundeVormerken(db, ANFRAGE, null);
+    expect(await anfrageKontakt()).toBeNull();
+  });
+
+  it("Vormerken ändert einen Kunden, der schon im Entwurf steht, nicht", async () => {
+    await eigentuemer`update innen.angebot set haben_kontakt_id = ${ANDERER} where id = ${angebotId}`;
+    await k.kundeVormerken(db, ANFRAGE, K1);
+    expect(await anfrageKontakt()).toBe(K1);
+    expect((await zeile())?.haben_kontakt_id).toBe(ANDERER);
+  });
+
+  it("Neuer Entwurf übernimmt den vorgemerkten Kunden", async () => {
+    await eigentuemer`delete from innen.angebot where id = ${angebotId}`;
+    await k.kundeVormerken(db, ANFRAGE, K1);
+    const neu = (await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
+    const [z] = await eigentuemer`select haben_kontakt_id from innen.angebot where id = ${neu}`;
+    expect(z?.haben_kontakt_id).toBe(K1);
+  });
+
+  it("Hinweis für die Anfrage-Seite: Treffer, vorgemerkt, im Angebot; Haben nicht erreichbar ist kein Fehler", async () => {
+    haben.steuern.suchen = (q) => (q === "maria@huber.de" ? [kontakt(K1, "Maria Huber", { email: "maria@huber.de" })] : []);
+    expect(await k.kundeHinweis(db, ANFRAGE)).toMatchObject({ art: "treffer", bester: { id: K1 }, grund: "email", weitere: 0 });
+    await eigentuemer`update kunde.anfrage set haben_kontakt_id = ${K1} where id = ${ANFRAGE}`;
+    expect(await k.kundeHinweis(db, ANFRAGE)).toMatchObject({ art: "vorgemerkt", kontakt: { id: K1 } });
+    await eigentuemer`update innen.angebot set haben_kontakt_id = ${K1} where id = ${angebotId}`;
+    expect(await k.kundeHinweis(db, ANFRAGE)).toMatchObject({ art: "angebot", kontakt: { id: K1 } });
+    await eigentuemer`update innen.angebot set haben_kontakt_id = null where id = ${angebotId}`;
+    await eigentuemer`update kunde.anfrage set haben_kontakt_id = null where id = ${ANFRAGE}`;
+    haben.steuern.suchen = () => {
+      throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar (fetch failed)");
+    };
+    expect(await k.kundeHinweis(db, ANFRAGE)).toEqual({ art: "fehler", text: "Haben ist gerade nicht erreichbar." });
+    expect(await k.kundeHinweis(db, ANFRAGE)).not.toHaveProperty("bester");
+  });
+
   it("Suche ohne Treffer: leere Liste", async () => {
     expect(await k.kundeVorschlaege(db, ANFRAGE)).toEqual([]);
   });

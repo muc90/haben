@@ -2,9 +2,11 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { KANAELE, KANAL_TEXT, type Kanal } from "../../lib/anfrage.ts";
 import { LEISTUNGEN, type LeistungSchluessel } from "../../lib/katalog.ts";
 import type { AnfrageEingabe } from "../../server/anfragen/anfragen.ts";
+import type { HabenKontakt } from "../../server/haben/client.ts";
 import { Meldung } from "../einstellungen/felder.tsx";
 import { Field } from "../Field.tsx";
 import { Segmented } from "../Segmented.tsx";
+import { KundeAusHaben } from "./KundeAusHaben.tsx";
 
 export const ANFRAGE_FORM_ID = "anfrage-neu";
 
@@ -31,6 +33,7 @@ function eingabeAus(form: HTMLFormElement, kanal: Kanal): AnfrageEingabe {
     leistungen: daten.getAll("leistungen").map(String) as LeistungSchluessel[],
     wunschzeitraum: text("wunschzeitraum"),
     nachricht: text("nachricht"),
+    habenKontaktId: text("habenKontaktId"),
   };
 }
 
@@ -41,6 +44,10 @@ function eingabeAus(form: HTMLFormElement, kanal: Kanal): AnfrageEingabe {
  */
 export function AnfrageFormular(props: { onAnlegen: (eingabe: AnfrageEingabe) => Promise<void>; busy: boolean; fehler: string | null }) {
   const [kanal, setKanal] = useState<Kanal>("telefon");
+  const [kunde, setKunde] = useState<HabenKontakt | null>(null);
+  // Neu gewählter Kunde: Die Kontaktfelder bauen sich mit seinen Daten neu auf (ungesteuerte Felder, `key`)
+  const k = kunde ?? undefined;
+  const felder = kunde?.id ?? "leer";
   const meldung = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (props.fehler) meldung.current?.scrollIntoView({ block: "nearest" });
@@ -69,19 +76,41 @@ export function AnfrageFormular(props: { onAnlegen: (eingabe: AnfrageEingabe) =>
             </span>
             <Segmented label="Kanal" options={KANAL_OPTIONEN} value={kanal} onChange={setKanal} />
           </div>
-          <Field label="Name">{(c) => <input {...c} name="name" type="text" autoCapitalize="words" required {...OHNE_AUTOFILL} />}</Field>
-          <div className="feld-gitter">
-            <Field label="Telefon" hint="Telefon oder E-Mail">
-              {(c) => <input {...c} name="telefon" type="tel" inputMode="tel" {...OHNE_AUTOFILL} />}
+          <KundeAusHaben kunde={kunde} onWahl={setKunde} />
+          <div key={felder} className="stack-felder">
+            <Field label="Name">
+              {(c) => <input {...c} name="name" type="text" autoCapitalize="words" required defaultValue={k?.name} {...OHNE_AUTOFILL} />}
             </Field>
-            <Field label="E-Mail">
-              {(c) => <input {...c} name="email" type="email" inputMode="email" autoCapitalize="none" spellCheck={false} {...OHNE_AUTOFILL} />}
+            <div className="feld-gitter">
+              <Field label="Telefon" hint="Telefon oder E-Mail">
+                {(c) => <input {...c} name="telefon" type="tel" inputMode="tel" defaultValue={k?.telefon || undefined} {...OHNE_AUTOFILL} />}
+              </Field>
+              <Field label="E-Mail">
+                {(c) => (
+                  <input
+                    {...c}
+                    name="email"
+                    type="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    defaultValue={k?.email || undefined}
+                    {...OHNE_AUTOFILL}
+                  />
+                )}
+              </Field>
+            </div>
+            <Field label="Straße und Hausnummer">
+              {(c) => <input {...c} name="strasse" type="text" defaultValue={k?.strasse || undefined} {...OHNE_AUTOFILL} />}
             </Field>
-          </div>
-          <Field label="Straße und Hausnummer">{(c) => <input {...c} name="strasse" type="text" {...OHNE_AUTOFILL} />}</Field>
-          <div className="feld-gitter anfrage-ort">
-            <Field label="PLZ">{(c) => <input {...c} name="plz" type="text" inputMode="numeric" maxLength={5} {...OHNE_AUTOFILL} />}</Field>
-            <Field label="Ort">{(c) => <input {...c} name="ort" type="text" autoCapitalize="words" required {...OHNE_AUTOFILL} />}</Field>
+            <div className="feld-gitter anfrage-ort">
+              <Field label="PLZ">
+                {(c) => <input {...c} name="plz" type="text" inputMode="numeric" maxLength={5} defaultValue={k?.plz || undefined} {...OHNE_AUTOFILL} />}
+              </Field>
+              <Field label="Ort">
+                {(c) => <input {...c} name="ort" type="text" autoCapitalize="words" required defaultValue={k?.ort || undefined} {...OHNE_AUTOFILL} />}
+              </Field>
+            </div>
           </div>
         </section>
         <section className="card" aria-labelledby="anfrage-wunsch">

@@ -4,6 +4,7 @@ import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen
 import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
 import { eingangLaden, startStand } from "../anfragen/eingang.ts";
 import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
+import { kundeHinweis, kundeVormerken } from "../angebote/kunde.ts";
 import { db } from "../db/index.ts";
 import { pruefe } from "../einstellungen/schema.ts";
 import { mailEingerichtet } from "../mail/versand.ts";
@@ -63,3 +64,15 @@ export const notizSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(z.object({ id: z.guid(), text: z.string() }))
   .handler(async ({ data }) => notizSpeichern(db, data.id, data.text));
+
+/** „Passt zu Kunde … in Haben“ bzw. der vorgemerkte Kunde; Haben-Fehler kommen als `art: "fehler"`, nie als Ausnahme */
+export const kundeHinweisFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(z.guid())
+  .handler(async ({ data: id }) => kundeHinweis(db, id));
+
+/** „übernehmen“ bzw. „lösen“: merkt den Haben-Kunden an der Anfrage vor; in Haben entsteht nichts */
+export const kundeVormerkenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ id: z.guid(), habenKontaktId: z.guid().nullable() }))
+  .handler(async ({ data }) => kundeVormerken(db, data.id, data.habenKontaktId));

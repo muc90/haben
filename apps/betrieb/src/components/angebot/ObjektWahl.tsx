@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import type { KundeSeite } from "../../server/angebote/kunde.ts";
 import { objektAnlegenFn, objektWaehlenFn } from "../../server/functions/angebote.ts";
-import { einsatzAdresse } from "../../lib/objekt-adresse.ts";
+import { gleicheAnschrift, objektHinweise, rechnungsAnschrift } from "../../lib/objekt-adresse.ts";
 import { Field } from "../Field.tsx";
 
 type Objekt = KundeSeite["objekte"][number];
@@ -17,7 +17,7 @@ type Props = {
 
 const kurz = (o: Objekt) => [o.bezeichnung, `${o.strasse}, ${o.plz} ${o.ort}`].filter(Boolean).join(" · ");
 
-/** Neuer Einsatzort: standardmäßig die Anschrift des Kunden, „Einsatzort weicht ab“ öffnet die Felder; Hinweise aus der Anfrage */
+/** Eigener Einsatzort: Felder mit der Anschrift des Kunden vorbelegt, Hinweise aus der Anfrage */
 function NeuFormular(props: {
   anfrage: AnfrageDetail;
   seite: KundeSeite;
@@ -28,12 +28,11 @@ function NeuFormular(props: {
   // Die Anschrift kommt aus Haben; fehlt dort etwas, aus der Anfrage
   const k = seite.kontakt;
   const start = { strasse: k?.strasse || a.strasse || "", plz: k?.plz || a.plz || "", ort: k?.ort || a.ort };
-  const [abweichend, setAbweichend] = useState(!start.strasse || !start.plz || !start.ort);
   const [d, setD] = useState({ bezeichnung: "", ...start, hinweise: a.hinweise ?? "" });
   const [geprueft, setGeprueft] = useState(false);
   const setze = (feld: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [feld]: e.target.value });
   const fehlt = (wert: string, text: string) => (geprueft && wert.trim() === "" ? text : undefined);
-  const adresse = einsatzAdresse(abweichend, d, start);
+  const adresse = { strasse: d.strasse, plz: d.plz, ort: d.ort };
   const ok = adresse.strasse.trim() && adresse.plz.trim() && adresse.ort.trim();
   return (
     <form
@@ -44,27 +43,17 @@ function NeuFormular(props: {
         if (ok) props.onAnlegen({ ...d, ...adresse });
       }}
     >
-      <label className="feld feld-haken">
-        <input type="checkbox" checked={abweichend} disabled={!start.strasse || !start.plz || !start.ort} onChange={(e) => setAbweichend(e.target.checked)} />
-        Einsatzort weicht von der Anschrift des Kunden ab
-      </label>
-      {abweichend ? (
-        <>
-          <Field label="Straße und Hausnummer" error={fehlt(d.strasse, "Bitte die Straße eingeben")}>
-            {(c) => <input {...c} value={d.strasse} maxLength={200} autoComplete="off" onChange={setze("strasse")} />}
-          </Field>
-          <div className="feld-gitter kunde-plz-ort">
-            <Field label="PLZ" error={fehlt(d.plz, "Bitte die PLZ eingeben")}>
-              {(c) => <input {...c} value={d.plz} maxLength={10} inputMode="numeric" autoComplete="off" onChange={setze("plz")} />}
-            </Field>
-            <Field label="Ort" error={fehlt(d.ort, "Bitte den Ort eingeben")}>
-              {(c) => <input {...c} value={d.ort} maxLength={100} autoComplete="off" onChange={setze("ort")} />}
-            </Field>
-          </div>
-        </>
-      ) : (
-        <p className="small">{`${start.strasse}, ${start.plz} ${start.ort}`}</p>
-      )}
+      <Field label="Straße und Hausnummer" error={fehlt(d.strasse, "Bitte die Straße eingeben")}>
+        {(c) => <input {...c} value={d.strasse} maxLength={200} autoComplete="off" onChange={setze("strasse")} />}
+      </Field>
+      <div className="feld-gitter kunde-plz-ort">
+        <Field label="PLZ" error={fehlt(d.plz, "Bitte die PLZ eingeben")}>
+          {(c) => <input {...c} value={d.plz} maxLength={10} inputMode="numeric" autoComplete="off" onChange={setze("plz")} />}
+        </Field>
+        <Field label="Ort" error={fehlt(d.ort, "Bitte den Ort eingeben")}>
+          {(c) => <input {...c} value={d.ort} maxLength={100} autoComplete="off" onChange={setze("ort")} />}
+        </Field>
+      </div>
       <Field label="Bezeichnung (optional)" hint="Zum Beispiel „Wintergarten Südseite“">
         {(c) => <input {...c} value={d.bezeichnung} maxLength={100} autoComplete="off" onChange={setze("bezeichnung")} />}
       </Field>
@@ -80,82 +69,87 @@ function NeuFormular(props: {
   );
 }
 
-/** Karte „Einsatzort“: vorhandene Einsatzorte des Kunden wählen oder einen neuen anlegen */
+/**
+ * Zeile „Einsatzort: wie Rechnungsadresse · ändern“ (Spec 8), erst wenn der Kunde gewählt ist. Ohne gewählten Einsatzort gilt die
+ * Rechnungsanschrift; „Weiter zum Angebot“ legt ihn dann an. „ändern“ klappt die Einsatzorte des Kunden und „Neu anlegen“ auf.
+ */
 export function ObjektWahl(props: Props) {
-  const { seite, run, onGeaendert } = props;
-  const [neu, setNeu] = useState(false);
-  const waehlen = (objektId: string | null) =>
-    void run(async () => {
-      await objektWaehlenFn({ data: { angebotId: seite.angebot.id, objektId } });
-      await onGeaendert();
-    });
+  const { seite, anfrage, run, onGeaendert } = props;
+  const [offen, setOffen] = useState(false);
+  if (!seite.angebot.habenKontaktId) return null;
+  const rechnung = rechnungsAnschrift(seite.kontakt, anfrage);
   const o = seite.objekt;
+  const text = o ? (gleicheAnschrift(o, rechnung) ? "wie Rechnungsadresse" : kurz(o)) : rechnung.vollstaendig ? "wie Rechnungsadresse" : null;
+  const fertig = async (arbeit: () => Promise<unknown>) => {
+    await arbeit();
+    setOffen(false);
+    await onGeaendert();
+  };
+  const waehlen = (objektId: string) => void run(() => fertig(() => objektWaehlenFn({ data: { angebotId: seite.angebot.id, objektId } })));
+  const wieRechnung = () =>
+    void run(() =>
+      fertig(() =>
+        objektAnlegenFn({
+          data: {
+            angebotId: seite.angebot.id,
+            daten: { strasse: rechnung.strasse, plz: rechnung.plz, ort: rechnung.ort, hinweise: objektHinweise(anfrage.hinweise) },
+          },
+        }),
+      ),
+    );
+  const aufgeklappt = !props.nurLesen && (offen || text === null);
   return (
-    <section className="card" aria-labelledby="objekt-titel">
-      <h2 id="objekt-titel">Einsatzort</h2>
-      {!seite.angebot.habenKontaktId ? (
-        <p className="muted">Wähle zuerst den Kunden. Dann kannst du seinen Einsatzort festlegen.</p>
-      ) : o ? (
-        <>
-          <div className="kunde-gewaehlt">
-            {o.bezeichnung ? <p className="kunde-name">{o.bezeichnung}</p> : null}
-            <p className={o.bezeichnung ? "small" : "kunde-name"}>{`${o.strasse}, ${o.plz} ${o.ort}`}</p>
-            {o.hinweise ? <p className="small muted kunde-hinweise">{o.hinweise}</p> : null}
-          </div>
-          {props.nurLesen ? null : (
+    <section className="dlg-zeile" aria-labelledby="objekt-titel">
+      <p>
+        <b id="objekt-titel">Einsatzort:</b> {text ?? <span className="muted">Die Anschrift des Kunden ist unvollständig, bitte festlegen</span>}
+        {text !== null && !props.nurLesen ? (
+          <>
+            {" · "}
+            <button type="button" className="link-knopf" aria-expanded={offen} onClick={() => setOffen(!offen)}>
+              {offen ? "nicht ändern" : "ändern"}
+            </button>
+          </>
+        ) : null}
+      </p>
+      {o?.hinweise ? <p className="small muted kunde-hinweise">{o.hinweise}</p> : null}
+      {aufgeklappt ? (
+        <div className="dlg-aufgeklappt">
+          {o && rechnung.vollstaendig && !gleicheAnschrift(o, rechnung) ? (
             <div className="actions">
-              <button type="button" className="btn" disabled={props.busy} onClick={() => waehlen(null)}>
-                Anderen Einsatzort wählen
+              <button type="button" className="btn btn-sm" disabled={props.busy} onClick={wieRechnung}>
+                Wie Rechnungsadresse
               </button>
             </div>
-          )}
-        </>
-      ) : props.nurLesen ? (
-        <p className="muted">Zu diesem Angebot wurde kein Einsatzort gewählt.</p>
-      ) : (
-        <>
-          {seite.objekte.length > 0 ? (
+          ) : null}
+          {seite.objekte.filter((x) => x.id !== o?.id).length > 0 ? (
             <>
               <h3>Einsatzorte dieses Kunden</h3>
               <ul className="kunde-liste">
-                {seite.objekte.map((x) => (
-                  <li key={x.id} className="kunde-treffer">
-                    <span className="kunde-treffer-text">
-                      <span className="kunde-name">{kurz(x)}</span>
-                      {x.hinweise ? <span className="small muted">{x.hinweise}</span> : null}
-                    </span>
-                    <button type="button" className="btn btn-sm" disabled={props.busy} aria-label={`${kurz(x)} wählen`} onClick={() => waehlen(x.id)}>
-                      Diesen wählen
-                    </button>
-                  </li>
-                ))}
+                {seite.objekte
+                  .filter((x) => x.id !== o?.id)
+                  .map((x) => (
+                    <li key={x.id} className="kunde-treffer">
+                      <span className="kunde-treffer-text">
+                        <span className="kunde-name">{kurz(x)}</span>
+                        {x.hinweise ? <span className="small muted">{x.hinweise}</span> : null}
+                      </span>
+                      <button type="button" className="btn btn-sm" disabled={props.busy} aria-label={`${kurz(x)} wählen`} onClick={() => waehlen(x.id)}>
+                        Diesen wählen
+                      </button>
+                    </li>
+                  ))}
               </ul>
             </>
           ) : null}
-          {neu || seite.objekte.length === 0 ? (
-            <>
-              <h3>Neu anlegen</h3>
-              <NeuFormular
-                anfrage={props.anfrage}
-                seite={seite}
-                busy={props.busy}
-                onAnlegen={(daten) =>
-                  void run(async () => {
-                    await objektAnlegenFn({ data: { angebotId: seite.angebot.id, daten } });
-                    await onGeaendert();
-                  })
-                }
-              />
-            </>
-          ) : (
-            <div className="actions">
-              <button type="button" className="btn" onClick={() => setNeu(true)}>
-                Neu anlegen
-              </button>
-            </div>
-          )}
-        </>
-      )}
+          <h3>Eigene Adresse</h3>
+          <NeuFormular
+            anfrage={anfrage}
+            seite={seite}
+            busy={props.busy}
+            onAnlegen={(daten) => void run(() => fertig(() => objektAnlegenFn({ data: { angebotId: seite.angebot.id, daten } })))}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -1,17 +1,19 @@
-import { Link, createFileRoute, notFound, useRouter } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { KundeWahl } from "../../../components/angebot/KundeWahl.tsx";
 import { ObjektWahl } from "../../../components/angebot/ObjektWahl.tsx";
 import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { useAktion } from "../../../lib/use-aktion.ts";
 import { anfrageDetailFn } from "../../../server/functions/anfragen.ts";
-import { kundeSeiteFn } from "../../../server/functions/angebote.ts";
+import { kundeSeiteFn, objektAnlegenFn } from "../../../server/functions/angebote.ts";
+import { objektHinweise, rechnungsAnschrift } from "../../../lib/objekt-adresse.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Zweiter Schritt nach dem Rechner: Kunde in Haben wählen oder anlegen, Einsatzort festlegen. Datei mit `angebot_`, damit die Seite
- * nicht unter dem Rechner steckt (der hat kein Outlet). Sind Kunde und Einsatzort gewählt, führt „Weiter zum Angebot“ zum Entwurf in Haben.
+ * nicht unter dem Rechner steckt (der hat kein Outlet). Kunde und Einsatzort stehen als je eine Zeile mit „ändern“ da (Spec 8); ist der
+ * Kunde gewählt, führt „Weiter zum Angebot“ zum Entwurf in Haben (ohne eigenen Einsatzort mit der Rechnungsanschrift).
  */
 export const Route = createFileRoute("/_innen/anfragen/$id_/angebot_/kunde")({
   loader: async ({ params }) => {
@@ -38,7 +40,19 @@ export const Route = createFileRoute("/_innen/anfragen/$id_/angebot_/kunde")({
 function KundeSeite() {
   const { anfrage, seite } = Route.useLoaderData();
   const router = useRouter();
+  const navigate = useNavigate();
   const { busy, meldung, run } = useAktion();
+  const rechnung = rechnungsAnschrift(seite?.kontakt ?? null, anfrage);
+  const kannWeiter = !!seite?.angebot.habenKontaktId && (!!seite.angebot.objektId || rechnung.vollstaendig);
+  // Ohne gewählten Einsatzort gilt die Rechnungsanschrift: Er wird jetzt angelegt (derselbe Ort entsteht nicht doppelt)
+  const weiter = () =>
+    void run(async () => {
+      if (seite && !seite.angebot.objektId && seite.angebot.status === "entwurf") {
+        const daten = { strasse: rechnung.strasse, plz: rechnung.plz, ort: rechnung.ort, hinweise: objektHinweise(anfrage.hinweise) };
+        await objektAnlegenFn({ data: { angebotId: seite.angebot.id, daten } });
+      }
+      await navigate({ to: "/anfragen/$id/angebot/haben", params: { id: anfrage.id } });
+    });
   const kopf = (
     <header className="page-head">
       <div className="kopf-titel">
@@ -47,11 +61,11 @@ function KundeSeite() {
         </Link>
         <h1>Kunde und Einsatzort für {anfrage.name}</h1>
       </div>
-      {seite?.angebot.habenKontaktId && seite.angebot.objektId ? (
+      {kannWeiter ? (
         <div className="actions">
-          <Link to="/anfragen/$id/angebot/haben" params={{ id: anfrage.id }} className="btn btn-primary">
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={weiter}>
             Weiter zum Angebot
-          </Link>
+          </button>
         </div>
       ) : null}
     </header>
@@ -88,10 +102,10 @@ function KundeSeite() {
           Dieses Angebot ist festgeschrieben und lässt sich nicht mehr ändern.
         </div>
       ) : null}
-      <div className="kunde-raster">
+      <section className="card kunde-zeilen" aria-label="Kunde und Einsatzort">
         <KundeWahl {...props} />
         <ObjektWahl {...props} />
-      </div>
+      </section>
     </>
   );
 }

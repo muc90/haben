@@ -25,7 +25,14 @@
 .anfrage-angebot .btn { flex: 1 1 auto; }
 
 /* Kunde und Einsatzort: zwei Karten nebeneinander (ab 900 px), am Handy untereinander mit Knöpfen über die ganze Breite */
-.kunde-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.kunde-zeilen { gap: 0; max-width: 760px; }
+.dlg-zeile { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; overflow-wrap: anywhere; }
+.dlg-zeile:first-child { padding-top: 0; }
+.dlg-zeile:last-child { padding-bottom: 0; }
+.dlg-zeile + .dlg-zeile { border-top: 1px solid var(--line); }
+.dlg-zeile > p { margin: 0; }
+.dlg-aufgeklappt { display: flex; flex-direction: column; gap: 12px; padding: 12px 0 4px; }
+.dlg-aufgeklappt h3 { margin: 0; font-size: 14px; }
 .kunde-suche { display: flex; align-items: flex-start; gap: 8px; }
 .kunde-suche .btn { margin-top: 22px; }
 .kunde-suche .feld { flex: 1 1 auto; min-width: 0; }
@@ -41,9 +48,8 @@
 .kunde-plz-ort { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 480px) { .kunde-plz-ort { grid-template-columns: 7rem minmax(0, 1fr); } }
 @media (max-width: 899px) {
-  .kunde-raster { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .kunde-raster .actions .btn, .kunde-suche .btn, .kunde-treffer .btn, .main:has(.kunde-raster) .page-head .actions .btn { min-height: 44px; }
-  .kunde-raster .actions .btn { flex: 1 1 100%; }
+  .kunde-zeilen .actions .btn, .kunde-suche .btn, .kunde-treffer .btn, .main:has(.kunde-zeilen) .page-head .actions .btn { min-height: 44px; }
+  .kunde-zeilen .actions .btn { flex: 1 1 100%; }
   .kunde-suche { flex-direction: column; align-items: stretch; }
   .kunde-suche .btn { margin-top: 0; }
   .kunde-treffer { flex-direction: column; align-items: stretch; }

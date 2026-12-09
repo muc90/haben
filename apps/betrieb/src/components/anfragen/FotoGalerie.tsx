@@ -104,7 +104,7 @@ export function FotoGalerie(props: {
   const anzahl = alle.length;
 
   return (
-    <section className="card anfrage-fotos" aria-labelledby="fotos-titel">
+    <section className="anfrage-teil anfrage-fotos" aria-labelledby="fotos-titel">
       <h2 id="fotos-titel">
         Fotos <span className="eingang-anzahl">{anzahl}</span>
       </h2>

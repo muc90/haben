@@ -38,8 +38,8 @@ export const anfrage = kunde.table(
     leistungen: text("leistungen").array().notNull(),
     wunschzeitraum: text("wunschzeitraum"),
     nachricht: text("nachricht"),
-    /** Interne Notiz des Inhabers */
-    notiz: text("notiz"),
+    notiz: text("notiz"), // Interne Notiz des Inhabers
+    habenKontaktId: uuid("haben_kontakt_id"), // Vorgemerkter Kunde in Haben (nur Innenteil, 0019)
     gelesenAm: timestamp("gelesen_am", { withTimezone: true }),
     benachrichtigtAm: timestamp("benachrichtigt_am", { withTimezone: true }),
     fotosGemeldetAm: timestamp("fotos_gemeldet_am", { withTimezone: true }),

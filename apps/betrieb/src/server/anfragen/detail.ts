@@ -47,6 +47,8 @@ export type AnfrageDetail = {
   wunschzeitraum: string | null;
   nachricht: string | null;
   notiz: string | null;
+  /** Vorgemerkter Kunde in Haben („übernehmen“ oder beim manuellen Anlegen gewählt) */
+  habenKontaktId: string | null;
   erstelltAm: Date;
   /** null = ungelesen; die Seite ruft dann alsGelesen auf */
   gelesenAm: Date | null;
@@ -136,6 +138,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
     wunschzeitraum: a.wunschzeitraum,
     nachricht: a.nachricht,
     notiz: a.notiz,
+    habenKontaktId: a.habenKontaktId,
     erstelltAm: a.erstelltAm,
     gelesenAm: a.gelesenAm,
     angaben: angabenGruppen,

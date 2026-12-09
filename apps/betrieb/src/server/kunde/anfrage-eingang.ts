@@ -1,16 +1,33 @@
+import { pgSchema, text as textSpalte, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { LEISTUNGEN, type LeistungSchluessel } from "../../lib/katalog.ts";
 import { begrenzer as neuerBegrenzer } from "../begrenzung.ts";
 import { readBodyLimited } from "../body-limit.ts";
 import type { Db } from "../db/index.ts";
 import { kundenFehlerAntwort } from "../fehler.ts";
-import { anfrage } from "../db/schema.ts";
 import { linkNeu } from "../links.ts";
 import type { TurnstilePruefung } from "./turnstile.ts";
 
 export const FORMULAR_BODY_LIMIT = 16 * 1024;
 const MAX_JE_STUNDE = 5;
 const STUNDE = 3_600_000;
+
+/**
+ * kunde.anfrage mit genau den Spalten, die betrieb_kunde setzen darf (Migration 0019). Drizzle nennt beim Insert sonst jede Spalte
+ * der Tabelle (mit `default`), und Postgres verlangt auch dafür das Spaltenrecht. Nicht in drizzle.config.ts: nur zum Schreiben.
+ */
+const anfrage = pgSchema("kunde").table("anfrage", {
+  id: uuid("id").primaryKey(),
+  kanal: textSpalte("kanal").notNull(),
+  name: textSpalte("name").notNull(),
+  email: textSpalte("email"),
+  telefon: textSpalte("telefon"),
+  plz: textSpalte("plz"),
+  ort: textSpalte("ort").notNull(),
+  leistungen: textSpalte("leistungen").array().notNull(),
+  wunschzeitraum: textSpalte("wunschzeitraum"),
+  nachricht: textSpalte("nachricht"),
+});
 
 type Begrenzer = { erlaubt(schluessel: string): boolean };
 

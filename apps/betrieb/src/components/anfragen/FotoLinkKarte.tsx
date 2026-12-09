@@ -14,19 +14,19 @@ const KOPIERT = {
   vonHand: "Der Browser lässt nicht in die Zwischenablage schreiben. Der Link ist markiert; kopiere ihn von Hand.",
 } as const;
 
-/** Stand des Links in Worten, wie die Zeilen der Tokens in Haben: Zustand, dann Fristen und Nutzung */
-function standZeilen(l: LinkDetail | null): { label: string; wert: string }[] {
-  if (!l) return [{ label: "Stand", wert: "Noch kein Foto-Link" }];
-  const benutzt = { label: "Zuletzt benutzt", wert: l.zuletztBenutztAm ? formatDatumZeit(l.zuletztBenutztAm) : "noch nicht geöffnet" };
+/** Stand des Links in einer Zeile: Zustand, dazu Frist bzw. Nutzung */
+function standText(l: LinkDetail | null): string {
+  if (!l) return "noch keiner";
+  const benutzt = l.zuletztBenutztAm ? `zuletzt geöffnet ${formatDatum(l.zuletztBenutztAm)}` : "noch nicht geöffnet";
   switch (l.stand) {
     case "erledigt":
-      return [{ label: "Abgeschickt am", wert: formatDatumZeit(l.erledigtAm ?? l.erstelltAm) }, benutzt];
+      return `abgeschickt am ${formatDatum(l.erledigtAm ?? l.erstelltAm)}`;
     case "gesperrt":
-      return [{ label: "Gesperrt am", wert: formatDatumZeit(l.gesperrtAm ?? l.erstelltAm) }, benutzt];
+      return `gesperrt am ${formatDatum(l.gesperrtAm ?? l.erstelltAm)}`;
     case "abgelaufen":
-      return [{ label: "Abgelaufen am", wert: formatDatum(l.gueltigBis) }, benutzt];
+      return `abgelaufen am ${formatDatum(l.gueltigBis)} · ${benutzt}`;
     default:
-      return [{ label: "Gültig bis", wert: formatDatum(l.gueltigBis) }, benutzt];
+      return `gültig bis ${formatDatum(l.gueltigBis)} · ${benutzt}`;
   }
 }
 
@@ -91,8 +91,9 @@ function NeuerLinkFeld({ neu, name }: { neu: NeuerLink; name: string }) {
 }
 
 /**
- * Foto-Link: Stand, Senden bzw. neu Erstellen (mit Rückfrage, wenn es schon einen gibt), Sperren (mit Rückfrage), der neue Link
- * einmalig zum Kopieren und die letzten Mails. Das Ergebnis der Mail meldet die Seite.
+ * Foto-Link als eine Zeile: „Foto-Link: gültig bis … · neu senden · sperren“. Ohne Link „per E-Mail senden“ bzw. „Link erstellen“;
+ * „neu senden“ fragt vorher (der alte Link endet dann), mit der Wahl „per E-Mail“. Der neue Link steht einmalig zum Kopieren darunter,
+ * eine fehlgeschlagene letzte Mail ebenfalls. Das Ergebnis der Mail meldet die Seite.
  */
 export function FotoLinkKarte(props: {
   anfrage: Pick<AnfrageDetail, "name" | "email" | "link" | "mails"> & { mailEingerichtet: boolean };
@@ -104,55 +105,32 @@ export function FotoLinkKarte(props: {
   const { link, email, mails, mailEingerichtet } = props.anfrage;
   const [perMail, setPerMail] = useState(email !== null);
   const [frage, setFrage] = useState<"neu" | "sperren" | null>(null);
-  const knopf = link ? "Neuen Foto-Link erstellen" : perMail ? "Foto-Link senden" : "Foto-Link erstellen";
+  const letzte = mails[0];
+  const aktionen: { text: string; onClick: () => void }[] = link
+    ? [
+        { text: email ? "neu senden" : "neu erstellen", onClick: () => setFrage("neu") },
+        ...(link.stand === "offen" ? [{ text: "sperren", onClick: () => setFrage("sperren") }] : []),
+      ]
+    : [
+        ...(email ? [{ text: "per E-Mail senden", onClick: () => props.onSenden(true) }] : []),
+        { text: "Link erstellen", onClick: () => props.onSenden(false) },
+      ];
 
   return (
-    <section className="card anfrage-link" aria-labelledby="link-titel">
-      <h2 id="link-titel">Foto-Link</h2>
-      <dl className="fakten fakten-zeilen">
-        {standZeilen(link).map((z) => (
-          <div key={z.label}>
-            <dt>{z.label}</dt>
-            <dd>{z.wert}</dd>
-          </div>
+    <section className="anfrage-teil anfrage-link" aria-label="Foto-Link">
+      <p className="small foto-link-zeile">
+        Foto-Link: <span className="muted">{standText(link)}</span>
+        {aktionen.map((a) => (
+          <span key={a.text}>
+            {" · "}
+            <button type="button" className="link-knopf" disabled={props.busy} onClick={a.onClick}>
+              {a.text}
+            </button>
+          </span>
         ))}
-      </dl>
+      </p>
       {props.neu ? <NeuerLinkFeld neu={props.neu} name={props.anfrage.name} /> : null}
-      <label className="checkbox">
-        <input type="checkbox" checked={perMail && email !== null} disabled={email === null || props.busy} onChange={(e) => setPerMail(e.target.checked)} />
-        <span>
-          per E-Mail senden
-          {email ? <span className="small muted"> an {email}</span> : <span className="small muted"> (keine E-Mail-Adresse)</span>}
-        </span>
-      </label>
-      {perMail && email && !mailEingerichtet ? <p className="small muted">Kein E-Mail-Zugang eingerichtet: Die Mail geht nicht raus, der Link schon.</p> : null}
-      <div className="actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={props.busy}
-          onClick={() => (link ? setFrage("neu") : props.onSenden(perMail && email !== null))}
-        >
-          {knopf}
-        </button>
-        {link?.stand === "offen" ? (
-          <button type="button" className="btn" disabled={props.busy} onClick={() => setFrage("sperren")}>
-            Sperren
-          </button>
-        ) : null}
-      </div>
-      {mails.length > 0 ? (
-        <div className="link-mails">
-          <h3>Mails</h3>
-          <ul>
-            {mails.map((m) => (
-              <li key={`${new Date(m.erstelltAm).toISOString()}-${m.an}`} className={m.ok ? "small muted" : "small fehler-text"}>
-                {mailText(m)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      {letzte && !letzte.ok ? <p className="small fehler-text">Letzte Mail {mailText(letzte)}</p> : null}
       <ConfirmDialog
         open={frage === "neu"}
         title="Neuen Foto-Link erstellen?"
@@ -161,6 +139,17 @@ export function FotoLinkKarte(props: {
         onClose={() => setFrage(null)}
       >
         <p>Der bisherige Link funktioniert dann nicht mehr.</p>
+        {email ? (
+          <label className="checkbox">
+            <input type="checkbox" checked={perMail} onChange={(e) => setPerMail(e.target.checked)} />
+            <span>
+              per E-Mail senden <span className="small muted">an {email}</span>
+            </span>
+          </label>
+        ) : null}
+        {perMail && email && !mailEingerichtet ? (
+          <p className="small muted">Kein E-Mail-Zugang eingerichtet: Die Mail geht nicht raus, der Link schon.</p>
+        ) : null}
       </ConfirmDialog>
       <ConfirmDialog
         open={frage === "sperren"}

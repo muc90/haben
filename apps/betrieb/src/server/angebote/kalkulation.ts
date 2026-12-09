@@ -13,7 +13,7 @@ export { entwurfSperren, type Tx } from "./sperre.ts";
 /** Der Entwurf zur Anfrage; legt ihn an, falls die Anfrage noch kein Angebot hat. Gibt es nur ein festgeschriebenes oder ersetztes, kommt dessen ID zurück (einen neuen Entwurf gibt es nur über „Neues Angebot daraus“). Eine abgesagte Anfrage ohne Angebot bekommt keinen Entwurf. Zwei gleichzeitige Aufrufe finden denselben Entwurf (der Teilindex lässt nur einen zu). */
 export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ angebotId: string; hinweise: string[] }> {
   const id = pruefe(uuid("Die Anfrage-ID ist ungültig"), anfrageId);
-  const [da] = await db.select({ id: anfrage.id, status: anfrage.status }).from(anfrage).where(eq(anfrage.id, id));
+  const [da] = await db.select({ id: anfrage.id, status: anfrage.status, kontakt: anfrage.habenKontaktId }).from(anfrage).where(eq(anfrage.id, id));
   if (!da) throw new EingabeFehler("Diese Anfrage gibt es nicht.");
   const [vorhanden] = await db
     .select({ id: angebot.id, status: angebot.status })
@@ -28,7 +28,8 @@ export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ 
   await db.transaction(async (tx) => {
     const [neu] = await tx
       .insert(angebot)
-      .values({ anfrageId: id })
+      // Ein an der Anfrage vorgemerkter Haben-Kunde ist im neuen Entwurf gleich gewählt
+      .values({ anfrageId: id, habenKontaktId: da.kontakt })
       .onConflictDoNothing({ target: angebot.anfrageId, where: sql`${angebot.status} = 'entwurf'` })
       .returning({ id: angebot.id });
     // Nur wer angelegt hat, belegt vor (in derselben Transaktion; der andere wartet am Teilindex)

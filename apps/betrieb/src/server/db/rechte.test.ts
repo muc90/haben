@@ -79,6 +79,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       expect(await fehler(sql`delete from kunde.anfrage`)).toContain("permission denied");
     });
 
+    it("Kunde darf den vorgemerkten Haben-Kunden weder setzen noch lesen", async () => {
+      const sql = testDb.sql("kunde");
+      const neu = "00000000-0000-4000-8000-000000000009";
+      const kontakt = "00000000-0000-4000-8000-0000000000aa";
+      expect(
+        await fehler(
+          sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, haben_kontakt_id) values (${neu}, 'website', 'x', 'y', ${["fenster"]}, ${kontakt})`,
+        ),
+      ).toContain("permission denied");
+      expect(await fehler(sql`update kunde.anfrage set haben_kontakt_id = ${kontakt}`)).toContain("permission denied");
+      expect(await fehler(sql`select haben_kontakt_id from kunde.anfrage`)).toContain("permission denied");
+      // Interne Felder setzt der Kundenteil ebenfalls nicht
+      expect(
+        await fehler(sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, notiz) values (${neu}, 'website', 'x', 'y', ${["fenster"]}, 'n')`),
+      ).toContain("permission denied");
+      // Der Innenteil darf
+      await testDb.sql("innen")`update kunde.anfrage set haben_kontakt_id = ${kontakt} where id = ${anfrageId}`;
+      await testDb.sql("innen")`update kunde.anfrage set haben_kontakt_id = null where id = ${anfrageId}`;
+    });
+
     it("Kunde darf Link, Angabe und Foto zur Anfrage anlegen (Fremdschlüssel braucht kein SELECT)", async () => {
       const sql = testDb.sql("kunde");
       await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('hash-k1', 'fotos', now() + interval '1 day', ${anfrageId})`;
