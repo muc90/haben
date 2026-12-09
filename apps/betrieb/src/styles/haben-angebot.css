@@ -48,3 +48,4 @@
   .card.haben-pdf { display: flex; flex-direction: column; align-items: stretch; }
   .haben-pdf-knopf { justify-content: center; min-height: 44px; }
 }
+.haben-hinweise { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
