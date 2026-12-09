@@ -19,8 +19,9 @@ const planungIn = (tx: Tx) => planungLaden(tx as unknown as Db);
 export async function besichtigungEintragen(db: Db, b: { anfrageId: string; datum: string; block: "vormittag" | "nachmittag" }) {
   return db.transaction(async (tx) => {
     await offenPruefen(tx, b.datum, await tagSperren(tx, b.datum));
-    const [f] = await tx.select({ id: anfrage.id }).from(anfrage).where(eq(anfrage.id, b.anfrageId)).for("update");
+    const [f] = await tx.select({ id: anfrage.id, status: anfrage.status }).from(anfrage).where(eq(anfrage.id, b.anfrageId)).for("update");
     if (!f) throw new EingabeFehler("Die Anfrage gibt es nicht");
+    if (f.status !== "besichtigung") throw new EingabeFehler("Eine Besichtigung geht nur bei einer Anfrage mit „Besichtigung nötig“");
     const [schon] = await tx
       .select({ n: count() })
       .from(planeintrag)
@@ -168,7 +169,8 @@ export async function tagFaelltAus(db: Db, datum: string, an: boolean): Promise<
     );
     await blockOrdnen(tx, datum, "vormittag");
     await blockOrdnen(tx, datum, "nachmittag");
-    for (const auftragId of new Set(einsaetze.flatMap((e) => (e.auftragId ? [e.auftragId] : [])))) {
+    // Aufträge in fester Reihenfolge sperren: zwei gleichzeitig ausfallende Tage verklemmen sich nicht
+    for (const auftragId of [...new Set(einsaetze.flatMap((e) => (e.auftragId ? [e.auftragId] : [])))].sort()) {
       await tx.update(auftrag).set({ ausgefallenAm: datum }).where(eq(auftrag.id, auftragId));
       await auftragStatusNachziehen(tx, auftragId);
     }

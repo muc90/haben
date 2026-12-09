@@ -27,22 +27,34 @@ export const teilenEingabe = z.object({ eintragId: id("des Eintrags"), ersterTei
 export const ganzerTagEingabe = z.object({ eintragId: id("des Eintrags"), an: z.boolean({ error: "Wähle an oder aus" }) });
 export const dauerEingabe = z.object({ eintragId: id("des Eintrags"), minuten: dauer.nullable() });
 export const besichtigungEingabe = z.object({ anfrageId: id("der Anfrage"), datum, block });
-export const blockiertEingabe = z.object({
-  datum,
-  startMinuten: startMinuten.nullable(),
-  dauerMinuten: dauer,
-  titel: z.string({ error: "Der Titel fehlt" }).trim().min(1, "Der Titel darf nicht leer sein").max(200, "Der Titel ist zu lang"),
-});
+export const blockiertEingabe = z
+  .object({
+    datum,
+    startMinuten: startMinuten.nullable(),
+    dauerMinuten: dauer,
+    titel: z.string({ error: "Der Titel fehlt" }).trim().min(1, "Der Titel darf nicht leer sein").max(200, "Der Titel ist zu lang"),
+  })
+  .refine((b) => b.startMinuten === null || b.startMinuten + b.dauerMinuten <= 1440, "Der Eintrag muss bis Mitternacht enden");
+
+const MITTAG = "Die Mittagspause dauert zwischen 1 und 240 Minuten";
+const AKTION = "Die Änderung der Mittagspause ist ungültig";
 export const mittagEingabe = z.object({
   datum,
-  aktion: z.union([
-    z.literal("loeschen"),
-    z.literal("einfuegen"),
-    z.object({
-      startMinuten: startMinuten.optional(),
-      dauerMinuten: z.number().int().min(1, DAUER).max(240, "Die Mittagspause dauert höchstens 240 Minuten").optional(),
-    }),
-  ]),
+  aktion: z.union(
+    [
+      z.literal("loeschen"),
+      z.literal("einfuegen"),
+      z.object(
+        {
+          startMinuten: startMinuten.optional(),
+          dauerMinuten: z.number({ error: MITTAG }).int(MITTAG).min(1, MITTAG).max(240, MITTAG).optional(),
+        },
+        { error: AKTION },
+      ),
+    ],
+    // Die Union meldet sonst nur „Invalid input“: die Meldung der Änderung (dritter Zweig) weitergeben
+    { error: (iss) => (iss.code === "invalid_union" ? (iss.errors?.[2]?.[0]?.message ?? AKTION) : AKTION) },
+  ),
 });
 /** Mittagspause durch einen Termin ersetzen; die Pause ist der gespeicherte Eintrag oder die ab Werk („mittag“) dieses Tages */
 export const ersetzenEingabe = z.object({

@@ -89,8 +89,18 @@ export async function nummerieren(tx: Tx, ids: string[]): Promise<void> {
     .where(inArray(planeintrag.id, ids));
 }
 
-/** Status des Auftrags aus seinen Einsätzen: offen ohne, eingeplant mit (erledigt/storniert bleiben) */
+/** Sperrt die Zeile des Auftrags (nach den Tagen); spätere Abfragen sehen dann auch Änderungen anderer Tage, die schon fertig sind */
+export async function auftragSperren(tx: Tx, auftragId: string) {
+  const [a] = await tx.select().from(auftrag).where(eq(auftrag.id, auftragId)).for("update");
+  return a ?? null;
+}
+
+/**
+ * Status des Auftrags aus seinen Einsätzen: offen ohne, eingeplant mit (erledigt/storniert bleiben). Erst die Sperre des
+ * Auftrags, dann zählen (eigene Abfrage, READ COMMITTED): Zwei Tage, die gleichzeitig je einen Teil entfernen, zählen so nacheinander.
+ */
 export async function auftragStatusNachziehen(tx: Tx, auftragId: string): Promise<void> {
+  await auftragSperren(tx, auftragId);
   const [n] = await tx
     .select({ n: count() })
     .from(planeintrag)

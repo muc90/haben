@@ -12,25 +12,31 @@ import type { Tx } from "./sperre.ts";
 
 type Lesend = Db | Tx;
 
-/** Minuten aus der Kalkulation eines Angebots (wie `minutenGesamt`): Rüstzeit je belegter Leistung + Putzen */
-export async function kalkulationMinuten(db: Lesend, angebotId: string): Promise<{ gesamt: number; aufbau: number; leistungen: string[] }> {
+type Minuten = { gesamt: number; aufbau: number; leistungen: string[] };
+
+/** Minuten aus der Kalkulation je Angebot (wie `minutenGesamt`): Rüstzeit je belegter Leistung + Putzen; eine Abfrage für alle */
+export async function kalkulationMinutenFuer(db: Lesend, angebotIds: string[]): Promise<Map<string, Minuten>> {
+  const je = new Map<string, Minuten>(angebotIds.map((id) => [id, { gesamt: 0, aufbau: 0, leistungen: [] }]));
+  if (!angebotIds.length) return je;
   const zeilen = await db
-    .select({ ergebnis: kalkulation.ergebnis, regeln: kalkulation.regeln, name: leistung.name })
+    .select({ angebotId: kalkulation.angebotId, ergebnis: kalkulation.ergebnis, regeln: kalkulation.regeln, name: leistung.name })
     .from(kalkulation)
     .innerJoin(leistung, eq(leistung.id, kalkulation.leistungId))
-    .where(eq(kalkulation.angebotId, angebotId))
+    .where(inArray(kalkulation.angebotId, angebotIds))
     .orderBy(asc(leistung.reihenfolge));
-  let gesamt = 0;
-  let aufbau = 0;
-  const leistungen: string[] = [];
   for (const z of zeilen) {
+    const m = je.get(z.angebotId);
     const minuten = (z.ergebnis as { minuten?: number }).minuten ?? 0;
-    if (minuten <= 0) continue;
-    gesamt += minuten;
-    aufbau += Math.min(minuten, (z.regeln as Regeln).leistung?.ruestzeitMinuten ?? 0);
-    leistungen.push(z.name);
+    if (!m || minuten <= 0) continue;
+    m.gesamt += minuten;
+    m.aufbau += Math.min(minuten, (z.regeln as Regeln).leistung?.ruestzeitMinuten ?? 0);
+    m.leistungen.push(z.name);
   }
-  return { gesamt, aufbau, leistungen };
+  return je;
+}
+
+export async function kalkulationMinuten(db: Lesend, angebotId: string): Promise<Minuten> {
+  return (await kalkulationMinutenFuer(db, [angebotId])).get(angebotId) ?? { gesamt: 0, aufbau: 0, leistungen: [] };
 }
 
 /** Legt den Auftrag zu einem Angebot an (Dauer aus der Kalkulation, ohne Abbau); gibt es ihn schon, dessen Id */
@@ -111,8 +117,12 @@ export async function auftraegeAnzeigen(db: Lesend, ids: string[]): Promise<Map<
     .innerJoin(anfrage, eq(anfrage.id, auftrag.anfrageId))
     .leftJoin(objekt, eq(objekt.id, auftrag.objektId))
     .where(inArray(auftrag.id, ids));
+  const minuten = await kalkulationMinutenFuer(
+    db,
+    zeilen.map((z) => z.a.angebotId),
+  );
   for (const { a, anfrage: f, objekt: o } of zeilen) {
-    const k = await kalkulationMinuten(db, a.angebotId);
+    const k = minuten.get(a.angebotId) ?? { gesamt: 0, aufbau: 0, leistungen: [] };
     const adresse = o ? { strasse: o.strasse, plz: o.plz, ort: o.ort } : { strasse: f.strasse ?? "", plz: f.plz ?? "", ort: f.ort };
     ergebnis.set(a.id, {
       auftragId: a.id,

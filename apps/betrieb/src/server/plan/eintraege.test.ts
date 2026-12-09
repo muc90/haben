@@ -83,6 +83,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einsätze auf der Plantafel", (
     expect(new Set(zeilen.map((z) => z.id))).toEqual(new Set([a, b]));
   });
 
+  it("zweimal gleichzeitig zurück auf beide Teile an verschiedenen Tagen: Auftrag danach offen", async () => {
+    const a = await testAuftrag(u, "Groß", 300);
+    const e = (await einplanen(u.db, { auftragId: a, datum: MO, block: "vormittag" })).eintragId;
+    const { zweiterId } = await teilen(u.db, e, 180);
+    await verschieben(u.db, { eintragId: zweiterId, datum: DI, block: "vormittag" });
+    const beobachter = u.testDb.sql("eigentuemer");
+    const wartend = async () => Number((await beobachter`select count(*) as n from pg_locks where not granted`)[0]?.n ?? 0);
+    let beide: Promise<unknown> | undefined;
+    // Den Auftrag festhalten, bis beide Transaktionen ihren Teil gelöscht haben und auf ihn warten
+    await u.sql.begin(async (tx) => {
+      await tx`select * from innen.auftrag where id = ${a} for update`;
+      beide = Promise.all([zurueck(u.db, e), zurueck(u.db, zweiterId)]);
+      await vi.waitFor(async () => expect(await wartend()).toBeGreaterThanOrEqual(2), { timeout: 10_000, interval: 50 });
+    });
+    await beide;
+    expect(await u.sql`select 1 from innen.planeintrag where auftrag_id = ${a}`).toEqual([]);
+    expect((await auftragStatus(u, a))?.status).toBe("offen");
+  });
+
   it("reihenfolge: hoch und runter, am Rand unverändert", async () => {
     const ids: string[] = [];
     for (const n of ["A", "B", "C"]) ids.push((await einplanen(u.db, { auftragId: await testAuftrag(u, n, 60), datum: MO, block: "vormittag" })).eintragId);

@@ -19,7 +19,8 @@ export async function einsatzAnlegen(tx: Tx, auftragId: string, datum: string, b
     .returning({ id: planeintrag.id });
   if (!neu) throw new Error("Einsatz nicht angelegt");
   await blockOrdnen(tx, datum, block, neu.id, nach);
-  await tx.update(auftrag).set({ ausgefallenAm: null }).where(eq(auftrag.id, auftragId));
+  // Der Hinweis bleibt, solange noch ein Teil des Auftrags offen ist
+  if (!(await auftragOffen(tx, auftragId)).offen) await tx.update(auftrag).set({ ausgefallenAm: null }).where(eq(auftrag.id, auftragId));
   await auftragStatusNachziehen(tx, auftragId);
   return neu.id;
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { dauerSetzen } from "./einsatz.ts";
 import { einplanen, eintragLoeschen, zurueck } from "./eintraege.ts";
-import { auftragStatus, block, DI, MO, planTestumgebung, SO, testAuftrag } from "./plan-testumgebung.ts";
+import { teilen } from "./einsatz.ts";
+import { verschieben } from "./eintraege.ts";
+import { auftragStatus, block, DI, MI, MO, planTestumgebung, SO, testAuftrag } from "./plan-testumgebung.ts";
 import {
   abwesenheitEintragen,
   abwesenheitLoeschen,
@@ -59,6 +61,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Tage der Plantafel", () => {
     const { eintragId } = await besichtigungEintragen(u.db, { anfrageId, datum: MO, block: "nachmittag" });
     expect(await block(u, MO, "nachmittag")).toMatchObject([{ id: eintragId, reihenfolge: 1, dauer_minuten: 30 }]);
     await expect(besichtigungEintragen(u.db, { anfrageId, datum: DI, block: "vormittag" })).rejects.toThrow("schon eine Besichtigung");
+    const offen = crypto.randomUUID();
+    await u.sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${offen}, 'manuell', 'Ohne', 'Hausham', ${["fenster"]})`;
+    await expect(besichtigungEintragen(u.db, { anfrageId: offen, datum: DI, block: "vormittag" })).rejects.toThrow("„Besichtigung nötig“");
     await dauerSetzen(u.db, eintragId, 45);
     await dauerSetzen(u.db, eintragId, null);
     expect((await block(u, MO, "nachmittag"))[0]?.dauer_minuten).toBe(30);
@@ -80,12 +85,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Tage der Plantafel", () => {
     await einplanen(u.db, { auftragId: a, datum: MO, block: "vormittag" });
     await einplanen(u.db, { auftragId: b, datum: MO, block: "nachmittag" });
     await blockiertEintragen(u.db, { datum: MO, startMinuten: 600, dauerMinuten: 30, titel: "Arzt" });
+    const anfrageId = crypto.randomUUID();
+    await u.sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, status) values (${anfrageId}, 'manuell', 'Rieder', 'Miesbach', ${["fenster"]}, 'besichtigung')`;
+    const { eintragId: besichtigung } = await besichtigungEintragen(u.db, { anfrageId, datum: MO, block: "vormittag" });
     expect(await tagFaelltAus(u.db, MO, true)).toEqual({ zurueck: 2 });
     expect(await auftragStatus(u, a)).toEqual({ status: "offen", ausgefallen_am: MO });
-    expect((await u.sql`select art from innen.planeintrag where datum = ${MO}`).map((z) => z.art)).toEqual(["blockiert"]);
+    expect((await u.sql`select art from innen.planeintrag where datum = ${MO} order by art`).map((z) => z.art)).toEqual(["besichtigung", "blockiert"]);
+    // Die Besichtigung rückt im Vormittag an die erste Stelle
+    expect(await block(u, MO, "vormittag")).toMatchObject([{ id: besichtigung, reihenfolge: 1 }]);
     expect(await tagFaelltAus(u.db, MO, false)).toEqual({ zurueck: 0 });
     // Neu einplanen löscht den Hinweis
     await einplanen(u.db, { auftragId: a, datum: DI, block: "vormittag" });
+    expect(await auftragStatus(u, a)).toEqual({ status: "eingeplant", ausgefallen_am: null });
+  });
+
+  it("tagFaelltAus mit geteiltem Auftrag: nur der Teil am Tag geht zurück, der Auftrag bleibt eingeplant", async () => {
+    const a = await testAuftrag(u, "Groß", 300);
+    const e = (await einplanen(u.db, { auftragId: a, datum: MO, block: "vormittag" })).eintragId;
+    const { zweiterId } = await teilen(u.db, e, 180);
+    await verschieben(u.db, { eintragId: zweiterId, datum: DI, block: "vormittag" });
+    expect(await tagFaelltAus(u.db, MO, true)).toEqual({ zurueck: 1 });
+    expect(await auftragStatus(u, a)).toEqual({ status: "eingeplant", ausgefallen_am: MO });
+    expect((await block(u, DI, "vormittag")).map((z) => z.teil)).toEqual(["2/2"]);
+    // Der fehlende Teil kommt mit seiner Dauer zurück; danach ist nichts mehr offen und der Hinweis weg
+    const neu = (await einplanen(u.db, { auftragId: a, datum: MI, block: "vormittag" })).eintragId;
+    expect((await block(u, MI, "vormittag")).map((z) => [z.id, z.teil, z.dauer_minuten])).toEqual([[neu, "1/2", 180]]);
     expect(await auftragStatus(u, a)).toEqual({ status: "eingeplant", ausgefallen_am: null });
   });
 

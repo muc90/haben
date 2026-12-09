@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import { pruefe } from "../einstellungen/schema.ts";
-import { abwesenheitEingabe, blockiertEingabe, einplanenEingabe } from "./eingabe.ts";
+import { abwesenheitEingabe, blockiertEingabe, einplanenEingabe, mittagEingabe } from "./eingabe.ts";
 import { erfolglosLeeren } from "./orte.ts";
 import { einplanen } from "./eintraege.ts";
 import { DI, FEIERTAG, MI, MO, planTestumgebung, SO, testAuftrag } from "./plan-testumgebung.ts";
@@ -29,6 +29,9 @@ describe("Eingaben der Plantafel", () => {
     expect(() => pruefe(einplanenEingabe, { auftragId: "x", datum: MO, block: "vormittag" })).toThrow("Die ID des Auftrags ist ungültig");
     expect(() => pruefe(blockiertEingabe, { datum: MO, startMinuten: null, dauerMinuten: 30, titel: "  " })).toThrow("Der Titel darf nicht leer sein");
     expect(() => pruefe(abwesenheitEingabe, { von: DI, bis: MO, art: "urlaub" })).toThrow("Das Ende liegt vor dem Anfang");
+    expect(() => pruefe(blockiertEingabe, { datum: MO, startMinuten: 1400, dauerMinuten: 60, titel: "Spät" })).toThrow("bis Mitternacht");
+    expect(() => pruefe(mittagEingabe, { datum: MO, aktion: { dauerMinuten: 12.5 } })).toThrow("Die Mittagspause dauert zwischen 1 und 240 Minuten");
+    expect(() => pruefe(mittagEingabe, { datum: MO, aktion: { dauerMinuten: "x" } })).toThrow("Die Mittagspause dauert zwischen 1 und 240 Minuten");
     expect(pruefe(einplanenEingabe, { auftragId, datum: MO, block: "nachmittag" })).toEqual({ auftragId, datum: MO, block: "nachmittag" });
   });
 });

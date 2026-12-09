@@ -1,10 +1,10 @@
 // Einsatz ändern (Spec §11.2, §11.9): teilen, über den ganzen Tag, Dauer von Hand. Unter der Tagsperre wie eintraege.ts.
 import { and, eq, ne } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { auftrag, planeintrag } from "../db/schema-plan.ts";
+import { planeintrag } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
-import { blockOrdnen, eintragSperren, type Tx } from "./sperre.ts";
+import { auftragSperren, blockOrdnen, eintragSperren, type Tx } from "./sperre.ts";
 
 async function einsatzSperren(tx: Tx, eintragId: string) {
   const { eintrag: e } = await eintragSperren(tx, eintragId);
@@ -50,15 +50,15 @@ export async function ganzerTag(db: Db, eintragId: string, an: boolean): Promise
 
 /** Kalkulationswert eines Einsatzes: der Auftrag, bei einem Teil der Rest neben den anderen Teilen */
 async function kalkulationsWert(tx: Tx, e: { id: string; auftragId: string; teil: string | null }): Promise<number> {
-  const [a] = await tx.select({ dauer: auftrag.dauerMinuten }).from(auftrag).where(eq(auftrag.id, e.auftragId));
+  const a = await auftragSperren(tx, e.auftragId);
   if (!a) throw new EingabeFehler("Den Auftrag gibt es nicht");
-  if (!e.teil) return a.dauer;
+  if (!e.teil) return a.dauerMinuten;
   const andere = await tx
     .select({ dauer: planeintrag.dauerMinuten })
     .from(planeintrag)
     .where(and(eq(planeintrag.auftragId, e.auftragId), eq(planeintrag.art, "einsatz"), ne(planeintrag.id, e.id)));
-  const rest = a.dauer - andere.reduce((s, x) => s + x.dauer, 0);
-  return rest > 0 ? rest : a.dauer;
+  const rest = a.dauerMinuten - andere.reduce((s, x) => s + x.dauer, 0);
+  return rest > 0 ? rest : a.dauerMinuten;
 }
 
 /**
