@@ -360,7 +360,7 @@ export const kalkulation = innen.table(
     leistungId: uuid("leistung_id")
       .notNull()
       .references(() => leistung.id),
-    eingabe: jsonb("eingabe").notNull(),
+    eingabe: jsonb("eingabe"),
     regeln: jsonb("regeln").notNull(),
     ergebnis: jsonb("ergebnis").notNull(),
     endpreisCent: integer("endpreis_cent").notNull(),

@@ -1,3 +1,4 @@
+import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BetriebTestDb, betriebTestDb } from "./test-db.ts";
 
@@ -217,6 +218,61 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       for (const tabelle of ["angebot", "kalkulation", "angebot_zeile"]) {
         expect(await sql.unsafe(`select 1 from innen.${tabelle}`)).toHaveLength(0);
       }
+    });
+  });
+
+  describe("Bereiche und Positionen", () => {
+    const anfrageId = "00000000-0000-4000-8000-0000000000c1";
+    let angebotId = "";
+    let leistungId = "";
+    let innen: postgres.Sql;
+
+    beforeAll(async () => {
+      const sql = testDb.sql("innen");
+      innen = sql;
+      await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrageId}, 'telefon', 'Test', 'Hausham', ${["fenster"]})`;
+      const [a] = await sql`insert into innen.angebot (anfrage_id) values (${anfrageId}) returning id`;
+      angebotId = String(a?.id);
+      const [l] = await sql`select id from innen.leistung limit 1`;
+      leistungId = String(l?.id);
+    });
+
+    async function bereich(art: string, ebene: string | null) {
+      return innen`insert into innen.angebot_bereich (angebot_id, art, name, ebene, reihenfolge) values (${angebotId}, ${art}, 'B', ${ebene}, 1) returning id`;
+    }
+    function position(bereichId: string, menge: number, hand: number | null = null) {
+      return innen`insert into innen.angebot_position (bereich_id, leistung_id, art, menge_zehntel, hand_preis_cent, reihenfolge) values (${bereichId}, ${leistungId}, 'normal', ${menge}, ${hand}, 1) returning id`;
+    }
+
+    it("Kunde hat keinen Zugriff auf Bereiche und Positionen", async () => {
+      const kunde = testDb.sql("kunde");
+      for (const tabelle of ["angebot_bereich", "angebot_position"]) {
+        expect(await fehler(kunde.unsafe(`select * from innen.${tabelle}`))).toContain("permission denied");
+        expect(await fehler(kunde.unsafe(`delete from innen.${tabelle}`))).toContain("permission denied");
+      }
+    });
+
+    it("Prüfungen: Art, Ebene, Menge, Handpreis", async () => {
+      expect(await fehler(bereich("keller", null))).toContain("angebot_bereich_art");
+      expect(await fehler(bereich("geschoss", "og4"))).toContain("angebot_bereich_ebene");
+      const [b] = await bereich("geschoss", "eg");
+      const id = String(b?.id);
+      expect(await fehler(position(id, -1))).toContain("angebot_position_menge");
+      expect(await fehler(position(id, 10, -1))).toContain("angebot_position_hand_preis");
+      const [p] = await position(id, 0, 0);
+      expect(p?.id).toBeTruthy();
+      const [z] = await innen`select zuschlaege, aus, hoehe_hand from innen.angebot_position where id = ${String(p?.id)}`;
+      expect(z).toEqual({ zuschlaege: [], aus: [], hoehe_hand: false });
+    });
+
+    it("Löschen des Angebots räumt Bereiche und Positionen auf", async () => {
+      const sql = innen;
+      for (const art of ["dach", "aussen", "wintergarten"]) await bereich(art, null);
+      expect((await sql`select 1 from innen.angebot_position`).length).toBeGreaterThan(0);
+      await sql`delete from innen.angebot where id = ${angebotId}`;
+      expect(await sql`select 1 from innen.angebot_bereich`).toHaveLength(0);
+      expect(await sql`select 1 from innen.angebot_position`).toHaveLength(0);
+      await sql`delete from kunde.anfrage where id = ${anfrageId}`;
     });
   });
 });
