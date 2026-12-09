@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Regeln } from "./kalkulation.ts";
-import { type RechnerLeistung, vorbelegung, vorbelegungBereiche } from "./vorbelegung.ts";
+import { type RechnerLeistung, vorbelegungBereiche } from "./vorbelegung.ts";
 
 const leistung = (
   schluessel: Regeln["leistung"]["schluessel"],
@@ -34,7 +34,11 @@ const ALLE = [
   leistung("dachrinne", "meter"),
 ];
 
-describe("vorbelegung", () => {
+/** Positionen im Erdgeschoss der Vorbelegung */
+const imEg = (anfrage: { leistungen: string[] }, angaben: { schluessel: string; menge: number | null }[], regeln = ALLE) =>
+  vorbelegungBereiche(anfrage, angaben, regeln)[0]?.positionen;
+
+describe("Mengen der Vorbelegung", () => {
   it("Fenstertypen, m², Module und Meter aus den Angaben, Mengen in Zehnteln", () => {
     const angaben = [
       { schluessel: "fenster.normal", menge: 9 },
@@ -44,20 +48,18 @@ describe("vorbelegung", () => {
       { schluessel: "stein.flaeche", menge: 40.5 },
       { schluessel: "dachrinne.laenge", menge: 32 },
     ];
-    const anfrage = { leistungen: ["dachrinne", "fenster", "wintergarten", "solar", "stein"] };
-    expect(vorbelegung(anfrage, angaben, ALLE)).toEqual([
-      { leistungId: "id-fenster", eingabe: { mengen: { normal: 90, gelaender: 65 }, zuschlaege: [] } },
-      { leistungId: "id-wintergarten", eingabe: { mengen: { menge: 240 }, zuschlaege: [] } },
-      { leistungId: "id-solar", eingabe: { mengen: { menge: 180 }, zuschlaege: [] } },
-      { leistungId: "id-stein", eingabe: { mengen: { menge: 405 }, zuschlaege: [] } },
-      { leistungId: "id-dachrinne", eingabe: { mengen: { menge: 320 }, zuschlaege: [] } },
+    expect(imEg({ leistungen: ["dachrinne", "fenster", "wintergarten", "solar", "stein"] }, angaben)).toEqual([
+      { leistungId: "id-fenster", art: "normal", mengeZehntel: 90 },
+      { leistungId: "id-fenster", art: "gelaender", mengeZehntel: 65 },
+      { leistungId: "id-wintergarten", art: "menge", mengeZehntel: 240 },
+      { leistungId: "id-solar", art: "menge", mengeZehntel: 180 },
+      { leistungId: "id-stein", art: "menge", mengeZehntel: 405 },
+      { leistungId: "id-dachrinne", art: "menge", mengeZehntel: 320 },
     ]);
   });
 
-  it("nur die Leistungen der Anfrage; ohne Angaben leere Mengen", () => {
-    expect(vorbelegung({ leistungen: ["solar"] }, [{ schluessel: "stein.flaeche", menge: 40 }], ALLE)).toEqual([
-      { leistungId: "id-solar", eingabe: { mengen: {}, zuschlaege: [] } },
-    ]);
+  it("nur die Leistungen der Anfrage", () => {
+    expect(imEg({ leistungen: ["solar"] }, [{ schluessel: "stein.flaeche", menge: 40 }])).toEqual([]);
   });
 
   it("unbekannte und abgeschaltete Typen sowie leere oder Null-Mengen fallen weg", () => {
@@ -68,27 +70,17 @@ describe("vorbelegung", () => {
       { schluessel: "fenster.gelaender", menge: 0 },
       { schluessel: "hinweise", menge: null },
     ];
-    expect(vorbelegung({ leistungen: ["fenster"] }, angaben, ALLE)).toEqual([
-      { leistungId: "id-fenster", eingabe: { mengen: { normal: 30 }, zuschlaege: [] } },
-    ]);
+    expect(imEg({ leistungen: ["fenster"] }, angaben)).toEqual([{ leistungId: "id-fenster", art: "normal", mengeZehntel: 30 }]);
   });
 
   it("abgeschaltete und unbekannte Leistungen fallen weg", () => {
     const regeln = [leistung("fenster", "typen", { aktiv: false }), leistung("stein", "m2")];
-    expect(vorbelegung({ leistungen: ["fenster", "stein", "gibtsnicht"] }, [], regeln)).toEqual([
-      { leistungId: "id-stein", eingabe: { mengen: {}, zuschlaege: [] } },
-    ]);
+    expect(imEg({ leistungen: ["fenster", "stein", "gibtsnicht"] }, [{ schluessel: "fenster.normal", menge: 3 }], regeln)).toEqual([]);
   });
 
-  it("Pauschale ohne Menge; krumme Kommawerte werden auf Zehntel gerundet", () => {
-    const regeln = [leistung("stein", "pauschale"), leistung("wintergarten", "m2")];
-    const angaben = [
-      { schluessel: "stein.flaeche", menge: 10 },
-      { schluessel: "wintergarten.flaeche", menge: 12.34 },
-    ];
-    expect(vorbelegung({ leistungen: ["stein", "wintergarten"] }, angaben, regeln)).toEqual([
-      { leistungId: "id-stein", eingabe: { mengen: {}, zuschlaege: [] } },
-      { leistungId: "id-wintergarten", eingabe: { mengen: { menge: 123 }, zuschlaege: [] } },
+  it("krumme Kommawerte werden auf Zehntel gerundet", () => {
+    expect(imEg({ leistungen: ["wintergarten"] }, [{ schluessel: "wintergarten.flaeche", menge: 12.34 }])).toEqual([
+      { leistungId: "id-wintergarten", art: "menge", mengeZehntel: 123 },
     ]);
   });
 });

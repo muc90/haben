@@ -6,7 +6,7 @@ import type { Db } from "../db/index.ts";
 import { angebotBereich, angebotPosition } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { zuschlagBekannt } from "./bereinigen.ts";
-import { bereichAenderungEingabe, bereichNeuEingabe, richtungEingabe, uuid, zuschlagRefEingabe } from "./eingabe.ts";
+import { bereichAenderungEingabe, bereichNeuEingabe, richtungEingabe, stelleEingabe, uuid, zuschlagRefEingabe } from "./eingabe.ts";
 import { imEntwurf, leistungenIn } from "./neuberechnung.ts";
 import { leistungenLaden } from "./regeln.ts";
 import type { Tx } from "./sperre.ts";
@@ -40,17 +40,22 @@ async function platzMachen(tx: Tx, angebotId: string, stelle: number): Promise<v
     .where(and(eq(angebotBereich.angebotId, angebotId), gte(angebotBereich.reihenfolge, stelle)));
 }
 
-export async function bereichAnlegen(db: Db, angebotId: string, daten: { art: string; name: string; ebene: Ebene | null }): Promise<{ id: string }> {
+/** Hinten anfügen oder, mit `stelle`, an dieser Stelle (0 = vorn; hinter dem Ende = hinten), etwa „+ Geschoss“ hinter dem letzten Geschoss */
+export async function bereichAnlegen(
+  db: Db,
+  angebotId: string,
+  daten: { art: string; name: string; ebene: Ebene | null },
+  stelle?: number,
+): Promise<{ id: string }> {
   pruefe(uuid("Die Angebots-ID ist ungültig"), angebotId);
   const werte = pruefe(bereichNeuEingabe, daten);
+  const s = stelle === undefined ? undefined : pruefe(stelleEingabe, stelle);
   return imEntwurf(db, angebotId, async (tx) => {
+    const ende = sql<number>`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_bereich where angebot_id = ${angebotId})`;
+    if (s !== undefined) await platzMachen(tx, angebotId, s);
     const [neu] = await tx
       .insert(angebotBereich)
-      .values({
-        ...werte,
-        angebotId,
-        reihenfolge: sql`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_bereich where angebot_id = ${angebotId})`,
-      })
+      .values({ ...werte, angebotId, reihenfolge: s === undefined ? ende : sql<number>`least(${s}, ${ende})` })
       .returning({ id: angebotBereich.id });
     if (!neu) throw new Error("Der Bereich wurde nicht angelegt");
     return { wert: { id: neu.id }, leistungen: [] };

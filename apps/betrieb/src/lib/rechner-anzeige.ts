@@ -1,5 +1,4 @@
-/** Was der Rechner je Leistung anzeigt, und die Felder dafür. Rein, ohne Server-Importe (läuft im Browser). */
-import { type Eingabe, type Ergebnis, type Regeln, rechnen } from "./kalkulation.ts";
+/** Felder des Rechners: Mengen und Beträge lesen und schreiben. Rein, ohne Server-Importe (läuft im Browser). */
 
 /** Höchstmenge in Zehnteln wie auf dem Server (9999,0) */
 const MAX_ZEHNTEL = 99_990;
@@ -25,30 +24,3 @@ const EURO = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumF
 
 /** „1.234,56 €“ (nur zur Anzeige; gerechnet wird in Cent) */
 export const euroText = (cent: number) => `${EURO.format(cent / 100)} €`;
-
-/** Stand einer Kalkulation, wie ihn der Server nach dem Speichern bzw. im Angebotsstand liefert */
-export type ServerKalkulation = {
-  ergebnis: Ergebnis;
-  endpreisCent: number;
-  ueberschriebenCent: number | null;
-  ueberschriebenVonCent: number | null;
-  ueberschriebenVeraltet: boolean;
-  wirksamCent: number;
-  regelnGeaendert: boolean;
-};
-
-/**
- * Ergebnis, Rechenwert und wirksamer Preis einer Leistung. Ungespeicherte Änderungen rechnet der Browser live mit den aktuellen
- * Regeln; sonst gilt das Ergebnis des Servers. Ein ausstehendes Überschreiben (`ueberschreiben`: Zahl setzt, null hebt auf) gilt vor
- * dem gespeicherten.
- */
-export function anzeige(p: { regeln: Regeln; eingabe: Eingabe; server: ServerKalkulation | null; geaendert: boolean; ueberschreiben?: number | null }): {
-  ergebnis: Ergebnis;
-  rechenCent: number;
-  ueberschriebenCent: number | null;
-  wirksamCent: number;
-} {
-  const ergebnis = p.geaendert || !p.server ? rechnen(p.regeln, p.eingabe) : p.server.ergebnis;
-  const ueberschriebenCent = p.ueberschreiben !== undefined ? p.ueberschreiben : (p.server?.ueberschriebenCent ?? null);
-  return { ergebnis, rechenCent: ergebnis.endpreisCent, ueberschriebenCent, wirksamCent: ueberschriebenCent ?? ergebnis.endpreisCent };
-}

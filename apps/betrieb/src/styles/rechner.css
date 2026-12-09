@@ -1,0 +1,202 @@
+/* Rechner nach Bereichen (Spec 6.3, Werte aus dem Entwurf tectovia/docs/entwuerfe/phase-4-rechner.html, Ansicht „Kalkulation“).
+   Desktop ab 900 px: Fotos links (einklappbar zu einem Streifen), Rechner in der Mitte, Bausteine rechts (fest 294 px). Die Seite rollt
+   nicht; Kopf bleibt stehen, jede Spalte rollt für sich bis zum Fensterrand, ohne an Nachbarn oder Seite weiterzugeben. */
+
+.rk-seite { --pos-bg: color-mix(in srgb, var(--ink) 6%, var(--surface)); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Bildlaufleisten wie in Haben: schmal, Daumen in --ink mit 55 % Deckkraft, Bahn durchsichtig, ohne Pfeile */
+.rk-seite, .rk-seite * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+.rk-seite ::-webkit-scrollbar { width: 8px; height: 8px; }
+.rk-seite ::-webkit-scrollbar-track, .rk-seite ::-webkit-scrollbar-corner { background: transparent; }
+.rk-seite ::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.rk-seite ::-webkit-scrollbar-button { display: none; }
+.rk-klein { font-size: 13px; }
+.rk-seite .card h2 { font-size: 14px; line-height: 20px; }
+.rk-seite h3 { margin: 0; font-size: 14px; font-weight: 600; }
+
+.rk-raster { --fw: clamp(330px, calc(22vw + 30px), 370px); display: grid; grid-template-columns: var(--fw) minmax(0, 1fr) 294px; gap: 8px; align-items: start; }
+/* Bis 1366 px bekommen die Fotos weniger Platz, damit eine Position auch mit vier Zuschlagsspalten einzeilig bleibt */
+@media (max-width: 1366px) { .rk-raster { --fw: 240px; } }
+.rk-raster.fotos-zu { --fw: 44px; }
+.rk-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 1fr); }
+.card.rk-fotos, .card.rk-bausteine { padding: 16px; gap: 12px; }
+.rk-haupt { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rk-haupt > * { flex: none; }
+
+@media (min-width: 900px) {
+  html:has(.rk-seite) { overflow: hidden; }
+  /* 12 px an den Seiten: bei 1280 px bleibt eine Position mit vier Zuschlagsspalten einzeilig */
+  .main:has(> .rk-seite) { height: 100vh; height: 100dvh; padding: 16px 12px; overflow: hidden; }
+  .rk-seite { flex: 1; min-height: 0; }
+  .rk-seite > .page-head { position: static; flex: none; margin: 0; padding: 0; }
+  .rk-seite > .banner { flex: none; }
+  .rk-raster { flex: 1; min-height: 0; align-items: stretch; }
+  .rk-fotos, .rk-bausteine, .rk-haupt { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+}
+
+/* Fotos: großes Foto mit Blättern, darunter alle klein; eingeklappt ein senkrechter Streifen */
+.rk-spalte-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card.rk-fotos.zu { padding: 4px; align-items: center; }
+.rk-foto-streifen { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 36px; min-height: 160px; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.rk-foto-streifen:hover { background: var(--hover); }
+.rk-foto-streifen span { writing-mode: vertical-rl; }
+.rk-gross { display: flex; flex-direction: column; gap: 8px; }
+.rk-gross-bild { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--ink) 7%, var(--surface)); cursor: zoom-in; }
+.rk-gross-bild img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.rk-gross-leiste { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
+.rk-foto-gruppe { display: flex; flex-direction: column; gap: 8px; }
+.rk-foto-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rk-foto-kachel { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--ink) 7%, var(--surface)); cursor: pointer; }
+.rk-foto-kachel img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rk-foto-kachel[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* Rechner-Karte und Bereiche: Rahmen in --line-strong, Kopf auf --accent-soft (DESIGN.md, Positionen im Editor) */
+.card.rk-rechner { padding: 0; gap: 0; }
+.rk-rechner-kopf { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; padding: 16px 16px 4px; }
+.rk-rechner-kopf .rk-klein { margin-left: auto; }
+.rk-bereiche { display: flex; flex-direction: column; gap: 12px; padding: 12px 6px; }
+.rk-bereich { border: 1px solid var(--line-strong); border-radius: 10px; }
+/* Ziel: nur die Marke „Ziel“ im Kopf, kein Rahmen und kein Ring (Wunsch des Inhabers) */
+.rk-kopf { display: flex; align-items: center; gap: 4px 6px; min-height: 44px; padding: 4px 6px 4px 2px; border-radius: 9px 9px 0 0; background: var(--accent-soft); }
+.rk-bereich.zu .rk-kopf { border-radius: 9px; }
+.rk-kopf-zu { display: grid; place-items: center; width: 28px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink); cursor: pointer; }
+.rk-kopf-zu svg { transition: transform var(--fade); }
+.rk-bereich.zu .rk-kopf-zu svg { transform: rotate(-90deg); }
+.rk-kopf-name { display: inline-flex; align-items: baseline; gap: 6px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.rk-kopf-name:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rk-anzahl { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ziel-marke { padding: 0 6px; border-radius: 4px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 600; }
+.rk-name-feld { min-height: 32px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; }
+.rk-kopf-marken { flex: 1; display: flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; min-width: 0; }
+.rk-marke { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0; min-height: 26px; padding: 2px 2px 2px 10px; border: 1px solid var(--control-border); border-radius: 13px; background: var(--surface); color: var(--ink); font-size: 13px; white-space: nowrap; }
+.rk-marke-hoehe { padding-right: 10px; border-color: var(--line-strong); }
+.rk-marke-text { overflow: hidden; text-overflow: ellipsis; }
+.rk-marke button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--muted); cursor: pointer; }
+.rk-marke button:hover { background: var(--hover); color: var(--ink); }
+.rk-kopf-rechts { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
+.rk-kopf-summe { font-weight: 600; white-space: nowrap; }
+.rk-mehr { width: 32px; min-height: 32px; padding: 0; }
+.rk-pos .rk-mehr { width: 24px; }
+.rk-rumpf { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 8px; }
+.rk-rumpf[hidden] { display: none; }
+.rk-leer { margin: 4px; padding: 10px; border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--muted); text-align: center; font-size: 13px; }
+.rk-hinweis { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 4px 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn-ink); font-size: 13px; }
+.rk-bereich-neu { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 16px; }
+.btn-dashed { border: 1px dashed var(--line-strong); background: transparent; box-shadow: none; color: var(--ink-2); }
+
+/* Position: eine Zeile in festen Spalten (Griff, Art, Menge, je Zuschlagsart in Verwendung 44 px, Einzelpreis, Betrag, ⋯); die Vorlage
+   setzt der Rechner in --pos-spalten. Menge 102 px bei 92 px Feld: 10 px Abstand bis zur ersten Zuschlagsspalte. */
+.rk-spalten, .rk-pos { display: grid; grid-template-columns: var(--pos-spalten); align-items: center; column-gap: 3px; }
+.rk-spalten { padding: 2px 2px 0; font-size: 12px; color: var(--muted); }
+.rk-spalten span { white-space: nowrap; }
+.rk-sp-r { text-align: right; }
+.rk-sp-z { text-align: center; }
+.rk-pos-liste { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.rk-pos { row-gap: 2px; min-height: 40px; padding: 2px; border-radius: 6px; background: var(--pos-bg); }
+.rk-griff { display: grid; place-items: center; width: 14px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: grab; }
+.rk-griff:hover { background: var(--hover); color: var(--ink); }
+.rk-name-wrap { min-width: 0; }
+.rk-art { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 32px; padding: 0 6px; margin-left: -2px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+.rk-art span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-art svg { width: 12px; height: 12px; color: var(--muted); }
+.rk-art:hover { background: var(--hover); }
+.rk-art-text { cursor: default; }
+.rk-art-text:hover { background: none; }
+/* Mengenfeld mit − und + im selben Rahmen; die Tastatur nutzt die Pfeiltasten im Feld */
+.mit-einheit.rk-stepper { justify-self: start; width: 92px; min-height: 32px; height: 32px; border-radius: 6px; }
+.mit-einheit.rk-stepper:focus-within { outline-offset: 1px; }
+.rk-stepper input { flex: 1; width: 100%; min-width: 0; height: 30px; padding: 0 2px; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+.mit-einheit.rk-stepper .einheit { padding: 0 2px; font-size: 12px; }
+.rk-stepper button { flex: none; display: grid; place-items: center; width: 20px; height: 100%; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.rk-stepper button:first-child { border-radius: 5px 0 0 5px; }
+.rk-stepper button:last-child { border-radius: 0 5px 5px 0; }
+.rk-stepper button:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.rk-stepper button:disabled { color: var(--line-strong); cursor: default; }
+.rk-menge-text { justify-self: start; padding-left: 8px; }
+/* Zelle einer Zuschlagsart: Bereich (an), aus (gestrichelt), eigen (nur diese Position, hervorgehoben), leer „–“; 13 px, 26 px hoch */
+.rk-zelle { justify-self: center; }
+.rk-zs { min-width: 36px; min-height: 26px; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--surface)); border-radius: 13px; background: var(--accent-soft); color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.rk-zs[aria-pressed="false"] { border: 1px dashed var(--control-border); background: transparent; color: var(--ink-2); font-weight: 400; }
+.rk-zs.eigen { border-color: var(--accent); font-weight: 600; }
+.rk-zs:disabled { cursor: default; }
+.rk-zelle-leer { color: var(--muted); }
+.rk-ep-zelle { justify-self: end; }
+.rk-ep, .rk-betrag { justify-self: end; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px; margin-right: -4px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.rk-ep { color: var(--ink-2); }
+.rk-ep.hand { color: var(--accent-ink); }
+span.rk-ep { cursor: default; }
+.rk-ep:hover:is(button), .rk-betrag:hover { background: var(--hover); }
+.rk-betrag { font-weight: 600; text-decoration: underline dotted var(--line-strong); text-underline-offset: 4px; }
+.rk-ep-feld { width: 80px; height: 32px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; text-align: right; }
+.rk-rechenweg { grid-column: 2 / -2; margin: 0; padding: 4px 0; list-style: none; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.rk-rechenweg li { display: flex; justify-content: space-between; gap: 16px; }
+.rk-rechenweg li:last-child { font-weight: 600; color: var(--ink); }
+.rk-teilen { grid-column: 2 / -2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; padding: 6px 8px; border-radius: 6px; background: var(--surface); }
+.rk-feld { min-height: 32px; min-width: 0; padding: 0 8px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.rk-teilen-menge { width: 64px; text-align: center; }
+/* Zu schmal für Name und Zahlen nebeneinander: Name darüber, die Zahlen bleiben in ihren Spalten */
+.rk-bereiche.zweizeilig .rk-pos > .rk-griff-wrap, .rk-bereiche.zweizeilig .rk-pos > .rk-griff-platz { grid-row: 1 / 3; grid-column: 1; }
+.rk-bereiche.zweizeilig .rk-pos > .rk-name-wrap { grid-row: 1; grid-column: 2 / -3; }
+.rk-bereiche.zweizeilig .rk-pos > .rk-mehr-wrap { grid-row: 1; grid-column: -3 / -2; }
+.rk-bereiche.zweizeilig .rk-pos > :is(.rk-stepper, .rk-menge-text, .rk-zelle, .rk-ep-zelle, .rk-betrag) { grid-row: 2; }
+.rk-bereiche.zweizeilig .rk-pos { padding-bottom: 4px; }
+
+/* Ziehen: das Ziel gestrichelt markiert, die gezogene Zeile blass */
+.drop-hier { outline: 2px dashed var(--accent) !important; outline-offset: -2px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)) !important; }
+.wird-gezogen { opacity: 0.45; }
+
+/* Menüs (⋯, Griff, Art, „+ Bereich“) */
+.menue-wrap { position: relative; }
+.rk-menue { position: absolute; z-index: 40; right: 0; top: calc(100% + 4px); min-width: 220px; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); }
+.rk-menue.links { left: 0; right: auto; }
+.rk-menue-punkt { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.rk-menue-punkt:hover:not(:disabled), .rk-menue-punkt:focus-visible { background: var(--hover); outline-offset: -2px; }
+.rk-menue-punkt:disabled { color: var(--muted); cursor: default; }
+.rk-menue-punkt.gefahr { color: var(--danger-ink); }
+.rk-menue-punkt.gefahr:disabled { color: var(--muted); }
+.rk-menue-punkt[role="menuitemradio"]::before { content: ""; flex: none; width: 14px; }
+.rk-menue-punkt[aria-checked="true"]::before { content: "✓"; color: var(--accent-ink); }
+.rk-menue-rechts { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 12px; }
+.rk-menue-titel { padding: 6px 12px 2px; font-size: 12px; color: var(--muted); }
+.rk-menue-trenn { height: 1px; margin: 4px 0; background: var(--line); }
+
+/* Bausteine: gleich große Kacheln in zwei Spalten, Name höchstens zwei Zeilen, Preis darunter; Stern für Favoriten */
+.rk-ziel-zeile { padding: 6px 8px; border-radius: 8px; background: var(--ground); font-size: 13px; }
+.rk-b-gruppe { display: flex; flex-direction: column; gap: 6px; }
+.rk-b-gruppe h3 { font-size: 12px; font-weight: 500; color: var(--muted); }
+.rk-b-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rk-baustein { position: relative; }
+.rk-b-knopf { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; width: 100%; height: 65px; padding: 6px 8px; overflow: hidden; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.3; text-align: left; cursor: pointer; }
+.rk-b-knopf[draggable="true"] { cursor: grab; }
+.rk-b-knopf:hover:not(:disabled) { background: var(--hover); }
+.rk-b-knopf:disabled { opacity: 0.55; cursor: not-allowed; }
+.rk-b-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; overflow-wrap: break-word; padding-right: 16px; }
+.rk-b-preis { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rk-stern { position: absolute; bottom: 2px; right: 2px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.rk-stern:hover { background: var(--hover); color: var(--ink); }
+.rk-stern[aria-pressed="true"] { color: var(--warn-ink); }
+.rk-stern[aria-pressed="true"] svg { fill: currentColor; }
+
+/* Unter dem Rechner: Anfahrt (vorläufig, Task 7 setzt sie über die Vorschau) und die Leiste mit Gesamt und „Weiter“ */
+.rk-anfahrt-zeile { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.rk-anfahrt-zeile .feld { max-width: 240px; }
+.rk-anfahrt-ergebnis { display: flex; gap: 12px; align-items: baseline; }
+.rk-leiste { position: sticky; bottom: 0; z-index: 15; display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06); }
+.rk-leiste > div { flex: 1; display: flex; align-items: baseline; gap: 12px; }
+.rk-leiste-betrag { font-size: 16px; font-weight: 600; }
+
+@media (pointer: coarse) {
+  .rk-marke button { width: 32px; height: 32px; border-radius: 16px; }
+  .rk-stern { width: 40px; height: 40px; bottom: 0; right: 0; }
+  .mit-einheit.rk-stepper, .rk-ep-feld, .rk-feld { height: 44px; min-height: 44px; }
+  .rk-stepper input { height: 42px; font-size: 16px; }
+  .mit-einheit.rk-stepper { width: auto; min-width: 148px; }
+  .rk-stepper button { width: 44px; }
+  .rk-art, .rk-ep, .rk-betrag, .rk-zs, .rk-kopf-name, .rk-kopf-zu, .rk-menue-punkt { min-height: 44px; }
+  .rk-kopf-zu { width: 44px; }
+}
+
+/* Unter 900 px vorläufig eine Spalte mit normalem Bildlauf (Reiter, Blatt und Leiste fürs Handy kommen mit Task 7) */
+@media (max-width: 899px) {
+  .rk-raster { display: flex; flex-direction: column; align-items: stretch; }
+  .rk-raster.fotos-zu .rk-fotos { align-self: flex-start; }
+}

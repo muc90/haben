@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { type Eingabe, rechnen } from "../../lib/kalkulation.ts";
+import { kalkulation } from "../db/schema.ts";
+import { regelnLaden } from "./regeln.ts";
 import { ANFRAGE, endpreise, positionenVon, rechnerTestumgebung } from "./rechner-testumgebung.ts";
 
 const ZWEITE = "44444444-4444-4444-8444-4444444444bb";
@@ -9,6 +12,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
   const bereiche = (angebotId = u.angebotId) =>
     u.sql`select id, art, name, ebene, reihenfolge from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge`;
 
+  /** Kalkulation im alten Format (Phase 4): Eingabe, Schnappschuss der Regeln und Ergebnis des alten Rechenkerns */
+  async function alteKalkulation(leistungId: string, eingabe: Eingabe, ueberschriebenCent: number | null = null) {
+    const regeln = await regelnLaden(u.db, leistungId);
+    const ergebnis = rechnen(regeln, eingabe);
+    await u.db.insert(kalkulation).values({
+      angebotId: u.angebotId,
+      leistungId,
+      eingabe,
+      regeln,
+      ergebnis,
+      endpreisCent: ergebnis.endpreisCent,
+      ueberschriebenCent,
+      ueberschriebenVonCent: ueberschriebenCent === null ? null : ergebnis.endpreisCent,
+      ueberschriebenAm: ueberschriebenCent === null ? null : new Date(),
+    });
+  }
+
   /** Alter Entwurf: Kalkulationen mit Eingabe (Phase 4), keine Bereiche */
   async function alterEntwurf() {
     await u.sql`delete from innen.angebot_bereich where angebot_id = ${u.angebotId}`;
@@ -17,14 +37,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
       await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.fenster}, 'erschwernis', 'Zugang schwierig', 'cent_je_einheit', 100) returning id`;
     const [h] =
       await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.fenster}, 'hoehe', 'Leiter', 'prozent', 1000) returning id`;
-    const { kalkulationSpeichern } = await k();
-    await kalkulationSpeichern(u.db, u.angebotId, u.fenster, {
-      eingabe: {
-        mengen: { normal: 60, tuer: 20 },
-        zuschlaege: [{ id: v?.id }, { id: e?.id, mengeZehntel: 20 }, { id: h?.id, typ: "tuer" }],
-      },
+    await alteKalkulation(u.fenster, {
+      mengen: { normal: 60, tuer: 20 },
+      zuschlaege: [{ id: v?.id }, { id: e?.id, mengeZehntel: 20 }, { id: h?.id, typ: "tuer" }],
     });
-    await kalkulationSpeichern(u.db, u.angebotId, u.solar, { eingabe: { mengen: { menge: 180 }, zuschlaege: [] }, ueberschriebenCent: 8000 });
+    await alteKalkulation(u.solar, { mengen: { menge: 180 }, zuschlaege: [] }, 8000);
   }
 
   it("neuer Entwurf: Erdgeschoss mit allen Angaben des Kunden, dazu Dach, Außenflächen und Wintergarten, wenn angefragt", async () => {

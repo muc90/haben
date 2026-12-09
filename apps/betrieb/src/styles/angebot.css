@@ -1,41 +1,9 @@
-/* Rechner eines Angebots. Desktop (ab 900 px): links Fotos und Angaben (etwa 40 %, beim Scrollen fest, mit eigenem Rollen),
-   rechts die Karten der Leistungen, Zusatzzeilen, Anfahrt und Summe. Handy: Reiter „Rechner“ und „Fotos“ (wie .tabs in Haben),
-   die Summe klebt unten als Leiste über dem sicheren Rand; die Seite bekommt unten so viel Platz, dass die Leiste kein Feld verdeckt. */
+/* Angebot: Kopf mit „gespeichert“ (Karten unter dem Rechner), Hinweis mit Aktion, Zusatzzeilen und Summen (Seite „Angebot in Haben“,
+   Angebot auf der Anfrage). Der Rechner selbst steht in rechner.css. */
 
-.rechner { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; align-items: start; }
-.rechner-fotos { position: sticky; top: calc(var(--nav-height) + 120px); max-height: calc(100dvh - var(--nav-height) - 136px); overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; }
-.foto-spalte { display: flex; flex-direction: column; gap: 16px; }
-/* Die Anfrage-Seite ordnet ihre Karten bis 1100 px um (anfrage-detail.css); hier gilt immer: erst Fotos, dann Angaben */
-.foto-spalte > * { order: 0; }
-.foto-spalte .foto-raster { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
-.rechner-haupt { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.rechner-reiter, .summen-leiste { display: none; }
-
-/* Reiter, portiert aus apps/web/src/styles.css (.tabs, .tab) */
-.tabs { flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
-.tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.tab:hover { color: var(--ink); }
-.tab.active { color: var(--ink); border-bottom-color: var(--accent); }
-.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
-
-/* Karte einer Leistung: Kopf mit Titel, „gespeichert“ und „Entfernen“; Mengen und Zuschläge im Raster */
 .rechner-kopf { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
-.rechner-entfernen { margin-left: auto; }
 .rechner-status { color: var(--muted); font-size: 13px; }
 .rechner-status-fehler { color: var(--danger-ink); }
-.rechner-mengen { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 12px 16px; }
-.zuschlag-wahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 12px 16px; }
-.zuschlag-wahl-gruppe { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
-.zuschlag-wahl-gruppe > .feld, .teilmenge { align-self: stretch; }
-.teilmenge { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 8px; background: var(--ground); }
-.rechen-schritte { margin: 0; padding: 8px 0 0; list-style: none; border-top: 1px solid var(--line-soft); color: var(--ink-2); font-size: 13px; }
-.rechen-schritte li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
-.rechner-endpreis { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-.card .rechner-endpreis .feld, .card .anfahrt-feld { max-width: 240px; }
-.rechner-hand { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); }
-.rechner-ansicht-preis { display: flex; justify-content: space-between; gap: 16px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; }
-.rechner-ansicht-preis dd { margin: 0; }
-.rechner-hinzu .feld { max-width: 320px; }
 
 /* Hinweis mit Aktion (DESIGN.md, Karten): Text links, der eine Knopf rechts, auch am Handy */
 .banner-aktion { align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -45,43 +13,16 @@
 .betrag-optional { color: var(--muted); font-style: italic; }
 .zeilen-formular .feld-gitter { align-items: start; }
 
-/* Anfahrt und Summe */
-.anfahrt-ergebnis { display: flex; justify-content: space-between; gap: 16px; }
-.anfahrt-ergebnis .num, .summe-zeilen dd, .rechen-schritte .num { white-space: nowrap; }
+/* Summen */
+.summe-zeilen dd { white-space: nowrap; }
 .summe-zeilen { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .summe-zeilen > div { display: flex; justify-content: space-between; gap: 16px; }
 .summe-zeilen dd { margin: 0; }
 .summe-gesamt { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 16px; font-weight: 600; }
 .summe-klein { color: var(--muted); font-size: 13px; }
-.summe-optional { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; margin: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.summe-optional-hinweis { grid-column: 1 / -1; text-align: right; }
 
 /* Anfrage-Seite am Handy: „Angebot kalkulieren“ unter dem Kopf, voll breit */
 .anfrage-angebot .btn { flex: 1 1 auto; }
-
-@media (max-width: 899px) {
-  .rechner { display: block; }
-  .rechner-reiter { display: flex; }
-  .rechner[data-reiter="rechner"] .rechner-fotos, .rechner[data-reiter="fotos"] .rechner-haupt { display: none; }
-  .rechner-fotos { position: static; max-height: none; overflow: visible; }
-  .summen-leiste {
-    display: flex; position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-    border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06);
-  }
-  .summen-leiste p { display: flex; flex-direction: column; }
-  .summen-leiste .summen-leiste-betrag { font-size: 18px; font-weight: 600; text-align: left; }
-  .rechner-mengen { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
-  .rechner-kopf .rechner-status { order: 3; flex-basis: 100%; min-height: 20px; }
-  .summen-leiste .btn { min-height: 44px; }
-  /* Platz unter dem letzten Feld, damit die Leiste nichts verdeckt; Felder mit Fokus rollen über die Leiste */
-  .main:has(.summen-leiste) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  html:has(.summen-leiste) { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-}
-@media (max-width: 520px) {
-  .tabs { gap: 0; }
-  .tab { flex: 1 1 auto; justify-content: center; padding: 0 4px; font-size: 13px; }
-}
 
 /* Kunde und Einsatzort: zwei Karten nebeneinander (ab 900 px), am Handy untereinander mit Knöpfen über die ganze Breite */
 .kunde-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }

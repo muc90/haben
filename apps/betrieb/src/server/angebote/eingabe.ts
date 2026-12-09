@@ -13,21 +13,6 @@ const preis = z
   .min(0, "Der Preis darf nicht negativ sein")
   .max(HOECHSTPREIS_CENT, "Der Preis ist zu hoch");
 
-/** Nur die Eingabe des Inhabers; das Ergebnis rechnet der Server (zusätzliche Felder wie `endpreisCent` werden verworfen) */
-export const kalkulationEingabe = z.object({
-  mengen: z.record(z.string().min(1).max(60), menge),
-  zuschlaege: z
-    .array(z.object({ id: ID("Die Zuschlags-ID ist ungültig"), mengeZehntel: menge.optional(), typ: z.string().min(1).max(60).optional() }))
-    .max(100, "Zu viele Zuschläge"),
-});
-
-export const kalkulationSpeichernEingabe = z.object({
-  eingabe: kalkulationEingabe,
-  /** fehlt = bisheriges Überschreiben bleibt, null = aufheben, Zahl = von Hand gesetzter Endpreis in Cent */
-  ueberschriebenCent: preis.nullable().optional(),
-});
-export type KalkulationSpeichernEingabe = z.infer<typeof kalkulationSpeichernEingabe>;
-
 export const zeileEingabe = z.object({
   id: ID("Die Zeilen-ID ist ungültig").optional(),
   art: z.enum(["zusatz", "optional"], { error: "Die Art der Zeile ist ungültig" }),
@@ -75,6 +60,12 @@ export const bereichNeuEingabe = z
   .transform((d) => ({ ...d, ebene: d.art === "geschoss" ? d.ebene : null }));
 
 export const bereichAenderungEingabe = z.object({ name: bereichName.optional(), ebene: ebene.optional() });
+
+export const stelleEingabe = z
+  .number({ error: "Die Stelle ist ungültig" })
+  .int("Die Stelle ist ungültig")
+  .min(0, "Die Stelle ist ungültig")
+  .max(1000, "Die Stelle ist ungültig");
 
 export const richtungEingabe = z.union([z.literal(-1), z.literal(1)], { error: "Die Richtung ist ungültig" });
 

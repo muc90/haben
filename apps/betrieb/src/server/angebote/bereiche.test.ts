@@ -28,6 +28,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
     );
   });
 
+  it("bereichAnlegen an einer Stelle: „+ Geschoss“ hinter dem letzten Geschoss, Keller vorn; Stelle hinter dem Ende = hinten", async () => {
+    const { bereichAnlegen } = await b();
+    const og = await bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "1. Obergeschoss", ebene: "og1" }, 1);
+    const keller = await bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "Keller", ebene: "ug" }, 0);
+    const wg = await bereichAnlegen(u.db, u.angebotId, { art: "wintergarten", name: "Wintergarten", ebene: null }, 99);
+    expect((await bereiche()).map((x) => [x.id, x.name, x.reihenfolge])).toEqual([
+      [keller.id, "Keller", 0],
+      [u.eg, "Erdgeschoss", 1],
+      [og.id, "1. Obergeschoss", 2],
+      [expect.any(String), "Dach", 3],
+      [wg.id, "Wintergarten", 4],
+    ]);
+    await expect(bereichAnlegen(u.db, u.angebotId, { art: "dach", name: "Dach", ebene: null }, -1)).rejects.toThrow("Die Stelle ist ungültig");
+  });
+
   it("bereichAendern: Ebene wechseln ändert die Höhe sofort, Name geht in den Umfangstext", async () => {
     const { bereichAendern, bereichAnlegen } = await b();
     const { bausteinEinfuegen } = await p();

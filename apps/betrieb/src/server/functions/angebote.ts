@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { type KalkulationSpeichernEingabe, type ZeileEingabe, kalkulationSpeichernEingabe, kmEingabe, zeileEingabe } from "../angebote/eingabe.ts";
-import { angebotEntwurfHolen, angebotKmSetzen, kalkulationEntfernen, kalkulationSpeichern, zeileLoeschen, zeileSpeichern } from "../angebote/kalkulation.ts";
+import { type ZeileEingabe, kmEingabe, zeileEingabe } from "../angebote/eingabe.ts";
+import { angebotEntwurfHolen, angebotKmSetzen, zeileLoeschen, zeileSpeichern } from "../angebote/kalkulation.ts";
 import { entwurfInHaben, gueltigBisSetzen, habenSeite } from "../angebote/entwurf.ts";
 import { festschreiben, neuesAngebotDaraus } from "../angebote/festschreiben.ts";
 import { kundeAnlegen, kundeLoesen, kundeSeite, kundeSuchen, kundeWaehlen, objektAnlegen, objektWaehlen } from "../angebote/kunde.ts";
@@ -15,6 +15,7 @@ import {
   positionZielEingabe,
   preisEingabe,
   richtungEingabe,
+  stelleEingabe,
   zuschlagRefEingabe,
 } from "../angebote/eingabe.ts";
 import { angebotNeuRechnen, festpreisSetzen } from "../angebote/neuberechnung.ts";
@@ -58,8 +59,8 @@ export const angebotStandFn = createServerFn({ method: "GET" })
 
 export const bereichAnlegenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
-  .validator(z.object({ angebotId: id, bereich: bereichNeuEingabe }))
-  .handler(async ({ data }) => bereichAnlegen(db, data.angebotId, data.bereich));
+  .validator(z.object({ angebotId: id, bereich: bereichNeuEingabe, stelle: stelleEingabe.optional() }))
+  .handler(async ({ data }) => bereichAnlegen(db, data.angebotId, data.bereich, data.stelle));
 
 export const bereichAendernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
@@ -132,21 +133,6 @@ export const angebotNeuRechnenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(id)
   .handler(async ({ data }) => angebotNeuRechnen(db, data));
-
-/** Alter Weg (Phase 4, Eingabe je Leistung) für die bisherige Oberfläche; entfällt mit ihr */
-export const kalkulationSpeichernFn = createServerFn({ method: "POST" })
-  .middleware(MIDDLEWARE)
-  .validator((d: { angebotId: string; leistungId: string } & KalkulationSpeichernEingabe) => ({
-    angebotId: pruefe(id, d.angebotId),
-    leistungId: pruefe(id, d.leistungId),
-    ...pruefe(kalkulationSpeichernEingabe, d),
-  }))
-  .handler(async ({ data }) => kalkulationSpeichern(db, data.angebotId, data.leistungId, data));
-
-export const kalkulationEntfernenFn = createServerFn({ method: "POST" })
-  .middleware(MIDDLEWARE)
-  .validator(z.object({ angebotId: id, leistungId: id }))
-  .handler(async ({ data }) => kalkulationEntfernen(db, data.angebotId, data.leistungId));
 
 export const zeileSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)

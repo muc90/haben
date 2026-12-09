@@ -1,6 +1,6 @@
 /** Vorbelegung des Rechners aus der Anfrage und den Angaben des Kunden. Rein, ohne Server-Importe (läuft im Browser). */
 import type { Ebene } from "./katalog.ts";
-import type { Eingabe, Regeln } from "./kalkulation.ts";
+import type { Regeln } from "./kalkulation.ts";
 import type { BereichArt } from "./rechner/typen.ts";
 
 /** Eine Leistung mit ihren aktuellen Preisregeln, so wie sie der Rechner im Browser bekommt */
@@ -16,8 +16,8 @@ function zehntel(menge: number | null | undefined): number | null {
   return z > 0 ? z : null;
 }
 
-function mengenFuer(l: RechnerLeistung, angaben: Map<string, number | null>): Eingabe["mengen"] {
-  const mengen: Eingabe["mengen"] = {};
+function mengenFuer(l: RechnerLeistung, angaben: Map<string, number | null>): Record<string, number> {
+  const mengen: Record<string, number> = {};
   const { eingabeEinheit } = l.regeln.leistung;
   if (eingabeEinheit === "pauschale") return mengen;
   if (eingabeEinheit === "typen") {
@@ -36,21 +36,6 @@ function mengenFuer(l: RechnerLeistung, angaben: Map<string, number | null>): Ei
     break;
   }
   return mengen;
-}
-
-/**
- * Eingabe je Leistung der Anfrage, in der Reihenfolge der Einstellungen. Leistungen, die es nicht gibt oder die abgeschaltet sind,
- * fallen weg, ebenso unbekannte oder abgeschaltete Typen und leere Mengen. Zuschläge wählt der Inhaber selbst.
- */
-export function vorbelegung(
-  anfrage: { leistungen: readonly string[] },
-  angaben: readonly KundenAngabe[],
-  regeln: readonly RechnerLeistung[],
-): { leistungId: string; eingabe: Eingabe }[] {
-  const nachSchluessel = new Map(angaben.map((a) => [a.schluessel, a.menge]));
-  return regeln
-    .filter((l) => l.aktiv && anfrage.leistungen.includes(l.schluessel))
-    .map((l) => ({ leistungId: l.id, eingabe: { mengen: mengenFuer(l, nachSchluessel), zuschlaege: [] } }));
 }
 
 /** Bereich der Vorbelegung mit seinen Positionen (Reihenfolge = Listenreihenfolge) */

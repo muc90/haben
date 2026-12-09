@@ -137,9 +137,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
   let s: typeof import("./stand.ts");
   let detail: typeof import("../anfragen/detail.ts");
   let kalk: typeof import("./kalkulation.ts");
+  let pos: typeof import("./positionen.ts");
   let eigentuemer: ReturnType<BetriebTestDb["sql"]>;
   let angebotId = "";
-  let leistungId = "";
   let haben: Fake;
 
   beforeAll(async () => {
@@ -152,19 +152,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     s = await import("./stand.ts");
     detail = await import("../anfragen/detail.ts");
     kalk = await import("./kalkulation.ts");
+    pos = await import("./positionen.ts");
   }, 60_000);
   afterAll(async () => {
     await testDb?.close();
   });
+  /** Wintergarten mit dieser Menge (Zehntel) im ersten Bereich */
+  async function wintergartenSetzen(mengeZehntel: number): Promise<void> {
+    const [b] = await eigentuemer`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
+    const { positionId } = await pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "menge" });
+    await pos.positionAendern(db, positionId, { mengeZehntel });
+  }
+
   beforeEach(async () => {
     await eigentuemer`delete from kunde.anfrage`;
     await eigentuemer`delete from innen.objekt`;
     await eigentuemer`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ANFRAGE}, 'website', 'Maria Huber', 'Hausham', ${["wintergarten"]})`;
     await eigentuemer`update innen.leistung set grundpreis_cent = 1000, mindestpreis_cent = 0, haben_artikel_id = ${ART} where schluessel = 'wintergarten'`;
-    const [wg] = await eigentuemer`select id from innen.leistung where schluessel = 'wintergarten'`;
-    leistungId = wg?.id;
     angebotId = (await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
-    await kalk.kalkulationSpeichern(db, angebotId, leistungId, { eingabe: { mengen: { menge: 100 }, zuschlaege: [] } });
+    await wintergartenSetzen(100);
     await kalk.zeileSpeichern(db, angebotId, {
       art: "zusatz",
       bezeichnung: "Entsorgung",
@@ -321,9 +327,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
 
   it("Review Focus 5: danach lehnen Rechner-Funktionen Änderungen ab", async () => {
     await f.festschreiben(db, angebotId);
-    await expect(kalk.kalkulationSpeichern(db, angebotId, leistungId, { eingabe: { mengen: { menge: 5 }, zuschlaege: [] } })).rejects.toThrow(
-      "festgeschrieben",
-    );
+    const [b] = await eigentuemer`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
+    await expect(pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "menge" })).rejects.toThrow("festgeschrieben");
     await expect(kalk.angebotKmSetzen(db, angebotId, 3)).rejects.toThrow("festgeschrieben");
   });
 

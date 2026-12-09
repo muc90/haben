@@ -50,6 +50,28 @@ const PATHS = {
       <path d="M12 11v5M12 8h.01" />
     </>
   ),
+  "chevron-left": <path d="M15 6l-6 6 6 6" />,
+  pencil: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
+  /** Griff zum Verschieben einer Zeile: zwei Spalten mit je drei Punkten (wie Haben) */
+  grip: (
+    <>
+      <circle cx="9" cy="6" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="6" r="1.2" fill="currentColor" />
+      <circle cx="9" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="9" cy="18" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="18" r="1.2" fill="currentColor" />
+    </>
+  ),
+  /** Favorit eines Bausteins (gefüllt, wenn gewählt) */
+  star: <path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z" />,
+  camera: (
+    <>
+      <rect x="3" y="6" width="18" height="14" rx="2" />
+      <circle cx="12" cy="13" r="3.5" />
+      <path d="M8 6l1.5-2h5L16 6" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

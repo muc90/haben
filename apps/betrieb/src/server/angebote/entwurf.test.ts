@@ -119,9 +119,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
     await eigentuemer`delete from innen.objekt`;
     await eigentuemer`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ANFRAGE}, 'website', 'Maria Huber', 'Hausham', ${["wintergarten"]})`;
     await eigentuemer`update innen.leistung set grundpreis_cent = 1000, mindestpreis_cent = 0, haben_artikel_id = ${ART} where schluessel = 'wintergarten'`;
-    const [wg] = await eigentuemer`select id from innen.leistung where schluessel = 'wintergarten'`;
     angebotId = (await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
-    await kalk.kalkulationSpeichern(db, angebotId, wg?.id, { eingabe: { mengen: { menge: 100 }, zuschlaege: [] } });
+    const [b] = await eigentuemer`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
+    const pos = await import("./positionen.ts");
+    const { positionId } = await pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "menge" });
+    await pos.positionAendern(db, positionId, { mengeZehntel: 100 });
     const [o] = await eigentuemer`insert into innen.objekt (haben_kontakt_id, strasse, plz, ort) values (${K1}, 'Weg 1', '83734', 'Hausham') returning id`;
     objektId = o?.id;
     await eigentuemer`update innen.angebot set haben_kontakt_id = ${K1}, objekt_id = ${objektId} where id = ${angebotId}`;
@@ -133,7 +135,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
   const gespeichert = async () => (await eigentuemer`select haben_angebot_id, gueltig_bis::text as gueltig_bis from innen.angebot where id = ${angebotId}`)[0];
   const ZEILE = {
     description: "Wintergartenreinigung",
-    detail: "ca. 10 m² Glasfläche\nGlasflächen innen und außen",
+    detail: "10 m² Glasfläche\nGlasflächen innen und außen",
     quantity: 1000,
     unit: "Psch.",
     unitPrice: 10_000,

@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fehlerText } from "../../lib/anfrage-seite.ts";
 import { anfahrt } from "../../lib/kalkulation.ts";
 import { angebotKmSetzenFn } from "../../server/functions/angebote.ts";
-import { RUHE_MS } from "./use-ketten.ts";
-import type { SpeicherStatus } from "./use-rechner.ts";
+import { RUHE_MS, type SpeicherStatus } from "./use-rechner-stand.ts";
 
 type Regel = { inklusiveKm: number; pauschaleCent: number; centJeKmDarueber: number };
 
@@ -25,8 +24,12 @@ export function useAnfahrt(p: {
   aktuell: Regel;
   geaendert: boolean;
   onFehler: (t: string) => void;
+  /** Nach dem Speichern: die Summe kommt vom Server */
+  onGespeichert?: () => void;
 }) {
   const { angebotId, aktuell, onFehler } = p;
+  const gespeichert = useRef(p.onGespeichert);
+  gespeichert.current = p.onGespeichert;
   const [text, setText] = useState(p.km === null ? "" : String(p.km));
   const [regel, setRegel] = useState<Regel | null>(p.schnappschuss);
   const [regelGeaendert, setRegelGeaendert] = useState(p.geaendert);
@@ -51,6 +54,7 @@ export function useAnfahrt(p: {
           setRegel(wert === null ? null : aktuell);
           setRegelGeaendert(false);
           setStatus({ art: "gespeichert" });
+          gespeichert.current?.();
         } catch (error) {
           setStatus({ art: "fehler", meldung: "nicht gespeichert" });
           onFehler(`Anfahrt: ${fehlerText(error)}`);
