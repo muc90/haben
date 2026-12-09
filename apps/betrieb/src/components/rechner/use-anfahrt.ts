@@ -92,7 +92,8 @@ export function useAnfahrt(p: {
       melden("Anfahrt: Bitte eine ganze Zahl von 0 bis 2000 km eingeben.");
       return false;
     }
-    if (timer.current) void speichern(km);
+    // Nach einem gescheiterten Speichern erneut versuchen, auch wenn nichts mehr in der Ruhezeit steckt
+    if (timer.current || (gescheitert.current && typeof km === "number")) void speichern(km);
     await kette.current;
     return !gescheitert.current;
   }, [km, melden, speichern]);

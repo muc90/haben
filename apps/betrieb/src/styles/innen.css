@@ -36,8 +36,6 @@
   --hover: var(--line-soft);
   --fade: 0.15s ease;
   --control-h: 40px;
-  --main-pad-x: 40px;
-  --nav-height: 0px;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (pointer: coarse) {

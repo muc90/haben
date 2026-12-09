@@ -259,10 +259,10 @@ span.rk-ep { cursor: default; }
 /* Handy und Tablet unter 900 px: Reiter „Rechner“/„Fotos“, normaler Bildlauf, Zeile zweizeilig mit Zuschlägen als Schalter unter dem
    Namen, Bausteine als Blatt, feste Leiste unten (mit Abstand für safe-area-inset-bottom; die Seite hält unten so viel Platz frei) */
 @media (max-width: 899px) {
-  .rk-seite { --rk-oben: 0px; }
-  /* 16 px Rand wie im Entwurf (innen.css setzt --main-pad-x in :root nach nav.css auf 40 px, auch am Handy) */
-  .main:has(> .rk-seite) { --main-pad-x: 16px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  /* Reiter und Palette kleben unter der Leiste oben (60 px, nav.css); der Seitenkopf läuft mit, sonst klebten vier Streifen übereinander */
+  .rk-seite { --rk-oben: var(--nav-height); }
   .rk-seite > .page-head { position: static; margin: 0; padding: 0; }
+  .main:has(> .rk-seite) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   html:has(.rk-seite) { scroll-padding-top: 160px; scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .rk-raster { display: block; }
   .rk-raster > * + * { margin-top: 12px; }
@@ -302,5 +302,3 @@ span.rk-ep { cursor: default; }
   .rk-leiste .btn { min-height: 48px; padding: 0 12px; }
   .rk-weiter-grund { max-width: 120px; }
 }
-/* Die Leiste oben ist am Handy 60 px hoch und klebt (nav.css); --nav-height steht in innen.css fest auf 0 */
-@media (max-width: 860px) { .rk-seite { --rk-oben: 60px; } }

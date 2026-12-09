@@ -279,3 +279,15 @@ describe("Fehlerseiten", () => {
     expect(html).not.toMatch(/Haben|Betrieb|Einstellungen|anmelden|<a /i);
   });
 });
+
+describe("Handy-Variablen", () => {
+  const nav = readFileSync(new URL("../styles/nav.css", import.meta.url), "utf8");
+  const innen = readFileSync(new URL("../styles/innen.css", import.meta.url), "utf8");
+  it("Vorgaben stehen vor der Handy-Regel und innen.css überschreibt sie nicht", () => {
+    const vorgabe = nav.indexOf("--main-pad-x: 40px");
+    const handy = nav.indexOf("--main-pad-x: 16px");
+    expect(vorgabe).toBeGreaterThan(-1);
+    expect(handy).toBeGreaterThan(vorgabe);
+    expect(innen).not.toMatch(/--main-pad-x:|--nav-height:/);
+  });
+});

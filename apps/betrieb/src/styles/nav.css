@@ -1,6 +1,9 @@
 /* Navigation des Innenteils, portiert aus apps/web/src/styles.css (Haben): Shell, .nav, .brand, Einklappen, Hinweise, Handy-Menü.
    Ohne Firmenwechsel, Schnellsuche, Eigene Seiten und Betreiberangaben, die Betrieb nicht hat. */
 
+/* Vorgaben stehen VOR der Handy-Regel unten (gleiche Spezifität, die spätere gewinnt); innen.css darf sie nicht in :root neu setzen */
+:root { --main-pad-x: 40px; --nav-height: 0px; }
+
 .shell { display: flex; min-height: 100vh; min-height: 100dvh; }
 .skip-link { position: absolute; left: 12px; top: -100px; z-index: 100; padding: 10px 16px; border-radius: 8px; background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
 .skip-link:focus { top: 12px; }
