@@ -101,12 +101,23 @@ function ZeileAnzeige(props: { z: Zeile; nurLesen: boolean; onAendern: () => voi
   );
 }
 
-/** Zusatzzeilen und optionale Positionen: Liste mit „⋯“, darunter das Formular; gespeichert wird mit „Speichern“ */
-export function Zusatzzeilen(props: { angebotId: string; zeilen: Zeile[]; nurLesen: boolean; onZeilen: (z: Zeile[]) => void; onFehler: (t: string) => void }) {
+/**
+ * Weitere Zeilen und optionale Positionen: Liste mit „⋯“ in der Reihenfolge des Angebots (erst die Zeilen, die zählen, dann die optionalen),
+ * darunter das Formular; gespeichert wird mit „Speichern“. Im Rechner steht der Teil ohne eigene Karte über der Vorschau (`eingebettet`).
+ */
+export function Zusatzzeilen(props: {
+  angebotId: string;
+  zeilen: Zeile[];
+  nurLesen: boolean;
+  eingebettet?: boolean;
+  onZeilen: (z: Zeile[]) => void;
+  onFehler: (t: string | null) => void;
+}) {
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null);
   const [busy, setBusy] = useState(false);
   const titelId = useId();
-  const { zeilen } = props;
+  // Wie in Haben und in der Vorschau: Zusatz vor optional (sonst in der gespeicherten Reihenfolge)
+  const zeilen = [...props.zeilen.filter((z) => z.art !== "optional"), ...props.zeilen.filter((z) => z.art === "optional")];
   if (props.nurLesen && zeilen.length === 0) return null;
 
   async function speichern(e: Entwurf) {
@@ -123,6 +134,7 @@ export function Zusatzzeilen(props: { angebotId: string; zeilen: Zeile[]; nurLes
     try {
       const { id } = await zeileSpeichernFn({ data: { angebotId: props.angebotId, zeile: { ...zeile, ...(e.id ? { id: e.id } : {}) } } });
       props.onZeilen(e.id ? zeilen.map((z) => (z.id === id ? { ...z, ...zeile } : z)) : [...zeilen, { id, ...zeile }]);
+      props.onFehler(null);
       setEntwurf(null);
     } catch (error) {
       props.onFehler(fehlerText(error));
@@ -135,6 +147,7 @@ export function Zusatzzeilen(props: { angebotId: string; zeilen: Zeile[]; nurLes
     try {
       await zeileLoeschenFn({ data: id });
       props.onZeilen(zeilen.filter((z) => z.id !== id));
+      props.onFehler(null);
     } catch (error) {
       props.onFehler(fehlerText(error));
     }
@@ -142,9 +155,9 @@ export function Zusatzzeilen(props: { angebotId: string; zeilen: Zeile[]; nurLes
 
   const neu = (art: Entwurf["art"]) => setEntwurf({ art, bezeichnung: "", preis: "", steuersatz: "1900", arbeitskosten: art === "zusatz" });
   return (
-    <section className="card" aria-labelledby={titelId}>
-      <h2 id={titelId}>Zusatzzeilen und optionale Positionen</h2>
-      {zeilen.length === 0 && !entwurf ? <p className="muted">Noch keine. Zum Beispiel Entsorgung oder eine optionale Rahmenreinigung.</p> : null}
+    <section className={props.eingebettet ? "rk-zeilen" : "card"} aria-labelledby={titelId}>
+      {props.eingebettet ? <h3 id={titelId}>Weitere Zeilen</h3> : <h2 id={titelId}>Zusatzzeilen und optionale Positionen</h2>}
+      {zeilen.length === 0 && !entwurf ? <p className="muted rk-klein">Etwa Material, Entsorgung oder eine optionale Rahmenreinigung.</p> : null}
       {zeilen.length > 0 ? (
         <ul className="zuschlag-liste">
           {zeilen.map((z) => (
@@ -180,7 +193,7 @@ export function Zusatzzeilen(props: { angebotId: string; zeilen: Zeile[]; nurLes
         <div className="actions">
           <button type="button" className="btn btn-sm" onClick={() => neu("zusatz")}>
             <Icon name="plus" size={16} />
-            Zusatzzeile
+            Weitere Zeile
           </button>
           <button type="button" className="btn btn-sm" onClick={() => neu("optional")}>
             <Icon name="plus" size={16} />

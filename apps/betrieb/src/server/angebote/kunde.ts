@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { habenMeldung } from "../../lib/haben-grund.ts";
 import type { Db } from "../db/index.ts";
@@ -68,15 +68,22 @@ async function ausHaben<T>(arbeit: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Treffer zur E-Mail der Anfrage, dann zum Namen; Doppelte (nach ID) entfallen. Findet Haben nichts, bleibt die Liste leer. */
-export async function kundeVorschlaege(db: Db, anfrageId: string): Promise<HabenKontakt[]> {
+async function anfrageKopf(db: Db, anfrageId: string) {
   const id = pruefe(uuid("Die Anfrage-ID ist ungültig"), anfrageId);
-  const [a] = await db.select({ name: anfrage.name, email: anfrage.email }).from(anfrage).where(eq(anfrage.id, id));
+  const [a] = await db
+    .select({ id: anfrage.id, name: anfrage.name, email: anfrage.email, kontakt: anfrage.habenKontaktId })
+    .from(anfrage)
+    .where(eq(anfrage.id, id));
   if (!a) throw new EingabeFehler("Diese Anfrage gibt es nicht.");
+  return a;
+}
+
+/** Treffer zur E-Mail der Anfrage, dann zum Namen; Doppelte (nach ID) entfallen. Ohne E-Mail nur der Name (eine leere Suche fände alle). */
+async function vorschlaegeZu(a: { name: string; email: string | null }): Promise<HabenKontakt[]> {
   return ausHaben(async () => {
     const gesehen = new Set<string>();
     const treffer: HabenKontakt[] = [];
-    for (const q of [a.email ?? "", a.name]) {
+    for (const q of [a.email ?? "", a.name].map((x) => x.trim()).filter(Boolean)) {
       for (const k of await habenClient().kontakte.suchen(q)) {
         if (gesehen.has(k.id) || k.archived) continue;
         gesehen.add(k.id);
@@ -85,6 +92,28 @@ export async function kundeVorschlaege(db: Db, anfrageId: string): Promise<Haben
     }
     return treffer;
   });
+}
+
+export async function kundeVorschlaege(db: Db, anfrageId: string): Promise<HabenKontakt[]> {
+  return vorschlaegeZu(await anfrageKopf(db, anfrageId));
+}
+
+const gleich = (x: string | null | undefined, y: string | null | undefined) =>
+  !!x && !!y && x.trim().replace(/\s+/g, " ").toLowerCase() === y.trim().replace(/\s+/g, " ").toLowerCase();
+
+export type KundeTreffer = { bester: HabenKontakt | null; grund: "email" | "name" | null; weitere: number };
+
+/** Bester Treffer aus den Vorschlägen: gleiche E-Mail vor gleichem Namen; alle übrigen (auch nur ähnliche) zählen als „weitere“ */
+function besterTreffer(a: { name: string; email: string | null }, liste: HabenKontakt[]): KundeTreffer {
+  const perEmail = liste.find((k) => gleich(k.email, a.email));
+  const bester = perEmail ?? liste.find((k) => gleich(k.name, a.name)) ?? null;
+  return { bester, grund: bester ? (perEmail ? "email" : "name") : null, weitere: liste.length - (bester ? 1 : 0) };
+}
+
+/** „Passt zu Kunde … in Haben“ auf der Anfrage-Seite; legt nichts in Haben an */
+export async function kundeTreffer(db: Db, anfrageId: string): Promise<KundeTreffer> {
+  const a = await anfrageKopf(db, anfrageId);
+  return besterTreffer(a, await vorschlaegeZu(a));
 }
 
 /** Freie Suche des Inhabers (Name, E-Mail, Kundennummer) */
@@ -147,6 +176,64 @@ export async function kundeAnlegen(db: Db, angebotId: string, daten: KundeEingab
     await kontaktSetzen(tx, angebotId, kontakt.id);
     return { habenKontaktId: kontakt.id, neu: true };
   });
+}
+
+/**
+ * Merkt einen Haben-Kunden an der Anfrage vor (null löst ihn). Ein Entwurf, der noch keinen Kunden hat, bekommt ihn gleich; einen
+ * schon gewählten Kunden im Entwurf ändert das nicht (dafür ist der Schritt „Kunde“ da). In Haben entsteht nichts.
+ */
+export async function kundeVormerken(db: Db, anfrageId: string, habenKontaktId: string | null): Promise<void> {
+  const a = await anfrageKopf(db, anfrageId);
+  const kontaktId = habenKontaktId === null ? null : pruefe(uuid("Die Kunden-ID ist ungültig"), habenKontaktId);
+  if (kontaktId) {
+    const kontakt = await ausHaben(() => habenClient().kontakte.lesen(kontaktId));
+    if (!kontakt) throw new EingabeFehler("Diesen Kunden gibt es in Haben nicht.");
+    if (kontakt.archived) throw new EingabeFehler("Dieser Kunde ist in Haben archiviert.");
+  }
+  await db.transaction(async (tx) => {
+    await tx.update(anfrage).set({ habenKontaktId: kontaktId }).where(eq(anfrage.id, a.id));
+    if (!kontaktId) return;
+    const [entwurf] = await tx
+      .select({ id: angebot.id })
+      .from(angebot)
+      .where(and(eq(angebot.anfrageId, a.id), eq(angebot.status, "entwurf"), isNull(angebot.habenKontaktId)));
+    if (!entwurf) return;
+    await entwurfSperren(tx, entwurf.id);
+    // Unter der Sperre nochmal: wer zuerst einen Kunden gewählt hat, behält ihn
+    const [jetzt] = await tx.select({ kontakt: angebot.habenKontaktId }).from(angebot).where(eq(angebot.id, entwurf.id));
+    if (jetzt?.kontakt) return;
+    await kontaktSetzen(tx, entwurf.id, kontaktId);
+  });
+}
+
+/** Was die Anfrage-Seite unter dem Kontakt zeigt. Haben-Fehler werden zu `fehler`, die Seite bleibt bedienbar. */
+export type KundeHinweis =
+  | { art: "angebot"; kontakt: HabenKontakt | null }
+  | { art: "vorgemerkt"; kontakt: HabenKontakt | null }
+  | ({ art: "treffer" } & KundeTreffer)
+  | { art: "fehler"; text: string };
+
+export async function kundeHinweis(db: Db, anfrageId: string): Promise<KundeHinweis> {
+  const a = await anfrageKopf(db, anfrageId);
+  const [ang] = await db
+    .select({ kontakt: angebot.habenKontaktId })
+    .from(angebot)
+    .where(eq(angebot.anfrageId, a.id))
+    .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
+    .limit(1);
+  const fest = ang?.kontakt ?? a.kontakt;
+  if (fest) {
+    // Antwortet Haben nicht, steht der Kunde ohne Namen da; die ID ist trotzdem gemerkt
+    const kontakt = await habenClient()
+      .kontakte.lesen(fest)
+      .catch(() => null);
+    return ang?.kontakt ? { art: "angebot", kontakt } : { art: "vorgemerkt", kontakt };
+  }
+  try {
+    return { art: "treffer", ...besterTreffer(a, await vorschlaegeZu(a)) };
+  } catch (error) {
+    return { art: "fehler", text: error instanceof EingabeFehler ? error.message : habenFehlerText(error) };
+  }
 }
 
 export async function objekteZuKunde(db: Db, habenKontaktId: string) {

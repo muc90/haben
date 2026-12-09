@@ -1,5 +1,5 @@
 import { Link, createFileRoute, notFound, useRouter } from "@tanstack/react-router";
-import { Rechner } from "../../../components/angebot/Rechner.tsx";
+import { Rechner } from "../../../components/rechner/Rechner.tsx";
 import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { useAktion } from "../../../lib/use-aktion.ts";
@@ -9,7 +9,8 @@ import { angebotEntwurfHolenFn, angebotStandFn, rechnerRegelnFn } from "../../..
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Rechner neben den Fotos. Der Loader legt nichts an (der Router lädt beim Überfahren vor): Den Entwurf legt „Angebot kalkulieren“
+ * Rechner nach Bereichen neben den Fotos. Einen Entwurf im alten Format (Phase 4) übernimmt der Rechner beim ersten Öffnen und zeigt den
+ * Hinweis dazu einmal. Der Loader legt nichts an (der Router lädt beim Überfahren vor): Den Entwurf legt „Angebot kalkulieren“
  * an, auf der Anfrage oder hier, wenn es noch keinen gibt. Datei mit `$id_`, damit die Seite nicht in der Anfrage-Seite steckt.
  */
 export const Route = createFileRoute("/_innen/anfragen/$id_/angebot")({
@@ -37,14 +38,8 @@ export const Route = createFileRoute("/_innen/anfragen/$id_/angebot")({
 function AngebotSeite() {
   const { anfrage, stand, regeln } = Route.useLoaderData();
   if (!stand) return <OhneAngebot anfrageId={anfrage.id} name={anfrage.name} />;
-  // Neu aufbauen, wenn ein anderes Angebot geladen wird (etwa nach dem Anlegen)
-  const weiter = (
-    <Link to="/anfragen/$id/angebot/kunde" params={{ id: anfrage.id }} className="btn btn-primary">
-      <span className="nur-desktop">Weiter zu Kunde und Objekt</span>
-      <span className="nur-handy">Weiter</span>
-    </Link>
-  );
-  return <Rechner key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} weiter={weiter} />;
+  // Neu aufbauen, wenn ein anderes Angebot geladen wird (etwa nach dem Anlegen); „Weiter“ steht im Rechner (speichert vorher)
+  return <Rechner key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} />;
 }
 
 /** Noch kein Angebot zur Anfrage: ein Schritt, „Angebot kalkulieren“ */

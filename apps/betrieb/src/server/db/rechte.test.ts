@@ -1,3 +1,4 @@
+import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BetriebTestDb, betriebTestDb } from "./test-db.ts";
 
@@ -27,6 +28,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     const [recht] = await testDb.sql("eigentuemer")`select has_table_privilege('betrieb_kunde', 'innen.testtabelle', 'select') as lesen`;
     expect(recht?.lesen).toBe(false);
     expect(await fehler(testDb.sql("kunde")`select * from innen.testtabelle`)).toContain("permission denied");
+  });
+
+  it("Kunde hat kein Recht auf Höhe und Favoriten des Rechners", async () => {
+    for (const tabelle of ["innen.hoehe", "innen.baustein_favorit"]) {
+      expect(await fehler(testDb.sql("kunde").unsafe(`select * from ${tabelle}`))).toContain("permission denied");
+      expect(await fehler(testDb.sql("kunde").unsafe(`delete from ${tabelle}`))).toContain("permission denied");
+    }
+    expect(await testDb.sql("innen")`select schluessel from innen.hoehe where schluessel = 'eg'`).toHaveLength(1);
   });
 
   it("Kunde darf kunde.link lesen und anlegen, aber nicht löschen", async () => {
@@ -68,6 +77,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       expect(await fehler(sql`select * from kunde.anfrage`)).toContain("permission denied");
       expect(await fehler(sql`update kunde.anfrage set status = 'erledigt'`)).toContain("permission denied");
       expect(await fehler(sql`delete from kunde.anfrage`)).toContain("permission denied");
+    });
+
+    it("Kunde darf den vorgemerkten Haben-Kunden weder setzen noch lesen", async () => {
+      const sql = testDb.sql("kunde");
+      const neu = "00000000-0000-4000-8000-000000000009";
+      const kontakt = "00000000-0000-4000-8000-0000000000aa";
+      expect(
+        await fehler(
+          sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, haben_kontakt_id) values (${neu}, 'website', 'x', 'y', ${["fenster"]}, ${kontakt})`,
+        ),
+      ).toContain("permission denied");
+      expect(await fehler(sql`update kunde.anfrage set haben_kontakt_id = ${kontakt}`)).toContain("permission denied");
+      expect(await fehler(sql`select haben_kontakt_id from kunde.anfrage`)).toContain("permission denied");
+      // Interne Felder setzt der Kundenteil ebenfalls nicht
+      expect(
+        await fehler(sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, notiz) values (${neu}, 'website', 'x', 'y', ${["fenster"]}, 'n')`),
+      ).toContain("permission denied");
+      // Der Innenteil darf
+      await testDb.sql("innen")`update kunde.anfrage set haben_kontakt_id = ${kontakt} where id = ${anfrageId}`;
+      await testDb.sql("innen")`update kunde.anfrage set haben_kontakt_id = null where id = ${anfrageId}`;
     });
 
     it("Kunde darf Link, Angabe und Foto zur Anfrage anlegen (Fremdschlüssel braucht kein SELECT)", async () => {
@@ -209,6 +238,61 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       for (const tabelle of ["angebot", "kalkulation", "angebot_zeile"]) {
         expect(await sql.unsafe(`select 1 from innen.${tabelle}`)).toHaveLength(0);
       }
+    });
+  });
+
+  describe("Bereiche und Positionen", () => {
+    const anfrageId = "00000000-0000-4000-8000-0000000000c1";
+    let angebotId = "";
+    let leistungId = "";
+    let innen: postgres.Sql;
+
+    beforeAll(async () => {
+      const sql = testDb.sql("innen");
+      innen = sql;
+      await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrageId}, 'telefon', 'Test', 'Hausham', ${["fenster"]})`;
+      const [a] = await sql`insert into innen.angebot (anfrage_id) values (${anfrageId}) returning id`;
+      angebotId = String(a?.id);
+      const [l] = await sql`select id from innen.leistung limit 1`;
+      leistungId = String(l?.id);
+    });
+
+    async function bereich(art: string, ebene: string | null) {
+      return innen`insert into innen.angebot_bereich (angebot_id, art, name, ebene, reihenfolge) values (${angebotId}, ${art}, 'B', ${ebene}, 1) returning id`;
+    }
+    function position(bereichId: string, menge: number, hand: number | null = null) {
+      return innen`insert into innen.angebot_position (bereich_id, leistung_id, art, menge_zehntel, hand_preis_cent, reihenfolge) values (${bereichId}, ${leistungId}, 'normal', ${menge}, ${hand}, 1) returning id`;
+    }
+
+    it("Kunde hat keinen Zugriff auf Bereiche und Positionen", async () => {
+      const kunde = testDb.sql("kunde");
+      for (const tabelle of ["angebot_bereich", "angebot_position"]) {
+        expect(await fehler(kunde.unsafe(`select * from innen.${tabelle}`))).toContain("permission denied");
+        expect(await fehler(kunde.unsafe(`delete from innen.${tabelle}`))).toContain("permission denied");
+      }
+    });
+
+    it("Prüfungen: Art, Ebene, Menge, Handpreis", async () => {
+      expect(await fehler(bereich("keller", null))).toContain("angebot_bereich_art");
+      expect(await fehler(bereich("geschoss", "og4"))).toContain("angebot_bereich_ebene");
+      const [b] = await bereich("geschoss", "eg");
+      const id = String(b?.id);
+      expect(await fehler(position(id, -1))).toContain("angebot_position_menge");
+      expect(await fehler(position(id, 10, -1))).toContain("angebot_position_hand_preis");
+      const [p] = await position(id, 0, 0);
+      expect(p?.id).toBeTruthy();
+      const [z] = await innen`select zuschlaege, aus, hoehe_hand from innen.angebot_position where id = ${String(p?.id)}`;
+      expect(z).toEqual({ zuschlaege: [], aus: [], hoehe_hand: false });
+    });
+
+    it("Löschen des Angebots räumt Bereiche und Positionen auf", async () => {
+      const sql = innen;
+      for (const art of ["dach", "aussen", "wintergarten"]) await bereich(art, null);
+      expect((await sql`select 1 from innen.angebot_position`).length).toBeGreaterThan(0);
+      await sql`delete from innen.angebot where id = ${angebotId}`;
+      expect(await sql`select 1 from innen.angebot_bereich`).toHaveLength(0);
+      expect(await sql`select 1 from innen.angebot_position`).toHaveLength(0);
+      await sql`delete from kunde.anfrage where id = ${anfrageId}`;
     });
   });
 });

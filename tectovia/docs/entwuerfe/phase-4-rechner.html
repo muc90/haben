@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entwurf: Anfrage und Rechner nach Geschossen (Phase 4)</title>
+<style>
+/* ===== Farben und Grundwerte: wie apps/betrieb/src/styles/innen.css ===== */
+:root {
+  --ink:#152030; --ink-2:#3c4859; --muted:#546173; --ground:#f3f5f8; --surface:#fff;
+  --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda; --control-border:#858f9c;
+  --nav:#131c2b; --nav-active:#24324a; --nav-ink:#b6c2d4; --brand:#4a90d9;
+  --accent:#1d5fa8; --accent-hover:#164a84; --accent-ink:#174d8a; --accent-soft:#e4eefa; --accent-fg:#fff;
+  --danger-ink:#9b1c1c; --danger-soft:#fbe4e4; --warn-ink:#8a3f05; --warn-soft:#fbebdd;
+  --shadow-xs:0 1px 2px rgb(0 0 0 / .05); --hover:var(--line-soft); --fade:.15s ease;
+  --control-h:40px; --zeile-h:36px; --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --pos-bg:color-mix(in srgb, var(--ink) 5%, var(--surface));
+  --topbar:0px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink:#f4f4f5; --ink-2:#d4d4d8; --muted:#a1a1aa; --ground:#111113; --surface:#1a1a1d;
+    --line:#2c2c31; --line-soft:#232327; --line-strong:#3f3f46; --control-border:#66666b;
+    --nav:#111113; --nav-active:#232327; --nav-ink:#b4b4bb;
+    --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113;
+    --danger-ink:#f2a8a8; --danger-soft:#371d1e; --warn-ink:#f0bd8c; --warn-soft:#30241a; --shadow-xs:0 1px 2px rgb(0 0 0 / .3);
+    --pos-bg:color-mix(in srgb, var(--ink) 6%, var(--surface)); }
+}
+@media (pointer: coarse) { :root { --control-h:44px; --zeile-h:44px; } }
+* { box-sizing:border-box; }
+html { scroll-padding-top:72px; }
+/* Bildlaufleisten wie in Haben: schmal, Daumen in --ink mit 55 % Deckkraft, Bahn durchsichtig, ohne Pfeile */
+* { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-thumb { border-radius:4px; background:color-mix(in srgb, var(--ink) 55%, transparent); }
+::-webkit-scrollbar-button { display:none; }
+body { margin:0; background:var(--ground); color:var(--ink); font:14px/1.5 var(--sans); }
+h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
+h2 { margin:0; font-size:18px; line-height:24px; font-weight:600; }
+h3 { margin:0; font-size:14px; font-weight:600; }
+p { margin:0; }
+a { color:var(--accent-ink); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+[tabindex="-1"]:focus { outline:none; }
+.muted { color:var(--muted); }
+.klein { font-size:13px; }
+.num, .betrag { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
+
+/* ===== Knöpfe (Haben) ===== */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px;
+  border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500;
+  text-decoration:none; cursor:pointer; box-shadow:var(--shadow-xs); transition:background-color var(--fade); white-space:nowrap; }
+.btn:hover:not(:disabled) { background:var(--hover); }
+.btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.btn-primary:hover:not(:disabled) { background:var(--accent-hover); }
+.btn-sm { min-height:32px; padding:0 12px; font-size:13px; }
+.btn-ghost { border-color:transparent; background:transparent; box-shadow:none; }
+.btn-dashed { border:1px dashed var(--line-strong); background:transparent; box-shadow:none; color:var(--ink-2); }
+.btn-icon { width:var(--zeile-h); min-height:var(--zeile-h); padding:0; }
+.btn:disabled { opacity:.55; cursor:not-allowed; }
+@media (pointer: coarse) { .btn-sm { min-height:44px; } }
+.link { padding:0; border:0; background:none; color:var(--accent-ink); font:inherit; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+.link:hover { color:var(--ink); }
+.link.muted { color:var(--muted); text-decoration-color:color-mix(in srgb, var(--muted) 50%, transparent); }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+
+/* ===== Entwurfs-Leiste und App-Rahmen ===== */
+.entwurf { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; padding:6px 16px;
+  background:var(--warn-soft); color:var(--warn-ink); font-size:13px; font-weight:500; }
+.segment { display:inline-flex; padding:2px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); }
+.segment button { min-height:32px; padding:0 12px; border:0; border-radius:6px; background:none; color:var(--ink-2); font:inherit; font-weight:500; cursor:pointer; }
+.segment button[aria-selected="true"] { background:var(--accent-soft); color:var(--accent-ink); box-shadow:inset 0 0 0 1px var(--accent); }
+@media (pointer: coarse) { .segment button { min-height:40px; } }
+.app { display:grid; grid-template-columns:56px minmax(0,1fr); min-height:calc(100vh - 36px); }
+.rail { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 0; background:var(--nav); color:var(--nav-ink); }
+.rail .marke { display:grid; place-items:center; width:32px; height:32px; margin-bottom:12px; border-radius:8px; background:var(--brand); color:#fff; font-weight:700; }
+.rail a { display:grid; place-items:center; width:40px; height:40px; border-radius:8px; color:var(--nav-ink); }
+.rail a[aria-current="page"] { background:var(--nav-active); color:#fff; }
+.rail a svg { width:20px; height:20px; }
+.topbar { display:none; }
+.main { min-width:0; padding:16px 16px 48px; }
+@media (max-width: 899px) {
+  :root { --topbar:56px; }
+  .app { display:block; }
+  .rail { display:none; }
+  .topbar { display:flex; position:sticky; top:0; z-index:30; align-items:center; gap:8px; height:56px; padding:0 8px; background:var(--nav); color:#fff; font-weight:600; }
+  .topbar .btn { color:#fff; width:44px; min-height:44px; }
+  .main { padding:12px 16px calc(104px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-top:120px; scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+}
+
+/* ===== Seitenkopf ===== */
+.kopf { display:flex; align-items:flex-end; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; margin-bottom:16px; }
+.kopf-titel { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.titel-status { display:flex; align-items:center; gap:4px 12px; flex-wrap:wrap; }
+.status { display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--accent-ink); }
+.status::before { content:""; width:8px; height:8px; border-radius:4px; background:var(--accent); }
+.zurueck { width:fit-content; text-decoration:none; font-size:13px; padding:0; border:0; background:none; color:var(--accent-ink); cursor:pointer; font-family:inherit; }
+.card { display:flex; flex-direction:column; gap:12px; min-width:0; padding:20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); }
+
+/* ===== Menüs (⋯, Griff, + Bereich) ===== */
+.menue-wrap { position:relative; }
+.menue-liste { position:absolute; z-index:40; right:0; top:calc(100% + 4px); min-width:220px; display:flex; flex-direction:column; padding:4px;
+  border:1px solid var(--line); border-radius:8px; background:var(--surface); box-shadow:0 8px 24px rgb(0 0 0 / .12); }
+.menue-liste[hidden] { display:none; }
+.menue-liste.links { left:0; right:auto; }
+.menue-punkt { display:flex; align-items:center; gap:8px; min-height:36px; padding:0 12px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+.menue-punkt:hover:not(:disabled), .menue-punkt:focus-visible { background:var(--hover); outline-offset:-2px; }
+.menue-punkt:disabled { color:var(--muted); cursor:default; }
+.menue-punkt.gefahr { color:var(--danger-ink); }
+.menue-titel { padding:6px 12px 2px; font-size:12px; color:var(--muted); }
+.menue-trenn { height:1px; margin:4px 0; background:var(--line); }
+@media (pointer: coarse) { .menue-punkt { min-height:44px; } }
+
+/* ===== Anfrage-Seite: Hauptspalte (Angaben und Fotos), rechts ein Seitenfeld mit Trennlinien ===== */
+.anfrage { display:grid; grid-template-columns:minmax(0,3fr) minmax(300px,2fr); gap:24px; align-items:start; }
+.abschnitt + .abschnitt { margin-top:4px; padding-top:16px; border-top:1px solid var(--line); }
+.angaben { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:4px 24px; margin:0; padding:0; list-style:none; }
+.angaben li { display:flex; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:1px solid var(--line-soft); }
+.foto-gruppe { display:flex; flex-direction:column; gap:8px; }
+.foto-gruppe + .foto-gruppe { margin-top:16px; }
+.foto-raster { display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:8px; margin:0; padding:0; list-style:none; }
+.kachel { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; width:100%; aspect-ratio:4/3; padding:8px;
+  border:1px solid var(--line); border-radius:8px; background:color-mix(in srgb, var(--ink) 7%, var(--surface)); color:var(--muted); font:inherit; font-size:12px; cursor:zoom-in; text-align:center; }
+.kachel svg { width:48%; height:auto; max-height:60%; stroke:color-mix(in srgb, var(--ink) 35%, var(--surface)); fill:none; stroke-width:2; }
+.kachel[aria-current="true"] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.seitenfeld { padding:0; gap:0; }
+.seitenfeld > section { padding:16px 20px; }
+.seitenfeld > section + section { border-top:1px solid var(--line); }
+.fakten { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 16px; margin:0; }
+.fakten dt { color:var(--muted); }
+.fakten dd { margin:0; overflow-wrap:anywhere; }
+.treffer { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; margin-top:12px; padding:8px 12px; border-radius:8px; background:var(--accent-soft); color:var(--accent-ink); }
+textarea { width:100%; min-height:72px; padding:8px 12px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; resize:vertical; }
+.handy-aktion { display:none; }
+@media (max-width: 899px) {
+  .anfrage { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .anfrage .seitenfeld { order:-1; }
+  .kopf .nur-desktop { display:none; }
+  .foto-raster { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .handy-aktion { display:flex; position:fixed; z-index:30; left:0; right:0; bottom:0; gap:8px; padding:12px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+    border-top:1px solid var(--line); background:var(--surface); }
+  .handy-aktion .btn { flex:1; min-height:48px; }
+}
+
+/* ===== Kalkulation: Fotos links (einklappbar), Rechner in der Mitte, Bausteine rechts ===== */
+/* Rechner und Bausteine haben feste Breiten (Zahlen direkt neben dem Namen, ruhiges Kachelraster); was übrig ist, bekommen die Fotos */
+.kalk { --fw:clamp(330px, calc(22vw + 30px), 370px); display:grid; grid-template-columns:var(--fw) minmax(0,1fr) 294px; gap:8px; align-items:start; }
+/* Bis 1366 px bekommen die Fotos weniger Platz, damit eine Position auch mit vier Zuschlagsspalten einzeilig bleibt (einklappbar bleiben sie) */
+@media (max-width: 1366px) { .kalk { --fw:240px; } }
+.kalk.fotos-zu { --fw:44px; }
+.kalk-fotos, .bausteine { position:sticky; top:16px; max-height:calc(100vh - 32px); overflow:auto; overscroll-behavior:contain; padding:16px; gap:12px; }
+.spalte-kopf { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.kalk.fotos-zu .kalk-fotos { padding:4px; align-items:center; }
+.foto-streifen { display:flex; flex-direction:column; align-items:center; gap:8px; width:36px; min-height:160px; padding:8px 0; border:0; border-radius:8px; background:none; color:var(--ink-2); font:inherit; font-size:13px; font-weight:500; cursor:pointer; }
+.foto-streifen:hover { background:var(--hover); }
+.foto-streifen span { writing-mode:vertical-rl; }
+.gross { display:flex; flex-direction:column; gap:8px; }
+.gross .kachel { aspect-ratio:4/3; font-size:13px; }
+.gross-leiste { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.kalk-fotos .foto-raster { grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); }
+.kalk-fotos .foto-raster .kachel span { display:none; }
+.kalk-fotos .foto-gruppe + .foto-gruppe { margin-top:8px; }
+.reiter { display:none; }
+.kalk-haupt { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.rechner { padding:0; gap:0; }
+.rechner-kopf { display:flex; align-items:baseline; justify-content:space-between; gap:4px 12px; flex-wrap:wrap; padding:16px 16px 4px; }
+/* Zuschläge als Leiste oben im Rechner (bleibt stehen); gleich große Chips, darunter ggf. die Scharf-Leiste */
+.palette { position:sticky; top:var(--topbar); z-index:20; display:flex; flex-direction:column; gap:6px; padding:8px 16px; background:var(--surface); border-bottom:1px solid var(--line); }
+.palette-zeile { display:flex; align-items:center; gap:6px; }
+.palette-name { flex:none; font-size:12px; color:var(--muted); margin-right:2px; }
+.palette-chips { flex:1; min-width:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(176px,1fr)); gap:6px; }
+.palette .zchip { min-width:0; justify-content:flex-start; }
+.palette .zchip .name { overflow:hidden; text-overflow:ellipsis; }
+.palette .zchip .wert { margin-left:auto; }
+.scharf-leiste { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; padding:6px 12px; border-radius:8px; background:var(--accent-soft); color:var(--accent-ink); font-weight:500; box-shadow:0 0 0 1px var(--accent); }
+
+/* Bausteine: Kacheln je Gruppe, Stern für Favoriten; darunter die Zuschläge. Alles Ziehbare an einer Stelle */
+.ziel-zeile { padding:6px 8px; border-radius:8px; background:var(--ground); font-size:13px; }
+.b-gruppe { display:flex; flex-direction:column; gap:6px; }
+.b-gruppe h3 { font-size:12px; font-weight:500; color:var(--muted); }
+.b-raster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:0; padding:0; list-style:none; }
+.baustein { position:relative; }
+/* Alle Kacheln gleich groß: Name höchstens zwei Zeilen, Preis darunter */
+.b-knopf { display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; width:100%; height:65px; padding:6px 8px; overflow:hidden; border:1px solid var(--control-border); border-radius:8px;
+  background:var(--surface); color:var(--ink); font:inherit; font-size:12px; line-height:1.3; text-align:left; cursor:pointer; }
+.b-knopf[draggable="true"] { cursor:grab; }
+.b-knopf:hover { background:var(--hover); }
+.b-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:500; hyphens:manual; overflow-wrap:break-word; }
+.b-preis { flex:none; }
+.b-preis { color:var(--muted); font-variant-numeric:tabular-nums; }
+.stern { position:absolute; bottom:2px; right:2px; display:grid; place-items:center; width:22px; height:22px; padding:0; border:0; border-radius:6px; background:none; color:var(--muted); cursor:pointer; }
+.stern:hover { background:var(--hover); color:var(--ink); }
+.stern[aria-pressed="true"] { color:var(--warn-ink); }
+.stern[aria-pressed="true"] svg { fill:currentColor; }
+.zchip { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 10px 0 8px; border:1px solid var(--control-border); border-radius:16px;
+  background:var(--surface); color:var(--ink); font:inherit; font-size:12px; font-weight:500; cursor:pointer; white-space:nowrap; }
+.zchip[draggable="true"] { cursor:grab; }
+.zchip .wert { color:var(--muted); font-weight:400; font-variant-numeric:tabular-nums; }
+.zchip:hover { background:var(--hover); }
+.zchip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.zchip[aria-pressed="true"] .wert { color:var(--accent-fg); }
+
+/* Bereiche: Rahmen in --line-strong, Kopf auf --accent-soft (DESIGN.md, Positionen im Editor); das Ziel trägt Ring und Wort */
+#bereiche { display:flex; flex-direction:column; gap:12px; padding:12px 6px; }
+.bereich { border:1px solid var(--line-strong); border-radius:10px; }
+/* Ziel: nur die Marke „Ziel“ im Kopf, kein Rahmen (Wunsch des Inhabers) */
+.bereich-kopf { display:flex; align-items:center; gap:4px 6px; min-height:44px; padding:4px 6px 4px 2px; border-radius:9px 9px 0 0; background:var(--accent-soft); }
+.bereich.zu .bereich-kopf { border-radius:9px; }
+.kopf-zu { display:grid; place-items:center; width:28px; height:32px; padding:0; border:0; border-radius:6px; background:none; color:var(--ink); cursor:pointer; }
+.kopf-zu svg { transition:transform var(--fade); }
+.bereich.zu .kopf-zu svg { transform:rotate(-90deg); }
+.kopf-name { display:inline-flex; align-items:baseline; gap:6px; min-height:32px; padding:4px 8px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; cursor:pointer; text-align:left; }
+.kopf-name:hover { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+.kopf-name h3 { font-size:14px; }
+.kopf-name .anzahl { color:var(--muted); font-size:12px; }
+.ziel-marke { padding:0 6px; border-radius:4px; background:var(--accent); color:var(--accent-fg); font-size:12px; font-weight:600; }
+.kopf-chips { flex:1; display:flex; align-items:center; gap:4px 6px; flex-wrap:wrap; min-width:0; }
+.kopf-chips .zan { max-width:100%; min-width:0; }
+.zan-text { overflow:hidden; text-overflow:ellipsis; }
+.bereich-kopf .rechts { margin-left:auto; flex:none; display:flex; align-items:center; gap:2px; }
+.bereich-kopf .betrag { font-weight:600; }
+.bereich-kopf input { min-height:32px; padding:0 8px; border:1px solid var(--accent); border-radius:6px; font:inherit; font-weight:600; background:var(--surface); color:var(--ink); }
+.zan.hoehe { border-color:var(--line-strong); }
+.bereich-rumpf { display:flex; flex-direction:column; gap:2px; padding:4px 2px 8px; }
+.bereich.zu .bereich-rumpf { display:none; }
+.leer { padding:10px; border:1px dashed var(--line-strong); border-radius:8px; color:var(--muted); text-align:center; font-size:13px; }
+.hinweis { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; padding:8px 12px; margin:4px 0; border-radius:8px; background:var(--warn-soft); color:var(--warn-ink); font-size:13px; }
+.pos-liste { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; }
+
+/* Position: eine Zeile in festen Spalten (Griff, Art, Menge, Höhe, Einzelpreis, Betrag, ⋯), alle Werte auf einer Grundlinie */
+/* Spalten: Griff, Art, Menge, je Zuschlagsart eine schmale Spalte (nur die benutzten, in allen Bereichen gleich), Einzelpreis, Betrag, ⋯ */
+.pos, .spalten { display:grid; grid-template-columns:var(--pos-spalten, 16px minmax(0,180px) 60px 60px 66px 28px minmax(0,1fr)); align-items:center; column-gap:3px; }
+.spalten { padding:2px 6px 0; font-size:12px; color:var(--muted); }
+.spalten span { white-space:nowrap; }
+.spalten .sp-r { text-align:right; }
+.spalten .sp-z { text-align:center; }
+.pos { row-gap:2px; min-height:40px; padding:2px 2px; border-radius:6px; background:var(--pos-bg); }
+.pos-unten { grid-column:2 / -2; display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding-bottom:4px; }
+.griff { display:grid; place-items:center; width:14px; height:32px; padding:0; border:0; border-radius:4px; background:none; color:var(--muted); cursor:grab; }
+.griff:hover { background:var(--hover); color:var(--ink); }
+.typ-knopf { display:inline-flex; align-items:center; gap:4px; max-width:100%; min-height:32px; padding:0 6px; margin-left:-6px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; font-weight:500; text-align:left; cursor:pointer; }
+.typ-knopf span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.typ-knopf svg { width:12px; height:12px; color:var(--muted); }
+.typ-knopf:hover { background:var(--hover); }
+.mit-einheit { display:flex; align-items:center; height:32px; border:1px solid var(--control-border); border-radius:6px; background:var(--surface); }
+.mit-einheit:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
+.mit-einheit input { flex:1; width:100%; min-width:0; height:30px; padding:0 4px 0 8px; border:0; outline:none; background:transparent; color:var(--ink); font:inherit; text-align:right; font-variant-numeric:tabular-nums; }
+.mit-einheit .einheit { flex:none; padding-right:8px; color:var(--muted); font-size:12px; }
+/* Mengenfeld mit − und + im selben Rahmen (Tastatur: Pfeiltasten im Feld, die Knöpfe sind für Maus und Finger) */
+.stepper { justify-self:start; width:92px; }
+.stepper input { padding:0 2px; }
+.stepper .einheit { padding-right:2px; }
+.stepper button { flex:none; display:grid; place-items:center; width:20px; height:100%; padding:0; border:0; background:none; color:var(--ink-2); font:inherit; font-size:16px; line-height:1; cursor:pointer; }
+.stepper button:first-child { border-radius:5px 0 0 5px; }
+.stepper button:last-child { border-radius:0 5px 5px 0; }
+.stepper button:hover:not(:disabled) { background:var(--hover); color:var(--ink); }
+.stepper button:disabled { color:var(--line-strong); cursor:default; }
+.hoehe-t { justify-self:end; min-height:26px; padding:2px 8px; border:1px solid color-mix(in srgb, var(--accent) 35%, var(--surface)); border-radius:13px; background:var(--accent-soft); color:var(--accent-ink); font:inherit; font-size:13px; font-weight:500; font-variant-numeric:tabular-nums; cursor:pointer; white-space:nowrap; }
+.hoehe-t[aria-pressed="false"] { border:1px dashed var(--control-border); color:var(--ink-2); background:transparent; font-weight:400; }
+.hoehe-t[aria-pressed="false"] s { text-decoration-thickness:1px; }
+/* Zelle einer Zuschlagsart: an (Bereich), eigen (nur diese Position), aus (dashed), leer „–“ */
+.zs-zelle { justify-self:center; }
+.zs-zelle .hoehe-t, .zs-zelle .anh { min-width:36px; padding:2px 6px; }
+.hoehe-t.eigen { border:1px solid var(--accent); font-weight:600; }
+.hoehe-leer { color:var(--muted); }
+.zs-zelle .anh { min-height:26px; font-size:13px; }
+.pos-pillen .anh { min-height:26px; font-size:13px; padding:2px 10px; }
+.pos-pillen .hoehe-t { padding:2px 10px; }
+.pos-pillen { display:none; }
+#bereiche.zweizeilig .pos > .griff-wrap { grid-row:1 / 3; grid-column:1; }
+#bereiche.zweizeilig .pos > .name-wrap { grid-row:1; grid-column:2 / -3; }
+#bereiche.zweizeilig .pos > .mehr-wrap { grid-row:1; grid-column:-3 / -2; }
+#bereiche.zweizeilig .pos > .mit-einheit, #bereiche.zweizeilig .pos > .zs-zelle, #bereiche.zweizeilig .pos > .ep-zelle, #bereiche.zweizeilig .pos > .betrag-knopf { grid-row:2; }
+#bereiche.zweizeilig .pos { padding-bottom:4px; }
+.ep-knopf, .betrag-knopf { justify-self:end; display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:0 4px; margin-right:-4px; border:0; border-radius:4px; background:none; color:var(--ink); font:inherit; font-variant-numeric:tabular-nums; cursor:pointer; white-space:nowrap; }
+.ep-knopf { color:var(--ink-2); }
+.ep-knopf:hover, .betrag-knopf:hover { background:var(--hover); }
+.ep-knopf.hand { color:var(--accent-ink); }
+.ep-knopf svg { width:12px; height:12px; }
+.betrag-knopf { font-weight:600; text-decoration:underline dotted var(--line-strong); text-underline-offset:4px; }
+.ep-feld { width:80px; height:32px; padding:0 6px; border:1px solid var(--accent); border-radius:6px; background:var(--surface); color:var(--ink); font:inherit; text-align:right; }
+.zan { display:inline-flex; align-items:center; gap:2px; min-height:26px; padding:2px 2px 2px 10px; border:1px solid var(--control-border); border-radius:13px; background:var(--surface); color:var(--ink); font-size:13px; white-space:nowrap; }
+.zan button { display:grid; place-items:center; width:22px; height:22px; padding:0; border:0; border-radius:11px; background:none; color:var(--muted); cursor:pointer; }
+.zan button:hover { background:var(--hover); color:var(--ink); }
+.zan.geerbt, .zan.hoehe { padding-right:10px; }
+.zan.geerbt { border-style:dashed; color:var(--muted); background:transparent; }
+.rechenweg { grid-column:2 / -2; margin:0; padding:4px 0; list-style:none; border-top:1px solid var(--line); font-size:13px; color:var(--ink-2); }
+.rechenweg li { display:flex; justify-content:space-between; gap:16px; }
+.rechenweg li:last-child { font-weight:600; color:var(--ink); }
+.teilen { grid-column:2 / -2; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; margin-bottom:4px; border-radius:6px; background:var(--surface); }
+.teilen .feld-zahl { width:64px; text-align:center; }
+.feld-zahl { min-height:32px; padding:0 8px; border:1px solid var(--control-border); border-radius:6px; background:var(--surface); color:var(--ink); font:inherit; min-width:0; }
+.pos-neu { align-self:flex-start; margin:4px 0 0 28px; }
+
+/* Anhängen: scharfer Zuschlag macht Positionen und Köpfe zu Zielen; Ziehen markiert das Ziel */
+.anh { min-height:24px; padding:0 8px; border:1px dashed var(--accent); border-radius:12px; background:var(--surface); color:var(--accent-ink); font:inherit; font-size:12px; font-weight:500; cursor:pointer; }
+.anh[aria-pressed="true"] { border-style:solid; background:var(--accent); color:var(--accent-fg); }
+.ist-scharf .pos { cursor:copy; outline:1px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset:-1px; }
+.drop-hier { outline:2px dashed var(--accent) !important; outline-offset:-2px; background:color-mix(in srgb, var(--accent) 10%, var(--surface)) !important; }
+.wird-gezogen { opacity:.45; }
+.bereich-neu { display:flex; gap:8px; flex-wrap:wrap; padding:0 16px 16px; }
+@media (pointer: coarse) {
+  .zchip { min-height:44px; padding:0 14px; border-radius:22px; }
+  .anh { min-height:40px; padding:0 12px; }
+  .zan button { width:32px; height:32px; border-radius:16px; }
+  .stern { width:40px; height:40px; bottom:0; right:0; }
+  .b-knopf { height:64px; }
+  .mit-einheit, .ep-feld, .feld-zahl { height:44px; min-height:44px; }
+  .mit-einheit input { height:42px; font-size:16px; }
+  .stepper { width:auto; min-width:148px; }
+  .stepper button { width:44px; }
+  .typ-knopf, .ep-knopf, .betrag-knopf, .hoehe-t, .kopf-name, .kopf-zu { min-height:44px; }
+  .kopf-zu { width:44px; }
+}
+
+/* Summe: je Leistung der Festpreis, darunter der Umfang wie im Angebot */
+.summe dl { margin:0; }
+.s-zeile { display:flex; justify-content:space-between; gap:16px; padding:6px 0; }
+.s-zeile dd { margin:0; }
+.s-leistung { padding:8px 0; border-bottom:1px solid var(--line-soft); }
+.s-leistung .s-zeile { padding:0; font-weight:500; }
+.s-umfang { margin-top:2px; font-size:13px; color:var(--muted); }
+.s-mindest { margin-top:2px; font-size:12px; color:var(--warn-ink); }
+.s-anfahrt { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--line-soft); flex-wrap:wrap; }
+.s-anfahrt label { display:flex; align-items:center; gap:8px; }
+.s-anfahrt .mit-einheit { width:88px; }
+.zusatz { padding:8px 0; border-bottom:1px solid var(--line-soft); }
+.zusatz-zeile { display:grid; grid-template-columns:minmax(0,1fr) 104px 36px; gap:8px; margin-top:8px; }
+.zusatz-zeile .feld-zahl { width:100%; }
+.s-gesamt { margin-top:8px; padding-top:8px; border-top:1px solid var(--line-strong); font-size:18px; font-weight:600; }
+.s-weiter { display:flex; justify-content:flex-end; margin-top:12px; }
+.leiste, .nur-handy-k { display:none; }
+/* Desktop, Kalkulation: App-Layout. Die Seite rollt nicht; Kopf und Zuschlagsleiste stehen, jede Spalte rollt für sich
+   (overscroll-behavior: contain, damit nichts an Nachbarn oder Seite weitergereicht wird). Unten im Rechner klebt eine schmale
+   Leiste mit Gesamt und „Weiter“; die ausführliche Summe steht am Ende der Spalte. */
+@media (min-width: 900px) {
+  .pos-neu { display:none; } /* am Desktop fügen die Bausteine ein */
+  html:has(> body.app-modus) { overflow:hidden; }
+  body.app-modus { height:100dvh; overflow:hidden; display:flex; flex-direction:column; }
+  body.app-modus .entwurf { flex:none; }
+  body.app-modus .app { flex:1; min-height:0; }
+  body.app-modus .rail { height:100%; }
+  body.app-modus .app > div { display:flex; flex-direction:column; min-height:0; }
+  body.app-modus .main { flex:1; min-height:0; display:flex; flex-direction:column; padding-bottom:12px; }
+  body.app-modus #v-kalk { flex:1; min-height:0; display:flex; flex-direction:column; }
+  body.app-modus .kopf { flex:none; margin-bottom:12px; }
+  body.app-modus .kalk { flex:1; min-height:0; align-items:stretch; }
+  body.app-modus .kalk-fotos, body.app-modus .bausteine, body.app-modus .kalk-haupt { position:static; max-height:none; min-height:0; overflow:auto; overscroll-behavior:contain; }
+  body.app-modus .kalk-haupt { gap:12px; }
+  body.app-modus .kalk-haupt > .card { flex:none; }
+  body.app-modus .leiste { display:flex; position:sticky; bottom:0; z-index:15; align-items:center; gap:12px; margin-top:auto; padding:8px 12px;
+    border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 -4px 12px rgb(0 0 0 / .06); }
+  body.app-modus .leiste > div { flex:1; display:flex; align-items:baseline; gap:12px; }
+  body.app-modus .leiste .betrag { font-size:16px; font-weight:600; }
+}
+
+/* Bis 1199 px starten die Fotos eingeklappt (per Skript); unter 900 px Reiter, Bausteine als Blatt */
+@media (max-width: 899px) {
+  .kalk { display:block; }
+  .bausteine { display:none; }
+  .nur-handy-k { display:inline-flex; }
+  .reiter { display:flex; position:sticky; top:var(--topbar); z-index:25; margin:0 -16px 12px; padding:0 16px; background:var(--ground); border-bottom:1px solid var(--line); }
+  .reiter button { flex:1; min-height:44px; border:0; border-bottom:2px solid transparent; background:none; color:var(--muted); font:inherit; font-weight:500; cursor:pointer; }
+  .reiter button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent); }
+  .kalk[data-reiter="rechner"] .kalk-fotos, .kalk[data-reiter="fotos"] .kalk-haupt > :not(.leiste) { display:none; }
+  .kalk-fotos { position:static; max-height:none; }
+  .kalk-fotos .spalte-kopf .btn { display:none; }
+  .palette { top:calc(var(--topbar) + 45px); padding:8px 12px; }
+  .palette-chips { display:flex; overflow-x:auto; scrollbar-width:none; margin-right:-12px; padding:2px 12px 2px 0; }
+  .palette .zchip { flex:0 0 188px; }
+  .rechner-kopf { padding:12px 12px 4px; }
+  #bereiche { padding:12px; }
+  .spalten { display:none; }
+  .bereich-kopf { flex-wrap:wrap; }
+  .kopf-chips { order:3; flex-basis:100%; padding:0 0 4px 8px; }
+  .kopf-chips:empty { display:none; }
+  .kopf-name .anzahl { display:none; }
+  .pos { grid-template-columns:minmax(0,1fr) auto auto 44px; grid-template-areas:"name name betrag menue" "menge ep ep ep"; padding:4px 8px; column-gap:12px; }
+  .pos > .griff-wrap { display:none; }
+  .pos > .name-wrap { grid-area:name; }
+  .pos > .mit-einheit { grid-area:menge; }
+  .pos > .zs-zelle { display:none; }
+  .pos-pillen { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:6px; padding-bottom:4px; }
+  .pos-pillen:empty { display:none; }
+  .pos > .ep-zelle { grid-area:ep; justify-self:end; }
+  .pos > .betrag-knopf { grid-area:betrag; }
+  .pos > .mehr-wrap { grid-area:menue; }
+  .pos-unten, .rechenweg, .teilen { grid-column:1 / -1; }
+  .pos-neu { margin-left:0; }
+  .bereich-neu { padding:0 12px 12px; }
+  .s-weiter { display:none; }
+  .leiste { display:flex; position:fixed; z-index:30; left:0; right:0; bottom:0; align-items:center; gap:8px;
+    padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    border-top:1px solid var(--line); background:var(--surface); box-shadow:0 -4px 12px rgb(0 0 0 / .06); }
+  .leiste > div { flex:1; min-width:0; }
+  .leiste .betrag { text-align:left; font-size:18px; font-weight:600; }
+  .leiste .btn { min-height:48px; padding:0 12px; }
+}
+
+/* ===== Dialoge: Bildansicht und „Kunde und Angebot“ (am Handy Blatt von unten) ===== */
+dialog { padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); }
+dialog::backdrop { background:rgb(0 0 0 / .45); }
+#bildansicht { width:min(960px, calc(100vw - 32px)); background:#111; color:#f4f4f5; border:0; }
+#bildansicht .kachel { cursor:default; border:0; border-radius:0; background:#26262b; color:#a1a1aa; }
+#bildansicht .kachel svg { stroke:#5a5a63; }
+.dlg-kopf, .dlg-fuss { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px 8px 16px; }
+#bildansicht .btn { background:transparent; color:#f4f4f5; border-color:#3f3f46; }
+#kunde { width:min(560px, calc(100vw - 32px)); }
+#kunde[open] { display:flex; flex-direction:column; max-height:calc(100dvh - 32px); }
+.dlg-rumpf { overflow:auto; overscroll-behavior:contain; padding:0 20px 16px; display:flex; flex-direction:column; gap:12px; }
+.dlg-zeile { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line-soft); }
+.dlg-zeile b { font-weight:600; }
+.wahl { display:flex; flex-direction:column; gap:4px; width:100%; margin-top:4px; }
+.wahl button { text-align:left; min-height:40px; }
+.ort-felder { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; width:100%; margin-top:4px; }
+.angebot-vorschau { margin:0; padding:12px; border-radius:8px; background:var(--ground); list-style:none; display:flex; flex-direction:column; gap:8px; }
+.angebot-vorschau li { display:flex; justify-content:space-between; gap:16px; }
+.dlg-fuss { justify-content:flex-end; border-top:1px solid var(--line); padding:12px 20px; }
+.sheet-griff { display:none; }
+#blatt { width:100%; max-width:none; margin:auto 0 0; border-radius:16px 16px 0 0; border-width:1px 0 0; max-height:85dvh; }
+#blatt[open] { display:flex; flex-direction:column; }
+#blatt .sheet-griff { display:block; width:36px; height:4px; margin:8px auto 0; border-radius:2px; background:var(--line-strong); }
+#blatt .dlg-rumpf { padding-bottom:calc(16px + env(safe-area-inset-bottom)) !important; }
+
+@media (max-width: 640px) {
+  #kunde, #bildansicht { width:100%; max-width:none; margin:auto 0 0; border-radius:16px 16px 0 0; }
+  #bildansicht { height:100dvh; border-radius:0; }
+  .sheet-griff { display:block; width:36px; height:4px; margin:8px auto 0; border-radius:2px; background:var(--line-strong); }
+  .dlg-fuss { padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+  .dlg-fuss .btn { flex:1; min-height:48px; }
+  .ort-felder { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<!-- ===== Entwurfs-Leiste mit Umschalter (gehört nicht zur App) ===== -->
+<div class="entwurf" role="note">
+  <span>Entwurf zum Ausprobieren – nichts wird gespeichert. Preise sind Beispielwerte.</span>
+  <div class="segment" role="tablist" aria-label="Ansicht im Entwurf">
+    <button role="tab" id="t-anfrage" aria-selected="true" aria-controls="v-anfrage" data-akt="ansicht" data-v="anfrage">Anfrage</button>
+    <button role="tab" id="t-kalk" aria-selected="false" aria-controls="v-kalk" data-akt="ansicht" data-v="kalk">Kalkulation</button>
+  </div>
+</div>
+
+<div class="app">
+  <!-- Leiste links (Desktop, eingeklappt) und Kopfzeile (Handy) nur angedeutet -->
+  <nav class="rail" aria-label="Hauptnavigation">
+    <span class="marke" aria-hidden="true">B</span>
+    <a href="#" aria-current="page" aria-label="Eingang"><svg class="i" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg></a>
+    <a href="#" aria-label="Termine"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></a>
+    <a href="#" aria-label="Kunden"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-4-5.5"/></svg></a>
+    <a href="#" aria-label="Einstellungen"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></a>
+  </nav>
+  <div>
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon" aria-label="Menü (im Entwurf ohne Funktion)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <span>Betrieb</span>
+    </header>
+    <main class="main">
+
+      <!-- ===== Ansicht 1: Anfrage ===== -->
+      <section id="v-anfrage" role="tabpanel" aria-labelledby="t-anfrage">
+        <header class="kopf">
+          <div class="kopf-titel">
+            <a class="zurueck" href="#">‹ Eingang</a>
+            <div class="titel-status"><h1>Maria Huber</h1><span class="status">Neu</span></div>
+            <p class="muted">Rosenheim · Fenster, Solar, Dachrinne · Website · Eingang 08.12.2026, 18:42</p>
+          </div>
+          <div class="actions nur-desktop">
+            <div class="menue-wrap">
+              <button class="btn btn-ghost" data-akt="kopf-menue" aria-haspopup="menu" aria-expanded="false">Status ändern <svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              <div class="menue-liste" role="menu" hidden>
+                <button class="menue-punkt" role="menuitem" data-akt="nichts">Besichtigung nötig</button>
+                <button class="menue-punkt gefahr" role="menuitem" data-akt="nichts">Anfrage absagen</button>
+              </div>
+            </div>
+            <button class="btn btn-primary" data-akt="kalkulieren">Angebot kalkulieren</button>
+          </div>
+        </header>
+        <div class="anfrage">
+          <div class="card">
+            <section class="abschnitt" aria-labelledby="h-angaben">
+              <h2 id="h-angaben" style="margin-bottom:8px">Angaben des Kunden</h2>
+              <ul class="angaben" id="angaben"></ul>
+            </section>
+            <section class="abschnitt" aria-labelledby="h-fotos">
+              <h2 id="h-fotos" style="margin-bottom:12px">Fotos <span class="muted klein" style="font-weight:400">· 11 vom Kunden</span></h2>
+              <div id="fotos-anfrage"></div>
+            </section>
+          </div>
+          <aside class="card seitenfeld" aria-label="Kontakt und Notizen">
+            <section aria-labelledby="h-kontakt">
+              <h2 id="h-kontakt" style="margin-bottom:8px">Kontakt</h2>
+              <dl class="fakten">
+                <dt>Name</dt><dd>Maria Huber</dd>
+                <dt>Telefon</dt><dd><a href="tel:+491712345678">0171 2345678</a></dd>
+                <dt>E-Mail</dt><dd><a href="mailto:maria.huber@example.de">maria.huber@example.de</a></dd>
+                <dt>Adresse</dt><dd>Am Mühlbach 3, 83022 Rosenheim</dd>
+              </dl>
+              <div class="treffer" id="treffer"></div>
+            </section>
+            <section aria-labelledby="h-wunsch">
+              <h2 id="h-wunsch" class="sr-only">Wunschzeitraum und Nachricht</h2>
+              <dl class="fakten">
+                <dt>Wunsch</dt><dd>KW 2–3, vormittags</dd>
+                <dt>Nachricht</dt><dd>Die Dachfenster gehen nur nach innen auf. Bitte vorher anrufen, wir haben einen Hund.</dd>
+              </dl>
+            </section>
+            <section aria-label="Foto-Link">
+              <p class="klein">Foto-Link: <span class="muted">11 Fotos am 08.12. · gültig bis 22.12.</span> · <button class="link" data-akt="nichts">neu senden</button></p>
+            </section>
+            <section aria-labelledby="h-notiz">
+              <label for="notiz"><h2 id="h-notiz" style="font-size:14px;margin-bottom:6px">Notiz</h2></label>
+              <textarea id="notiz" placeholder="Nur für dich, der Kunde sieht sie nicht"></textarea>
+            </section>
+          </aside>
+        </div>
+        <div class="handy-aktion"><button class="btn btn-primary" data-akt="kalkulieren">Angebot kalkulieren</button></div>
+      </section>
+
+      <!-- ===== Ansicht 2: Kalkulation ===== -->
+      <section id="v-kalk" role="tabpanel" aria-labelledby="t-kalk" hidden>
+        <header class="kopf">
+          <div class="kopf-titel">
+            <button class="zurueck" data-akt="ansicht" data-v="anfrage">‹ Anfrage Maria Huber</button>
+            <h1>Angebot kalkulieren</h1>
+            <p class="muted">Am Mühlbach 3, Rosenheim · Fenster, Solar, Dachrinne</p>
+          </div>
+        </header>
+        <div class="kalk" id="kalk" data-reiter="rechner">
+          <div class="reiter" role="tablist" aria-label="Rechner oder Fotos">
+            <button role="tab" aria-selected="true" data-akt="reiter" data-r="rechner">Rechner</button>
+            <button role="tab" aria-selected="false" data-akt="reiter" data-r="fotos">Fotos</button>
+          </div>
+          <aside class="kalk-fotos card" aria-label="Fotos des Kunden" id="kalk-fotos"></aside>
+          <div class="kalk-haupt">
+            <section class="card rechner" aria-labelledby="h-rechner" id="rechner">
+              <div class="rechner-kopf"><h2 id="h-rechner">Rechner</h2><span class="muted klein">Preise und Höhenzuschläge aus den Einstellungen (Beispielwerte)</span></div>
+              <div class="palette" id="palette"></div>
+              <div id="bereiche"></div>
+              <div class="bereich-neu" id="bereich-neu"></div>
+            </section>
+            <section class="card summe" aria-labelledby="h-summe" id="summe"></section>
+            <div class="leiste" id="leiste"></div>
+          </div>
+          <aside class="bausteine card" aria-labelledby="h-bausteine" id="bausteine"></aside>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div id="ansage" class="sr-only" aria-live="polite"></div>
+
+<dialog id="bildansicht" aria-labelledby="bild-titel">
+  <div class="dlg-kopf"><span id="bild-titel"></span><button class="btn btn-sm" data-akt="bild-zu">Schließen</button></div>
+  <div id="bild-gross"></div>
+  <div class="dlg-fuss" style="border:0;justify-content:space-between"><button class="btn" data-akt="bild-schritt" data-d="-1">‹ Vorheriges</button><button class="btn" data-akt="bild-schritt" data-d="1">Nächstes ›</button></div>
+</dialog>
+
+<dialog id="kunde" aria-labelledby="kunde-titel">
+  <div class="sheet-griff" aria-hidden="true"></div>
+  <div class="dlg-kopf" style="padding:16px 20px 8px"><h2 id="kunde-titel">Kunde und Angebot</h2></div>
+  <div class="dlg-rumpf" id="kunde-rumpf"></div>
+  <div class="dlg-fuss"><button class="btn" data-akt="dlg-zu">Zurück</button><button class="btn btn-primary" data-akt="anlegen">Angebot in Haben anlegen</button></div>
+</dialog>
+
+<!-- Handy: Bausteine und Zuschläge als Blatt von unten -->
+<dialog id="blatt" aria-labelledby="blatt-titel">
+  <div class="sheet-griff" aria-hidden="true"></div>
+  <div class="dlg-kopf" style="padding:12px 16px 4px"><h2 id="blatt-titel">Hinzufügen</h2><button class="btn btn-sm" data-akt="blatt-zu">Fertig</button></div>
+  <div class="dlg-rumpf" id="blatt-rumpf" style="padding:0 16px 16px"></div>
+</dialog>
+
+<script>
+"use strict";
+/* ===== Beispielpreise und Katalog (Cent, Minuten je 10 Einheiten) ===== */
+const LEISTUNGEN = {
+  fenster: { name: "Fensterreinigung", min: 12000, ruest: 15 },
+  solar: { name: "Solarreinigung", min: 8000, ruest: 20 },
+  rinne: { name: "Dachrinnenreinigung", min: 6000, ruest: 15 },
+  stein: { name: "Steinreinigung", min: 10000, ruest: 20 },
+  wg: { name: "Wintergartenreinigung", min: 9000, ruest: 15 },
+};
+const TYPEN = {
+  klein: { name: "Fenster klein", l: "fenster", e: "stk", p: 500, m: 30 },
+  normal: { name: "Fenster normal", l: "fenster", e: "stk", p: 800, m: 50 },
+  gross: { name: "Fenster groß/bodentief", kachel: "Fenster groß / bodentief", l: "fenster", e: "stk", p: 1200, m: 80 },
+  tuer: { name: "Balkon-/Terrassentür", l: "fenster", e: "stk", p: 1200, m: 80 },
+  schiebe: { name: "Hebeschiebetür", l: "fenster", e: "stk", p: 2000, m: 150 },
+  dach: { name: "Dachfenster", l: "fenster", e: "stk", p: 1000, m: 60 },
+  gelaender: { name: "Glasgeländer", l: "fenster", e: "m2", p: 600, m: 40 },
+  vordach: { name: "Vordach", l: "fenster", e: "m2", p: 600, m: 40 },
+  sonst: { name: "Schaufenster / Sonstiges", l: "fenster", e: "m2", p: 600, m: 40 },
+  solar: { name: "Solarmodule", l: "solar", e: "modul", p: 300, m: 20 },
+  rinne: { name: "Dachrinne", l: "rinne", e: "meter", p: 400, m: 30 },
+  stein: { name: "Steinfläche", l: "stein", e: "m2", p: 500, m: 60 },
+  wg: { name: "Glasfläche Wintergarten", kachel: "Wintergarten", l: "wg", e: "m2", p: 700, m: 50 },
+};
+const GRUPPEN = [
+  ["Fenster und Türen", ["klein", "normal", "gross", "tuer", "schiebe", "dach"]],
+  ["Glasflächen (m²)", ["gelaender", "vordach", "sonst"]],
+  ["Dach", ["solar", "rinne"]], ["Außenflächen", ["stein"]], ["Wintergarten", ["wg"]],
+];
+const EINHEIT = { stk: "Stück", m2: "m²", modul: "Module", meter: "Meter" };
+const EINHEIT_KURZ = { stk: "Stk", m2: "m²", modul: "Mod.", meter: "m" };
+const ZUSCHLAEGE = {
+  hoehe: { name: "Höhe", art: "prozent", wert: 2000 },
+  schmutz: { name: "Starke Verschmutzung", art: "prozent", wert: 1500 },
+  erschwernis: { name: "Erschwernis", art: "je", wert: 200 },
+  erst: { name: "Erstreinigung", art: "prozent", wert: 2500 },
+};
+const ANFAHRT = { inklusiveKm: 20, pauschale: 1000, jeKm: 50 };
+const BEREICH_ARTEN = { geschoss: "normal", dach: "solar", aussen: "stein", wg: "wg" };
+/** Höhenzuschlag je Geschoss aus den Einstellungen (Beispielwerte, Basispunkte) */
+/** Höhe hängt an der Ebene, nicht am Namen: so darf ein Bereich „Anbau“ heißen und trotzdem 1. OG sein */
+const EBENEN = [["EG", 0], ["1. OG", 2000], ["2. OG", 2500], ["3. OG", 3000], ["Dachgeschoss", 2500]];
+function ebeneFuer(name, art) {
+  if (art === "dach") return "Dach";
+  if (art !== "geschoss") return null;
+  if (name === "Dachgeschoss") return "Dachgeschoss";
+  const m = /^(\d+)\. Obergeschoss$/.exec(name);
+  return m ? (+m[1] >= 3 ? "3. OG" : `${m[1]}. OG`) : "EG";
+}
+function hoeheFuer(name, art) {
+  if (art === "dach") return 3000;
+  if (art !== "geschoss") return 0;
+  if (name === "Dachgeschoss") return 2500;
+  const m = /^(\d+)\. Obergeschoss$/.exec(name);
+  return m ? ([0, 2000, 2500][+m[1]] ?? 3000) : 0;
+}
+const FOTOS = [
+  { schritt: "Vorderseite", form: "haus", bilder: ["Eingang", "Erker", "Obergeschoss"] },
+  { schritt: "Rückseite", form: "haus", bilder: ["Terrasse mit Hebeschiebetür", "Balkon 1. OG"] },
+  { schritt: "Dachfenster", form: "fenster", bilder: ["Dachfenster links", "Dachfenster rechts"] },
+  { schritt: "Glasgeländer", form: "gelaender", bilder: ["Balkon"] },
+  { schritt: "Solaranlage", form: "dach", bilder: ["Süddach", "Module nah"] },
+  { schritt: "Dachrinne", form: "dach", bilder: ["Nordseite"] },
+];
+const ALLE_FOTOS = FOTOS.flatMap((g) => g.bilder.map((b) => ({ schritt: g.schritt, form: g.form, titel: b })));
+
+/* ===== Zustand ===== */
+let nr = 0;
+const id = () => "x" + ++nr;
+/** zuschlaege: an dieser Position angehängt; aus: Arten, die hier trotz Bereich nicht gelten (auch „hoehe“) */
+const pos = (typ, menge) => ({ id: id(), typ, menge: menge * 10, hand: null, zuschlaege: [], aus: [] });
+const neuerBereich = (name, art, positionen = []) => ({ id: id(), name, art, ebene: ebeneFuer(name, art), hoehe: hoeheFuer(name, art), zuschlaege: [], positionen });
+const S = {
+  bereiche: [
+    neuerBereich("Erdgeschoss", "geschoss", [pos("normal", 9), pos("klein", 2), pos("tuer", 1), pos("schiebe", 1), pos("dach", 2), pos("gelaender", 6)]),
+    neuerBereich("1. Obergeschoss", "geschoss"),
+    neuerBereich("Dach", "dach", [pos("solar", 24), pos("rinne", 18)]),
+  ],
+  hinweis: true, km: 12, zusatz: [], ziel: null, fav: new Set(["normal", "tuer", "dach"]),
+  scharf: null, menu: null, offen: new Set(), zu: new Set(), umbenennen: null, teilen: null, hand: null,
+  foto: 0, fotosZu: false, blattReiter: "bausteine", blattMeldung: "",
+  kunde: "K-1042", kundeWahl: false, ortWahl: false, uebernommen: false,
+};
+S.ziel = S.bereiche[0].id;
+const bereichVon = (pid) => S.bereiche.find((b) => b.positionen.some((p) => p.id === pid));
+const posVon = (pid) => bereichVon(pid)?.positionen.find((p) => p.id === pid);
+const bereich = (bid) => S.bereiche.find((b) => b.id === bid);
+const zielBereich = () => bereich(S.ziel) || S.bereiche[0];
+
+/* ===== Rechnen: ganze Cent, halbe Cent aufwärts (wie lib/kalkulation.ts) ===== */
+const malZehntel = (z, c) => Math.floor((z * c + 5) / 10);
+const prozentVon = (c, bp) => Math.floor((c * bp + 5000) / 10000);
+function euro(c) {
+  const v = Math.abs(c), e = Math.floor(v / 100), r = String(v % 100).padStart(2, "0");
+  return (c < 0 ? "−" : "") + String(e).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + r + " €";
+}
+const euroKurz = (c) => euro(c).replace(",00 €", " €");
+function zahl(z) { const g = Math.trunc(z / 10), r = Math.abs(z % 10); return r ? `${g},${r}` : String(g); }
+const prozent = (bp) => (bp / 100).toString().replace(".", ",");
+function mengeName(t, z) {
+  const T = TYPEN[t], n = zahl(z);
+  if (T.e === "stk") return `${n} × ${T.name}`;
+  if (T.e === "m2") return `${n} m² ${T.name}`;
+  if (T.e === "modul") return `${n} ${n === "1" ? "Modul" : "Module"}`;
+  return `${n} m ${T.name}`;
+}
+const zLabel = (zid) => { const z = ZUSCHLAEGE[zid]; return z.art === "prozent" ? `+${prozent(z.wert)} %` : `+${euroKurz(z.wert)} / Stück`; };
+function kurz(name) {
+  if (name === "Erdgeschoss") return "EG";
+  if (name === "Dachgeschoss") return "DG";
+  if (name === "Keller") return "KG";
+  const m = /^(\d+)\. Obergeschoss$/.exec(name);
+  return m ? `${m[1]}. OG` : name;
+}
+/* ===== Zuschläge je Art: Bereich (abschaltbar je Position), eigen (nur diese Position) oder keiner ===== */
+const ARTEN = ["hoehe", "schmutz", "erschwernis", "erst"];
+const KOPF = { hoehe: "Höhe", schmutz: "Schm.", erschwernis: "Ersch.", erst: "Erst" };
+const PILLE = { hoehe: "Höhe", schmutz: "Schmutz", erschwernis: "Erschwernis", erst: "Erstreinigung" };
+/** Stand einer Zuschlagsart an einer Position: { quelle: "bereich"|"eigen"|null, wert, aus, text } */
+function stand(p, b, k) {
+  const Z = ZUSCHLAEGE[k];
+  if (k === "hoehe" && b.hoehe) return { quelle: "bereich", wert: b.hoehe, aus: p.aus.includes(k), text: `Höhe ${b.ebene} +${prozent(b.hoehe)} %` };
+  if (b.zuschlaege.includes(k)) return { quelle: "bereich", wert: Z.wert, aus: p.aus.includes(k), text: `${Z.name} ${zLabel(k)} (ganzes ${kurz(b.name)})` };
+  if (p.zuschlaege.includes(k)) return { quelle: "eigen", wert: Z.wert, aus: false, text: `${Z.name} ${zLabel(k)}` };
+  return { quelle: null };
+}
+/** Spalten, die gerade gebraucht werden: jede Art, die irgendwo hängt (Höhe auch, wenn ein Geschoss sie bringt), dazu die scharfe */
+function benutzteArten() {
+  const da = new Set(S.scharf ? [S.scharf] : []);
+  for (const b of S.bereiche) {
+    if (b.hoehe) da.add("hoehe");
+    b.zuschlaege.forEach((z) => da.add(z));
+    b.positionen.forEach((p) => p.zuschlaege.forEach((z) => da.add(z)));
+  }
+  return ARTEN.filter((k) => da.has(k));
+}
+const zKurz = (k, wert) => ZUSCHLAEGE[k].art === "prozent" ? `${prozent(wert)} %` : euroKurz(wert);
+function zeile(p, b) {
+  const T = TYPEN[p.typ], preis = p.hand ?? T.p, grund = malZehntel(p.menge, preis);
+  const schritte = [{ text: `${mengeName(p.typ, p.menge)} à ${euro(preis)}${p.hand !== null ? " (von Hand)" : ""}`, c: grund }];
+  let summe = grund;
+  for (const k of ARTEN) {
+    const st = stand(p, b, k);
+    if (!st.quelle) continue;
+    const c = st.aus ? 0 : ZUSCHLAEGE[k].art === "prozent" ? prozentVon(grund, st.wert) : malZehntel(p.menge, st.wert);
+    schritte.push({ text: st.text + (st.aus ? " – aus an dieser Position" : ""), c });
+    summe += c;
+  }
+  schritte.push({ text: "Betrag", c: summe });
+  return { preis, grund, summe, schritte, minuten: p.menge * T.m };
+}
+function anfahrt(km) {
+  if (!(km > ANFAHRT.inklusiveKm)) return { c: 0, text: `inklusive (bis ${ANFAHRT.inklusiveKm} km)` };
+  const d = Math.ceil(km - ANFAHRT.inklusiveKm);
+  return { c: ANFAHRT.pauschale + d * ANFAHRT.jeKm, text: `${euro(ANFAHRT.pauschale)} + ${d} km à ${euro(ANFAHRT.jeKm)}` };
+}
+/** Je Leistung: Festpreis, Mindestpreis, Umfang wie im Angebot; dazu Anfahrt, Gesamt, USt und Zeit */
+function gesamt() {
+  const L = {};
+  for (const b of S.bereiche) for (const p of b.positionen) {
+    if (p.menge <= 0) continue;
+    const l = TYPEN[p.typ].l, r = zeile(p, b);
+    L[l] ??= { summe: 0, minuten: 0, teile: new Map() };
+    L[l].summe += r.summe; L[l].minuten += r.minuten;
+    const t = L[l].teile.get(b) ?? new Map();
+    t.set(p.typ, (t.get(p.typ) ?? 0) + p.menge);
+    L[l].teile.set(b, t);
+  }
+  const zeilen = Object.keys(LEISTUNGEN).filter((k) => L[k]).map((k) => {
+    const x = L[k], mind = x.summe < LEISTUNGEN[k].min, mehrere = x.teile.size > 1;
+    const umfang = [...x.teile].map(([b, t]) => {
+      const liste = [...t].map(([typ, m]) => mengeName(typ, m)).join(", ");
+      return mehrere ? `${kurz(b.name)}: ${liste}` : liste;
+    }).join(" · ");
+    return { k, name: LEISTUNGEN[k].name, gerechnet: x.summe, preis: mind ? LEISTUNGEN[k].min : x.summe, mind, umfang,
+      minuten: LEISTUNGEN[k].ruest + Math.round(x.minuten / 100) };
+  });
+  const af = anfahrt(S.km), zus = S.zusatz.reduce((s, z) => s + z.c, 0);
+  const summe = zeilen.reduce((s, z) => s + z.preis, 0) + af.c + zus;
+  const ust = Math.floor((summe * 19 * 2 + 119) / 238);
+  const min = Math.ceil(zeilen.reduce((s, z) => s + z.minuten, 0) / 5) * 5;
+  return { zeilen, af, zus, summe, ust, zeit: `ca. ${Math.floor(min / 60)} Std. ${min % 60} Min.` };
+}
+
+/* ===== Hilfen für die Anzeige ===== */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const I = {
+  griff: '<svg class="i" viewBox="0 0 24 24" style="width:14px"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>',
+  mehr: '<svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
+  x: '<svg class="i" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  runter: '<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  links: '<svg class="i" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  haken: '<svg class="i" viewBox="0 0 24 24" style="width:14px"><path d="m5 12 5 5 9-10"/></svg>',
+  stift: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  stern: '<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z"/></svg>',
+  foto: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>',
+};
+const FORMEN = {
+  haus: '<svg viewBox="0 0 100 70"><path d="M15 35 50 8l35 27M22 30v36h56V30"/><rect x="30" y="38" width="12" height="10"/><rect x="58" y="38" width="12" height="10"/><path d="M45 66V52h10v14"/></svg>',
+  fenster: '<svg viewBox="0 0 100 70"><path d="M10 60 50 10l40 50z"/><rect x="38" y="30" width="24" height="18"/><path d="M50 30v18"/></svg>',
+  gelaender: '<svg viewBox="0 0 100 70"><path d="M8 62h84M12 30h76"/><rect x="14" y="32" width="22" height="28"/><rect x="39" y="32" width="22" height="28"/><rect x="64" y="32" width="22" height="28"/></svg>',
+  dach: '<svg viewBox="0 0 100 70"><path d="M5 55 30 15h65L70 55z"/><path d="M45 15 20 55M60 15 35 55M75 15 50 55M17 35h66"/><path d="M5 60h65"/></svg>',
+};
+const ziehenErlaubt = () => matchMedia("(min-width: 900px) and (pointer: fine)").matches;
+const handy = () => matchMedia("(max-width: 899px)").matches;
+function ansage(t) { const a = document.getElementById("ansage"); a.textContent = ""; setTimeout(() => (a.textContent = t), 30); }
+const posName = (p) => mengeName(p.typ, p.menge).replace(/^(\d+(,\d)?) Module?$/, "$1 Module Solar");
+
+/* ===== Anzeige: Anfrage ===== */
+function kachel(f, i, attr = "") {
+  return `<button class="kachel" data-akt="foto" data-i="${i}" ${attr} aria-label="Foto ${esc(f.schritt)}: ${esc(f.titel)}">${FORMEN[f.form]}<span>${esc(f.titel)}</span></button>`;
+}
+function fotoGruppen(mitAktuell) {
+  let i = 0;
+  return FOTOS.map((g) => `<div class="foto-gruppe"><h3>${g.schritt} <span class="muted klein" style="font-weight:400">· ${g.bilder.length}</span></h3><ul class="foto-raster">${
+    g.bilder.map(() => { const n = i++; return `<li>${kachel(ALLE_FOTOS[n], n, mitAktuell && n === S.foto ? 'aria-current="true"' : "")}</li>`; }).join("")}</ul></div>`).join("");
+}
+function zeigeAnfrage() {
+  document.getElementById("angaben").innerHTML = [
+    ["Fenster normal", "9"], ["Fenster klein", "2"], ["Balkon-/Terrassentür", "1"], ["Hebeschiebetür", "1"], ["Dachfenster", "2"],
+    ["Glasgeländer", "6 m²"], ["Solarmodule", "24"], ["Dachrinne", "ca. 18 m"], ["Geschosse", "2 + Dach"],
+  ].map(([a, b]) => `<li><span>${a}</span><span class="num">${b}</span></li>`).join("");
+  document.getElementById("fotos-anfrage").innerHTML = fotoGruppen(false);
+  document.getElementById("treffer").innerHTML = S.uebernommen
+    ? `<span>Verknüpft mit Kunde <b>Maria Huber (K-1042)</b> in Haben</span><button class="link" data-akt="uebernehmen">lösen</button>`
+    : `<span>Passt zu Kunde <b>Maria Huber (K-1042)</b> in Haben <span class="klein">· gleiche E-Mail</span></span><button class="btn btn-sm" data-akt="uebernehmen">übernehmen</button>`;
+}
+
+/* ===== Anzeige: Fotos in der Kalkulation (einklappbar zu einem Streifen) ===== */
+function zeigeKalkFotos() {
+  const el = document.getElementById("kalk-fotos"), zu = S.fotosZu && !handy();
+  document.getElementById("kalk").classList.toggle("fotos-zu", zu);
+  if (zu) { el.innerHTML = `<button class="foto-streifen" data-akt="fotos-auf" data-k="fotos-auf" aria-label="Fotos aufklappen (${ALLE_FOTOS.length})">${I.foto}<span>Fotos · ${ALLE_FOTOS.length}</span></button>`; return; }
+  const f = ALLE_FOTOS[S.foto];
+  el.innerHTML = `<div class="spalte-kopf"><h2 style="font-size:14px">Fotos</h2><button class="btn btn-ghost btn-sm" data-akt="fotos-zu" data-k="fotos-zu" aria-label="Fotos einklappen">${I.links} Einklappen</button></div>
+    <div class="gross"><button class="kachel" data-akt="foto-gross" aria-label="Foto groß öffnen: ${esc(f.schritt)}, ${esc(f.titel)}">${FORMEN[f.form]}<span style="display:block">${esc(f.schritt)} · ${esc(f.titel)}</span></button>
+    <div class="gross-leiste"><button class="btn btn-sm" data-akt="foto-schritt" data-d="-1" aria-label="Vorheriges Foto">‹</button>
+    <span class="muted klein">${S.foto + 1} von ${ALLE_FOTOS.length}</span>
+    <button class="btn btn-sm" data-akt="foto-schritt" data-d="1" aria-label="Nächstes Foto">›</button></div></div>
+    ${fotoGruppen(true)}
+    <p class="muted klein">Kunde schreibt: „Die Dachfenster gehen nur nach innen auf.“</p>`;
+}
+
+/* ===== Anzeige: Bausteine und Zuschläge (Spalte rechts, am Handy im Blatt) ===== */
+function kachelnHtml(vor, typen, zieh) {
+  const z = kurz(zielBereich().name);
+  return `<ul class="b-raster">${typen.map((t) => { const T = TYPEN[t], fav = S.fav.has(t); return `<li class="baustein">
+    <button class="b-knopf" data-akt="baustein" data-t="${t}" data-k="${vor}t-${t}" ${zieh ? 'draggable="true"' : ""} aria-label="${T.name}, ${euroKurz(T.p)} je ${EINHEIT[T.e]}: zu ${esc(z)} hinzufügen">
+      <span class="b-name">${(T.kachel || T.name).replace(/\/(?! )/, "/<wbr>")}</span><span class="b-preis">${euroKurz(T.p)} / ${EINHEIT_KURZ[T.e]}</span></button>
+    <button class="stern" data-akt="stern" data-t="${t}" data-k="${vor}s-${t}" aria-pressed="${fav}" aria-label="${T.name} als Favorit">${I.stern}</button></li>`; }).join("")}</ul>`;
+}
+function bausteineHtml(vor, zieh) {
+  const fav = [...S.fav];
+  return [fav.length ? ["Favoriten", fav] : null, ...GRUPPEN].filter(Boolean)
+    .map(([titel, typen]) => `<section class="b-gruppe"><h3>${titel}</h3>${kachelnHtml(vor, typen, zieh)}</section>`).join("");
+}
+function zuschlaegeHtml(vor, zieh) {
+  return `${Object.entries(ZUSCHLAEGE).map(([k, z]) =>
+    `<button class="zchip" data-akt="scharf" data-z="${k}" data-k="${vor}chip-${k}" aria-pressed="${S.scharf === k}" ${zieh ? 'draggable="true"' : ""}>${S.scharf === k ? I.haken : ""}<span class="name">${z.name}</span> <span class="wert">${zLabel(k)}</span></button>`).join("")}`;
+}
+function zeigeBausteine() {
+  const zieh = ziehenErlaubt(), z = zielBereich();
+  document.getElementById("bausteine").innerHTML = `<h2 id="h-bausteine" style="font-size:14px">Bausteine</h2>
+    <p class="ziel-zeile" role="status">Ziel: <b>${esc(z.name)}</b></p>
+    <p class="muted klein">${zieh ? "Auf einen Bereich ziehen oder anklicken: fügt im Ziel hinzu, gleiche Art +1. Bereichskopf anklicken wechselt das Ziel." : "Antippen fügt hinzu."}</p>
+    ${bausteineHtml("bk-", zieh)}`;
+}
+function zeigeBlatt() {
+  const z = zielBereich();
+  document.getElementById("blatt-rumpf").innerHTML = `
+    <label class="ziel-zeile" style="display:flex;align-items:center;gap:8px">Ziel <select class="feld-zahl" data-akt="ziel-wahl" data-k="ziel-wahl" style="flex:1">${S.bereiche.map((x) => `<option value="${x.id}" ${x === z ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <p class="muted klein" role="status">${esc(S.blattMeldung) || "Antippen fügt hinzu. Gleiche Art im Ziel wird um 1 erhöht."}</p>${bausteineHtml("bs-", false)}`;
+}
+
+/* ===== Anzeige: Bereiche und Positionen ===== */
+function menue(key, punkte, links = false) {
+  if (S.menu !== key) return "";
+  return `<div class="menue-liste${links ? " links" : ""}" role="menu">${punkte.map((p) =>
+    p.titel ? `<div class="menue-titel">${p.titel}</div>` : p.trenn ? '<div class="menue-trenn"></div>' :
+    `<button class="menue-punkt${p.gefahr ? " gefahr" : ""}" role="${p.radio !== undefined ? "menuitemradio" : "menuitem"}" ${p.radio !== undefined ? `aria-checked="${p.radio}"` : ""} data-akt="${p.akt}" ${p.daten || ""} ${p.aus ? "disabled" : ""}>${p.text}</button>`).join("")}</div>`;
+}
+function verschiebePunkte(p, b, mitReihe) {
+  const i = b.positionen.indexOf(p);
+  return [
+    ...(mitReihe ? [
+      { akt: "reihe", daten: `data-p="${p.id}" data-d="-1"`, text: "Nach oben", aus: i === 0 },
+      { akt: "reihe", daten: `data-p="${p.id}" data-d="1"`, text: "Nach unten", aus: i === b.positionen.length - 1 }, { trenn: 1 }] : []),
+    { titel: "Verschieben nach" },
+    ...S.bereiche.filter((x) => x !== b).map((z) => ({ akt: "nach", daten: `data-p="${p.id}" data-b="${z.id}"`, text: esc(z.name) })),
+    ...(p.menge > 10 ? [{ akt: "teil", daten: `data-p="${p.id}"`, text: "Teil verschieben …" }] : []),
+  ];
+}
+function typPunkte(p) {
+  const T = TYPEN[p.typ], liste = Object.keys(TYPEN).filter((k) => (T.l === "fenster") === (TYPEN[k].l === "fenster"));
+  return [{ titel: T.l === "fenster" ? "Fenster und Glas" : "Andere Leistungen" },
+    ...liste.map((k) => ({ akt: "typ", daten: `data-p="${p.id}" data-t="${k}"`, text: `${TYPEN[k].name} <span class="muted klein" style="margin-left:auto">${euroKurz(TYPEN[k].p)}</span>`, radio: k === p.typ }))];
+}
+function zeigePos(p, b) {
+  const r = zeile(p, b), T = TYPEN[p.typ], name = esc(posName(p)), wo = esc(b.name), zieh = ziehenErlaubt(), offen = S.offen.has(p.id);
+  /* Je Art eine Zelle (Desktop) bzw. eine Pille (Handy): an, aus oder eigen; leer nur mit scharfem Zuschlag als Ziel */
+  const knopf = (k, lang) => {
+    const st = stand(p, b, k), Z = ZUSCHLAEGE[k], vor = lang ? PILLE[k] + " " : "";
+    if (st.quelle === "bereich") return `<button class="hoehe-t" data-akt="zs" data-p="${p.id}" data-z="${k}" data-k="zs${lang ? "p" : ""}-${p.id}-${k}" aria-pressed="${!st.aus}" aria-label="${Z.name} ${zKurz(k, st.wert)} vom Bereich für ${name}" title="${st.aus ? "Aus an dieser Position. Klick schaltet ein." : "Gilt fürs ganze " + kurz(b.name) + ". Klick schaltet ihn hier aus."}">${vor}${st.aus ? "aus" : zKurz(k, st.wert)}</button>`;
+    if (st.quelle === "eigen") return `<button class="hoehe-t eigen" data-akt="zs" data-p="${p.id}" data-z="${k}" data-k="zs${lang ? "p" : ""}-${p.id}-${k}" aria-label="${Z.name} ${zKurz(k, st.wert)} nur an ${name}, entfernen" title="Nur diese Position. Klick entfernt.">${vor}${zKurz(k, st.wert)}</button>`;
+    if (S.scharf === k && !(k === "hoehe" && b.hoehe)) return `<button class="anh" data-akt="anh" data-p="${p.id}" data-k="anh${lang ? "p" : ""}-${p.id}" aria-label="${Z.name} an ${name} anhängen">+${lang ? " " + Z.name : ""}</button>`;
+    return lang ? "" : `<span class="hoehe-leer" aria-label="${Z.name}: keiner">–</span>`;
+  };
+  const zellen = ARTEN_JETZT.map((k) => `<div class="zs-zelle">${knopf(k, false)}</div>`).join("");
+  const pillen = ARTEN_JETZT.map((k) => knopf(k, true)).join("");
+  const ep = S.hand === p.id
+    ? `<input class="ep-feld" inputmode="decimal" data-akt="hand-preis" data-p="${p.id}" data-k="hand-${p.id}" value="${euro(r.preis).replace(" €", "")}" aria-label="Einzelpreis von Hand für ${name}, Liste ${euro(T.p)}">`
+    : `<button class="ep-knopf${p.hand !== null ? " hand" : ""}" data-akt="hand" data-p="${p.id}" data-k="ep-${p.id}" aria-label="${p.hand !== null ? `Einzelpreis von Hand ${euro(r.preis)}, Liste ${euro(T.p)}` : `Einzelpreis ${euro(r.preis)}`}, von Hand ändern" title="${p.hand !== null ? `Von Hand, Liste ${euro(T.p)}` : "Klick: Preis von Hand"}">${p.hand !== null ? I.stift : ""}${euro(r.preis)}</button>`;
+  const teilen = S.teilen === p.id ? `<div class="teilen"><label>Wie viele? <input class="feld-zahl" id="teil-menge" inputmode="decimal" value="${zahl(Math.floor(p.menge / 20) * 10 || 10)}" data-k="teil-menge"></label>
+    <span>von ${zahl(p.menge)} nach</span><select class="feld-zahl" id="teil-ziel" aria-label="Ziel">${S.bereiche.filter((x) => x !== b).map((z) => `<option value="${z.id}">${esc(z.name)}</option>`).join("")}</select>
+    <button class="btn btn-sm" data-akt="teil-ab">Abbrechen</button><button class="btn btn-sm btn-primary" data-akt="teil-ok" data-p="${p.id}">Verschieben</button></div>` : "";
+  return `<li class="pos" data-pos="${p.id}">
+    <div class="menue-wrap griff-wrap"><button class="griff" data-akt="menue" data-m="griff-${p.id}" data-k="griff-${p.id}" ${zieh ? 'draggable="true"' : ""} aria-haspopup="menu" aria-expanded="${S.menu === "griff-" + p.id}" aria-label="${name} verschieben" title="Ziehen oder klicken zum Verschieben">${I.griff}</button>
+      ${menue("griff-" + p.id, verschiebePunkte(p, b, true), true)}</div>
+    <div class="menue-wrap name-wrap"><button class="typ-knopf" data-akt="menue" data-m="typ-${p.id}" data-k="typ-${p.id}" aria-haspopup="menu" aria-expanded="${S.menu === "typ-" + p.id}" aria-label="Art: ${esc(T.name)} in ${wo}, ändern" title="${esc(T.name)}"><span>${esc(T.name)}</span>${I.runter}</button>
+      ${menue("typ-" + p.id, typPunkte(p), true)}</div>
+    <div class="mit-einheit stepper"><button type="button" tabindex="-1" data-akt="menge-schritt" data-d="-10" data-p="${p.id}" aria-label="Eins weniger ${name}" ${p.menge <= 0 ? "disabled" : ""}>−</button><input inputmode="${T.e === "stk" || T.e === "modul" ? "numeric" : "decimal"}" data-akt="menge" data-p="${p.id}" data-k="menge-${p.id}" value="${zahl(p.menge)}" aria-label="Menge in ${EINHEIT[T.e]}, ${esc(T.name)} in ${wo}. Pfeiltasten ändern um 1"><span class="einheit" aria-hidden="true">${EINHEIT_KURZ[T.e]}</span><button type="button" tabindex="-1" data-akt="menge-schritt" data-d="10" data-p="${p.id}" aria-label="Eins mehr ${name}">+</button></div>
+    ${zellen}
+    <div class="ep-zelle" style="justify-self:end">${ep}</div>
+    <button class="betrag-knopf" data-akt="rechenweg" data-p="${p.id}" data-k="rw-${p.id}" aria-expanded="${offen}" aria-label="${euro(r.summe)}, Rechenweg für ${name}" title="Rechenweg zeigen">${euro(r.summe)}</button>
+    <div class="menue-wrap mehr-wrap"><button class="btn btn-ghost btn-icon" data-akt="menue" data-m="pos-${p.id}" data-k="mehr-${p.id}" aria-haspopup="menu" aria-expanded="${S.menu === "pos-" + p.id}" aria-label="Aktionen für ${name}" style="width:24px;min-height:32px">${I.mehr}</button>
+      ${menue("pos-" + p.id, [...verschiebePunkte(p, b, false), { trenn: 1 }, { akt: "pos-kopie", daten: `data-p="${p.id}"`, text: "Position kopieren" }, { akt: "hand", daten: `data-p="${p.id}"`, text: "Einzelpreis von Hand" },
+        ...(p.hand !== null ? [{ akt: "hand-weg", daten: `data-p="${p.id}"`, text: `Listenpreis ${euro(T.p)} nutzen` }] : []),
+        { akt: "pos-weg", daten: `data-p="${p.id}"`, text: "Position entfernen", gefahr: 1 }])}</div>
+    <div class="pos-pillen">${pillen}</div>
+    ${offen ? `<ol class="rechenweg">${r.schritte.map((s) => `<li><span>${esc(s.text)}</span><span class="num">${euro(s.c)}</span></li>`).join("")}</ol>` : ""}
+    ${teilen}</li>`;
+}
+let ARTEN_JETZT = [], ZWEIZEILIG = false;
+function zeigeBereiche() {
+  ARTEN_JETZT = benutzteArten();
+  /* Passt der Name (mind. 120 px) nicht mehr neben die Zahlen, steht er darüber; die Zahlen bleiben in festen Spalten */
+  const B = document.getElementById("bereiche"), n = ARTEN_JETZT.length, fest = 262 + 44 * n + 3 * (7 + n) + 22;
+  ZWEIZEILIG = !handy() && document.getElementById("rechner").clientWidth - fest < 130;
+  B.classList.toggle("zweizeilig", ZWEIZEILIG);
+  B.style.setProperty("--pos-spalten", `14px ${ZWEIZEILIG ? "" : "minmax(0,180px) "}102px ${ARTEN_JETZT.map(() => "44px ").join("")}58px 64px 24px minmax(0,1fr)`);
+  const html = S.bereiche.map((b, bi) => {
+    const zu = S.zu.has(b.id), summe = b.positionen.reduce((s, p) => s + zeile(p, b).summe, 0), ziel = b === zielBereich();
+    const anzahl = b.positionen.length === 1 ? "1 Position" : `${b.positionen.length} Positionen`;
+    const titel = S.umbenennen === b.id
+      ? `<input data-akt="name" data-b="${b.id}" data-k="name-${b.id}" value="${esc(b.name)}" aria-label="Name des Bereichs">`
+      : `<button class="kopf-name" data-akt="ziel" data-b="${b.id}" data-k="ziel-${b.id}" aria-pressed="${ziel}" title="Als Ziel für Bausteine wählen"><h3>${esc(b.name)}</h3><span class="anzahl">${anzahl}</span>${ziel ? '<span class="ziel-marke">Ziel</span>' : ""}</button>`;
+    const hoehe = b.hoehe ? `<span class="zan hoehe" title="Höhe ${esc(b.ebene)} +${prozent(b.hoehe)} %, aus den Einstellungen, Ebene im ⋯-Menü"><span class="zan-text">Höhe ${esc(b.ebene)} +${prozent(b.hoehe)} %</span></span>` : "";
+    const bChips = b.zuschlaege.filter((z) => z !== S.scharf).map((z) => `<span class="zan" title="${ZUSCHLAEGE[z].name} ${zLabel(z)} fürs ganze ${esc(b.name)}"><span class="zan-text">${ZUSCHLAEGE[z].name} ${zLabel(z)}</span><span class="sr-only"> für ${esc(b.name)}</span><button data-akt="bzweg" data-b="${b.id}" data-z="${z}" data-k="bzweg-${b.id}-${z}" aria-label="${ZUSCHLAEGE[z].name} vom Bereich ${esc(b.name)} entfernen">${I.x}</button></span>`).join("");
+    const anh = S.scharf && !(S.scharf === "hoehe" && b.hoehe) ? `<button class="anh" data-akt="banh" data-b="${b.id}" data-k="banh-${b.id}" aria-pressed="${b.zuschlaege.includes(S.scharf)}">${b.zuschlaege.includes(S.scharf) ? I.haken + " " : "+ "}${ZUSCHLAEGE[S.scharf].name} für ganzes ${esc(kurz(b.name))}</button>` : "";
+    const leerGrund = b.positionen.length ? "Erst die Positionen verschieben oder entfernen" : "";
+    const hinweis = bi === 0 && S.hinweis ? `<div class="hinweis" role="note"><span><b>Vom Kunden:</b> alles steht im Erdgeschoss. Bitte auf die Geschosse verteilen – ${ziehenErlaubt() ? "am Griff ziehen oder " : ""}⋯ › Verschieben nach.</span><button class="btn btn-sm" data-akt="hinweis-weg">Passt so</button></div>` : "";
+    return `<section class="bereich${zu ? " zu" : ""}${ziel ? " ist-ziel" : ""}" data-bereich="${b.id}" aria-label="${esc(b.name)}">
+      <div class="bereich-kopf" data-ziel-b="${b.id}">
+        <button class="kopf-zu" data-akt="zuklappen" data-b="${b.id}" data-k="zu-${b.id}" aria-expanded="${!zu}" aria-controls="rumpf-${b.id}" aria-label="${esc(b.name)} ${zu ? "aufklappen" : "zuklappen"}">${I.runter}</button>
+        ${titel}<span class="kopf-chips">${hoehe}${bChips}${anh}</span>
+        <div class="rechts"><span class="betrag">${euro(summe)}</span>
+          <div class="menue-wrap"><button class="btn btn-ghost btn-icon" data-akt="menue" data-m="ber-${b.id}" data-k="bmehr-${b.id}" aria-haspopup="menu" aria-expanded="${S.menu === "ber-" + b.id}" aria-label="Aktionen für ${esc(b.name)}" style="width:32px;min-height:32px">${I.mehr}</button>
+          ${menue("ber-" + b.id, [{ akt: "umbenennen", daten: `data-b="${b.id}"`, text: "Umbenennen" },
+            ...(b.art === "geschoss" ? [{ trenn: 1 }, { titel: "Ebene (Höhe)" }, ...EBENEN.map(([e, h]) => ({ akt: "ebene", daten: `data-b="${b.id}" data-e="${e}"`, text: `${e} <span class="muted klein" style="margin-left:auto">${h ? "+" + prozent(h) + " %" : "ohne"}</span>`, radio: b.ebene === e })), { trenn: 1 }] : []),
+            { akt: "breihe", daten: `data-b="${b.id}" data-d="-1"`, text: "Nach oben", aus: bi === 0 },
+            { akt: "breihe", daten: `data-b="${b.id}" data-d="1"`, text: "Nach unten", aus: bi === S.bereiche.length - 1 },
+            ...(b.art === "geschoss" ? [{ akt: "ber-kopie", daten: `data-b="${b.id}"`, text: "Geschoss kopieren", aus: !b.positionen.length }] : []), { trenn: 1 },
+            { akt: "ber-weg", daten: `data-b="${b.id}"`, text: "Bereich entfernen" + (leerGrund ? `<span class="sr-only">: ${leerGrund}</span>` : ""), gefahr: 1, aus: !!leerGrund },
+            ...(leerGrund ? [{ titel: leerGrund }] : [])])}</div></div></div>
+      <div class="bereich-rumpf" id="rumpf-${b.id}">${hinweis}
+        ${b.positionen.length ? `<div class="spalten" aria-hidden="true"><span></span>${ZWEIZEILIG ? "" : "<span>Art</span>"}<span>Menge</span>${ARTEN_JETZT.map((k) => `<span class="sp-z" title="${ZUSCHLAEGE[k].name}">${KOPF[k]}</span>`).join("")}<span class="sp-r">Preis</span><span class="sp-r">Betrag</span><span></span></div>
+        <ul class="pos-liste">${b.positionen.map((p) => zeigePos(p, b)).join("")}</ul>`
+        : `<p class="leer">Noch nichts in ${esc(b.name)}. ${ziehenErlaubt() ? "Zieh Bausteine oder Positionen hierher." : "Tippe auf „+ Position“ oder nutze ⋯ › Verschieben nach."}</p>`}
+        <button class="btn btn-dashed btn-sm pos-neu" data-akt="pos-neu" data-b="${b.id}" data-k="posneu-${b.id}">${I.plus} Position</button>
+      </div></section>`;
+  }).join("");
+  document.getElementById("rechner").classList.toggle("ist-scharf", !!S.scharf);
+  document.getElementById("bereiche").innerHTML = html;
+  document.getElementById("palette").innerHTML = `<div class="palette-zeile"><span class="palette-name">Zuschläge</span><div class="palette-chips">${zuschlaegeHtml("pal-", ziehenErlaubt())}</div></div>` + (S.scharf
+    ? `<div class="scharf-leiste" role="status"><span>Tippe auf Positionen oder einen Bereichskopf, um „${ZUSCHLAEGE[S.scharf].name}“ anzuhängen</span><button class="btn btn-sm" data-akt="fertig" data-k="fertig">Fertig</button></div>`
+    : `<p class="muted klein">${ziehenErlaubt() ? "Auf eine Position oder einen Bereichskopf ziehen – oder anklicken und dann Ziele wählen." : "Antippen, dann Positionen oder ein Geschoss wählen."} Höhe kommt automatisch aus dem Geschoss.</p>`);
+  const da = new Set(S.bereiche.map((b) => b.name));
+  const neue = [["dach", "Dach", "Solar, Dachrinne"], ["aussen", "Außenflächen", "Stein"], ["wg", "Wintergarten", "Glasflächen"], ["geschoss", "Keller", ""], ["geschoss", "Dachgeschoss", ""]].filter(([, n]) => !da.has(n));
+  document.getElementById("bereich-neu").innerHTML = `<button class="btn btn-dashed" data-akt="geschoss-neu" data-k="geschoss-neu">${I.plus} Geschoss</button>
+    <div class="menue-wrap"><button class="btn btn-dashed" data-akt="menue" data-m="neu" data-k="bereich-neu" aria-haspopup="menu" aria-expanded="${S.menu === "neu"}">${I.plus} Bereich ${I.runter}</button>
+    ${menue("neu", neue.length ? neue.map(([art, n, t]) => ({ akt: "bereich-neu", daten: `data-art="${art}" data-n="${n}"`, text: n + (t ? ` <span class="muted klein">· ${t}</span>` : "") })) : [{ titel: "Alle Bereiche sind schon da" }], true)}</div>`;
+}
+
+/* ===== Anzeige: Summe, Leiste am Handy, Dialog „Kunde und Angebot“ ===== */
+function zeigeSumme() {
+  const g = gesamt();
+  const leist = g.zeilen.map((z) => `<div class="s-leistung"><div class="s-zeile"><dt>${z.name}</dt><dd class="num">${euro(z.preis)}</dd></div>
+    <p class="s-umfang">${esc(z.umfang)}</p>${z.mind ? `<p class="s-mindest">Mindestpreis ${euro(z.preis)} angewendet, gerechnet ${euro(z.gerechnet)}</p>` : ""}</div>`).join("");
+  const zus = S.zusatz.map((z) => `<div class="zusatz-zeile">
+      <input class="feld-zahl" data-akt="zusatz-text" data-i="${z.id}" data-k="zt-${z.id}" value="${esc(z.text)}" placeholder="z. B. Insektenschutzgitter" aria-label="Text der Zeile">
+      <input class="feld-zahl num" inputmode="decimal" data-akt="zusatz-betrag" data-i="${z.id}" data-k="zb-${z.id}" value="${z.c ? euro(z.c).replace(" €", "") : ""}" placeholder="0,00" aria-label="Betrag in Euro">
+      <button class="btn btn-ghost btn-icon" data-akt="zusatz-weg" data-i="${z.id}" aria-label="Zeile entfernen" style="width:36px;min-height:36px">${I.x}</button></div>`).join("");
+  document.getElementById("summe").innerHTML = `<h2 id="h-summe">Summe</h2>
+    <p class="muted klein" style="margin-top:-8px">Im Angebot steht je Leistung eine Zeile mit Festpreis, darunter der Umfang.</p>
+    <dl>${leist || '<p class="muted">Noch keine Positionen.</p>'}
+      <div class="zusatz"><button class="link" data-akt="zusatz-auf" data-k="zusatz-auf">${I.plus} Weitere Zeile</button>
+        <span class="muted klein"> · etwa Material oder Sonderwunsch</span>${zus}</div>
+      <div class="s-anfahrt"><label>Anfahrt <span class="mit-einheit"><input id="km" inputmode="decimal" data-akt="km" data-k="km" value="${S.km}" aria-label="Entfernung in Kilometern"><span class="einheit">km</span></span></label>
+        <span><span class="muted klein">${g.af.text}</span> <span class="num" style="margin-left:8px">${euro(g.af.c)}</span></span></div>
+      <div class="s-zeile s-gesamt"><dt>Gesamt inkl. USt</dt><dd class="num">${euro(g.summe)}</dd></div>
+      <div class="s-zeile muted" style="padding:0"><dt>darin 19 % USt</dt><dd class="num">${euro(g.ust)}</dd></div>
+      <div class="s-zeile muted" style="padding:0"><dt>Zeit vor Ort</dt><dd>${g.zeit}</dd></div></dl>
+    <div class="s-weiter"><button class="btn btn-primary" data-akt="weiter">Weiter zu Kunde und Angebot</button></div>`;
+  document.getElementById("leiste").innerHTML = `<div><div class="betrag"><span class="sr-only">Gesamt inkl. USt </span>${euro(g.summe)}</div><div class="muted klein" style="white-space:nowrap">${g.zeit}</div></div>
+    <button class="btn nur-handy-k" data-akt="blatt-auf" data-k="blatt-auf">${I.plus} Hinzufügen</button><button class="btn btn-primary" data-akt="weiter">Weiter</button>`;
+  if (document.getElementById("kunde").open) zeigeKunde();
+}
+function zeigeKunde() {
+  const g = gesamt();
+  const kunden = { "K-1042": "Maria Huber (K-1042) aus Haben", "K-0877": "Huber Hausverwaltung GmbH (K-0877) aus Haben", neu: "Neuer Kunde: Maria Huber (wird in Haben angelegt)" };
+  document.getElementById("kunde-rumpf").innerHTML = `
+    <div class="dlg-zeile"><b>Kunde:</b> <span>${kunden[S.kunde]}</span> · <button class="link" data-akt="kunde-aendern" aria-expanded="${S.kundeWahl}">ändern</button>
+      ${S.kundeWahl ? `<div class="wahl">${Object.entries(kunden).map(([k, t]) => `<button class="btn btn-sm" data-akt="kunde-wahl" data-kd="${k}" aria-pressed="${k === S.kunde}">${k === S.kunde ? I.haken : ""} ${t}</button>`).join("")}</div>` : ""}</div>
+    <div class="dlg-zeile"><b>Einsatzort:</b> <span>${S.ortWahl ? "eigene Adresse" : "wie Rechnungsadresse"}</span> · <button class="link" data-akt="ort-aendern" aria-expanded="${S.ortWahl}">${S.ortWahl ? "wie Rechnungsadresse" : "ändern"}</button>
+      ${S.ortWahl ? `<div class="ort-felder"><input class="feld-zahl" style="min-height:40px" aria-label="Straße und Hausnummer" placeholder="Straße und Nr."><input class="feld-zahl" style="min-height:40px" aria-label="PLZ und Ort" placeholder="PLZ Ort"></div>` : ""}</div>
+    <h3 style="margin-top:4px">So steht es im Angebot</h3>
+    <ul class="angebot-vorschau">${g.zeilen.map((z) => `<li><span><b>${z.name}</b><br><span class="muted klein">${esc(z.umfang)}</span></span><span class="num">${euro(z.preis)}</span></li>`).join("")}
+      ${S.zusatz.filter((z) => z.c).map((z) => `<li><span>${esc(z.text || "Weitere Zeile")}</span><span class="num">${euro(z.c)}</span></li>`).join("")}
+      ${g.af.c ? `<li><span>Anfahrt</span><span class="num">${euro(g.af.c)}</span></li>` : ""}
+      <li style="border-top:1px solid var(--line);padding-top:8px;font-weight:600"><span>Gesamt inkl. USt</span><span class="num">${euro(g.summe)}</span></li></ul>
+    <p id="anlegen-meldung" class="muted klein" role="status"></p>`;
+}
+
+function zeige() {
+  const fokus = document.activeElement, k = fokus?.dataset?.k, a = fokus?.selectionStart, e = fokus?.selectionEnd;
+  zeigeBereiche(); zeigeSumme(); zeigeKalkFotos(); zeigeBausteine();
+  if (document.getElementById("blatt").open) zeigeBlatt();
+  if (k) {
+    const n = document.querySelector(`[data-k="${CSS.escape(k)}"]`);
+    if (n) { n.focus({ preventScroll: true }); if (a != null && n.setSelectionRange) try { n.setSelectionRange(a, e); } catch {} }
+  }
+}
+/* „+ Position“ gibt es nur am Handy; am Desktop fällt der Fokus auf den Kopf des Bereichs zurück */
+function fokus(k) {
+  const el = document.querySelector(`[data-k="${CSS.escape(k)}"]`);
+  if (el && el.offsetParent !== null) return el.focus();
+  if (k.startsWith("posneu-")) document.querySelector(`[data-k="ziel-${CSS.escape(k.slice(7))}"]`)?.focus(); else el?.focus();
+}
+
+/* ===== Aktionen ===== */
+function parseZehntel(t) { const v = parseFloat(String(t).replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) && v >= 0 ? Math.round(v * 10) : null; }
+function parseCent(t) { const v = parseFloat(String(t).replace(/\s|€/g, "").replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) : null; }
+
+function anhaengenPos(pid, zid) {
+  const p = posVon(pid), b = bereichVon(pid), Z = ZUSCHLAEGE[zid], st = stand(p, b, zid);
+  if (zid === "hoehe" && b.hoehe) return ansage(`Höhe kommt schon aus ${b.name}`);
+  if (st.quelle === "bereich") {
+    if (!st.aus) return ansage(`${Z.name} gilt schon für ${b.name}`);
+    p.aus = p.aus.filter((z) => z !== zid); ansage(`${Z.name} an ${posName(p)} wieder an`);
+  } else if (st.quelle === "eigen") { p.zuschlaege = p.zuschlaege.filter((z) => z !== zid); ansage(`${Z.name} von ${posName(p)} (${kurz(b.name)}) entfernt`); }
+  else { p.zuschlaege.push(zid); ansage(`${Z.name} an ${posName(p)} (${kurz(b.name)}) angehängt`); }
+  zeige();
+}
+function anhaengenBereich(bid, zid) {
+  const b = bereich(bid), Z = ZUSCHLAEGE[zid];
+  if (zid === "hoehe" && b.hoehe) return ansage(`Höhe kommt schon aus ${b.name}`);
+  if (b.zuschlaege.includes(zid)) { b.zuschlaege = b.zuschlaege.filter((z) => z !== zid); ansage(`${Z.name} von ${b.name} entfernt`); }
+  else {
+    b.zuschlaege.push(zid);
+    // Gilt jetzt für den ganzen Bereich: doppelte Einträge an den Positionen fallen weg
+    b.positionen.forEach((p) => (p.zuschlaege = p.zuschlaege.filter((z) => z !== zid)));
+    ansage(`${Z.name} an ${b.name} angehängt, gilt für ${b.positionen.length} Positionen`);
+  }
+  b.positionen.forEach((p) => (p.aus = p.aus.filter((z) => z !== zid)));
+  zeige();
+}
+/** Baustein ins Ziel: gleiche Art dort um 1 erhöhen, sonst neue Position mit Menge 1 */
+function hinzufuegen(typ, bid) {
+  const b = bereich(bid), da = b.positionen.find((p) => p.typ === typ);
+  S.ziel = b.id; S.zu.delete(b.id);
+  let text;
+  if (da) { da.menge += 10; text = `${TYPEN[typ].name} in ${kurz(b.name)}: jetzt ${zahl(da.menge)} ${EINHEIT_KURZ[TYPEN[typ].e]}`; }
+  else { b.positionen.push(pos(typ, 1)); text = `${TYPEN[typ].name} zu ${kurz(b.name)} hinzugefügt`; }
+  S.blattMeldung = text; ansage(text); zeige();
+}
+function verschieben(pid, zielId, vorPid) {
+  const von = bereichVon(pid), ziel = bereich(zielId), p = posVon(pid);
+  von.positionen.splice(von.positionen.indexOf(p), 1);
+  const i = vorPid ? ziel.positionen.findIndex((x) => x.id === vorPid) : -1;
+  if (i >= 0) ziel.positionen.splice(i, 0, p); else ziel.positionen.push(p);
+  S.zu.delete(ziel.id);
+  if (von !== ziel) {
+    p.aus = []; S.hinweis = false;
+    ansage(`${posName(p)} nach ${ziel.name} verschoben${ziel.hoehe ? `, Höhe +${prozent(ziel.hoehe)} %` : ""}`);
+  } else ansage(`${posName(p)} ist jetzt Position ${ziel.positionen.indexOf(p) + 1} von ${ziel.positionen.length}`);
+}
+function teilVerschieben(pid, zehntel, zielId) {
+  const p = posVon(pid), von = bereichVon(pid), ziel = bereich(zielId);
+  zehntel = Math.min(zehntel, p.menge);
+  if (zehntel === p.menge) return verschieben(pid, zielId);
+  p.menge -= zehntel;
+  const gleich = ziel.positionen.find((x) => x.typ === p.typ && x.hand === p.hand && x.zuschlaege.join() === p.zuschlaege.join());
+  if (gleich) gleich.menge += zehntel;
+  else ziel.positionen.push({ ...pos(p.typ, 0), menge: zehntel, hand: p.hand, zuschlaege: [...p.zuschlaege], aus: [] });
+  S.hinweis = false; S.zu.delete(ziel.id);
+  ansage(`${mengeName(p.typ, zehntel)} von ${kurz(von.name)} nach ${ziel.name} verschoben`);
+}
+function handFertig(pid, uebernehmen, wert) {
+  const p = posVon(pid);
+  if (uebernehmen && p) { const c = parseCent(wert); if (c !== null) p.hand = c === TYPEN[p.typ].p ? null : c; }
+  S.hand = null; zeige(); fokus("ep-" + pid);
+}
+
+const A = {
+  ansicht(el) {
+    const v = el.dataset.v;
+    document.getElementById("v-anfrage").hidden = v !== "anfrage";
+    document.getElementById("v-kalk").hidden = v !== "kalk";
+    document.body.classList.toggle("app-modus", v === "kalk");
+    if (v === "kalk") zeige(); // Breite des Rechners erst jetzt messbar
+    document.getElementById("t-anfrage").setAttribute("aria-selected", v === "anfrage");
+    document.getElementById("t-kalk").setAttribute("aria-selected", v === "kalk");
+    window.scrollTo(0, 0);
+  },
+  kalkulieren() { A.ansicht({ dataset: { v: "kalk" } }); const h = document.querySelector("#v-kalk h1"); h.setAttribute("tabindex", "-1"); h.focus(); },
+  reiter(el) {
+    document.getElementById("kalk").dataset.reiter = el.dataset.r;
+    document.querySelectorAll(".reiter button").forEach((b) => b.setAttribute("aria-selected", b === el));
+  },
+  "kopf-menue"(el) { const l = el.nextElementSibling; l.hidden = !l.hidden; el.setAttribute("aria-expanded", !l.hidden); if (!l.hidden) l.querySelector("button").focus(); },
+  nichts() { document.querySelectorAll("#v-anfrage .menue-liste").forEach((m) => (m.hidden = true)); ansage("Im Entwurf ohne Funktion"); },
+  uebernehmen() { S.uebernommen = !S.uebernommen; zeigeAnfrage(); document.querySelector("#treffer button").focus(); ansage(S.uebernommen ? "Kunde K-1042 übernommen" : "Verknüpfung gelöst"); },
+  scharf(el) {
+    const z = el.dataset.z, imBlatt = !!el.closest("#blatt");
+    S.scharf = S.scharf === z ? null : z; S.menu = null;
+    if (imBlatt && S.scharf) document.getElementById("blatt").close();
+    zeige(); if (!imBlatt) fokus(el.dataset.k); else if (S.scharf) fokus("fertig");
+    ansage(S.scharf ? `${ZUSCHLAEGE[z].name} bereit. Wähle Positionen oder einen Bereich, Escape beendet.` : "Anhängen beendet");
+  },
+  fertig() { const z = S.scharf; S.scharf = null; zeige(); fokus("pal-chip-" + z); ansage("Anhängen beendet"); },
+  anh(el) { anhaengenPos(el.dataset.p, S.scharf); },
+  banh(el) { anhaengenBereich(el.dataset.b, S.scharf); },
+  bzweg(el) { const b = bereich(el.dataset.b); b.zuschlaege = b.zuschlaege.filter((z) => z !== el.dataset.z); zeige(); fokus("ziel-" + b.id); ansage(`${ZUSCHLAEGE[el.dataset.z].name} von ${b.name} entfernt`); },
+  "menge-schritt"(el) {
+    const p = posVon(el.dataset.p); p.menge = Math.max(0, p.menge + Number(el.dataset.d)); zeige();
+    ansage(`${TYPEN[p.typ].name}: ${zahl(p.menge)} ${EINHEIT_KURZ[TYPEN[p.typ].e]}`);
+  },
+  /** Zelle einer Art: Bereichszuschlag hier aus/an, eigener Zuschlag weg */
+  zs(el) {
+    const p = posVon(el.dataset.p), b = bereichVon(el.dataset.p), k = el.dataset.z, st = stand(p, b, k), Z = ZUSCHLAEGE[k];
+    if (st.quelle === "bereich") {
+      p.aus = st.aus ? p.aus.filter((z) => z !== k) : [...p.aus, k];
+      ansage(`${Z.name} für ${posName(p)} ${st.aus ? "an" : "aus"}`); zeige(); fokus(el.dataset.k);
+    } else if (st.quelle === "eigen") {
+      p.zuschlaege = p.zuschlaege.filter((z) => z !== k); ansage(`${Z.name} von ${posName(p)} entfernt`); zeige(); fokus("rw-" + p.id);
+    }
+  },
+  menue(el) {
+    const m = el.dataset.m; S.menu = S.menu === m ? null : m; zeige();
+    if (S.menu) { const l = document.querySelector(`[data-m="${m}"]`)?.parentElement; (l?.querySelector('.menue-punkt[aria-checked="true"]') || l?.querySelector(".menue-punkt:not(:disabled)"))?.focus(); }
+  },
+  typ(el) { const p = posVon(el.dataset.p); p.typ = el.dataset.t; p.hand = null; S.menu = null; zeige(); fokus("typ-" + p.id); ansage(`Art geändert: ${TYPEN[p.typ].name}`); },
+  nach(el) { const opener = S.menu; S.menu = null; verschieben(el.dataset.p, el.dataset.b); zeige(); fokus((opener?.startsWith("griff") ? "griff-" : "mehr-") + el.dataset.p); },
+  reihe(el) {
+    const b = bereichVon(el.dataset.p), i = b.positionen.findIndex((p) => p.id === el.dataset.p), j = i + Number(el.dataset.d);
+    [b.positionen[i], b.positionen[j]] = [b.positionen[j], b.positionen[i]];
+    S.menu = null; ansage(`${posName(b.positionen[j])} ist jetzt Position ${j + 1} von ${b.positionen.length}`); zeige(); fokus("griff-" + el.dataset.p);
+  },
+  breihe(el) {
+    const i = S.bereiche.findIndex((b) => b.id === el.dataset.b), j = i + Number(el.dataset.d);
+    [S.bereiche[i], S.bereiche[j]] = [S.bereiche[j], S.bereiche[i]]; S.menu = null; zeige(); fokus("bmehr-" + el.dataset.b);
+  },
+  teil(el) { S.teilen = el.dataset.p; S.menu = null; zeige(); document.getElementById("teil-menge")?.select(); },
+  "teil-ab"() { const p = S.teilen; S.teilen = null; zeige(); fokus("griff-" + p); },
+  "teil-ok"(el) {
+    const z = parseZehntel(document.getElementById("teil-menge").value), ziel = document.getElementById("teil-ziel").value;
+    if (!z) return ansage("Bitte eine Menge größer als 0 eingeben");
+    S.teilen = null; teilVerschieben(el.dataset.p, z, ziel); zeige(); fokus("griff-" + el.dataset.p);
+  },
+  hand(el) { S.hand = el.dataset.p; S.menu = null; zeige(); const n = document.querySelector(`[data-k="hand-${el.dataset.p}"]`); n?.focus(); n?.select(); },
+  "hand-weg"(el) { posVon(el.dataset.p).hand = null; S.menu = null; zeige(); fokus("ep-" + el.dataset.p); ansage("Listenpreis gilt wieder"); },
+  "pos-weg"(el) { const b = bereichVon(el.dataset.p), p = posVon(el.dataset.p); b.positionen.splice(b.positionen.indexOf(p), 1); S.menu = null; zeige(); fokus("posneu-" + b.id); ansage(`${posName(p)} entfernt`); },
+  "pos-neu"(el) {
+    S.ziel = el.dataset.b; S.blattMeldung = "";
+    if (handy()) return A["blatt-auf"]();
+    zeige(); fokus("bk-t-" + ([...S.fav][0] || "normal")); ansage(`Ziel: ${bereich(S.ziel).name}. Wähle einen Baustein.`);
+  },
+  ziel(el) { S.ziel = el.dataset.b; zeige(); ansage(`Ziel für Bausteine: ${bereich(S.ziel).name}`); },
+  "ziel-wahl"() {},
+  baustein(el) { hinzufuegen(el.dataset.t, zielBereich().id); },
+  stern(el) { const t = el.dataset.t; S.fav.has(t) ? S.fav.delete(t) : S.fav.add(t); zeige(); ansage(`${TYPEN[t].name} ${S.fav.has(t) ? "ist Favorit" : "kein Favorit mehr"}`); },
+  rechenweg(el) { const p = el.dataset.p; S.offen.has(p) ? S.offen.delete(p) : S.offen.add(p); zeige(); },
+  zuklappen(el) { const b = el.dataset.b; S.zu.has(b) ? S.zu.delete(b) : S.zu.add(b); zeige(); },
+  umbenennen(el) { S.umbenennen = el.dataset.b; S.menu = null; zeige(); const n = document.querySelector(`[data-k="name-${el.dataset.b}"]`); n?.focus(); n?.select(); },
+  "ber-weg"(el) { const i = S.bereiche.findIndex((b) => b.id === el.dataset.b), n = S.bereiche[i].name; S.bereiche.splice(i, 1); S.menu = null; zeige(); fokus("geschoss-neu"); ansage(`${n} entfernt`); },
+  /* Kopie direkt darunter: gleiche Art, Menge, Zuschläge, Preis von Hand und Höhe-Schalter */
+  "pos-kopie"(el) {
+    const b = bereichVon(el.dataset.p), p = posVon(el.dataset.p), k = { ...p, id: id(), zuschlaege: [...p.zuschlaege], aus: [...p.aus] };
+    b.positionen.splice(b.positionen.indexOf(p) + 1, 0, k); S.menu = null; zeige(); fokus("menge-" + k.id); ansage(`${posName(p)} kopiert`);
+  },
+  /* Neues Geschoss über dem höchsten, mit Kopien aller Positionen und Zuschläge; die Höhe kommt vom neuen Geschoss */
+  "ber-kopie"(el) {
+    const q = S.bereiche.find((x) => x.id === el.dataset.b);
+    const og = S.bereiche.map((x) => /^(\d+)\. Obergeschoss$/.exec(x.name)).filter(Boolean).map((m) => +m[1]);
+    const name = `${og.length ? Math.max(...og) + 1 : 1}. Obergeschoss`;
+    const b = neuerBereich(name, "geschoss", q.positionen.map((p) => ({ ...p, id: id(), zuschlaege: [...p.zuschlaege], aus: [...p.aus] })));
+    b.zuschlaege = [...q.zuschlaege];
+    S.bereiche.splice(S.bereiche.map((x) => x.art).lastIndexOf("geschoss") + 1, 0, b); S.ziel = b.id; S.menu = null;
+    zeige(); fokus("ziel-" + b.id); ansage(`${q.name} kopiert als ${name}${b.hoehe ? `, Höhe +${prozent(b.hoehe)} %` : ""}`);
+  },
+  ebene(el) {
+    const b = S.bereiche.find((x) => x.id === el.dataset.b), e = EBENEN.find(([n]) => n === el.dataset.e);
+    b.ebene = e[0]; b.hoehe = e[1]; S.menu = null; zeige(); fokus("ziel-" + b.id);
+    ansage(`${b.name}: Ebene ${e[0]}${e[1] ? `, Höhe +${prozent(e[1])} %` : ", ohne Höhe"}`);
+  },
+  "geschoss-neu"() {
+    const og = S.bereiche.map((b) => /^(\d+)\. Obergeschoss$/.exec(b.name)).filter(Boolean).map((m) => +m[1]);
+    const name = S.bereiche.some((b) => b.name === "Erdgeschoss") ? `${og.length ? Math.max(...og) + 1 : 1}. Obergeschoss` : "Erdgeschoss";
+    const b = neuerBereich(name, "geschoss");
+    S.bereiche.splice(S.bereiche.map((x) => x.art).lastIndexOf("geschoss") + 1, 0, b); S.ziel = b.id;
+    zeige(); fokus("ziel-" + b.id); ansage(`${name} angelegt${b.hoehe ? `, Höhe +${prozent(b.hoehe)} %` : ""}, ist jetzt Ziel`);
+  },
+  "bereich-neu"(el) {
+    const b = neuerBereich(el.dataset.n, el.dataset.art);
+    if (el.dataset.n === "Keller") S.bereiche.unshift(b); else S.bereiche.push(b);
+    if (b.art !== "geschoss") b.positionen.push(pos(BEREICH_ARTEN[b.art], 1));
+    S.ziel = b.id; S.menu = null; zeige(); fokus("ziel-" + b.id); ansage(`${b.name} angelegt, ist jetzt Ziel`);
+  },
+  "hinweis-weg"() { S.hinweis = false; zeige(); fokus("posneu-" + S.bereiche[0].id); },
+  "zusatz-auf"() { const z = { id: id(), text: "", c: 0 }; S.zusatz.push(z); zeige(); fokus("zt-" + z.id); },
+  "zusatz-weg"(el) { S.zusatz = S.zusatz.filter((z) => z.id !== el.dataset.i); zeige(); fokus("zusatz-auf"); },
+  "fotos-zu"() { S.fotosZu = true; zeigeKalkFotos(); fokus("fotos-auf"); },
+  "fotos-auf"() { S.fotosZu = false; zeigeKalkFotos(); fokus("fotos-zu"); },
+  "blatt-auf"() { S.menu = null; zeigeBlatt(); document.getElementById("blatt").showModal(); },
+  "blatt-zu"() { document.getElementById("blatt").close(); fokus("blatt-auf"); },
+  "blatt-reiter"(el) { S.blattReiter = el.dataset.r; zeigeBlatt(); fokus(el.dataset.k); },
+  weiter() { S.menu = null; zeigeKunde(); document.getElementById("kunde").showModal(); },
+  "dlg-zu"() { document.getElementById("kunde").close(); },
+  anlegen() { document.getElementById("anlegen-meldung").textContent = "Im Entwurf wird nichts angelegt. In der App entstünde jetzt das Angebot in Haben, je Leistung eine Zeile."; },
+  "kunde-aendern"() { S.kundeWahl = !S.kundeWahl; zeigeKunde(); document.querySelector('[data-akt="kunde-aendern"]').focus(); },
+  "kunde-wahl"(el) { S.kunde = el.dataset.kd; S.kundeWahl = false; zeigeKunde(); document.querySelector('[data-akt="kunde-aendern"]').focus(); },
+  "ort-aendern"() { S.ortWahl = !S.ortWahl; zeigeKunde(); (document.querySelector(".ort-felder input") || document.querySelector('[data-akt="ort-aendern"]')).focus(); },
+  foto(el) {
+    S.foto = Number(el.dataset.i);
+    if (el.closest("#kalk-fotos")) { zeigeKalkFotos(); document.querySelector('#kalk-fotos [aria-current="true"]')?.focus(); } else A["foto-gross"]();
+  },
+  "foto-schritt"(el) { S.foto = (S.foto + Number(el.dataset.d) + ALLE_FOTOS.length) % ALLE_FOTOS.length; zeigeKalkFotos(); document.querySelector(`#kalk-fotos [data-akt="foto-schritt"][data-d="${el.dataset.d}"]`).focus(); },
+  "foto-gross"() { bildZeigen(); document.getElementById("bildansicht").showModal(); },
+  "bild-schritt"(el) { S.foto = (S.foto + Number(el.dataset.d) + ALLE_FOTOS.length) % ALLE_FOTOS.length; bildZeigen(); zeigeKalkFotos(); },
+  "bild-zu"() { document.getElementById("bildansicht").close(); },
+};
+function bildZeigen() {
+  const f = ALLE_FOTOS[S.foto];
+  document.getElementById("bild-titel").textContent = `${f.schritt} · ${f.titel} · ${S.foto + 1} von ${ALLE_FOTOS.length}`;
+  document.getElementById("bild-gross").innerHTML = `<div class="kachel" style="aspect-ratio:4/3;width:100%">${FORMEN[f.form]}<span>Platzhalter für das Foto des Kunden</span></div>`;
+}
+
+/* ===== Ereignisse: Klicks, Eingaben, Tastatur ===== */
+const FELDER = ["menge", "hand-preis", "km", "name", "zusatz-text", "zusatz-betrag", "ziel-wahl"];
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-akt]");
+  // Offenes Menü schließt bei einem Klick daneben
+  if (S.menu && !e.target.closest(".menue-liste") && !(el && el.dataset.akt === "menue")) { S.menu = null; zeige(); if (!el) return; }
+  if (!e.target.closest("#v-anfrage .menue-wrap")) document.querySelectorAll("#v-anfrage .menue-liste").forEach((m) => (m.hidden = true));
+  if (el && FELDER.includes(el.dataset.akt)) return;
+  if (el && A[el.dataset.akt]) { A[el.dataset.akt](el); return; }
+  // Klick auf die Fläche: mit scharfem Zuschlag anhängen, sonst wählt ein Bereichskopf das Ziel
+  if (e.target.closest("button, input, select, a, label")) return;
+  const p = e.target.closest(".pos"), k = e.target.closest("[data-ziel-b]");
+  if (S.scharf && p) anhaengenPos(p.dataset.pos, S.scharf);
+  else if (S.scharf && k) anhaengenBereich(k.dataset.zielB, S.scharf);
+  else if (k) A.ziel({ dataset: { b: k.dataset.zielB } });
+});
+document.addEventListener("input", (e) => {
+  const el = e.target, a = el.dataset?.akt;
+  if (a === "menge") { const z = parseZehntel(el.value); if (z !== null) { posVon(el.dataset.p).menge = z; zeige(); } }
+  if (a === "km") { const v = parseFloat(el.value.replace(",", ".")); S.km = Number.isFinite(v) && v >= 0 ? v : 0; zeige(); }
+  if (a === "zusatz-text") S.zusatz.find((z) => z.id === el.dataset.i).text = el.value;
+  if (a === "zusatz-betrag") { S.zusatz.find((z) => z.id === el.dataset.i).c = parseCent(el.value) ?? 0; zeige(); }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.dataset?.akt === "ziel-wahl") { S.ziel = el.value; S.blattMeldung = ""; zeige(); }
+});
+document.addEventListener("focusout", (e) => {
+  const el = e.target;
+  if (!el.isConnected) return; // beim Neuzeichnen entfernte Felder
+  if (el.dataset?.akt === "name" && S.umbenennen === el.dataset.b) {
+    const b = bereich(el.dataset.b), v = el.value.trim();
+    if (v && v !== b.name) { b.name = v; }
+    S.umbenennen = null; setTimeout(zeige);
+  }
+  if (el.dataset?.akt === "hand-preis" && S.hand === el.dataset.p) { const p = el.dataset.p, v = el.value; setTimeout(() => S.hand === p && handFertig(p, true, v)); }
+  if (el.dataset?.akt === "menge") el.value = zahl(posVon(el.dataset.p)?.menge ?? 0);
+});
+document.addEventListener("keydown", (e) => {
+  const el = e.target, a = el.dataset?.akt;
+  if (a === "name" && (e.key === "Enter" || e.key === "Escape")) {
+    e.preventDefault(); const b = bereich(el.dataset.b), v = el.value.trim();
+    if (e.key === "Enter" && v && v !== b.name) { b.name = v; }
+    S.umbenennen = null; zeige(); fokus("ziel-" + b.id); return;
+  }
+  if (a === "hand-preis" && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); handFertig(el.dataset.p, e.key === "Enter", el.value); return; }
+  // Menge: Pfeil hoch und runter ändern um 1 (mit Umschalt um 10)
+  if (a === "menge" && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    e.preventDefault(); const p = posVon(el.dataset.p), d = (e.shiftKey ? 100 : 10) * (e.key === "ArrowUp" ? 1 : -1);
+    p.menge = Math.max(0, p.menge + d); zeige(); const n = document.querySelector(`[data-k="menge-${p.id}"]`); n?.select(); return;
+  }
+  // Pfeiltasten im Menü
+  const liste = el.closest?.(".menue-liste");
+  if (liste && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    e.preventDefault();
+    const punkte = [...liste.querySelectorAll(".menue-punkt:not(:disabled)")], i = punkte.indexOf(el);
+    punkte[(i + (e.key === "ArrowDown" ? 1 : -1) + punkte.length) % punkte.length]?.focus();
+  }
+  if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+    const statisch = document.querySelector("#v-anfrage .menue-liste:not([hidden])");
+    if (statisch) { statisch.hidden = true; statisch.previousElementSibling.focus(); return; }
+    if (S.menu) { const m = S.menu; S.menu = null; zeige(); document.querySelector(`[data-m="${m}"]`)?.focus(); return; }
+    if (S.teilen) return A["teil-ab"]();
+    if (S.scharf) return A.fertig();
+  }
+});
+
+/* ===== Ziehen (nur Desktop mit Maus): Baustein auf Bereich, Zuschlag auf Position oder Bereichskopf, Position in anderen Bereich ===== */
+let ziehen = null, markiert = null;
+function markiere(n) { if (markiert !== n) { markiert?.classList.remove("drop-hier"); markiert = n; n?.classList.add("drop-hier"); } }
+function zielVon(t) {
+  if (!ziehen || !t.closest) return null;
+  if (ziehen.art === "t") return t.closest(".bereich");
+  if (ziehen.art === "z") return t.closest(".pos") || t.closest("[data-ziel-b]");
+  const p = t.closest(".pos");
+  if (p && p.dataset.pos !== ziehen.id) return p;
+  return t.closest("[data-ziel-b]") || t.closest(".bereich");
+}
+document.addEventListener("dragstart", (e) => {
+  const chip = e.target.closest?.(".zchip"), griff = e.target.closest?.(".griff"), b = e.target.closest?.(".b-knopf");
+  if (chip) { ziehen = { art: "z", id: chip.dataset.z }; e.dataTransfer.effectAllowed = "copy"; }
+  else if (b) { ziehen = { art: "t", id: b.dataset.t }; e.dataTransfer.effectAllowed = "copy"; }
+  else if (griff) {
+    const row = griff.closest(".pos"); ziehen = { art: "p", id: row.dataset.pos };
+    e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setDragImage(row, 16, 20); setTimeout(() => row.classList.add("wird-gezogen"));
+  } else return;
+  e.dataTransfer.setData("text/plain", ziehen.id);
+});
+document.addEventListener("dragover", (e) => { const z = zielVon(e.target); if (z) { e.preventDefault(); e.dataTransfer.dropEffect = ziehen.art === "p" ? "move" : "copy"; } markiere(z); });
+document.addEventListener("drop", (e) => {
+  const z = zielVon(e.target); if (!z) return;
+  e.preventDefault();
+  const w = ziehen; ziehen = null; markiere(null);
+  if (w.art === "t") return hinzufuegen(w.id, z.dataset.bereich);
+  if (w.art === "z") return z.classList.contains("pos") ? anhaengenPos(z.dataset.pos, w.id) : anhaengenBereich(z.dataset.zielB, w.id);
+  if (z.classList.contains("pos")) verschieben(w.id, bereichVon(z.dataset.pos).id, z.dataset.pos);
+  else verschieben(w.id, z.dataset.zielB || z.dataset.bereich);
+  zeige();
+});
+document.addEventListener("dragend", () => { ziehen = null; markiere(null); document.querySelectorAll(".wird-gezogen").forEach((n) => n.classList.remove("wird-gezogen")); });
+matchMedia("(min-width: 900px) and (pointer: fine)").addEventListener("change", zeige);
+matchMedia("(max-width: 899px)").addEventListener("change", zeige);
+let groesse; addEventListener("resize", () => { clearTimeout(groesse); groesse = setTimeout(zeige, 120); });
+
+// Bis 1199 px Breite starten die Fotos eingeklappt, damit Rechner und Bausteine Platz haben
+S.fotosZu = innerWidth < 1200;
+zeigeAnfrage(); zeige();
+</script>
+</body>
+</html>

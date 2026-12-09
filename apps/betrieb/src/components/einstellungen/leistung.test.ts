@@ -8,7 +8,7 @@ import { PREISE_BRUTTO, preisEinheitText } from "../../lib/katalog.ts";
 import { MitEinheit, EuroFeld, ZahlFeld } from "./felder.tsx";
 import { LeistungKopf } from "./LeistungKopf.tsx";
 import { PreisKarte } from "./PreisKarte.tsx";
-import { wertText } from "./zuschlag-format.ts";
+import { GRUPPEN, HOEHE_HINWEIS, gruppenZeigen, wertText } from "./zuschlag-format.ts";
 import { Gruppe, ZuschlagZeile } from "./zuschlag-zeilen.tsx";
 
 const artikel = {
@@ -133,6 +133,28 @@ describe("Zuschläge", () => {
     expect(h).toContain("<h3");
     expect(h).toContain("Zuschlag<span");
     expect(h).toContain("Noch keine Zuschläge");
+  });
+
+  it("bietet „Höhe“ für neue Zuschläge nicht mehr an", () => {
+    expect(GRUPPEN.map(([id]) => id)).toEqual(["verschmutzung", "erschwernis", "erstreinigung"]);
+    expect(gruppenZeigen([]).map((g) => g.id)).toEqual(["verschmutzung", "erschwernis", "erstreinigung"]);
+  });
+
+  it("zeigt „Höhe“ nur, wenn ein Zuschlag dieser Gruppe vorhanden ist, mit Hinweis und ohne „+ Zuschlag“", () => {
+    const gruppen = gruppenZeigen([zuschlag({})]);
+    expect(gruppen.map((g) => [g.id, g.veraltet])).toEqual([
+      ["hoehe", true],
+      ["verschmutzung", false],
+      ["erschwernis", false],
+      ["erstreinigung", false],
+    ]);
+    const h = html(createElement(Gruppe, { gruppe: "hoehe", titel: "Höhe", zeilen: null, leer: false, formular: null, onNeu: () => {}, veraltet: true }));
+    expect(HOEHE_HINWEIS).toBe("Wird nicht mehr verwendet: Die Höhe kommt jetzt aus den Ebenen.");
+    expect(h).toContain(HOEHE_HINWEIS);
+    expect(h).not.toContain("Zuschlag<span");
+    expect(
+      html(createElement(Gruppe, { gruppe: "erschwernis", titel: "Erschwernis", zeilen: null, leer: true, formular: null, onNeu: () => {} })),
+    ).not.toContain(HOEHE_HINWEIS);
   });
 
   it("zeigt die Zeile mit Wert rechts und dem Menü ⋯ mit allen Punkten", () => {

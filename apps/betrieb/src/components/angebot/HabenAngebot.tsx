@@ -5,6 +5,7 @@ import type { HabenSeite } from "../../server/angebote/entwurf.ts";
 import { entwurfInHabenFn, festschreibenFn, gueltigBisSetzenFn, neuesAngebotDarausFn } from "../../server/functions/angebote.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
+import { EntwurfPdf } from "./EntwurfPdf.tsx";
 
 type Props = {
   seite: HabenSeite;
@@ -272,6 +273,7 @@ export function HabenAngebot(props: Props & { a: HabenAnsicht }) {
         </div>
         <Summen a={a} />
         {a.schluss ? <p className="haben-text">{a.schluss}</p> : null}
+        {props.seite.status === "entwurf" && a.entwurf ? <EntwurfPdf seite={props.seite} a={a} /> : null}
       </section>
       <AngebotKarte {...props} />
     </div>

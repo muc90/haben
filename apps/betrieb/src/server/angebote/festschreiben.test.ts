@@ -122,6 +122,7 @@ function fakeHaben(): Fake {
         f.aufrufe.push({ art: "pdf", id });
         return new Uint8Array([37, 80, 68, 70]);
       },
+      vorschau: async () => new Uint8Array([37, 80, 68, 70]),
     },
   };
   return f;
@@ -137,9 +138,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
   let s: typeof import("./stand.ts");
   let detail: typeof import("../anfragen/detail.ts");
   let kalk: typeof import("./kalkulation.ts");
+  let pos: typeof import("./positionen.ts");
   let eigentuemer: ReturnType<BetriebTestDb["sql"]>;
   let angebotId = "";
-  let leistungId = "";
   let haben: Fake;
 
   beforeAll(async () => {
@@ -152,19 +153,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     s = await import("./stand.ts");
     detail = await import("../anfragen/detail.ts");
     kalk = await import("./kalkulation.ts");
+    pos = await import("./positionen.ts");
   }, 60_000);
   afterAll(async () => {
     await testDb?.close();
   });
+  /** Wintergarten mit dieser Menge (Zehntel) im ersten Bereich */
+  async function wintergartenSetzen(mengeZehntel: number): Promise<void> {
+    const [b] = await eigentuemer`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
+    const { positionId } = await pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "menge" });
+    await pos.positionAendern(db, positionId, { mengeZehntel });
+  }
+
   beforeEach(async () => {
     await eigentuemer`delete from kunde.anfrage`;
     await eigentuemer`delete from innen.objekt`;
     await eigentuemer`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ANFRAGE}, 'website', 'Maria Huber', 'Hausham', ${["wintergarten"]})`;
     await eigentuemer`update innen.leistung set grundpreis_cent = 1000, mindestpreis_cent = 0, haben_artikel_id = ${ART} where schluessel = 'wintergarten'`;
-    const [wg] = await eigentuemer`select id from innen.leistung where schluessel = 'wintergarten'`;
-    leistungId = wg?.id;
     angebotId = (await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
-    await kalk.kalkulationSpeichern(db, angebotId, leistungId, { eingabe: { mengen: { menge: 100 }, zuschlaege: [] } });
+    await wintergartenSetzen(100);
     await kalk.zeileSpeichern(db, angebotId, {
       art: "zusatz",
       bezeichnung: "Entsorgung",
@@ -321,9 +328,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
 
   it("Review Focus 5: danach lehnen Rechner-Funktionen Änderungen ab", async () => {
     await f.festschreiben(db, angebotId);
-    await expect(kalk.kalkulationSpeichern(db, angebotId, leistungId, { eingabe: { mengen: { menge: 5 }, zuschlaege: [] } })).rejects.toThrow(
-      "festgeschrieben",
-    );
+    const [b] = await eigentuemer`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
+    await expect(pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "menge" })).rejects.toThrow("festgeschrieben");
     await expect(kalk.angebotKmSetzen(db, angebotId, 3)).rejects.toThrow("festgeschrieben");
   });
 
@@ -357,7 +363,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     expect(n?.objekt_id).toBe(alt?.objekt_id);
     expect(n?.anfahrt_regel).toEqual(alt?.anfahrt_regel);
     const k = (id: string) =>
-      eigentuemer`select leistung_id, eingabe, regeln, ergebnis, endpreis_cent, ueberschrieben_cent, ueberschrieben_von_cent, ueberschrieben_am from innen.kalkulation where angebot_id = ${id}`;
+      eigentuemer`select leistung_id, eingabe, regeln, endpreis_cent, ueberschrieben_cent, ueberschrieben_von_cent, ueberschrieben_am from innen.kalkulation where angebot_id = ${id}`;
     expect(await k(neu.angebotId)).toEqual(await k(angebotId));
     expect((await k(neu.angebotId))[0]?.ueberschrieben_cent).toBe(4321);
     const z = (id: string) =>
@@ -369,6 +375,40 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     await expect(kalk.angebotKmSetzen(db, angebotId, 20)).rejects.toThrow("festgeschrieben");
     // Die Anfrage zeigt den neuen Entwurf
     expect((await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId).toBe(neu.angebotId);
+  });
+
+  it("Neues Angebot daraus: jede Position hat ihr Ergebnis unter der neuen ID, Beträge wie vorher, Preise nicht neu gerechnet", async () => {
+    const [p1] =
+      await eigentuemer`select p.id from innen.angebot_position p join innen.angebot_bereich b on b.id = p.bereich_id where b.angebot_id = ${angebotId}`;
+    const kopie = await pos.positionKopieren(db, String(p1?.id));
+    await pos.positionAendern(db, kopie.id, { mengeZehntel: 30 });
+    await f.festschreiben(db, angebotId);
+    // Preis nach dem Festschreiben ändern: die Kopie behält den Schnappschuss
+    await eigentuemer`update innen.leistung set grundpreis_cent = 9999 where schluessel = 'wintergarten'`;
+    const neu = await f.neuesAngebotDaraus(db, angebotId);
+    type Erg = { positionen: { positionId: string; betragCent: number }[] };
+    const lesen = async (id: string) => {
+      const ps =
+        await eigentuemer`select p.id from innen.angebot_position p join innen.angebot_bereich b on b.id = p.bereich_id where b.angebot_id = ${id} order by b.reihenfolge, p.reihenfolge`;
+      const kalks = await eigentuemer`select ergebnis, endpreis_cent from innen.kalkulation where angebot_id = ${id} order by leistung_id`;
+      return { ps, erg: kalks.flatMap((k) => (k.ergebnis as Erg).positionen), endpreise: kalks.map((k) => k.endpreis_cent) };
+    };
+    const a = await lesen(angebotId);
+    const n = await lesen(neu.angebotId);
+    expect(n.ps.length).toBe(2);
+    expect(n.ps.length).toBe(a.ps.length);
+    expect(n.erg.length).toBe(n.ps.length);
+    n.ps.forEach((p, i) => {
+      const altId = a.ps[i]?.id;
+      expect(p.id).not.toBe(altId);
+      const e = n.erg.find((x) => x.positionId === p.id);
+      expect(e).toBeDefined();
+      expect(e?.betragCent).toBe(a.erg.find((x) => x.positionId === altId)?.betragCent);
+    });
+    expect(new Set(n.erg.map((x) => x.betragCent)).size).toBe(2);
+    expect(n.endpreise).toEqual(a.endpreise);
+    // Das alte Angebot behält seine eigenen IDs
+    expect(a.erg.every((x) => a.ps.some((p) => p.id === x.positionId))).toBe(true);
   });
 
   it("Neues Angebot daraus: nur aus festgeschrieben, nicht zweimal", async () => {

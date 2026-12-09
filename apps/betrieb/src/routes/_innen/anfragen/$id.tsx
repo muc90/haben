@@ -1,3 +1,4 @@
+import { ActionBar } from "../../../components/ActionBar.tsx";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AngebotKarte } from "../../../components/anfragen/AngebotKarte.tsx";
@@ -5,6 +6,7 @@ import { Angaben } from "../../../components/anfragen/Angaben.tsx";
 import { FotoGalerie, type UploadErgebnis } from "../../../components/anfragen/FotoGalerie.tsx";
 import { FotoLinkKarte, type NeuerLink } from "../../../components/anfragen/FotoLinkKarte.tsx";
 import { Kontakt } from "../../../components/anfragen/Kontakt.tsx";
+import { KundeHinweis } from "../../../components/anfragen/KundeHinweis.tsx";
 import { Notiz } from "../../../components/anfragen/Notiz.tsx";
 import { StatusAktionen } from "../../../components/anfragen/StatusAktionen.tsx";
 import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
@@ -50,9 +52,9 @@ const STATUS_MELDUNG: Record<StatusWahl, string> = {
 };
 
 /**
- * Seite einer Anfrage. Desktop: Seitenkopf mit Status-Aktionen rechts, darunter links (breit) Angaben und Fotos, rechts (schmal)
- * Kontakt, Foto-Link, Wunschzeitraum und Nachricht, Notiz. Handy: eine Spalte in der Reihenfolge Kontakt, Foto-Link, Angaben,
- * Fotos, Nachricht, Notiz, Status-Aktionen am Ende (anfrage-detail.css ordnet die Karten um, die Spalten fallen weg).
+ * Seite einer Anfrage (Entwurf „Anfrage“). Kopf mit einem Hauptknopf und „Status ändern“ als Menü. Desktop: links eine Karte mit
+ * Angaben und Fotos, rechts eine Seitenspalte mit Trennlinien (Kontakt mit passendem Haben-Kunden, Wunsch und Nachricht, Foto-Link
+ * als Zeile, Notiz, Angebot). Handy (≤ 860 px): eine Spalte, der Hauptknopf steht fest unten (ActionBar), das Menü im Kopf.
  */
 function AnfrageSeite() {
   const a = Route.useLoaderData();
@@ -122,7 +124,6 @@ function AnfrageSeite() {
 
   const statusText = STATUS_TEXT[a.status];
   const aktionen = <StatusAktionen status={a.status} name={a.name} busy={busy} onSetzen={statusSetzen} />;
-  const nachricht = a.wunschzeitraum || a.nachricht;
 
   return (
     <>
@@ -140,18 +141,19 @@ function AnfrageSeite() {
             ) : null}
           </div>
           <p className="muted kopf-zeile">
-            {a.ort} · {leistungenKurz(a.leistungen)} · {KANAL_TEXT[a.kanal] ?? a.kanal} · {formatDatumZeit(a.erstelltAm)}
+            {a.ort} · {leistungenKurz(a.leistungen)} · {KANAL_TEXT[a.kanal] ?? a.kanal} · Eingang {formatDatumZeit(a.erstelltAm)}
           </p>
         </div>
-        <div className="actions nur-desktop">
+        {/* Am Handy steht der Hauptknopf unten und die Kopf-Aktionen sind ausgeblendet; das Menü bleibt hier erreichbar */}
+        {angebotKnopf ? <div className="kopf-menue-handy">{aktionen}</div> : null}
+        <div className="actions">
           {aktionen}
           {angebotKnopf}
         </div>
       </header>
       <MeldungBanner meldung={meldung} />
-      {angebotKnopf ? <div className="actions anfrage-angebot nur-handy">{angebotKnopf}</div> : null}
       <div className="anfrage-detail">
-        <div className="anfrage-haupt">
+        <div className="card anfrage-haupt">
           <Angaben angaben={a.angaben} hinweise={a.hinweise} />
           <FotoGalerie
             anfrageId={a.id}
@@ -165,35 +167,37 @@ function AnfrageSeite() {
             }}
           />
         </div>
-        <div className="anfrage-seite">
-          <Kontakt anfrage={a} />
-          <FotoLinkKarte anfrage={a} neu={neu} busy={busy} onSenden={linkSenden} onSperren={sperren} />
-          {a.angebot ? <AngebotKarte anfrageId={a.id} angebot={a.angebot} /> : null}
-          {nachricht ? (
-            <section className="card anfrage-nachricht" aria-labelledby="nachricht-titel">
-              <h2 id="nachricht-titel">Wunschzeitraum und Nachricht</h2>
-              <dl className="kontakt-liste">
+        <aside className="card seitenfeld" aria-label="Kontakt und Notizen">
+          <Kontakt anfrage={a}>
+            <KundeHinweis anfrageId={a.id} busy={busy} run={run} onGeaendert={() => router.invalidate()} />
+          </Kontakt>
+          {a.wunschzeitraum || a.nachricht ? (
+            <section className="anfrage-teil anfrage-nachricht" aria-labelledby="nachricht-titel">
+              <h2 id="nachricht-titel" className="visually-hidden">
+                Wunschzeitraum und Nachricht
+              </h2>
+              <dl className="anfrage-fakten">
                 {a.wunschzeitraum ? (
-                  <div>
-                    <dt>Wunschzeitraum</dt>
+                  <>
+                    <dt>Wunsch</dt>
                     <dd>{a.wunschzeitraum}</dd>
-                  </div>
+                  </>
                 ) : null}
                 {a.nachricht ? (
-                  <div>
+                  <>
                     <dt>Nachricht</dt>
                     <dd className="vorformatiert">{a.nachricht}</dd>
-                  </div>
+                  </>
                 ) : null}
               </dl>
             </section>
           ) : null}
+          <FotoLinkKarte anfrage={a} neu={neu} busy={busy} onSenden={linkSenden} onSperren={sperren} />
           <Notiz notiz={a.notiz} busy={busy} onSpeichern={notizSpeichern} />
-        </div>
-        <section className="anfrage-status nur-handy" aria-label="Status der Anfrage">
-          <div className="actions">{aktionen}</div>
-        </section>
+          {a.angebot ? <AngebotKarte anfrageId={a.id} angebot={a.angebot} /> : null}
+        </aside>
       </div>
+      {angebotKnopf ? <ActionBar>{angebotKnopf}</ActionBar> : null}
     </>
   );
 }

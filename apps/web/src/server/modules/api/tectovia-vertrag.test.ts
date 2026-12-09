@@ -103,6 +103,11 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Vertrag zwischen Betrieb und Haben 
     expect(angebot.status).toBe(201);
     const quoteId = angebot.json!.id;
 
+    // Vor dem Festschreiben das echte PDF des Entwurfs (Fork-Erweiterung, Rechner-Umbau Abschnitt 9)
+    const vorschau = await send("GET", `/angebote/${quoteId}/vorschau`);
+    expect(vorschau.status).toBe(200);
+    expect(vorschau.type).toContain("application/pdf");
+
     const fest = await send("POST", `/angebote/${quoteId}/festschreiben`, {});
     expect(fest.status).toBe(200);
     expect(fest.json).toMatchObject({ status: "final" });

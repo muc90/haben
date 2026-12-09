@@ -15,7 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-
+export * from "./schema-rechner.ts"; // Tabellen des Rechners (schema.ts ist voll)
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
 
@@ -38,8 +38,8 @@ export const anfrage = kunde.table(
     leistungen: text("leistungen").array().notNull(),
     wunschzeitraum: text("wunschzeitraum"),
     nachricht: text("nachricht"),
-    /** Interne Notiz des Inhabers */
-    notiz: text("notiz"),
+    notiz: text("notiz"), // Interne Notiz des Inhabers
+    habenKontaktId: uuid("haben_kontakt_id"), // Vorgemerkter Kunde in Haben (nur Innenteil, 0019)
     gelesenAm: timestamp("gelesen_am", { withTimezone: true }),
     benachrichtigtAm: timestamp("benachrichtigt_am", { withTimezone: true }),
     fotosGemeldetAm: timestamp("fotos_gemeldet_am", { withTimezone: true }),
@@ -360,7 +360,7 @@ export const kalkulation = innen.table(
     leistungId: uuid("leistung_id")
       .notNull()
       .references(() => leistung.id),
-    eingabe: jsonb("eingabe").notNull(),
+    eingabe: jsonb("eingabe"),
     regeln: jsonb("regeln").notNull(),
     ergebnis: jsonb("ergebnis").notNull(),
     endpreisCent: integer("endpreis_cent").notNull(),

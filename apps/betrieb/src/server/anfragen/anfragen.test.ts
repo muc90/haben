@@ -47,6 +47,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen im Innenteil", () => {
       expect(gruppen.map((g) => g.schluessel)).toEqual(["neu"]);
     });
 
+    it("merkt einen gewählten Haben-Kunden vor; eine ungültige ID wird abgelehnt", async () => {
+      const kontakt = "00000000-0000-4000-8000-000000000101";
+      const { id } = await anfragen.anfrageAnlegen(db, { ...eingabe, habenKontaktId: kontakt });
+      const [zeile] = await testDb.sql("eigentuemer")`select haben_kontakt_id from kunde.anfrage where id = ${id}`;
+      expect(zeile?.haben_kontakt_id).toBe(kontakt);
+      const ohne = await anfragen.anfrageAnlegen(db, eingabe);
+      expect((await testDb.sql("eigentuemer")`select haben_kontakt_id from kunde.anfrage where id = ${ohne.id}`)[0]?.haben_kontakt_id).toBeNull();
+      await expect(anfragen.anfrageAnlegen(db, { ...eingabe, habenKontaktId: "x" })).rejects.toThrow("Der Kunde aus Haben ist ungültig");
+    });
+
     it("verlangt Telefon oder E-Mail", async () => {
       await expect(anfragen.anfrageAnlegen(db, { ...eingabe, telefon: "  " })).rejects.toThrow("Bitte Telefon oder E-Mail angeben");
       await expect(anfragen.anfrageAnlegen(db, { ...eingabe, telefon: undefined, email: "erika@example.org" })).resolves.toHaveProperty("id");

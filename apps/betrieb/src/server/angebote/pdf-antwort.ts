@@ -1,6 +1,7 @@
 import { istUuid } from "../fotos/ablage.ts";
 import type { Db } from "../db/index.ts";
 import { angebotPdf, PdfFehler } from "./festschreiben.ts";
+import { angebotVorschau } from "./vorschau-pdf.ts";
 
 export type PdfAbhaengigkeiten = {
   db: Db;
@@ -8,6 +9,8 @@ export type PdfAbhaengigkeiten = {
   sitzung: (request: Request) => Promise<{ userId: string } | null>;
   /** Tests ersetzen den Abruf */
   pdf?: (db: Db, id: string) => Promise<{ nummer: string; bytes: Uint8Array }>;
+  /** Tests ersetzen den Abruf der Vorschau */
+  vorschau?: (db: Db, id: string) => Promise<Uint8Array>;
 };
 
 const text = (status: number, meldung: string) =>
@@ -16,17 +19,17 @@ const text = (status: number, meldung: string) =>
 /** Nur Buchstaben, Ziffern und Bindestrich; alles andere wird zu einem Bindestrich (kein Anführungszeichen, kein Zeilenumbruch im Header) */
 const dateiname = (nummer: string) => `Angebot-${nummer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "ohne-Nummer"}.pdf`;
 
-/** Das PDF eines festgeschriebenen Angebots, nur mit Sitzung des Inhabers; nie zwischengespeichert (Kundendaten) */
-export async function angebotPdfAntwort(request: Request, id: string, a: PdfAbhaengigkeiten): Promise<Response> {
+/** PDF-Antwort nur mit Sitzung des Inhabers; inline, nie zwischengespeichert (Kundendaten) */
+async function pdfAntwort(request: Request, id: string, a: PdfAbhaengigkeiten, holen: () => Promise<{ name: string; bytes: Uint8Array }>) {
   if (!(await a.sitzung(request))) return text(401, "Nicht angemeldet. Bitte melde dich an.");
   if (!istUuid(id)) return text(404, "Nicht gefunden");
   try {
-    const { nummer, bytes } = await (a.pdf ?? angebotPdf)(a.db, id);
+    const { name, bytes } = await holen();
     return new Response(bytes as Uint8Array<ArrayBuffer>, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Length": String(bytes.byteLength),
-        "Content-Disposition": `inline; filename="${dateiname(nummer)}"`,
+        "Content-Disposition": `inline; filename="${dateiname(name)}"`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
@@ -35,4 +38,17 @@ export async function angebotPdfAntwort(request: Request, id: string, a: PdfAbha
     if (error instanceof PdfFehler) return text(error.status, error.message);
     throw error;
   }
+}
+
+/** Das PDF eines festgeschriebenen Angebots */
+export function angebotPdfAntwort(request: Request, id: string, a: PdfAbhaengigkeiten): Promise<Response> {
+  return pdfAntwort(request, id, a, async () => {
+    const { nummer, bytes } = await (a.pdf ?? angebotPdf)(a.db, id);
+    return { name: nummer, bytes };
+  });
+}
+
+/** Das PDF des Entwurfs aus Haben (Seite „Angebot in Haben“), nur solange Haben denselben Stand hat */
+export function angebotVorschauAntwort(request: Request, id: string, a: PdfAbhaengigkeiten): Promise<Response> {
+  return pdfAntwort(request, id, a, async () => ({ name: "Entwurf", bytes: await (a.vorschau ?? angebotVorschau)(a.db, id) }));
 }

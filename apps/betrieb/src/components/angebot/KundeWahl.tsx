@@ -8,8 +8,6 @@ import { Field } from "../Field.tsx";
 type Aktion = (arbeit: () => Promise<unknown>) => Promise<boolean>;
 type Props = { anfrage: AnfrageDetail; seite: KundeSeite; nurLesen: boolean; busy: boolean; run: Aktion; onGeaendert: () => Promise<unknown> };
 
-const adresse = (k: { strasse: string; plz: string; ort: string }) => [k.strasse, `${k.plz} ${k.ort}`.trim()].filter(Boolean).join(", ");
-
 /** Ein Treffer aus Haben: Name, Ort und Kundennummer, „Diesen wählen“ */
 function Treffer(props: { k: HabenKontakt; busy: boolean; onWahl: () => void }) {
   const { k } = props;
@@ -78,46 +76,17 @@ function NeuFormular(props: {
   );
 }
 
-/** Gewählter Kunde: Name, Kundennummer, Anschrift, Link nach Haben */
-function Gewaehlt(props: { k: HabenKontakt | null; nurLesen: boolean; busy: boolean; onAendern: () => void }) {
-  const { k } = props;
-  return (
-    <>
-      {k ? (
-        <div className="kunde-gewaehlt">
-          <p className="kunde-name">{k.name}</p>
-          <p className="small muted">{k.kundennummer ? `Kundennr. ${k.kundennummer}` : "Noch ohne Kundennummer"}</p>
-          <p className="small">{adresse(k) || "Keine Anschrift hinterlegt"}</p>
-        </div>
-      ) : (
-        <p className="muted">Der Kunde ist gewählt. Seine Daten kommen aus Haben, sobald Haben antwortet.</p>
-      )}
-      <div className="actions">
-        {k?.url ? (
-          <a className="btn" href={k.url} target="_blank" rel="noopener noreferrer">
-            In Haben ansehen
-          </a>
-        ) : null}
-        {props.nurLesen ? null : (
-          <button type="button" className="btn" disabled={props.busy} onClick={props.onAendern}>
-            Anderen Kunden wählen
-          </button>
-        )}
-      </div>
-    </>
-  );
-}
-
-/** Suche und Neu anlegen, solange noch kein Kunde gewählt ist */
-function Auswahl(props: Props) {
+/** Suche, Vorschläge und Neu anlegen; beim Ändern ersetzt die Wahl den bisherigen Kunden */
+function Auswahl(props: Props & { onFertig: () => void }) {
   const { anfrage, seite, busy, run, onGeaendert } = props;
   const [suche, setSuche] = useState("");
   const [gesucht, setGesucht] = useState<HabenKontakt[] | null>(null);
-  const [neu, setNeu] = useState(seite.vorschlaege.length === 0);
+  const [neu, setNeu] = useState(!seite.angebot.habenKontaktId && seite.vorschlaege.length === 0);
   const treffer = gesucht ?? seite.vorschlaege;
   const wahl = (habenKontaktId: string) =>
     void run(async () => {
       await kundeWaehlenFn({ data: { angebotId: seite.angebot.id, habenKontaktId } });
+      props.onFertig();
       await onGeaendert();
     });
   return (
@@ -136,8 +105,8 @@ function Auswahl(props: Props) {
           Suchen
         </button>
       </form>
-      <h3>{gesucht ? "Treffer" : "Passend zur Anfrage"}</h3>
-      {treffer.length === 0 ? (
+      {gesucht || !seite.angebot.habenKontaktId ? <h3>{gesucht ? "Treffer" : "Passend zur Anfrage"}</h3> : null}
+      {treffer.length === 0 && !gesucht && seite.angebot.habenKontaktId ? null : treffer.length === 0 ? (
         <p className="muted">{gesucht ? "Haben kennt keinen Kunden dazu." : "Zu E-Mail und Name der Anfrage hat Haben keinen Kunden."}</p>
       ) : (
         <ul className="kunde-liste">
@@ -154,7 +123,10 @@ function Auswahl(props: Props) {
             busy={busy}
             onAnlegen={(daten) =>
               void run(async () => {
+                // Ein schon gewählter Kunde würde sonst als „schon angelegt“ zurückkommen (Schutz vor Doppelklick)
+                if (seite.angebot.habenKontaktId) await kundeLoesenFn({ data: seite.angebot.id });
                 await kundeAnlegenFn({ data: { angebotId: seite.angebot.id, daten } });
+                props.onFertig();
                 await onGeaendert();
               })
             }
@@ -171,29 +143,54 @@ function Auswahl(props: Props) {
   );
 }
 
-/** Karte „Kunde in Haben“ */
+/**
+ * Zeile „Kunde: Maria Huber (K-1042) aus Haben · ändern“ (Spec 8). „ändern“ klappt Suche, Vorschläge und „Neu anlegen“ auf; ohne
+ * gewählten Kunden ist das gleich offen. Festgeschrieben: nur die Zeile.
+ */
 export function KundeWahl(props: Props) {
   const { seite } = props;
+  const gewaehlt = seite.angebot.habenKontaktId !== null;
+  const [offen, setOffen] = useState(false);
+  const k = seite.kontakt;
+  const name = k ? (k.kundennummer ? `${k.name} (${k.kundennummer})` : k.name) : null;
   return (
-    <section className="card" aria-labelledby="kunde-titel">
-      <h2 id="kunde-titel">Kunde in Haben</h2>
-      {seite.angebot.habenKontaktId ? (
-        <Gewaehlt
-          k={seite.kontakt}
-          nurLesen={props.nurLesen}
-          busy={props.busy}
-          onAendern={() =>
-            void props.run(async () => {
-              await kundeLoesenFn({ data: seite.angebot.id });
-              await props.onGeaendert();
-            })
-          }
-        />
-      ) : props.nurLesen ? (
-        <p className="muted">Zu diesem Angebot wurde kein Kunde gewählt.</p>
-      ) : (
-        <Auswahl {...props} />
-      )}
+    <section className="dlg-zeile" aria-labelledby="kunde-titel">
+      <p>
+        <b id="kunde-titel">Kunde:</b>{" "}
+        {gewaehlt ? (
+          name ? (
+            <>
+              {name} aus Haben
+              {k?.url ? (
+                <>
+                  {" · "}
+                  <a href={k.url} target="_blank" rel="noopener noreferrer">
+                    in Haben ansehen
+                  </a>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <span className="muted">gewählt, die Daten kommen aus Haben, sobald es antwortet</span>
+          )
+        ) : (
+          <span className="muted">noch nicht gewählt</span>
+        )}
+        {gewaehlt && !props.nurLesen ? (
+          <>
+            {" · "}
+            <button type="button" className="link-knopf" aria-expanded={offen} onClick={() => setOffen(!offen)}>
+              {offen ? "nicht ändern" : "ändern"}
+            </button>
+          </>
+        ) : null}
+      </p>
+      {!props.nurLesen && (!gewaehlt || offen) ? (
+        <div className="dlg-aufgeklappt">
+          <Auswahl {...props} onFertig={() => setOffen(false)} />
+        </div>
+      ) : null}
+      {props.nurLesen && !gewaehlt ? <p className="muted">Zu diesem Angebot wurde kein Kunde gewählt.</p> : null}
     </section>
   );
 }

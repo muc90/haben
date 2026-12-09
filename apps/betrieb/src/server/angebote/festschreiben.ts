@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { angebot, angebotZeile, kalkulation } from "../db/schema.ts";
+import { angebot, angebotBereich, angebotPosition, angebotZeile, kalkulation } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type HabenAngebot, habenClient } from "../haben/client.ts";
 import { uuid } from "./eingabe.ts";
@@ -111,7 +111,7 @@ export async function angebotPdf(db: Db, angebotId: string): Promise<{ nummer: s
 }
 
 /**
- * Neuer Entwurf aus einem festgeschriebenen Angebot: Kalkulationen (mit Eingabe, Regeln und Überschreiben), Zeilen, Kilometer,
+ * Neuer Entwurf aus einem festgeschriebenen Angebot: Kalkulationen (mit Eingabe, Regeln und Überschreiben), Bereiche mit Positionen, Zeilen, Kilometer,
  * Anfahrtsregel, Kunde und Einsatzort werden kopiert. Das alte Angebot wird `ersetzt` und zeigt auf das neue. In Haben ändert sich
  * nichts. Die alte Zeile ist gesperrt; ein zweiter Klick wartet und findet dann `ersetzt`.
  */
@@ -126,8 +126,11 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
       .values({ anfrageId: alt.anfrageId, habenKontaktId: alt.habenKontaktId, objektId: alt.objektId, km: alt.km, anfahrtRegel: alt.anfahrtRegel })
       .returning({ id: angebot.id });
     if (!neu) throw new Error("Das neue Angebot wurde nicht angelegt");
+    const neueIds = await bereicheKopieren(tx, angebotId, neu.id);
     const kalks = await tx.select().from(kalkulation).where(eq(kalkulation.angebotId, angebotId));
-    if (kalks.length > 0) await tx.insert(kalkulation).values(kalks.map(({ id: _id, ...k }) => ({ ...k, angebotId: neu.id })));
+    // Ergebnis bleibt der Schnappschuss (nicht neu rechnen), zeigt aber auf die kopierten Positionen
+    if (kalks.length > 0)
+      await tx.insert(kalkulation).values(kalks.map(({ id: _id, ...k }) => ({ ...k, angebotId: neu.id, ergebnis: ergebnisUmschreiben(k.ergebnis, neueIds) })));
     const zeilen = await tx
       .select()
       .from(angebotZeile)
@@ -137,4 +140,38 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
     await tx.update(angebot).set({ status: "ersetzt", ersetztDurch: neu.id }).where(eq(angebot.id, angebotId));
     return { angebotId: neu.id };
   });
+}
+
+/** Ergebnis einer Kalkulation mit den IDs der kopierten Positionen (alt → neu); unbekannte IDs bleiben */
+export function ergebnisUmschreiben(ergebnis: unknown, neueIds: ReadonlyMap<string, string>): unknown {
+  if (typeof ergebnis !== "object" || ergebnis === null || !("positionen" in ergebnis) || !Array.isArray(ergebnis.positionen)) return ergebnis;
+  const positionen = ergebnis.positionen.map((p: unknown) =>
+    typeof p === "object" && p !== null && "positionId" in p && typeof p.positionId === "string"
+      ? { ...p, positionId: neueIds.get(p.positionId) ?? p.positionId }
+      : p,
+  );
+  return { ...ergebnis, positionen };
+}
+
+/** Bereiche mit ihren Positionen in ein anderes Angebot kopieren (neue IDs); liefert alte → neue Positions-ID */
+async function bereicheKopieren(tx: Tx, vonId: string, nachId: string): Promise<Map<string, string>> {
+  const neueIds = new Map<string, string>();
+  const bereiche = await tx.select().from(angebotBereich).where(eq(angebotBereich.angebotId, vonId));
+  for (const { id, ...b } of bereiche) {
+    const [neu] = await tx
+      .insert(angebotBereich)
+      .values({ ...b, angebotId: nachId })
+      .returning({ id: angebotBereich.id });
+    if (!neu) throw new Error("Der Bereich wurde nicht kopiert");
+    const positionen = await tx.select().from(angebotPosition).where(eq(angebotPosition.bereichId, id));
+    for (const { id: altId, ...p } of positionen) {
+      const [kopie] = await tx
+        .insert(angebotPosition)
+        .values({ ...p, bereichId: neu.id })
+        .returning({ id: angebotPosition.id });
+      if (!kopie) throw new Error("Die Position wurde nicht kopiert");
+      neueIds.set(altId, kopie.id);
+    }
+  }
+  return neueIds;
 }

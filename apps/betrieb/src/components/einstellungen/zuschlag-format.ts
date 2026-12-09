@@ -1,12 +1,20 @@
 import { basispunkteZuProzent, centZuEuro } from "../../lib/geld.ts";
 import type { Zuschlag } from "../../server/einstellungen/leistungen.ts";
 
+/** Gruppen, die für neue Zuschläge angeboten werden; „Höhe“ kommt jetzt aus den Ebenen */
 export const GRUPPEN = [
-  ["hoehe", "Höhe"],
   ["verschmutzung", "Verschmutzung"],
   ["erschwernis", "Erschwernis"],
   ["erstreinigung", "Erstreinigung"],
 ] as const;
+export const HOEHE_HINWEIS = "Wird nicht mehr verwendet: Die Höhe kommt jetzt aus den Ebenen.";
+
+/** Gruppen der Karte: „Höhe“ steht nur noch da, wenn die Leistung noch Zuschläge dieser Gruppe hat (nichts wird gelöscht), und ohne „+ Zuschlag“ */
+export function gruppenZeigen(zuschlaege: readonly Pick<Zuschlag, "gruppe">[]): { id: string; titel: string; veraltet: boolean }[] {
+  const aktuell = GRUPPEN.map(([id, titel]) => ({ id: id as string, titel: titel as string, veraltet: false }));
+  return zuschlaege.some((z) => z.gruppe === "hoehe") ? [{ id: "hoehe", titel: "Höhe", veraltet: true }, ...aktuell] : aktuell;
+}
+
 export const ARTEN = [
   ["prozent", "Prozent vom Preis"],
   ["cent_je_einheit", "Euro je Einheit"],

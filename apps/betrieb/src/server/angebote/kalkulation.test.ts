@@ -6,13 +6,14 @@ import type { BetriebTestDb } from "../db/test-db.ts";
 
 const ANFRAGE = "33333333-3333-4333-8333-333333333333";
 
-describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Zeilen und Anfahrt", () => {
   let testDb: BetriebTestDb;
   let db: Db;
   let k: typeof import("./kalkulation.ts");
   let s: typeof import("./stand.ts");
+  let p: typeof import("./positionen.ts");
+  let n: typeof import("./neuberechnung.ts");
   let wintergarten = "";
-  let solar = "";
   let angebotId = "";
 
   let eigentuemer: ReturnType<BetriebTestDb["sql"]>;
@@ -25,6 +26,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     db = drizzle(testDb.sql("innen"), { schema }) as unknown as Db;
     k = await import("./kalkulation.ts");
     s = await import("./stand.ts");
+    p = await import("./positionen.ts");
+    n = await import("./neuberechnung.ts");
   }, 60_000);
   afterAll(async () => {
     await testDb?.close();
@@ -36,11 +39,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     await sql()`delete from innen.zuschlag`;
     await sql()`update innen.anfahrt set inklusive_km = 20, pauschale_cent = 1000, cent_je_km_darueber = 100`;
     wintergarten = (await sql()`select id from innen.leistung where schluessel = 'wintergarten'`)[0]?.id;
-    solar = (await sql()`select id from innen.leistung where schluessel = 'solar'`)[0]?.id;
     angebotId = (await k.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
   });
 
-  const eingabe = (menge: number) => ({ mengen: { menge }, zuschlaege: [] });
+  /** Position der Leistung im ersten Bereich mit dieser Menge (Zehntel); liefert ihre ID */
+  async function setzen(leistung: "wintergarten" | "solar", mengeZehntel: number): Promise<string> {
+    const [b] = await sql()`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
+    const { positionId } = await p.bausteinEinfuegen(db, angebotId, b?.id, { leistung, art: "menge" });
+    await p.positionAendern(db, positionId, { mengeZehntel });
+    return positionId;
+  }
 
   it("angebotEntwurfHolen: gleicher Entwurf bei Wiederholung und bei gleichzeitigem Aufruf", async () => {
     const [a, b, c] = await Promise.all([k.angebotEntwurfHolen(db, ANFRAGE), k.angebotEntwurfHolen(db, ANFRAGE), k.angebotEntwurfHolen(db, ANFRAGE)]);
@@ -51,57 +59,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     await expect(k.angebotEntwurfHolen(db, crypto.randomUUID())).rejects.toThrow("Diese Anfrage gibt es nicht");
   });
 
-  it("Review Focus 1: der Server rechnet selbst, ein Preis aus dem Browser wird ignoriert", async () => {
-    const manipuliert = { eingabe: eingabe(100), endpreisCent: 1, ergebnis: { endpreisCent: 1 } } as never;
-    const stand = await k.kalkulationSpeichern(db, angebotId, wintergarten, manipuliert);
-    expect(stand.endpreisCent).toBe(10_000);
-    expect(stand.ueberschriebenCent).toBeNull();
-    const [zeile] = await sql()`select endpreis_cent, ueberschrieben_cent, ueberschrieben_am from innen.kalkulation`;
-    expect(zeile).toMatchObject({ endpreis_cent: 10_000, ueberschrieben_cent: null, ueberschrieben_am: null });
-  });
-
-  it("Überschreiben wird mit altem und neuem Wert und Zeitpunkt protokolliert; null hebt es auf", async () => {
-    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100), ueberschriebenCent: 9000 });
+  it("Festpreis von Hand wird mit altem und neuem Wert und Zeitpunkt protokolliert; null hebt ihn auf", async () => {
+    const pos = await setzen("wintergarten", 100);
+    await n.festpreisSetzen(db, angebotId, wintergarten, 9000);
     let [z] = await sql()`select endpreis_cent, ueberschrieben_cent, ueberschrieben_am, ergebnis from innen.kalkulation`;
     expect(z).toMatchObject({ endpreis_cent: 10_000, ueberschrieben_cent: 9000 });
     expect(z?.ueberschrieben_am).toBeInstanceOf(Date);
     expect(z?.ergebnis.endpreisCent).toBe(10_000);
-    // Neu rechnen ohne ueberschriebenCent: Überschreiben bleibt, ist aber veraltet; alter Rechenwert bleibt im Protokoll
-    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(200) });
+    // Neu rechnen: der Festpreis von Hand bleibt, ist aber veraltet; der alte Rechenwert bleibt im Protokoll
+    await p.positionAendern(db, pos, { mengeZehntel: 200 });
     [z] = await sql()`select endpreis_cent, ueberschrieben_cent, ueberschrieben_von_cent from innen.kalkulation`;
     expect(z).toMatchObject({ endpreis_cent: 20_000, ueberschrieben_cent: 9000, ueberschrieben_von_cent: 10_000 });
     expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ wirksamCent: 9000, endpreisCent: 20_000, ueberschriebenVeraltet: true });
-    // Erneut überschreiben mit anderem Wert: neuer Rechenwert wird festgehalten
-    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(200), ueberschriebenCent: 15_000 });
+    // Erneut setzen mit anderem Wert: der neue Rechenwert wird festgehalten
+    await n.festpreisSetzen(db, angebotId, wintergarten, 15_000);
     expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ ueberschriebenVeraltet: false });
     [z] = await sql()`select ueberschrieben_von_cent from innen.kalkulation`;
     expect(z).toMatchObject({ ueberschrieben_von_cent: 20_000 });
-    const aufgehoben = await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(200), ueberschriebenCent: null });
-    expect(aufgehoben).toMatchObject({ ueberschriebenCent: null, ueberschriebenAm: null, wirksamCent: 20_000 });
+    await n.festpreisSetzen(db, angebotId, wintergarten, null);
+    expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ ueberschriebenCent: null, ueberschriebenAm: null, wirksamCent: 20_000 });
     [z] = await sql()`select ueberschrieben_von_cent from innen.kalkulation`;
     expect(z).toMatchObject({ ueberschrieben_von_cent: null });
   });
-
-  it("Zod: negative, gebrochene und zu große Mengen sowie Preise werden mit deutscher Meldung abgelehnt", async () => {
-    const speichern = (e: unknown, u?: number) => k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: e, ueberschriebenCent: u } as never);
-    await expect(speichern({ mengen: { menge: -1 }, zuschlaege: [] })).rejects.toThrow("Die Menge darf nicht negativ sein");
-    await expect(speichern({ mengen: { menge: 1.5 }, zuschlaege: [] })).rejects.toThrow("ganze Zahl");
-    await expect(speichern({ mengen: { menge: 99_991 }, zuschlaege: [] })).rejects.toThrow("zu groß");
-    await expect(speichern({ mengen: { menge: 10 }, zuschlaege: [{ id: crypto.randomUUID(), mengeZehntel: -5 }] })).rejects.toThrow("nicht negativ");
-    await expect(speichern({ mengen: { menge: 10 }, zuschlaege: [{ id: crypto.randomUUID(), mengeZehntel: 0.5 }] })).rejects.toThrow("ganze Zahl");
-    await expect(speichern({ mengen: { menge: 10 }, zuschlaege: [] }, 10_000_001)).rejects.toThrow("zu hoch");
-    await expect(speichern({ mengen: { menge: 10 }, zuschlaege: [] }, -1)).rejects.toThrow("nicht negativ");
-    expect(await sql()`select 1 from innen.kalkulation`).toHaveLength(0);
-  });
-
-  it("Endpreis über 10 000 000 Cent: EingabeFehler, nichts gespeichert (kein int4-Überlauf)", async () => {
-    await sql()`update innen.leistung set grundpreis_cent = 100000 where id = ${wintergarten}`;
-    await expect(k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(99_990) })).rejects.toThrow(
-      "Der Preis ist zu hoch (höchstens 100.000 € je Leistung)",
-    );
-    expect(await sql()`select 1 from innen.kalkulation`).toHaveLength(0);
-  });
-
   it("angebotEntwurfHolen: abgesagte Anfrage bekommt keinen neuen Entwurf, ein vorhandenes Angebot bleibt erreichbar", async () => {
     const ABGESAGT = "33333333-3333-4333-8333-3333333333ab";
     await sql()`insert into kunde.anfrage (id, kanal, name, ort, leistungen, status) values (${ABGESAGT}, 'telefon', 'Max', 'Miesbach', ${["solar"]}, 'abgesagt')`;
@@ -112,15 +91,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
   });
 
   it("Review Focus 3: Regeln nach dem Speichern ändern, Endpreis bleibt, regelnGeaendert = true", async () => {
-    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100) });
+    await setzen("wintergarten", 100);
     expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ regelnGeaendert: false, endpreisCent: 10_000 });
     await sql()`update innen.leistung set grundpreis_cent = 2000 where id = ${wintergarten}`;
     const stand = (await s.angebotStand(db, ANFRAGE))?.kalkulationen[0];
     expect(stand).toMatchObject({ regelnGeaendert: true, endpreisCent: 10_000, wirksamCent: 10_000 });
     // Neu rechnen übernimmt die neuen Regeln
-    const neu = await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100) });
-    expect(neu.endpreisCent).toBe(20_000);
-    expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]?.regelnGeaendert).toBe(false);
+    await n.angebotNeuRechnen(db, angebotId);
+    expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ regelnGeaendert: false, endpreisCent: 20_000 });
   });
 
   it("regelnGeaendert hängt nicht an der Reihenfolge der Schlüssel", async () => {
@@ -129,14 +107,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     expect(regelnGleich({ a: 1 }, { a: 2 })).toBe(false);
   });
 
-  it("festgeschrieben: Speichern, Entfernen, Zeilen und km werden abgelehnt", async () => {
-    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100) });
+  it("festgeschrieben: Zeilen und km werden abgelehnt", async () => {
+    await setzen("wintergarten", 100);
     const { id } = await k.zeileSpeichern(db, angebotId, zeile());
     await sql()`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
     const meldung = "festgeschrieben";
-    await expect(k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(5) })).rejects.toThrow(meldung);
-    await expect(k.kalkulationSpeichern(db, angebotId, solar, { eingabe: eingabe(5) })).rejects.toThrow(meldung);
-    await expect(k.kalkulationEntfernen(db, angebotId, wintergarten)).rejects.toThrow(meldung);
     await expect(k.zeileSpeichern(db, angebotId, zeile())).rejects.toThrow(meldung);
     await expect(k.zeileLoeschen(db, id)).rejects.toThrow(meldung);
     await expect(k.angebotKmSetzen(db, angebotId, 30)).rejects.toThrow(meldung);
@@ -155,8 +130,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
   });
 
   it("Summe = Kalkulationen (überschrieben, falls gesetzt) + Zusatzzeilen + Anfahrt; optionale zählen nicht", async () => {
-    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100), ueberschriebenCent: 9000 });
-    await k.kalkulationSpeichern(db, angebotId, solar, { eingabe: eingabe(50) });
+    await setzen("wintergarten", 100);
+    await n.festpreisSetzen(db, angebotId, wintergarten, 9000);
+    const solarPosition = await setzen("solar", 50);
     await k.zeileSpeichern(db, angebotId, zeile());
     await k.zeileSpeichern(db, angebotId, zeile({ art: "optional", bezeichnung: "Wunsch", preisCent: 99_999, mengeZehntel: 10 }));
     await k.zeileSpeichern(db, angebotId, zeile({ bezeichnung: "Buch", mengeZehntel: 10, preisCent: 1070, steuersatz: 700, arbeitskosten: false }));
@@ -175,7 +151,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
     ]);
     await k.angebotKmSetzen(db, angebotId, null);
     expect((await s.angebotStand(db, ANFRAGE))?.anfahrt).toBeNull();
-    await k.kalkulationEntfernen(db, angebotId, solar);
+    await p.positionEntfernen(db, solarPosition);
     expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen).toHaveLength(1);
   });
 
@@ -196,7 +172,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Kalkulation speichern", () => {
   });
 
   it("festgeschrieben: regelnGeaendert und anfahrtGeaendert sind false, die Summe bleibt", async () => {
-    await k.kalkulationSpeichern(db, angebotId, wintergarten, { eingabe: eingabe(100) });
+    await setzen("wintergarten", 100);
     await k.angebotKmSetzen(db, angebotId, 25);
     await sql()`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
     await sql()`update innen.leistung set grundpreis_cent = 2000 where id = ${wintergarten}`;

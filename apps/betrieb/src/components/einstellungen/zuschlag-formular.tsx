@@ -8,7 +8,7 @@ import { ARTEN, GRUPPEN } from "./zuschlag-format.ts";
 export function ZuschlagFormular(props: { gruppe: string; zuschlag?: Zuschlag; onSubmit: (e: FormEvent<HTMLFormElement>) => void; onAbbrechen: () => void }) {
   const z = props.zuschlag;
   const [art, setArt] = useState<string>(z?.art ?? "prozent");
-  const gruppeName = GRUPPEN.find(([id]) => id === props.gruppe)?.[1] ?? props.gruppe;
+  const gruppeName = GRUPPEN.find(([id]) => id === props.gruppe)?.[1] ?? (props.gruppe === "hoehe" ? "Höhe" : props.gruppe);
   return (
     <form className="zuschlag-formular" onSubmit={props.onSubmit} aria-label={z ? `${z.name} ändern` : `Zuschlag zu ${gruppeName} hinzufügen`}>
       <input type="hidden" name="gruppe" value={props.gruppe} />

@@ -70,10 +70,15 @@ export async function anfahrtRegelLaden(db: Db): Promise<AnfahrtRegel> {
 
 /** Alle Leistungen mit ihren aktuellen Regeln und die Anfahrtsregel: damit rechnet der Rechner im Browser live (gespeichert rechnet der Server) */
 export async function rechnerRegelnLaden(db: Db): Promise<{ leistungen: RechnerLeistung[]; anfahrt: AnfahrtRegel }> {
+  const [leistungen, regel] = await Promise.all([leistungenLaden(db), anfahrtRegelLaden(db)]);
+  return { leistungen, anfahrt: regel };
+}
+
+/** Alle Leistungen (auch abgeschaltete) mit ihren aktuellen Regeln, in der Reihenfolge der Einstellungen */
+export async function leistungenLaden(db: Db): Promise<RechnerLeistung[]> {
   const zeilen = await db
     .select({ id: leistung.id, schluessel: leistung.schluessel, name: leistung.name, aktiv: leistung.aktiv })
     .from(leistung)
     .orderBy(asc(leistung.reihenfolge), asc(leistung.name));
-  const [leistungen, regel] = await Promise.all([Promise.all(zeilen.map(async (l) => ({ ...l, regeln: await regelnLaden(db, l.id) }))), anfahrtRegelLaden(db)]);
-  return { leistungen, anfahrt: regel };
+  return Promise.all(zeilen.map(async (l) => ({ ...l, regeln: await regelnLaden(db, l.id) })));
 }

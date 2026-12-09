@@ -6,7 +6,7 @@ import type { Zuschlag } from "../../server/einstellungen/leistungen.ts";
 import { zuschlagLoeschenFn, zuschlagSpeichernFn, zuschlagVerschiebenFn } from "../../server/functions/einstellungen.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Meldung } from "./felder.tsx";
-import { GRUPPEN } from "./zuschlag-format.ts";
+import { gruppenZeigen } from "./zuschlag-format.ts";
 import { Gruppe, ZuschlagZeile } from "./zuschlag-zeilen.tsx";
 import { ZuschlagFormular } from "./zuschlag-formular.tsx";
 
@@ -40,7 +40,7 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[]; 
     const art = String(daten.get("art")) as "prozent" | "cent_je_einheit" | "cent_fest";
     const wert = art === "prozent" ? prozentZuBasispunkte(String(daten.get("wert") ?? "")) : euroZuCent(String(daten.get("wert") ?? ""));
     if (wert === null) return setFehler(art === "prozent" ? "Bitte einen Prozentwert wie 20 oder 12,5 eingeben" : "Bitte einen Betrag wie 4,50 eingeben");
-    const gruppe = String(daten.get("gruppe")) as (typeof GRUPPEN)[number][0];
+    const gruppe = String(daten.get("gruppe")) as "hoehe" | "verschmutzung" | "erschwernis" | "erstreinigung";
     const ok = await ausfuehren(
       () => zuschlagSpeichernFn({ data: { schluessel: props.schluessel, eingabe: { id, gruppe, name: String(daten.get("name") ?? ""), art, wert } } }),
       "Zuschlag gespeichert.",
@@ -53,7 +53,7 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[]; 
       <h2 id="zuschlaege-titel">Zuschläge</h2>
       {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
       {status ? <Meldung art="ok">{status}</Meldung> : null}
-      {GRUPPEN.map(([gruppe, titel]) => {
+      {gruppenZeigen(props.zuschlaege).map(({ id: gruppe, titel, veraltet }) => {
         const liste = props.zuschlaege.filter((z) => z.gruppe === gruppe);
         const formular =
           bearbeite?.art === "neu" && bearbeite.gruppe === gruppe ? (
@@ -84,6 +84,7 @@ export function Zuschlaege(props: { schluessel: string; zuschlaege: Zuschlag[]; 
             titel={titel}
             zeilen={zeilen}
             leer={liste.length === 0}
+            veraltet={veraltet}
             formular={formular}
             onNeu={() => setBearbeite({ art: "neu", gruppe })}
           />
