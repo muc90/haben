@@ -79,7 +79,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Orte und Fahrten", () => {
       const [z] = await db.select().from(schema.ort);
       expect(z).toMatchObject({ genauigkeit: "adresse", quelle: "ors" });
       const url = new URL(aufrufe[0]?.url ?? "");
-      expect(url.pathname).toBe("/geocode/search");
+      expect(url.pathname).toBe("/pelias/v1/search");
       expect(url.searchParams.get("boundary.country")).toBe("DE");
       expect(url.searchParams.get("size")).toBe("1");
       expect(url.searchParams.get("text")).toBe("Bahnhofstr. 1, 83734 Hausham");
@@ -167,7 +167,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Orte und Fahrten", () => {
       expect(await fahrtHolen(db, von, nach, opt(f))).toEqual({ meter: 12345, sekunden: 901, geschaetzt: false });
       expect(aufrufe).toHaveLength(1);
       expect(aufrufe[0]?.init?.method).toBe("POST");
-      expect(new URL(aufrufe[0]?.url ?? "").pathname).toBe("/v2/directions/driving-car");
+      expect(new URL(aufrufe[0]?.url ?? "").pathname).toBe("/openrouteservice/v2/directions/driving-car");
       expect((aufrufe[0]?.init?.headers as Record<string, string> | undefined)?.Authorization).toBe(KEY);
       expect(JSON.parse(String(aufrufe[0]?.init?.body))).toEqual({
         coordinates: [
@@ -265,7 +265,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Orte und Fahrten", () => {
     it("km Startort → Objekt, gerundet", async () => {
       const id = await angebotMitObjekt();
       await db.update(schema.anfahrt).set({ startort: "Hausham" });
-      const { fetch: f } = fake(({ url }) => (url.includes("/geocode/") ? treffer(11.8, 47.7) : route(12_400, 1000)));
+      const { fetch: f } = fake(({ url }) => (url.includes("/pelias/") ? treffer(11.8, 47.7) : route(12_400, 1000)));
       expect(await kmVorschlag(db, id, opt(f))).toBe(12);
     });
 

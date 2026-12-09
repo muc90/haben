@@ -13,7 +13,7 @@ export type OrsOptionen = {
 export type Koordinate = { lat: number; lon: number; genauigkeit: "adresse" | "ort" };
 export type Strecke = { meter: number; sekunden: number };
 
-const BASIS = "https://api.openrouteservice.org";
+const BASIS = "https://api.heigit.org";
 export const ORS_ZEITLIMIT_MS = 8000;
 
 /** Entfernt den Schlüssel aus jedem Text, der in eine Meldung oder ins Log gehen könnte */
@@ -42,7 +42,7 @@ const zahl = (x: unknown): x is number => typeof x === "number" && Number.isFini
 export async function orsGeokodieren(o: OrsOptionen, text: string): Promise<Koordinate | null | undefined> {
   if (!o.apiKey || !text.trim()) return null;
   try {
-    const url = `${BASIS}/geocode/search?${new URLSearchParams({ api_key: o.apiKey, text, "boundary.country": "DE", size: "1" })}`;
+    const url = `${BASIS}/pelias/v1/search?${new URLSearchParams({ api_key: o.apiKey, text, "boundary.country": "DE", size: "1" })}`;
     const json = (await aufrufen(o, url, { headers: { Accept: "application/json" } })) as {
       features?: { geometry?: { coordinates?: unknown[] }; properties?: { layer?: string } }[];
     };
@@ -60,7 +60,7 @@ export async function orsGeokodieren(o: OrsOptionen, text: string): Promise<Koor
 export async function orsFahren(o: OrsOptionen, von: { lat: number; lon: number }, nach: { lat: number; lon: number }): Promise<Strecke | null> {
   if (!o.apiKey) return null;
   try {
-    const json = (await aufrufen(o, `${BASIS}/v2/directions/driving-car`, {
+    const json = (await aufrufen(o, `${BASIS}/openrouteservice/v2/directions/driving-car`, {
       method: "POST",
       headers: { Authorization: o.apiKey, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
