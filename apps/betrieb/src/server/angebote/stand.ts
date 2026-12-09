@@ -1,12 +1,18 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { STEUERSATZ_KALKULATION, summeRechnen } from "../../lib/angebot-summe.ts";
-import { type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
+import { type Eingabe, type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
+import { bausteine } from "../../lib/rechner/bausteine.ts";
+import type { Hoehen, LeistungErgebnis } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, angebotZeile, kalkulation, leistung, objekt } from "../db/schema.ts";
+import { favoritenLaden, hoehenLaden } from "../einstellungen/hoehen.ts";
 import { pruefe } from "../einstellungen/schema.ts";
+import { bereinigung } from "./bereinigen.ts";
 import { uuid } from "./eingabe.ts";
 import { wirksam } from "./kalkulation.ts";
-import { type AnfahrtRegel, anfahrtRegelLaden, regelnGleich, regelnLaden } from "./regeln.ts";
+import { rechnerDatenLaden } from "./neuberechnung.ts";
+import { type AnfahrtRegel, anfahrtRegelLaden, leistungenLaden, regelnGleich } from "./regeln.ts";
+import type { Tx } from "./sperre.ts";
 
 /** Stand des Angebots zur Anfrage: der Entwurf, sonst das jüngste; null ohne Angebot */
 export async function angebotStand(db: Db, anfrageId: string) {
@@ -28,8 +34,25 @@ export async function angebotStandVon(db: Db, angebotId: string) {
   return kopf ? standAus(db, kopf) : null;
 }
 
+/** Ergebnis im Format des Phase-4-Rechners (für die alte Oberfläche und die Haben-Zeilen); neue Kalkulationen speichern `LeistungErgebnis` */
+function alsErgebnis(e: Ergebnis | LeistungErgebnis): Ergebnis {
+  if (!("positionen" in e)) return e;
+  const grundCent = e.positionen.reduce((s, p) => s + p.grundCent, 0);
+  return {
+    schritte: e.positionen.flatMap((p) => p.schritte),
+    grundCent,
+    zuschlaegeCent: e.summeCent - grundCent,
+    vorMindestCent: e.summeCent,
+    endpreisCent: e.endpreisCent,
+    mindestGegriffen: e.mindestGegriffen,
+    minuten: e.minuten,
+    umfangText: e.umfangText,
+    fehler: e.fehler,
+  };
+}
+
 async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
-  const [[kunde], [obj], kalks, zeilen] = await Promise.all([
+  const [[kunde], [obj], kalks, zeilen, daten, leistungen, hoehen, favoriten] = await Promise.all([
     db.select().from(anfrage).where(eq(anfrage.id, kopf.anfrageId)),
     kopf.objektId ? db.select().from(objekt).where(eq(objekt.id, kopf.objektId)) : Promise.resolve([]),
     db
@@ -39,18 +62,29 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       .where(eq(kalkulation.angebotId, kopf.id))
       .orderBy(asc(leistung.reihenfolge)),
     db.select().from(angebotZeile).where(eq(angebotZeile.angebotId, kopf.id)).orderBy(asc(angebotZeile.reihenfolge), asc(angebotZeile.id)),
+    rechnerDatenLaden(db as unknown as Tx, kopf.id),
+    leistungenLaden(db),
+    hoehenLaden(db),
+    favoritenLaden(db),
   ]);
   const istEntwurf = kopf.status === "entwurf";
-  const kalkulationen = await Promise.all(
-    kalks.map(async ({ k, schluessel, name }) => ({
+  const kalkulationen = kalks.map(({ k, schluessel, name }) => {
+    const neu = k.eingabe === null;
+    const gespeichert = k.ergebnis as Ergebnis | LeistungErgebnis;
+    const aktuell = leistungen.find((l) => l.id === k.leistungId)?.regeln;
+    return {
       id: k.id,
       leistungId: k.leistungId,
       leistungSchluessel: schluessel,
       leistungName: name,
-      eingabe: k.eingabe as { mengen: Record<string, number>; zuschlaege: { id: string; mengeZehntel?: number; typ?: string }[] },
-      ergebnis: k.ergebnis as Ergebnis,
-      /** Schnappschuss der Regeln beim letzten Speichern (Namen gelöschter Zuschläge) */
-      regeln: k.regeln as Regeln,
+      /** Nur Kalkulationen im alten Format (Phase 4); neue rechnen aus Bereichen und Positionen */
+      eingabe: k.eingabe as Eingabe | null,
+      ergebnis: alsErgebnis(gespeichert),
+      /** Ergebnis je Position (leer im alten Format) */
+      positionen: "positionen" in gespeichert ? gespeichert.positionen : [],
+      umfangText: gespeichert.umfangText,
+      /** Schnappschuss der Regeln (neu mit `hoehen`) beim letzten Rechnen */
+      regeln: k.regeln as Regeln & { hoehen?: Hoehen },
       endpreisCent: k.endpreisCent,
       ueberschriebenCent: k.ueberschriebenCent,
       ueberschriebenAm: k.ueberschriebenAm,
@@ -59,10 +93,10 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       ueberschriebenVeraltet: k.ueberschriebenCent !== null && k.endpreisCent !== k.ueberschriebenVonCent,
       wirksamCent: wirksam(k),
       steuersatz: STEUERSATZ_KALKULATION,
-      /** Preise haben sich seit der Berechnung geändert: „Neu rechnen?“ */
-      regelnGeaendert: istEntwurf && !regelnGleich(k.regeln as Regeln, await regelnLaden(db, k.leistungId)),
-    })),
-  );
+      /** Preise oder Höhen haben sich seit der Berechnung geändert: „Neu rechnen?“ */
+      regelnGeaendert: istEntwurf && aktuell !== undefined && !regelnGleich(k.regeln, neu ? { ...aktuell, hoehen } : aktuell),
+    };
+  });
   // Die Anfahrt rechnet nur mit dem Schnappschuss am Angebot; Änderungen der Einstellungen wirken erst, wenn km neu gesetzt wird
   const gespeichert = kopf.anfahrtRegel as AnfahrtRegel | null;
   const anf = kopf.km === null || !gespeichert ? null : { km: kopf.km, ...anfahrtBetrag(gespeichert, kopf.km), steuersatz: STEUERSATZ_KALKULATION };
@@ -82,6 +116,14 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     summeBruttoCent: gesamtCent,
     ust,
     minutenGesamt: kalkulationen.reduce((s, k) => s + k.ergebnis.minuten, 0),
+    bereiche: daten.bereiche,
+    positionen: daten.positionen,
+    /** Gelöschte Zuschläge und Arten im Entwurf; die nächste Speicherung entfernt sie */
+    hinweise: istEntwurf ? bereinigung(daten, leistungen).hinweise : [],
+    /** Aktuelle Höhen je Ebene (Live-Rechnung im Browser) */
+    hoehen,
+    favoriten,
+    bausteine: bausteine(leistungen, favoriten),
   };
 }
 

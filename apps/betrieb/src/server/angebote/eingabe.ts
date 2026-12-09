@@ -49,3 +49,53 @@ export const kmEingabe = z
   .nullable();
 
 export const uuid = (meldung = "Die ID ist ungültig") => ID(meldung);
+
+export const mengeEingabe = menge;
+export const preisEingabe = preis;
+
+// Rechner nach Bereichen und Positionen
+
+export const zuschlagRefEingabe = z.object({
+  gruppe: z.enum(["verschmutzung", "erschwernis", "erstreinigung"], { error: "Die Gruppe des Zuschlags ist ungültig" }),
+  name: z.string({ error: "Der Name des Zuschlags fehlt" }).trim().min(1, "Der Name des Zuschlags fehlt").max(120, "Der Name des Zuschlags ist zu lang"),
+});
+
+const ebene = z.enum(["ug", "eg", "og1", "og2", "og3", "dg"], { error: "Die Ebene ist ungültig" });
+const bereichName = z.string({ error: "Der Name darf nicht leer sein" }).trim().min(1, "Der Name darf nicht leer sein").max(120, "Der Name ist zu lang");
+const art = z.string({ error: "Die Art ist ungültig" }).trim().min(1, "Die Art ist ungültig").max(60, "Die Art ist ungültig");
+
+/** Andere Bereiche als Geschosse haben keine Ebene (wird verworfen) */
+export const bereichNeuEingabe = z
+  .object({
+    art: z.enum(["geschoss", "dach", "aussen", "wintergarten"], { error: "Die Art des Bereichs ist ungültig" }),
+    name: bereichName,
+    ebene: ebene.nullable(),
+  })
+  .refine((d) => d.art !== "geschoss" || d.ebene !== null, "Ein Geschoss braucht eine Ebene")
+  .transform((d) => ({ ...d, ebene: d.art === "geschoss" ? d.ebene : null }));
+
+export const bereichAenderungEingabe = z.object({ name: bereichName.optional(), ebene: ebene.optional() });
+
+export const richtungEingabe = z.union([z.literal(-1), z.literal(1)], { error: "Die Richtung ist ungültig" });
+
+export const bausteinEingabe = z.object({
+  leistung: z.enum(["fenster", "wintergarten", "solar", "stein", "dachrinne"], { error: "Die Leistung gibt es nicht" }),
+  art,
+});
+
+export const positionAenderungEingabe = z.object({
+  mengeZehntel: menge.optional(),
+  art: art.optional(),
+  /** null = Listenpreis */
+  handPreisCent: preis.nullable().optional(),
+  hoeheHand: z.boolean({ error: "Höhe von Hand muss ja oder nein sein" }).optional(),
+});
+
+/** Mit Menge (kleiner als die Menge der Position) wird nur dieser Teil verschoben */
+export const positionZielEingabe = z.object({
+  bereichId: ID("Die Bereichs-ID ist ungültig"),
+  vorPositionId: ID("Die Positions-ID ist ungültig").nullable().optional(),
+  mengeZehntel: menge.min(1, "Verschiebe mindestens 0,1").optional(),
+});
+
+export const ausGruppeEingabe = z.enum(["hoehe", "verschmutzung", "erschwernis", "erstreinigung"], { error: "Die Gruppe des Zuschlags ist ungültig" });

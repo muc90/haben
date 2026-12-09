@@ -5,6 +5,28 @@ import { angebotEntwurfHolen, angebotKmSetzen, kalkulationEntfernen, kalkulation
 import { entwurfInHaben, gueltigBisSetzen, habenSeite } from "../angebote/entwurf.ts";
 import { festschreiben, neuesAngebotDaraus } from "../angebote/festschreiben.ts";
 import { kundeAnlegen, kundeLoesen, kundeSeite, kundeSuchen, kundeWaehlen, objektAnlegen, objektWaehlen } from "../angebote/kunde.ts";
+import { bereichAendern, bereichAnlegen, bereichEntfernen, bereichKopieren, bereichVerschieben, bereichZuschlag } from "../angebote/bereiche.ts";
+import {
+  ausGruppeEingabe,
+  bausteinEingabe,
+  bereichAenderungEingabe,
+  bereichNeuEingabe,
+  positionAenderungEingabe,
+  positionZielEingabe,
+  preisEingabe,
+  richtungEingabe,
+  zuschlagRefEingabe,
+} from "../angebote/eingabe.ts";
+import { angebotNeuRechnen, festpreisSetzen } from "../angebote/neuberechnung.ts";
+import {
+  bausteinEinfuegen,
+  positionAendern,
+  positionAus,
+  positionEntfernen,
+  positionKopieren,
+  positionVerschieben,
+  positionZuschlag,
+} from "../angebote/positionen.ts";
 import { rechnerRegelnLaden } from "../angebote/regeln.ts";
 import { angebotStand } from "../angebote/stand.ts";
 import { db } from "../db/index.ts";
@@ -32,6 +54,86 @@ export const angebotStandFn = createServerFn({ method: "GET" })
   .validator(id)
   .handler(async ({ data }) => angebotStand(db, data));
 
+// Rechner nach Bereichen und Positionen: der Browser schickt nur Eingaben, der Server rechnet und speichert unter der Sperre des Entwurfs
+
+export const bereichAnlegenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ angebotId: id, bereich: bereichNeuEingabe }))
+  .handler(async ({ data }) => bereichAnlegen(db, data.angebotId, data.bereich));
+
+export const bereichAendernFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ bereichId: id, aenderung: bereichAenderungEingabe }))
+  .handler(async ({ data }) => bereichAendern(db, data.bereichId, data.aenderung));
+
+export const bereichVerschiebenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ bereichId: id, richtung: richtungEingabe }))
+  .handler(async ({ data }) => bereichVerschieben(db, data.bereichId, data.richtung));
+
+export const bereichKopierenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => bereichKopieren(db, data));
+
+export const bereichEntfernenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => bereichEntfernen(db, data));
+
+export const bereichZuschlagFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ bereichId: id, ref: zuschlagRefEingabe, an: z.boolean() }))
+  .handler(async ({ data }) => bereichZuschlag(db, data.bereichId, data.ref, data.an));
+
+export const bausteinEinfuegenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ angebotId: id, bereichId: id, baustein: bausteinEingabe }))
+  .handler(async ({ data }) => bausteinEinfuegen(db, data.angebotId, data.bereichId, data.baustein));
+
+export const positionAendernFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ positionId: id, aenderung: positionAenderungEingabe }))
+  .handler(async ({ data }) => positionAendern(db, data.positionId, data.aenderung));
+
+export const positionVerschiebenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ positionId: id, ziel: positionZielEingabe }))
+  .handler(async ({ data }) => positionVerschieben(db, data.positionId, data.ziel));
+
+export const positionKopierenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => positionKopieren(db, data));
+
+export const positionEntfernenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => positionEntfernen(db, data));
+
+export const positionZuschlagFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ positionId: id, ref: zuschlagRefEingabe, an: z.boolean() }))
+  .handler(async ({ data }) => positionZuschlag(db, data.positionId, data.ref, data.an));
+
+export const positionAusFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ positionId: id, gruppe: ausGruppeEingabe, aus: z.boolean() }))
+  .handler(async ({ data }) => positionAus(db, data.positionId, data.gruppe, data.aus));
+
+/** Festpreis einer Leistung von Hand; null = Rechenergebnis übernehmen */
+export const festpreisSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ angebotId: id, leistungId: id, cent: preisEingabe.nullable() }))
+  .handler(async ({ data }) => festpreisSetzen(db, data.angebotId, data.leistungId, data.cent));
+
+/** „Neu rechnen?“ nach geänderten Preisen oder Höhen */
+export const angebotNeuRechnenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => angebotNeuRechnen(db, data));
+
+/** Alter Weg (Phase 4, Eingabe je Leistung) für die bisherige Oberfläche; entfällt mit ihr */
 export const kalkulationSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator((d: { angebotId: string; leistungId: string } & KalkulationSpeichernEingabe) => ({

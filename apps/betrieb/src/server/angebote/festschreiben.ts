@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { angebot, angebotZeile, kalkulation } from "../db/schema.ts";
+import { angebot, angebotBereich, angebotPosition, angebotZeile, kalkulation } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type HabenAngebot, habenClient } from "../haben/client.ts";
 import { uuid } from "./eingabe.ts";
@@ -111,7 +111,7 @@ export async function angebotPdf(db: Db, angebotId: string): Promise<{ nummer: s
 }
 
 /**
- * Neuer Entwurf aus einem festgeschriebenen Angebot: Kalkulationen (mit Eingabe, Regeln und Überschreiben), Zeilen, Kilometer,
+ * Neuer Entwurf aus einem festgeschriebenen Angebot: Kalkulationen (mit Eingabe, Regeln und Überschreiben), Bereiche mit Positionen, Zeilen, Kilometer,
  * Anfahrtsregel, Kunde und Einsatzort werden kopiert. Das alte Angebot wird `ersetzt` und zeigt auf das neue. In Haben ändert sich
  * nichts. Die alte Zeile ist gesperrt; ein zweiter Klick wartet und findet dann `ersetzt`.
  */
@@ -128,6 +128,7 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
     if (!neu) throw new Error("Das neue Angebot wurde nicht angelegt");
     const kalks = await tx.select().from(kalkulation).where(eq(kalkulation.angebotId, angebotId));
     if (kalks.length > 0) await tx.insert(kalkulation).values(kalks.map(({ id: _id, ...k }) => ({ ...k, angebotId: neu.id })));
+    await bereicheKopieren(tx, angebotId, neu.id);
     const zeilen = await tx
       .select()
       .from(angebotZeile)
@@ -137,4 +138,18 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
     await tx.update(angebot).set({ status: "ersetzt", ersetztDurch: neu.id }).where(eq(angebot.id, angebotId));
     return { angebotId: neu.id };
   });
+}
+
+/** Bereiche mit ihren Positionen in ein anderes Angebot kopieren (neue IDs) */
+async function bereicheKopieren(tx: Tx, vonId: string, nachId: string): Promise<void> {
+  const bereiche = await tx.select().from(angebotBereich).where(eq(angebotBereich.angebotId, vonId));
+  for (const { id, ...b } of bereiche) {
+    const [neu] = await tx
+      .insert(angebotBereich)
+      .values({ ...b, angebotId: nachId })
+      .returning({ id: angebotBereich.id });
+    if (!neu) throw new Error("Der Bereich wurde nicht kopiert");
+    const positionen = await tx.select().from(angebotPosition).where(eq(angebotPosition.bereichId, id));
+    if (positionen.length > 0) await tx.insert(angebotPosition).values(positionen.map(({ id: _id, ...p }) => ({ ...p, bereichId: neu.id })));
+  }
 }

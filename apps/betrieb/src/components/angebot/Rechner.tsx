@@ -33,7 +33,9 @@ function startPosten(stand: AngebotStand, leistungen: RechnerLeistung[], nurLese
     const { ergebnis, endpreisCent, ueberschriebenCent, ueberschriebenVonCent, ueberschriebenVeraltet, wirksamCent, regelnGeaendert } = k;
     const server = { ergebnis, endpreisCent, ueberschriebenCent, ueberschriebenVonCent, ueberschriebenVeraltet, wirksamCent, regelnGeaendert };
     // Gelöschte Zuschläge gleich herausnehmen; useRechner speichert die bereinigte Eingabe nach dem Öffnen
-    const { eingabe, hinweise } = nurLesen ? { eingabe: k.eingabe, hinweise: [] } : zuschlaegeBereinigen(k.eingabe, leistung.regeln, k.regeln);
+    // Neue Kalkulationen (nach Bereichen) haben keine Eingabe mehr; die alte Oberfläche zeigt sie ohne Mengen (bis Task 6)
+    const alt = k.eingabe ?? { mengen: {}, zuschlaege: [] };
+    const { eingabe, hinweise } = nurLesen ? { eingabe: alt, hinweise: [] } : zuschlaegeBereinigen(alt, leistung.regeln, k.regeln);
     return [{ leistung, eingabe, server, geaendert: hinweise.length > 0, ...(hinweise.length > 0 ? { hinweise } : {}) }];
   });
 }

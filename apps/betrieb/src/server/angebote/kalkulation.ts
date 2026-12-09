@@ -6,18 +6,13 @@ import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { kalkulationSpeichernEingabe, kmEingabe, uuid, zeileEingabe } from "./eingabe.ts";
 import type { KalkulationSpeichernEingabe, ZeileEingabe } from "./eingabe.ts";
 import { anfahrtRegelLaden, regelnLaden } from "./regeln.ts";
+import { entwurfSperren } from "./sperre.ts";
+import { alteEntwurfUebernehmen, vorbelegungAnlegen } from "./uebernahme.ts";
 
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
-/** Das Angebot, nur wenn es noch Entwurf ist; sperrt die Zeile bis zum Ende der Transaktion */
-export async function entwurfSperren(tx: Tx, angebotId: string): Promise<void> {
-  const [a] = await tx.select({ status: angebot.status }).from(angebot).where(eq(angebot.id, angebotId)).for("update");
-  if (!a) throw new EingabeFehler("Das Angebot gibt es nicht");
-  if (a.status !== "entwurf") throw new EingabeFehler("Das Angebot ist festgeschrieben und lässt sich nicht mehr ändern");
-}
+export { entwurfSperren, type Tx } from "./sperre.ts";
 
 /** Der Entwurf zur Anfrage; legt ihn an, falls die Anfrage noch kein Angebot hat. Gibt es nur ein festgeschriebenes oder ersetztes, kommt dessen ID zurück (einen neuen Entwurf gibt es nur über „Neues Angebot daraus“). Eine abgesagte Anfrage ohne Angebot bekommt keinen Entwurf. Zwei gleichzeitige Aufrufe finden denselben Entwurf (der Teilindex lässt nur einen zu). */
-export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ angebotId: string }> {
+export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ angebotId: string; hinweise: string[] }> {
   const id = pruefe(uuid("Die Anfrage-ID ist ungültig"), anfrageId);
   const [da] = await db.select({ id: anfrage.id, status: anfrage.status }).from(anfrage).where(eq(anfrage.id, id));
   if (!da) throw new EingabeFehler("Diese Anfrage gibt es nicht.");
@@ -27,13 +22,19 @@ export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ 
     .where(eq(angebot.anfrageId, id))
     .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
     .limit(1);
-  if (vorhanden) return { angebotId: vorhanden.id };
+  // Ein Entwurf im alten Format (Phase 4) wird beim Öffnen einmal in Bereiche und Positionen übernommen
+  if (vorhanden) return { angebotId: vorhanden.id, hinweise: vorhanden.status === "entwurf" ? await alteEntwurfUebernehmen(db, vorhanden.id) : [] };
   // Abgesagt: kein neuer Entwurf (ein vorhandenes Angebot bleibt erreichbar)
   if (da.status === "abgesagt") throw new EingabeFehler("Die Anfrage ist abgesagt. Öffne sie wieder, um ein Angebot zu kalkulieren.");
-  await db
-    .insert(angebot)
-    .values({ anfrageId: id })
-    .onConflictDoNothing({ target: angebot.anfrageId, where: sql`${angebot.status} = 'entwurf'` });
+  await db.transaction(async (tx) => {
+    const [neu] = await tx
+      .insert(angebot)
+      .values({ anfrageId: id })
+      .onConflictDoNothing({ target: angebot.anfrageId, where: sql`${angebot.status} = 'entwurf'` })
+      .returning({ id: angebot.id });
+    // Nur wer angelegt hat, belegt vor (in derselben Transaktion; der andere wartet am Teilindex)
+    if (neu) await vorbelegungAnlegen(tx, neu.id, id);
+  });
   // Bei gleichzeitigem Aufruf hat der andere angelegt: das jüngste Angebot, Entwurf zuerst
   const [entwurf] = await db
     .select({ id: angebot.id })
@@ -42,7 +43,7 @@ export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ 
     .orderBy(desc(eq(angebot.status, "entwurf")), desc(angebot.erstelltAm))
     .limit(1);
   if (!entwurf) throw new Error("Der Entwurf wurde nicht angelegt");
-  return { angebotId: entwurf.id };
+  return { angebotId: entwurf.id, hinweise: [] };
 }
 
 export type KalkulationStand = {

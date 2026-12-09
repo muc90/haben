@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Regeln } from "./kalkulation.ts";
-import { type RechnerLeistung, vorbelegung } from "./vorbelegung.ts";
+import { type RechnerLeistung, vorbelegung, vorbelegungBereiche } from "./vorbelegung.ts";
 
 const leistung = (
   schluessel: Regeln["leistung"]["schluessel"],
@@ -89,6 +89,43 @@ describe("vorbelegung", () => {
     expect(vorbelegung({ leistungen: ["stein", "wintergarten"] }, angaben, regeln)).toEqual([
       { leistungId: "id-stein", eingabe: { mengen: {}, zuschlaege: [] } },
       { leistungId: "id-wintergarten", eingabe: { mengen: { menge: 123 }, zuschlaege: [] } },
+    ]);
+  });
+});
+
+describe("vorbelegungBereiche", () => {
+  it("alle Angaben als Positionen im Erdgeschoss; Dach, Außenflächen und Wintergarten nur, wenn angefragt", () => {
+    const angaben = [
+      { schluessel: "fenster.normal", menge: 9 },
+      { schluessel: "fenster.dach", menge: 2 },
+      { schluessel: "solar.module", menge: 18 },
+      { schluessel: "dachrinne.laenge", menge: 32 },
+      { schluessel: "stein.flaeche", menge: 0 },
+    ];
+    const anfrage = { leistungen: ["fenster", "solar", "dachrinne", "stein"] };
+    expect(vorbelegungBereiche(anfrage, angaben, ALLE)).toEqual([
+      {
+        art: "geschoss",
+        name: "Erdgeschoss",
+        ebene: "eg",
+        positionen: [
+          { leistungId: "id-fenster", art: "normal", mengeZehntel: 90 },
+          { leistungId: "id-solar", art: "menge", mengeZehntel: 180 },
+          { leistungId: "id-dachrinne", art: "menge", mengeZehntel: 320 },
+        ],
+      },
+      { art: "dach", name: "Dach", ebene: null, positionen: [] },
+      { art: "aussen", name: "Außenflächen", ebene: null, positionen: [] },
+    ]);
+  });
+
+  it("ohne Angaben nur das Erdgeschoss; Pauschale als Position mit Menge 1; Wintergarten als eigener Bereich", () => {
+    expect(vorbelegungBereiche({ leistungen: [] }, [], ALLE)).toEqual([{ art: "geschoss", name: "Erdgeschoss", ebene: "eg", positionen: [] }]);
+    const regeln = [leistung("stein", "pauschale"), leistung("wintergarten", "m2")];
+    expect(vorbelegungBereiche({ leistungen: ["stein", "wintergarten"] }, [], regeln)).toEqual([
+      { art: "geschoss", name: "Erdgeschoss", ebene: "eg", positionen: [{ leistungId: "id-stein", art: "menge", mengeZehntel: 10 }] },
+      { art: "aussen", name: "Außenflächen", ebene: null, positionen: [] },
+      { art: "wintergarten", name: "Wintergarten", ebene: null, positionen: [] },
     ]);
   });
 });
