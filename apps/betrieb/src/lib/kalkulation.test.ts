@@ -190,6 +190,20 @@ describe("rechnen: Fläche, Mindestpreis, Grenzen", () => {
   });
 });
 
+describe("ungültige Teilmengen", () => {
+  it.each([-50, 2.5, Number.NaN])("mengeZehntel %s wird abgelehnt, Zuschlag nicht angewendet", (wert) => {
+    for (const id of ["hoehe", "je"]) {
+      const a = rechnen(flaeche(500), { mengen: { menge: 100 }, zuschlaege: [{ id, mengeZehntel: wert }] });
+      expect(a.zuschlaegeCent).toBe(0);
+      expect(a.endpreisCent).toBe(5000);
+      expect(a.fehler).toHaveLength(1);
+      const b = rechnen(fenster(), { mengen: { normal: 90 }, zuschlaege: [{ id, mengeZehntel: wert, typ: "normal" }] });
+      expect(b.zuschlaegeCent).toBe(0);
+      expect(b.fehler).toHaveLength(1);
+    }
+  });
+});
+
 describe("anfahrt und mengeText", () => {
   const regel = { inklusiveKm: 20, pauschaleCent: 1000, centJeKmDarueber: 50 };
   it("bis inklusive 0", () => {

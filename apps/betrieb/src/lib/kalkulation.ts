@@ -162,6 +162,9 @@ type Betroffen = { zehntel: number; basisCent: number; beschreibung: string } | 
 /** Betroffene Menge und Grundbetrag eines Zuschlags; Fehlertext, wenn er sich nicht anwenden lässt */
 function betroffen(regeln: Regeln, posten: Posten[], gesamtCent: number, e: Eingabe["zuschlaege"][number]): Betroffen {
   const { eingabeEinheit } = regeln.leistung;
+  if (e.mengeZehntel !== undefined && !(Number.isInteger(e.mengeZehntel) && e.mengeZehntel >= 0)) {
+    return { fehler: "Teilmenge ist ungültig (muss eine ganze Zahl in Zehnteln ab 0 sein)" };
+  }
   const gesamt = posten.reduce((summe, p) => summe + p.zehntel, 0);
   if (e.typ !== undefined) {
     if (eingabeEinheit !== "typen") return { fehler: "Der Zuschlag bezieht sich auf einen Typ, diese Leistung hat keine Typen" };
