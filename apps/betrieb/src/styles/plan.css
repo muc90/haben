@@ -104,10 +104,12 @@
 .achse { position: sticky; left: 0; z-index: 7; background: var(--surface); border-right: 1px solid var(--line); }
 .achse span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .achse span.erste { transform: none; }
-.tag-kopf { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 6px 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+.tag-kopf { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 2px; min-width: 0; height: 86px; box-sizing: border-box; overflow: hidden; padding: 8px 6px 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .tag-kopf.heute { background: var(--accent-soft); }
 .tag-kopf.trenn, .tag-leib.trenn { border-left: 1px solid var(--line); }
-.tag-zeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 4px; min-width: 0; min-height: 22px; }
+.tag-zeile { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 2px 4px; min-width: 0; height: 22px; flex: none; overflow: hidden; }
+.tag-hinweis { justify-content: flex-start; }
+.marke-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag-name { font-size: 16px; line-height: 22px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tag-kopf.we .tag-name, .tag-kopf.feiertag .tag-name { color: var(--muted); }
 .heute-marke { padding: 0 6px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent-ink); font-size: 11px; font-weight: 600; line-height: 18px; }

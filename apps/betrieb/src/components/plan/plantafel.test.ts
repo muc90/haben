@@ -145,6 +145,16 @@ describe("Woche mit Zeitachse", () => {
     expect(html).toContain('class="wetter nass" title="Regen, Regen 80 %, Wind 25 km/h. Quelle: Deutscher Wetterdienst (Bright Sky)"');
     expect(html).toContain("nur nach Absprache");
   });
+
+  it("gibt jedem Tageskopf dieselben drei Zeilen (feste Höhe, nichts springt beim Blättern)", () => {
+    const koepfe = html
+      .split('class="tag-kopf')
+      .slice(1)
+      .map((k) => k.split(/class="(?:tag-leib|achse)"?/)[0] ?? "");
+    expect(koepfe).toHaveLength(7);
+    for (const k of koepfe) expect(k.match(/class="tag-zeile/g)).toHaveLength(3);
+    expect(html).toContain('title="nur nach Absprache"');
+  });
 });
 
 describe("Schlüssel im Raster der Woche", () => {

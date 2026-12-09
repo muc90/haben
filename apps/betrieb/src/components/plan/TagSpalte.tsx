@@ -41,6 +41,9 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
   const istHeute = tag.datum === props.heute;
   const grund = sperrGrund(tag, props.stand);
   const klassen = ["tag-kopf", "trenn", istHeute ? "heute" : "", wt >= 5 ? "we" : "", tag.gesperrt === "feiertag" ? "feiertag" : ""].filter(Boolean).join(" ");
+  // Feste Höhe (drei Zeilen): Name, Wetter mit „Heute“, eine Hinweiszeile. So springt beim Blättern nichts.
+  const marke = grund && tag.gesperrt !== "sonntag" ? grund : null;
+  const hinweis = marke ? marke.text : wt === 5 ? "nur nach Absprache" : null;
   return (
     <div className={klassen}>
       <div className="tag-zeile">
@@ -49,13 +52,18 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
       <div className="tag-zeile">
         {tag.wetter ? <Wetter w={tag.wetter} /> : null}
         {istHeute ? <span className="heute-marke">Heute</span> : null}
-        {wt === 5 ? <span className="muted klein-12">nur nach Absprache</span> : null}
       </div>
-      {grund && tag.gesperrt !== "sonntag" ? (
-        <span className={`marke-tag ${tag.gesperrt}`}>
-          <Icon name={grund.icon} size={14} /> {grund.text}
-        </span>
-      ) : null}
+      <div className="tag-zeile tag-hinweis">
+        {marke ? (
+          <span className={`marke-tag ${tag.gesperrt}`} title={marke.text}>
+            <Icon name={marke.icon} size={14} /> <span className="marke-text">{hinweis}</span>
+          </span>
+        ) : hinweis ? (
+          <span className="muted klein-12 marke-text" title={hinweis}>
+            {hinweis}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
