@@ -51,7 +51,16 @@ docker compose run --rm -u bun app bun apps/betrieb/scripts/rollen-dev.ts   # Ro
 docker compose run --rm -u bun -e BETRIEB_MIGRATION_DATABASE_URL=postgres://haben:haben@db:5432/betrieb app bun run --cwd apps/betrieb db:migrate
 ```
 
-Die Rechte stehen in `drizzle/0001_rechte.sql`; die Rollen müssen vorher existieren. 
+Die Rechte stehen in `drizzle/0001_rechte.sql`; die Rollen müssen vorher existieren.
+
+**Kundenteil und Migration 0019 gehören zusammen.** Die Rolle `betrieb_kunde` hat auf `kunde.anfrage` seit Migration 0019 nur noch ein
+INSERT auf Spalten (`id, kanal, name, email, telefon, plz, ort, leistungen, wunschzeitraum, nachricht`), nicht mehr auf die ganze Tabelle. Der
+Code des Kundenteils (`anfrage-eingang.ts`) schreibt genau diese Spalten; Code und Migration müssen deshalb gemeinsam ausgerollt werden,
+sonst scheitert das Anlegen einer Anfrage.
+
+Startet Vite in der Entwicklung nach neuen Dateien nicht mehr sauber (Meldung über ein nicht ladbares Modul), hilft
+`docker compose restart betrieb-innen`.
+
 ## Anmeldung und Zugang
 
 Betrieb hat genau ein Konto, das des Inhabers. Die Ersteinrichtung läuft über `/einrichten` mit dem Einrichtungscode
@@ -78,15 +87,35 @@ stehen in den Migrationen `0001_rechte.sql` und `0002_rechte_knapp.sql`.
 
 ## Kalkulation und Angebot
 
-Der Rechner liegt unter `/anfragen/<id>/angebot`. Er rechnet aus den Angaben des Kunden (Mengen, Typen) und den Preisen aus den Einstellungen einen
-Festpreis je Leistung, mit Zuschlägen, Mindestpreis und Anfahrt. Der Server rechnet bei jedem Speichern neu; ein Preis aus dem Browser
-gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
+Der Rechner liegt unter `/anfragen/<id>/angebot` und baut das Angebot nach Geschossen auf. Der Server rechnet bei jedem Speichern neu; ein Preis
+aus dem Browser gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
+
+- **Bereiche und Geschosse:** Ein Bereich ist ein Geschoss oder Teil des Gebäudes (z. B. Erdgeschoss, Dach). Jeder Bereich hat eine Ebene
+  (Erdgeschoss, 1. Obergeschoss, …). Die Höhe je Ebene und der Zuschlag dafür stehen unter Einstellungen › Höhe; der Rechner wendet sie
+  automatisch an, sobald ein Bereich in dieser Ebene liegt.
+- **Bausteine und Favoriten:** Aus den Kacheln der Bausteine (Leistung und Art, z. B. Fenster normal) entstehen Positionen mit Menge. Welche
+  Bausteine oben als Favoriten stehen, legt man unter Einstellungen fest. Am Desktop zieht man Bausteine auf einen Bereich und Positionen
+  zwischen Bereichen, am Handy tippt man.
+- **Zuschläge:** Zuschläge gelten je Bereich oder je Position. An jeder Position lässt sich ein Zuschlag einzeln abschalten (auch der
+  der Ebenenhöhe). Kennt eine Leistung einen Zuschlag nicht, bleibt die Zelle leer; das ist kein Fehler.
+- **Höhe von Hand:** Statt der Ebenenhöhe kann man an der Position eine Höhe von Hand setzen. Die Höhe zählt nie doppelt: Gilt die Höhe der
+  Ebene, zählt die von Hand 0 €; schaltet man die Ebenenhöhe an der Position ab, gilt die von Hand.
+- **Vorschau beim Rechnen:** Neben dem Rechner zeigt die Vorschau Zeilen, Summe und Anfahrt wie im Angebot, auf den Cent gleich mit Haben.
+- **Leistungen ohne Menge:** Eine Leistung, deren Positionen alle Menge 0 haben, zählt 0 € und erscheint nicht als Zeile im Angebot; ein
+  Festpreis von Hand bleibt erhalten. Mindestpreis und Rüstzeit gelten erst ab einer Position mit Menge.
+- **Echtes PDF des Entwurfs:** Auf der Seite „Angebot in Haben“ (`/anfragen/<id>/angebot/haben`) liegt am Desktop das PDF des Entwurfs aus
+  Haben (Endpunkt `GET /api/v1/angebote/{id}/vorschau`, „ENTWURF“ statt Nummer, nichts wird gespeichert). Am Handy ist das PDF nicht
+  eingebettet.
+- **Kunde vormerken:** Auf der Anfrage-Seite zeigt ein Hinweis „Passt zu Kunde X in Haben“, wenn ein Treffer da ist; „vormerken“ speichert
+  den Kontakt (`anfrage.haben_kontakt_id`). Das Website-Formular legt nie einen Kunden in Haben an. Beim manuellen Anlegen einer Anfrage
+  kann man einen vorhandenen Kunden wählen.
+- **Einsatzort:** Der Einsatzort ist eine Zeile („wie Rechnungsadresse“ oder eigene Adresse), keine Felder mehr.
 
 - **Bruttopreise:** Alle Preise sind Bruttopreise, inklusive 19 % USt, wie auf der Website. Die Felder heißen „€ inkl. USt“. Das Angebot in Haben
   nutzt `priceMode: "brutto"`. Geld steht in ganzen Cent, Prozente in Basispunkten, Mengen in Zehnteln.
 - **Preise ändern sich später:** Gespeicherte Kalkulationen und Angebote behalten die Regeln, mit denen sie gerechnet wurden (Schnappschuss, bei
   der Anfahrt in `angebot.anfahrt_regel`). Weichen die Einstellungen ab, fragt die Seite „Neu rechnen?“.
-- **Ablauf:** Rechner, dann „Weiter zu Kunde und Objekt“ (Kunde in Haben wählen oder anlegen, Einsatzort festlegen), dann „Angebot in Haben anlegen“
+- **Ablauf:** Anfrage-Seite (Kunde vormerken), Rechner, dann „Weiter“ zu Kunde und Objekt (Kunde in Haben wählen oder anlegen, Einsatzort festlegen), dann „Angebot in Haben anlegen“
   (Entwurf in Haben, Seite `/anfragen/<id>/angebot/haben`). Dort „Festschreiben“; Haben vergibt die Nummer. Danach ist das Angebot in Betrieb
   nicht mehr änderbar. Das PDF kommt aus Haben (`/dateien/angebote/<id>/pdf`). „Neues Angebot daraus“ kopiert die Kalkulation in einen neuen
   Entwurf und markiert das alte als „ersetzt“; in Haben wird nichts gelöscht.
@@ -210,4 +239,4 @@ Checkliste für den Host, der den Kundenteil aus dem Internet erreichbar macht:
 - [ ] `BETRIEB_DATEIEN` ist für den Benutzer der App beschreibbar und im Backup.
 - [ ] `BETRIEB_TURNSTILE_SECRET` ist gesetzt (Pflicht mit `BETRIEB_FORMULAR_HERKUNFT`).
 - [ ] Kein SMTP (`BETRIEB_SMTP_*`), kein `HABEN_API_TOKEN` und kein `BETRIEB_AUTH_SECRET` im Kundenteil; er startet sonst nicht. Auch keine `.env` neben der App; die Umgebung kommt von außen.
-- [ ] Rechte je Tabelle: Die Rolle `betrieb_kunde` hat in `kunde` nur die ausdrücklich vergebenen Rechte (`INSERT` auf `anfrage`, `SELECT`/`INSERT` auf `link` mit `UPDATE` nur der Spalten `erledigt_am` und `zuletzt_benutzt_am`, `SELECT`/`INSERT`/`UPDATE` auf `angabe`, `SELECT`/`INSERT`/`DELETE` auf `foto`) und nichts im Schema `innen`. Jede neue Tabelle braucht eine eigene Freigabe und einen Test in `rechte.test.ts`.
+- [ ] Rechte je Tabelle: Die Rolle `betrieb_kunde` hat in `kunde` nur die ausdrücklich vergebenen Rechte (`INSERT` auf `anfrage` nur für die Spalten des Formulars (Migration 0019), `SELECT`/`INSERT` auf `link` mit `UPDATE` nur der Spalten `erledigt_am` und `zuletzt_benutzt_am`, `SELECT`/`INSERT`/`UPDATE` auf `angabe`, `SELECT`/`INSERT`/`DELETE` auf `foto`) und nichts im Schema `innen`. Jede neue Tabelle braucht eine eigene Freigabe und einen Test in `rechte.test.ts`.

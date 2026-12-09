@@ -19,8 +19,8 @@ eingebunden werden müssen. Bei Konflikten nach einem Update aus dem Original-Pr
 - `apps/web/src/server/modules/api/tectovia-angebote.ts`: `POST /angebote/{id}/festschreiben`, `POST /angebote/{id}/antwort`,
   `GET /angebote/{id}/vorschau` (PDF eines Entwurfs der Quelle „betrieb“ über Habens eigenes `quoteDraftPdf`, „ENTWURF“ statt
   Nummer, nichts gespeichert; Recht `angebote:entwuerfe`, seit 2026-12-09)
-- `apps/web/src/server/modules/api/tectovia-angebote.test.ts`: Tests der Endpunkte und ihrer OpenAPI-Beschreibung
-- `apps/web/src/server/modules/api/tectovia-vertrag.test.ts`: Vertragstests für alles, was Betrieb von der API braucht
+- `apps/web/src/server/modules/api/tectovia-angebote.test.ts`: Tests der Endpunkte und ihrer OpenAPI-Beschreibung (auch `GET /angebote/{id}/vorschau`)
+- `apps/web/src/server/modules/api/tectovia-vertrag.test.ts`: Vertragstests für alles, was Betrieb von der API braucht (auch die Vorschau)
 - `apps/web/src/server/modules/mcp/tectovia-rechte.test.ts`: Tests der zwei Rechte
 - `apps/betrieb/`: die App Betrieb (Workspace `@tectovia/betrieb`); README mit Start, Rollen, Migrationen, Token-Rechten und Einbindung in Haben
 - `apps/betrieb/haben-api/`: aus der laufenden Haben-Instanz erzeugte Typen (`haben:typen`), nach einem Update neu erzeugen
