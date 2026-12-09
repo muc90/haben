@@ -38,14 +38,8 @@ export const Route = createFileRoute("/_innen/anfragen/$id_/angebot")({
 function AngebotSeite() {
   const { anfrage, stand, regeln } = Route.useLoaderData();
   if (!stand) return <OhneAngebot anfrageId={anfrage.id} name={anfrage.name} />;
-  // Neu aufbauen, wenn ein anderes Angebot geladen wird (etwa nach dem Anlegen)
-  const weiter = (
-    <Link to="/anfragen/$id/angebot/kunde" params={{ id: anfrage.id }} className="btn btn-primary">
-      <span className="nur-desktop">Weiter zu Kunde und Angebot</span>
-      <span className="nur-handy">Weiter</span>
-    </Link>
-  );
-  return <Rechner key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} weiter={weiter} />;
+  // Neu aufbauen, wenn ein anderes Angebot geladen wird (etwa nach dem Anlegen); „Weiter“ steht im Rechner (speichert vorher)
+  return <Rechner key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} />;
 }
 
 /** Noch kein Angebot zur Anfrage: ein Schritt, „Angebot kalkulieren“ */

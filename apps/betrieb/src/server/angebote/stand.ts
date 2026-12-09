@@ -122,6 +122,8 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     summeBruttoCent: gesamtCent,
     ust,
     minutenGesamt: kalkulationen.reduce((s, k) => s + k.ergebnis.minuten, 0),
+    /** Entwurf mit Kalkulationen im alten Format (Phase 4): der Rechner übernimmt ihn beim Öffnen (angebotEntwurfHolen) */
+    altesFormat: istEntwurf && kalks.some(({ k }) => k.eingabe !== null),
     bereiche: daten.bereiche,
     positionen: daten.positionen,
     /** Gelöschte Zuschläge und Arten im Entwurf; die nächste Speicherung entfernt sie */

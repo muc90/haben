@@ -118,6 +118,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
     expect(stand?.summeBruttoCent).toBe(stand?.kalkulationen.reduce((s, x) => s + x.wirksamCent, 0));
   });
 
+  it("neues Format: nach dem Entfernen aller Bereiche keine Vorbelegung; altesFormat nur bei Kalkulationen mit Eingabe", async () => {
+    const st = () => import("./stand.ts").then((m) => m.angebotStand(u.db, ANFRAGE));
+    expect((await st())?.altesFormat).toBe(false);
+    const { bereichEntfernen } = await import("./bereiche.ts");
+    const { positionEntfernen } = await import("./positionen.ts");
+    for (const p of await positionenVon(u)) await positionEntfernen(u.db, p.id);
+    for (const b of await bereiche()) await bereichEntfernen(u.db, b.id);
+    expect(await (await k()).angebotEntwurfHolen(u.db, ANFRAGE)).toEqual({ angebotId: u.angebotId, hinweise: [] });
+    expect(await bereiche()).toHaveLength(0);
+    expect((await st())?.altesFormat).toBe(false);
+    await alterEntwurf();
+    expect((await st())?.altesFormat).toBe(true);
+  });
+
   it("Neues Angebot daraus kopiert Bereiche und Positionen", async () => {
     const { bausteinEinfuegen } = await import("./positionen.ts");
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });

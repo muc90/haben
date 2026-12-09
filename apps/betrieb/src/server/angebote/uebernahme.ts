@@ -79,7 +79,11 @@ export function alteEingabeUmwandeln(eingabe: Eingabe, regeln: Regeln, schnappsc
  */
 export async function alteEntwurfUebernehmen(db: Db, angebotId: string): Promise<string[]> {
   return db.transaction(async (tx) => {
-    const [a] = await tx.select({ status: angebot.status, anfrageId: angebot.anfrageId }).from(angebot).where(eq(angebot.id, angebotId)).for("update");
+    const [a] = await tx
+      .select({ status: angebot.status, anfrageId: angebot.anfrageId, erstelltAm: angebot.erstelltAm, geaendertAm: angebot.geaendertAm })
+      .from(angebot)
+      .where(eq(angebot.id, angebotId))
+      .for("update");
     if (a?.status !== "entwurf") return [];
     const [bereich] = await tx.select({ id: angebotBereich.id }).from(angebotBereich).where(eq(angebotBereich.angebotId, angebotId)).limit(1);
     if (bereich) return [];
@@ -87,8 +91,10 @@ export async function alteEntwurfUebernehmen(db: Db, angebotId: string): Promise
       .select()
       .from(kalkulation)
       .where(and(eq(kalkulation.angebotId, angebotId), isNotNull(kalkulation.eingabe)));
-    // Ein alter Entwurf ohne Kalkulation bekommt die Vorbelegung wie ein neuer
+    // Ein alter Entwurf ohne Kalkulation bekommt die Vorbelegung wie ein neuer – aber nur unberührt: Hat der Inhaber alle Bereiche
+    // selbst entfernt, kommen die Angaben des Kunden nicht ungefragt zurück
     if (alt.length === 0) {
+      if (a.geaendertAm.getTime() !== a.erstelltAm.getTime()) return [];
       await vorbelegungAnlegen(tx, angebotId, a.anfrageId);
       return [];
     }

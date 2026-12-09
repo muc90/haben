@@ -5,6 +5,12 @@ export type MenueEintrag =
   | { art: "titel"; text: string }
   | { art: "trenn" };
 
+/** Name eines Eintrags: Mit einem Wert rechts („+20 %“, „8 €“) gehören Text und Wert in den Namen (WCAG 2.5.3) */
+export function punktName(e: Extract<MenueEintrag, { art: "punkt" }>): string | undefined {
+  if (e.label) return e.label;
+  return e.rechts && typeof e.text === "string" ? `${e.text}, ${e.rechts}` : undefined;
+}
+
 const PUNKTE = '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)';
 
 /**
@@ -89,7 +95,7 @@ export function Menue(props: {
                 type="button"
                 role={radio ? "menuitemradio" : "menuitem"}
                 aria-checked={radio ? e.gewaehlt : undefined}
-                aria-label={e.label}
+                aria-label={punktName(e)}
                 className={e.gefahr ? "rk-menue-punkt gefahr" : "rk-menue-punkt"}
                 disabled={e.gesperrt}
                 onClick={() => {

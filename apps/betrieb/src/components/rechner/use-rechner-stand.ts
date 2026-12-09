@@ -3,6 +3,7 @@ import { fehlerText } from "../../lib/anfrage-seite.ts";
 import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Regeln } from "../../lib/kalkulation.ts";
 import { ergebnisseMitEntwurf } from "../../lib/rechner/ansicht.ts";
+import { kette } from "../../lib/rechner/kette.ts";
 import type { PositionErgebnis } from "../../lib/rechner/typen.ts";
 import type { Meldung } from "../../lib/use-aktion.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
@@ -23,6 +24,46 @@ export type RechnerStand = ReturnType<typeof useRechnerStand>;
 function fokussieren(k: string): void {
   const el = document.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"]`);
   el?.focus();
+}
+
+type Ablauf = {
+  laden: () => Promise<void>;
+  setStatus: (s: SpeicherStatus) => void;
+  setMeldung: (m: Meldung) => void;
+  ansagen: (t: string) => void;
+  fokus: { current: string | null };
+};
+
+/**
+ * Eine Aktion: Server Function, dann der neue Stand. Nach Erfolg verschwindet eine alte Fehlermeldung. Gespeichert, aber der Stand ließ
+ * sich nicht laden: das sagt die Meldung so, statt „nicht gespeichert“.
+ */
+async function ablauf<T>(arbeit: () => Promise<T>, nachher: Nachher<T>, h: Ablauf): Promise<boolean> {
+  h.setStatus({ art: "speichert" });
+  let wert: T;
+  try {
+    wert = await arbeit();
+  } catch (error) {
+    h.setStatus({ art: "fehler", meldung: "nicht gespeichert" });
+    h.setMeldung({ ton: "danger", text: fehlerText(error) });
+    await h.laden().catch(() => undefined);
+    return false;
+  }
+  // Fokus vor dem Neuzeichnen vormerken: der neue Stand kann gleich nach dem Laden gezeichnet werden
+  const k = typeof nachher.fokus === "function" ? nachher.fokus(wert) : nachher.fokus;
+  if (k) h.fokus.current = k;
+  try {
+    await h.laden();
+    h.setStatus({ art: "gespeichert" });
+    h.setMeldung(null);
+  } catch (error) {
+    h.setStatus({ art: "fehler", meldung: "gespeichert, Anzeige nicht aktuell" });
+    h.setMeldung({ ton: "danger", text: `Gespeichert, die Anzeige konnte nicht aktualisiert werden. ${fehlerText(error)}` });
+  }
+  nachher.danach?.(wert);
+  const text = typeof nachher.ansage === "function" ? nachher.ansage(wert) : nachher.ansage;
+  if (text) h.ansagen(text);
+  return true;
 }
 
 type Einreihen = <T>(arbeit: () => Promise<T>, nachher?: Nachher<T>) => Promise<boolean>;
@@ -80,7 +121,15 @@ function useMengen(einreihen: Einreihen) {
   // Beim Verlassen der Seite nicht verlieren, was noch in der Ruhezeit steckt
   const offen = useRef(alleMengenSpeichern);
   offen.current = alleMengenSpeichern;
-  useEffect(() => () => offen.current(), []);
+  useEffect(() => {
+    // Tab schließen oder neu laden: die anstehenden Mengen noch abschicken (so gut es geht)
+    const weg = () => offen.current();
+    addEventListener("pagehide", weg);
+    return () => {
+      removeEventListener("pagehide", weg);
+      offen.current();
+    };
+  }, []);
 
   return { mengen, mengeSetzen, alleMengenSpeichern };
 }
@@ -96,7 +145,7 @@ export function useRechnerStand(p: { anfrageId: string; start: AngebotStand; reg
   const [status, setStatus] = useState<SpeicherStatus | undefined>(undefined);
   const [meldung, setMeldung] = useState<Meldung>(null);
   const [ansage, setAnsage] = useState("");
-  const kette = useRef<Promise<unknown>>(Promise.resolve());
+  const reihe = useRef(kette());
   const fokus = useRef<string | null>(null);
 
   const ansagen = useCallback((text: string) => {
@@ -112,34 +161,18 @@ export function useRechnerStand(p: { anfrageId: string; start: AngebotStand; reg
 
   /** Eine Aktion in der Kette; danach der Stand des Servers, auch wenn sie scheitert */
   const einreihen = useCallback(
-    <T>(arbeit: () => Promise<T>, nachher: Nachher<T> = {}): Promise<boolean> => {
-      const lauf = kette.current.then(async () => {
-        setStatus({ art: "speichert" });
-        try {
-          const wert = await arbeit();
-          // Fokus vor dem Neuzeichnen vormerken: der neue Stand kann gleich nach dem Laden gezeichnet werden
-          const k = typeof nachher.fokus === "function" ? nachher.fokus(wert) : nachher.fokus;
-          if (k) fokus.current = k;
-          await laden();
-          setStatus({ art: "gespeichert" });
-          nachher.danach?.(wert);
-          const text = typeof nachher.ansage === "function" ? nachher.ansage(wert) : nachher.ansage;
-          if (text) ansagen(text);
-          return true;
-        } catch (error) {
-          setStatus({ art: "fehler", meldung: "nicht gespeichert" });
-          setMeldung({ ton: "danger", text: fehlerText(error) });
-          await laden().catch(() => undefined);
-          return false;
-        }
-      });
-      kette.current = lauf;
-      return lauf;
-    },
+    <T>(arbeit: () => Promise<T>, nachher: Nachher<T> = {}): Promise<boolean> =>
+      reihe.current.einreihen(() => ablauf(arbeit, nachher, { laden, setStatus, setMeldung, ansagen, fokus })),
     [laden, ansagen],
   );
 
   const { mengen, mengeSetzen, alleMengenSpeichern } = useMengen(einreihen);
+
+  /** Alles speichern, was noch ansteht (getippte Mengen und laufende Aktionen); vor dem Verlassen der Seite („Weiter“) */
+  const fertig = useCallback(async () => {
+    alleMengenSpeichern();
+    await reihe.current.leer();
+  }, [alleMengenSpeichern]);
 
   /** Jede andere Aktion: erst die getippten Mengen, damit die Reihenfolge beim Server stimmt */
   const ausfuehren = useCallback(
@@ -172,5 +205,5 @@ export function useRechnerStand(p: { anfrageId: string; start: AngebotStand; reg
   /** Sofort sichtbar, bevor der Server antwortet (Ziehen einer Position); der nächste Stand des Servers ersetzt es */
   const vorab = useCallback((f: (s: AngebotStand) => AngebotStand) => setStand((s) => f(s)), []);
 
-  return { stand, mengen, ergebnisse, status, meldung, setMeldung, ansage, ansagen, ausfuehren, mengeSetzen, vorab, laden };
+  return { stand, mengen, ergebnisse, status, meldung, setMeldung, ansage, ansagen, ausfuehren, mengeSetzen, vorab, laden, fertig };
 }

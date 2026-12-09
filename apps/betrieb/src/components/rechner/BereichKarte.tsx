@@ -45,7 +45,6 @@ function bereichMenue(p: BereichProps, index: number, onUmbenennen: () => void):
           ...EBENEN.map((e) => ({
             art: "punkt" as const,
             text: e.kurz,
-            label: `Ebene ${e.name}`,
             rechts: p.hoehen[e.schluessel] > 0 ? `+${basispunkteZuProzent(p.hoehen[e.schluessel])} %` : "ohne",
             gewaehlt: b.ebene === e.schluessel,
             onWahl: () => {
@@ -126,18 +125,20 @@ function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }
           }}
         />
       ) : (
-        <button
-          type="button"
-          className="rk-kopf-name"
-          data-k={`ziel-${b.id}`}
-          aria-pressed={p.nurLesen ? undefined : p.ziel}
-          title={p.nurLesen ? undefined : "Als Ziel für Bausteine wählen"}
-          onClick={p.nurLesen ? undefined : p.onZiel}
-        >
-          <h3>{b.name}</h3>
-          <span className="rk-anzahl">{anzahl}</span>
-          {p.ziel && !p.nurLesen ? <span className="ziel-marke">Ziel</span> : null}
-        </button>
+        <h3 className="rk-kopf-titel">
+          <button
+            type="button"
+            className="rk-kopf-name"
+            data-k={`ziel-${b.id}`}
+            aria-pressed={p.nurLesen ? undefined : p.ziel}
+            title={p.nurLesen ? undefined : "Als Ziel für Bausteine wählen"}
+            onClick={p.nurLesen ? undefined : p.onZiel}
+          >
+            <span className="rk-kopf-text">{b.name}</span>
+            <span className="rk-anzahl">{anzahl}</span>
+            {p.ziel && !p.nurLesen ? <span className="ziel-marke">Ziel</span> : null}
+          </button>
+        </h3>
       )}
       <span className="rk-kopf-marken">
         {hoehe ? (

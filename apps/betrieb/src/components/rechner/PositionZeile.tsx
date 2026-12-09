@@ -183,6 +183,80 @@ function Teilen(props: { p: StandPosition; menge: number; bereiche: StandBereich
   );
 }
 
+/** „Verschieben nach“ mit den anderen Bereichen und „Teil verschieben …“ (ab Menge über 1); mit nur einem Bereich nichts */
+export function verschiebePunkte(
+  p: StandPosition,
+  andere: StandBereich[],
+  menge: number,
+  a: RechnerAktionen,
+  fokus: string,
+  onTeilen: () => void,
+): MenueEintrag[] {
+  if (andere.length === 0) return [];
+  return [
+    { art: "titel", text: "Verschieben nach" },
+    ...andere.map((b) => ({ art: "punkt" as const, text: b.name, onWahl: () => a.verschieben(p, { bereichId: b.id }, fokus) })),
+    ...(menge > 10 ? [{ art: "punkt" as const, text: "Teil verschieben …", onWahl: onTeilen }] : []),
+  ];
+}
+
+/** Zwei Gruppen mit Trennlinie dazwischen, ohne Linie, wenn eine leer ist */
+const mitTrenner = (a: MenueEintrag[], b: MenueEintrag[]): MenueEintrag[] => (a.length > 0 && b.length > 0 ? [...a, { art: "trenn" }, ...b] : [...a, ...b]);
+
+/** Griff: Ziehen oder Menü mit „Nach oben“, „Nach unten“ und „Verschieben nach …“ (der Weg ohne Ziehen, WCAG 2.5.7) */
+function Griff(props: {
+  p: StandPosition;
+  name: string;
+  stelle: { erste: boolean; letzte: boolean };
+  verschieben: MenueEintrag[];
+  a: RechnerAktionen;
+  z: ZiehenHilfen;
+}) {
+  const { p, a, z } = props;
+  return (
+    <Menue
+      label={`${props.name} verschieben`}
+      knopfKlasse="rk-griff"
+      wrapKlasse="rk-griff-wrap"
+      links
+      knopfProps={{
+        "data-k": `griff-${p.id}`,
+        title: z.ziehbar ? "Ziehen oder klicken zum Verschieben" : "Klicken zum Verschieben",
+        draggable: z.ziehbar,
+        onDragStart: (e) => z.onGriffStart(e, p),
+        onDragEnd: z.onEnde,
+      }}
+      knopf={<Icon name="grip" size={14} />}
+      eintraege={() =>
+        mitTrenner(
+          [
+            { art: "punkt", text: "Nach oben", gesperrt: props.stelle.erste, onWahl: () => a.reihe(p, -1) },
+            { art: "punkt", text: "Nach unten", gesperrt: props.stelle.letzte, onWahl: () => a.reihe(p, 1) },
+          ],
+          props.verschieben,
+        )
+      }
+    />
+  );
+}
+
+function Rechenweg(props: { ergebnis: PositionErgebnis; betrag: number }) {
+  return (
+    <ol className="rk-rechenweg">
+      {props.ergebnis.schritte.map((s, i) => (
+        <li key={i}>
+          <span>{s.text}</span>
+          <span className="num">{euroText(s.betragCent)}</span>
+        </li>
+      ))}
+      <li>
+        <span>Betrag</span>
+        <span className="num">{euroText(props.betrag)}</span>
+      </li>
+    </ol>
+  );
+}
+
 /** ⋯ einer Position nach „Verschieben nach“: kopieren, Einzelpreis von Hand, Listenpreis nutzen, entfernen */
 function mehrPunkte(p: StandPosition, kachel: Kachel | undefined, a: RechnerAktionen): MenueEintrag[] {
   return [
@@ -205,11 +279,7 @@ export function PositionZeile(props: Props) {
   const andere = props.bereiche.filter((b) => b.id !== p.bereichId);
   const betrag = props.ergebnis?.betragCent ?? 0;
 
-  const verschiebePunkte = (fokus: string): MenueEintrag[] => [
-    { art: "titel", text: "Verschieben nach" },
-    ...andere.map((b) => ({ art: "punkt" as const, text: b.name, onWahl: () => a.verschieben(p, { bereichId: b.id }, fokus) })),
-    ...(props.menge > 10 ? [{ art: "punkt" as const, text: "Teil verschieben …", onWahl: () => setTeilen(true) }] : []),
-  ];
+  const verschieben = (fokus: string) => verschiebePunkte(p, andere, props.menge, a, fokus, () => setTeilen(true));
 
   return (
     <li
@@ -221,26 +291,7 @@ export function PositionZeile(props: Props) {
       {props.nurLesen ? (
         <span className="rk-griff-platz" />
       ) : (
-        <Menue
-          label={`${name} verschieben`}
-          knopfKlasse="rk-griff"
-          wrapKlasse="rk-griff-wrap"
-          links
-          knopfProps={{
-            "data-k": `griff-${p.id}`,
-            title: z.ziehbar ? "Ziehen oder klicken zum Verschieben" : "Klicken zum Verschieben",
-            draggable: z.ziehbar,
-            onDragStart: (e) => z.onGriffStart(e, p),
-            onDragEnd: z.onEnde,
-          }}
-          knopf={<Icon name="grip" size={14} />}
-          eintraege={() => [
-            { art: "punkt", text: "Nach oben", gesperrt: props.stelle.erste, onWahl: () => a.reihe(p, -1) },
-            { art: "punkt", text: "Nach unten", gesperrt: props.stelle.letzte, onWahl: () => a.reihe(p, 1) },
-            { art: "trenn" },
-            ...verschiebePunkte(`griff-${p.id}`),
-          ]}
-        />
+        <Griff p={p} name={name} stelle={props.stelle} verschieben={verschieben(`griff-${p.id}`)} a={a} z={z} />
       )}
       <ArtWahl name={name} wo={wo} art={p.art} arten={props.arten} k={`art-${p.id}`} nurLesen={props.nurLesen} onArt={(art) => a.art(p, art)} />
       {props.nurLesen ? (
@@ -276,23 +327,10 @@ export function PositionZeile(props: Props) {
           wrapKlasse="rk-mehr-wrap"
           knopfProps={{ "data-k": `mehr-${p.id}` }}
           knopf={<Icon name="more" size={16} />}
-          eintraege={() => [...verschiebePunkte(`mehr-${p.id}`), { art: "trenn" }, ...mehrPunkte(p, kachel, a)]}
+          eintraege={() => mitTrenner(verschieben(`mehr-${p.id}`), mehrPunkte(p, kachel, a))}
         />
       )}
-      {rechenweg && props.ergebnis ? (
-        <ol className="rk-rechenweg">
-          {props.ergebnis.schritte.map((s, i) => (
-            <li key={i}>
-              <span>{s.text}</span>
-              <span className="num">{euroText(s.betragCent)}</span>
-            </li>
-          ))}
-          <li>
-            <span>Betrag</span>
-            <span className="num">{euroText(betrag)}</span>
-          </li>
-        </ol>
-      ) : null}
+      {rechenweg && props.ergebnis ? <Rechenweg ergebnis={props.ergebnis} betrag={betrag} /> : null}
       {teilen ? (
         <Teilen
           p={p}
