@@ -6,6 +6,7 @@ import { type Eingabe, malZehntel } from "../../lib/kalkulation.ts";
 import { anzeige } from "../../lib/rechner-anzeige.ts";
 import type { Meldung } from "../../lib/use-aktion.ts";
 import { type RechnerLeistung, vorbelegung } from "../../lib/vorbelegung.ts";
+import { regelHinweisZeigen, zuschlaegeBereinigen } from "../../lib/zuschlag-bereinigen.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import type { AnfahrtRegel } from "../../server/angebote/regeln.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
@@ -24,19 +25,15 @@ const STATUS = { entwurf: "Entwurf", festgeschrieben: "Festgeschrieben", ersetzt
 type Props = { anfrage: AnfrageDetail; stand: AngebotStand; regeln: { leistungen: RechnerLeistung[]; anfahrt: AnfahrtRegel }; weiter?: ReactNode };
 
 /** Leistungen aus dem Stand des Angebots, mit den aktuellen Regeln für die Live-Rechnung */
-function startPosten(stand: AngebotStand, leistungen: RechnerLeistung[]): Posten[] {
+function startPosten(stand: AngebotStand, leistungen: RechnerLeistung[], nurLesen: boolean): Posten[] {
   return stand.kalkulationen.flatMap((k) => {
     const leistung = leistungen.find((l) => l.id === k.leistungId);
     if (!leistung) return [];
     const { ergebnis, endpreisCent, ueberschriebenCent, ueberschriebenVonCent, ueberschriebenVeraltet, wirksamCent, regelnGeaendert } = k;
-    return [
-      {
-        leistung,
-        eingabe: k.eingabe,
-        server: { ergebnis, endpreisCent, ueberschriebenCent, ueberschriebenVonCent, ueberschriebenVeraltet, wirksamCent, regelnGeaendert },
-        geaendert: false,
-      },
-    ];
+    const server = { ergebnis, endpreisCent, ueberschriebenCent, ueberschriebenVonCent, ueberschriebenVeraltet, wirksamCent, regelnGeaendert };
+    // Gelöschte Zuschläge gleich herausnehmen (gespeichert wird mit der nächsten Änderung oder „Neu rechnen“)
+    const { eingabe, hinweise } = nurLesen ? { eingabe: k.eingabe, hinweise: [] } : zuschlaegeBereinigen(k.eingabe, leistung.regeln, k.regeln);
+    return [{ leistung, eingabe, server, geaendert: hinweise.length > 0, ...(hinweise.length > 0 ? { hinweise } : {}) }];
   });
 }
 
@@ -123,7 +120,7 @@ export function Rechner({ anfrage, stand, regeln, weiter }: Props) {
   const [entfernen, setEntfernen] = useState<Posten | null>(null);
   const onFehler = useCallback((text: string) => setMeldung({ ton: "danger", text }), []);
   const reihenfolge = useMemo(() => regeln.leistungen.map((l) => l.id), [regeln.leistungen]);
-  const [start] = useState(() => startPosten(stand, regeln.leistungen));
+  const [start] = useState(() => startPosten(stand, regeln.leistungen, nurLesen));
   const r = useRechner({ angebotId, start, reihenfolge, onFehler, ansagen: setAnsage });
   const anf = useAnfahrt({
     angebotId,
@@ -138,7 +135,7 @@ export function Rechner({ anfrage, stand, regeln, weiter }: Props) {
 
   const anzeigen = r.posten.map((p) => ({ p, a: anzeige({ ...p, regeln: p.leistung.regeln }) }));
   const summe = summeDaten(anzeigen, anf.betrag?.betragCent ?? 0, zeilen);
-  const regelnGeaendert = !nurLesen && (r.posten.some((p) => p.server?.regelnGeaendert && !p.geaendert) || anf.regelGeaendert);
+  const regelnGeaendert = !nurLesen && regelHinweisZeigen(r.posten, anf.regelGeaendert);
   const fehlend = regeln.leistungen.filter((l) => l.aktiv && !r.posten.some((p) => p.leistung.id === l.id));
 
   return (

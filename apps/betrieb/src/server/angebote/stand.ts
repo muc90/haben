@@ -38,6 +38,8 @@ export async function angebotStand(db: Db, anfrageId: string) {
       leistungName: name,
       eingabe: k.eingabe as { mengen: Record<string, number>; zuschlaege: { id: string; mengeZehntel?: number; typ?: string }[] },
       ergebnis: k.ergebnis as Ergebnis,
+      /** Schnappschuss der Regeln beim letzten Speichern (Namen gelöschter Zuschläge) */
+      regeln: k.regeln as Regeln,
       endpreisCent: k.endpreisCent,
       ueberschriebenCent: k.ueberschriebenCent,
       ueberschriebenAm: k.ueberschriebenAm,

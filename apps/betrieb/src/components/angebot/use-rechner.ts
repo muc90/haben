@@ -5,6 +5,7 @@ import type { ServerKalkulation } from "../../lib/rechner-anzeige.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
 import { kalkulationEntfernenFn, kalkulationSpeichernFn } from "../../server/functions/angebote.ts";
 import { useKetten } from "./use-ketten.ts";
+import { zuschlaegeBereinigen } from "../../lib/zuschlag-bereinigen.ts";
 
 export type SpeicherStatus = { art: "speichert" } | { art: "gespeichert" } | { art: "fehler"; meldung: string };
 
@@ -18,6 +19,8 @@ export type Posten = {
   /** Ausstehendes Überschreiben: Zahl setzt, null hebt auf, undefined lässt es, wie es ist */
   ueberschreiben?: number | null;
   status?: SpeicherStatus;
+  /** Zuschläge, die es nicht mehr gibt und die aus der Eingabe genommen wurden */
+  hinweise?: string[];
 };
 
 type Optionen = { angebotId: string; start: Posten[]; reihenfolge: string[]; onFehler: (text: string) => void; ansagen: (text: string) => void };
@@ -37,8 +40,14 @@ export function useRechner({ angebotId, start, reihenfolge, onFehler, ansagen }:
   const aendern = useCallback((id: string, f: (p: Posten) => Posten) => setzen(aktuell.current.map((p) => (p.leistung.id === id ? f(p) : p))), [setzen]);
 
   const k = useKetten(async (id, istNeuester) => {
-    const p = aktuell.current.find((x) => x.leistung.id === id);
+    let p = aktuell.current.find((x) => x.leistung.id === id);
     if (!p) return;
+    // Ein inzwischen gelöschter Zuschlag ließe den Rechenkern jedes Speichern ablehnen: vorher herausnehmen
+    const bereinigt = zuschlaegeBereinigen(p.eingabe, p.leistung.regeln, null);
+    if (bereinigt.hinweise.length > 0) {
+      aendern(id, (q) => ({ ...q, eingabe: bereinigt.eingabe, hinweise: [...(q.hinweise ?? []), ...bereinigt.hinweise] }));
+      p = { ...p, eingabe: bereinigt.eingabe };
+    }
     const fehler = rechnen(p.leistung.regeln, p.eingabe).fehler[0];
     if (fehler) {
       aendern(id, (q) => ({ ...q, status: { art: "fehler", meldung: fehler } }));

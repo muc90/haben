@@ -161,6 +161,11 @@ export function LeistungRechner(props: {
           Entfernen<span className="visually-hidden"> ({posten.leistung.name})</span>
         </button>
       </header>
+      {posten.hinweise?.map((h) => (
+        <p key={h} className="banner" role="status">
+          {h}
+        </p>
+      ))}
       <Mengen posten={posten} onEingabe={props.onEingabe} />
       <ZuschlagWahl
         regeln={posten.leistung.regeln}
