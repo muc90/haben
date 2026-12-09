@@ -1,5 +1,20 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgSchema,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
@@ -284,4 +299,96 @@ export const mailVersand = innen.table(
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
+);
+
+/** Ort, an dem eine Leistung erbracht wird; gehört zu einem Kontakt in Haben */
+export const objekt = innen.table(
+  "objekt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    habenKontaktId: uuid("haben_kontakt_id").notNull(),
+    bezeichnung: text("bezeichnung"),
+    strasse: text("strasse"),
+    plz: text("plz"),
+    ort: text("ort").notNull(),
+    /** Tor, Hund, Wasser, Parken */
+    hinweise: text("hinweise"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("objekt_kontakt_idx").on(t.habenKontaktId)],
+);
+
+/** Angebot zu einer Anfrage; die ID ist die externalId in Haben */
+export const angebot = innen.table(
+  "angebot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id")
+      .notNull()
+      .references(() => anfrage.id, { onDelete: "cascade" }),
+    habenKontaktId: uuid("haben_kontakt_id"),
+    objektId: uuid("objekt_id").references(() => objekt.id),
+    habenAngebotId: uuid("haben_angebot_id").unique(),
+    status: text("status").notNull().default("entwurf"),
+    habenNummer: text("haben_nummer"),
+    gueltigBis: date("gueltig_bis"),
+    /** Entfernung für die Anfahrt */
+    km: integer("km"),
+    ersetztDurch: uuid("ersetzt_durch").references((): AnyPgColumn => angebot.id),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+    geaendertAm: timestamp("geaendert_am", { withTimezone: true }).notNull().defaultNow(),
+    festgeschriebenAm: timestamp("festgeschrieben_am", { withTimezone: true }),
+  },
+  (t) => [
+    check("angebot_status", sql`${t.status} in ('entwurf', 'festgeschrieben', 'ersetzt')`),
+    uniqueIndex("angebot_ein_entwurf").on(t.anfrageId).where(sql`${t.status} = 'entwurf'`),
+  ],
+);
+
+/** Kalkulation einer Leistung im Angebot; `regeln` ist der Schnappschuss der Preisregeln zum Zeitpunkt der Berechnung */
+export const kalkulation = innen.table(
+  "kalkulation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    angebotId: uuid("angebot_id")
+      .notNull()
+      .references(() => angebot.id, { onDelete: "cascade" }),
+    leistungId: uuid("leistung_id")
+      .notNull()
+      .references(() => leistung.id),
+    eingabe: jsonb("eingabe").notNull(),
+    regeln: jsonb("regeln").notNull(),
+    ergebnis: jsonb("ergebnis").notNull(),
+    endpreisCent: integer("endpreis_cent").notNull(),
+    ueberschriebenCent: integer("ueberschrieben_cent"),
+    ueberschriebenAm: timestamp("ueberschrieben_am", { withTimezone: true }),
+  },
+  (t) => [unique("kalkulation_angebot_leistung").on(t.angebotId, t.leistungId)],
+);
+
+/** Zusatzzeilen und optionale Positionen eines Angebots */
+export const angebotZeile = innen.table(
+  "angebot_zeile",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    angebotId: uuid("angebot_id")
+      .notNull()
+      .references(() => angebot.id, { onDelete: "cascade" }),
+    art: text("art").notNull(),
+    bezeichnung: text("bezeichnung").notNull(),
+    detail: text("detail"),
+    mengeZehntel: integer("menge_zehntel").notNull().default(10),
+    einheit: text("einheit").notNull().default("Psch."),
+    /** Einzelpreis brutto, in Cent */
+    preisCent: integer("preis_cent").notNull(),
+    /** 1900, 700 oder 0 */
+    steuersatz: integer("steuersatz"),
+    arbeitskosten: boolean("arbeitskosten").notNull(),
+    reihenfolge: integer("reihenfolge"),
+  },
+  (t) => [
+    index("angebot_zeile_angebot_idx").on(t.angebotId),
+    check("angebot_zeile_art", sql`${t.art} in ('zusatz', 'optional')`),
+    check("angebot_zeile_steuersatz", sql`${t.steuersatz} in (1900, 700, 0)`),
+  ],
 );
