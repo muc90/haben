@@ -1,0 +1,78 @@
+// Zustand der Plantafel im Browser: Auswahl (Klick, Doppelklick, Alt+Enter, Escape), offener Drawer, Hinweise „passt“ und
+// „in der Nähe“ für die gewählte Sache, Aktionen mit Fehleranzeige. Nach jeder Aktion lädt der Router den Stand des Servers neu.
+import { useRouter } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ABWAHL_MS, AUSWAHL_LEER, type AuswahlEreignis, auswahlSchritt, type AuswahlZustand } from "../../lib/plan/auswahl.ts";
+import { hinweiseFuer, type TagHinweise } from "../../lib/plan/hinweise.ts";
+import { useAktion } from "../../lib/use-aktion.ts";
+import type { PlanStand } from "../../server/plan/stand.ts";
+import { finde, wahlFuer } from "./plan-daten.ts";
+
+export type PlanZustand = ReturnType<typeof usePlan>;
+
+export function usePlan(stand: PlanStand) {
+  const router = useRouter();
+  const aktion = useAktion();
+  const [auswahl, setAuswahl] = useState<AuswahlZustand>(AUSWAHL_LEER);
+  const aktuell = useRef(auswahl);
+  const [drawer, setDrawer] = useState<string | null>(null);
+
+  const schritt = useCallback((e: AuswahlEreignis) => {
+    const r = auswahlSchritt(aktuell.current, e);
+    aktuell.current = r.zustand;
+    setAuswahl(r.zustand);
+    if (r.wirkung === "drawerOeffnen" && "id" in e) setDrawer(e.id);
+  }, []);
+
+  // Abwählen nach einem Klick auf die gewählte Karte erst nach der Zeit eines Doppelklicks
+  useEffect(() => {
+    const id = auswahl.abwahlFuer;
+    if (!id) return;
+    const t = setTimeout(() => schritt({ typ: "abwahlFaellig", id }), ABWAHL_MS);
+    return () => clearTimeout(t);
+  }, [auswahl, schritt]);
+
+  // Escape hebt die Wahl auf, solange kein Drawer und kein Dialog offen ist (die schließen sich selbst)
+  useEffect(() => {
+    function taste(ev: KeyboardEvent) {
+      if (ev.key !== "Escape" || drawer || document.querySelector("dialog[open]")) return;
+      if (aktuell.current.gewaehlt) schritt({ typ: "aufheben" });
+    }
+    document.addEventListener("keydown", taste);
+    return () => document.removeEventListener("keydown", taste);
+  }, [drawer, schritt]);
+
+  // Nach dem Neuladen kann die gewählte Sache fehlen (eingeplant, gelöscht): dann gilt nichts als gewählt
+  const gewaehlt = useMemo(() => finde(stand, auswahl.gewaehlt), [stand, auswahl.gewaehlt]);
+  const imDrawer = useMemo(() => finde(stand, drawer), [stand, drawer]);
+
+  const hinweise = useMemo(() => {
+    const wahl = wahlFuer(stand, gewaehlt);
+    const je = new Map<string, TagHinweise>();
+    if (wahl) for (const tag of stand.tage) je.set(tag.datum, hinweiseFuer(tag, tag.eintraege, wahl));
+    return je;
+  }, [stand, gewaehlt]);
+
+  /** Führt eine Änderung aus und lädt danach den Stand des Servers; Fehler stehen als Meldung über der Tafel */
+  const ausfuehren = (arbeit: () => Promise<unknown>) =>
+    aktion.run(async () => {
+      try {
+        await arbeit();
+      } finally {
+        await router.invalidate();
+      }
+    });
+
+  return {
+    stand,
+    gewaehlt,
+    gewaehltSchluessel: gewaehlt ? auswahl.gewaehlt : null,
+    hinweise,
+    schritt,
+    drawer: imDrawer,
+    drawerZu: () => setDrawer(null),
+    ausfuehren,
+    busy: aktion.busy,
+    meldung: aktion.meldung,
+  };
+}

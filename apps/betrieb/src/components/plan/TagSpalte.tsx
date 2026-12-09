@@ -1,0 +1,177 @@
+// Ein Tag der Woche (Entwurf: .tag-kopf und .tag-leib): Kopfband mit Wochentag, Datum fett, Wetter klein, „Heute“;
+// darunter die Spalte mit Stundenlinien, fast unsichtbaren Blockfenstern und den Rechtecken nach Uhrzeit. Feiertag,
+// Abwesenheit, Ausfall und Sonntag: schraffierte Fläche mit Namen. Keine Beschriftung „Vormittag/Nachmittag“.
+import { type Achse, achsenHoehe, blockFenster, py, rechtecke, stunden } from "../../lib/plan/achse.ts";
+import { wochentag } from "../../lib/plan/datum.ts";
+import type { TagHinweise } from "../../lib/plan/hinweise.ts";
+import type { Block } from "../../lib/plan/typen.ts";
+import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
+import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
+import { Fragment } from "react";
+import { Icon } from "../Icon.tsx";
+import { Eintrag, type KartenBedienung, MittagKarte } from "./Eintrag.tsx";
+import { FahrtKasten } from "./FahrtKasten.tsx";
+import { FreiKasten } from "./FreiKasten.tsx";
+import { eintragName, type PlanTag, segmentSchluessel, sperrGrund, wetterInfo, zeitVon } from "./plan-daten.ts";
+
+const BLOCK_WORT: Record<Block, string> = { vormittag: "vormittags", nachmittag: "nachmittags" };
+
+function Wetter({ w }: { w: NonNullable<PlanTag["wetter"]> }) {
+  const info = wetterInfo(w);
+  return (
+    <span className={`wetter${info.nass ? " nass" : ""}`} title={`${info.text}. Quelle: Deutscher Wetterdienst (Bright Sky)`}>
+      <Icon name={info.icon} size={14} />
+      <span aria-hidden="true">
+        {w.regenProzent} %
+        {w.windKmh >= 20 ? (
+          <>
+            {" · "}
+            <Icon name="wind" size={14} /> {w.windKmh}
+          </>
+        ) : null}
+      </span>
+      <span className="visually-hidden">{info.text}</span>
+    </span>
+  );
+}
+
+export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }) {
+  const { tag } = props;
+  const wt = wochentag(tag.datum);
+  const istHeute = tag.datum === props.heute;
+  const grund = sperrGrund(tag, props.stand);
+  const klassen = ["tag-kopf", "trenn", istHeute ? "heute" : "", wt >= 5 ? "we" : "", tag.gesperrt === "feiertag" ? "feiertag" : ""].filter(Boolean).join(" ");
+  return (
+    <div className={klassen}>
+      <div className="tag-zeile">
+        <span className="tag-name">{tagKurz(tag.datum)}</span>
+      </div>
+      <div className="tag-zeile">
+        {tag.wetter ? <Wetter w={tag.wetter} /> : null}
+        {istHeute ? <span className="heute-marke">Heute</span> : null}
+        {wt === 5 ? <span className="muted klein-12">nur nach Absprache</span> : null}
+      </div>
+      {grund && tag.gesperrt !== "sonntag" ? (
+        <span className={`marke-tag ${tag.gesperrt}`}>
+          <Icon name={grund.icon} size={14} /> {grund.text}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+type LeibProps = {
+  tag: PlanTag;
+  stand: PlanStand;
+  achse: Achse;
+  heute: string;
+  hinweise: TagHinweise | undefined;
+  eintragVon: Map<string, EintragAnzeige>;
+  bedienung: KartenBedienung;
+};
+
+/** Name eines Orts in der Tour: Startort aus den Einstellungen, sonst der Eintrag */
+function tourName(id: string, p: LeibProps) {
+  if (id === "start") return p.stand.startortName ?? "Startort";
+  const e = p.eintragVon.get(id);
+  return e ? eintragName(e) : "Termin";
+}
+
+function Rechtecke(p: LeibProps) {
+  const r = rechtecke(p.achse, p.tag.segmente);
+  const name = (b: Block | null) => `${tagKurz(p.tag.datum)} ${b ? BLOCK_WORT[b] : ""}`.trim();
+  const karten = r.flatMap((x) => {
+    const s = x.segment;
+    const k = segmentSchluessel(s, p.tag.datum);
+    if (s.art === "fahrt") {
+      if (s.ende <= s.start || !s.fahrt) return [];
+      return [
+        <FahrtKasten
+          key={`f-${s.start}-${s.fahrt.nachId}`}
+          r={x}
+          von={tourName(s.fahrt.vonId, p)}
+          nach={tourName(s.fahrt.nachId, p)}
+          los={s.fahrt.vonId === "start"}
+        />,
+      ];
+    }
+    if (s.art === "frei") return [];
+    if (s.art === "mittagspause") return [<MittagKarte key={`${k}-${s.start}`} r={x} schluessel={k} bedienung={p.bedienung} />];
+    const e = s.eintragId ? p.eintragVon.get(s.eintragId) : undefined;
+    const zeit = s.eintragId ? zeitVon(p.tag, s.eintragId) : null;
+    if (!e || !zeit) return [];
+    return [<Eintrag key={`${k}-${s.start}`} r={x} e={e} schluessel={k} zeit={zeit} bedienung={p.bedienung} />];
+  });
+  const frei = r
+    .filter((x) => x.segment.art === "frei")
+    .map((x) => {
+      const b = x.segment.block;
+      return (
+        <FreiKasten
+          key={`frei-${x.segment.start}`}
+          r={x}
+          passt={p.hinweise?.passt.includes(x.segment.start) ?? false}
+          nah={b !== null && (p.hinweise?.nah.includes(b) ?? false)}
+          blockName={name(b)}
+        />
+      );
+    });
+  return (
+    <>
+      {frei}
+      {karten.length ? (
+        <ol className="karten" aria-label={`Ablauf ${tagLang(p.tag.datum)}`}>
+          {karten}
+        </ol>
+      ) : null}
+    </>
+  );
+}
+
+export function TagLeib(p: LeibProps) {
+  const { tag, achse } = p;
+  const wt = wochentag(tag.datum);
+  const fenster = blockFenster(achse, p.stand.planung);
+  const grund = sperrGrund(tag, p.stand);
+  const belegt = tag.segmente.some((s) => s.art === "einsatz" || s.art === "besichtigung");
+  const freiIn = (b: Block) => tag.segmente.some((s) => s.art === "frei" && s.block === b);
+  const klassen = ["tag-leib", "trenn", tag.datum === p.heute ? "heute" : "", wt >= 5 ? "we" : ""].filter(Boolean).join(" ");
+  const flaeche = { top: fenster[0].top, height: fenster[1].top + fenster[1].hoehe - fenster[0].top };
+  return (
+    <div className={klassen} style={{ height: achsenHoehe(achse) }} role="group" aria-label={tagLang(tag.datum)}>
+      {stunden(achse).map((m) => (
+        <div key={m} className="stunde" style={{ top: py(achse, m) }} />
+      ))}
+      {fenster.map((f) => (
+        <div key={f.block} className="fenster" style={{ top: f.top, height: f.hoehe }} />
+      ))}
+      {grund ? (
+        <div className="gesperrt-flaeche" style={flaeche}>
+          <span className="sperr-name">
+            <Icon name={grund.icon} size={14} /> {grund.text}
+          </span>
+          {belegt ? <span className="kap-text ueber">Trotzdem eingeplant – bitte verschieben</span> : null}
+        </div>
+      ) : null}
+      {fenster.map((f) =>
+        grund ? null : (
+          <Fragment key={`z-${f.block}`}>
+            {tag.vonHand[f.block] !== "auto" ? (
+              <span className="zustand-marke" style={{ top: f.top + f.hoehe - 22 }}>
+                {tag.vonHand[f.block] === "voll" ? <Icon name="lock" size={11} /> : null}
+                {tag.vonHand[f.block]}
+                <span className="visually-hidden"> (von dir gesetzt, {BLOCK_WORT[f.block]})</span>
+              </span>
+            ) : null}
+            {p.hinweise?.nah.includes(f.block) && !freiIn(f.block) ? (
+              <span className="hinweis-nah block-nah" style={{ top: f.top + f.hoehe - 20 }}>
+                <Icon name="pin" size={14} /> in der Nähe
+              </span>
+            ) : null}
+          </Fragment>
+        ),
+      )}
+      <Rechtecke {...p} />
+    </div>
+  );
+}

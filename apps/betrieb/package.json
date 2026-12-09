@@ -15,6 +15,7 @@
     "haben:typen": "bun scripts/haben-typen.ts"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@better-auth/passkey": "^1.7.14",
     "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz",
     "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",

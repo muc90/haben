@@ -1,0 +1,42 @@
+// Freie Zeit (Entwurf: .frei): nur gestrichelte Kontur, keine Fläche. Ist etwas gewählt, das hineinpasst: grün gestrichelt
+// mit Haken („passt“); liegt im Block schon ein Ort in der Nähe: Stecknadel. Inhalt nach Höhe, nie überlaufend.
+// Klick auf das Kästchen (Liste passender Aufträge) kommt mit dem Einplanen (Task 6b); bis dahin ist es nur Anzeige.
+import type { Rechteck } from "../../lib/plan/achse.ts";
+import { Icon } from "../Icon.tsx";
+import { dauerText } from "./plan-daten.ts";
+
+export function FreiKasten(props: { r: Rechteck; passt: boolean; nah: boolean; blockName: string }) {
+  const { r, passt, nah } = props;
+  const dauer = dauerText(r.segment.ende - r.segment.start);
+  const voll = `${props.blockName}: frei ${dauer}${passt ? ", passt" : ""}${nah ? ", in der Nähe" : ""}`;
+  const haken = passt ? (
+    <span className="hinweis-passt">
+      <Icon name="check" size={14} />
+      {r.zeilen >= 2 ? " passt" : null}
+    </span>
+  ) : null;
+  const nadel = nah ? (
+    <span className="hinweis-nah">
+      <Icon name="pin" size={14} />
+      {r.zeilen === 3 ? " in der Nähe" : null}
+    </span>
+  ) : null;
+  return (
+    <div className={`frei${passt ? " passt" : ""}`} style={{ top: r.top, height: r.hoehe }} title={voll}>
+      <span className="visually-hidden">{voll}</span>
+      {r.zeilen === 3 ? (
+        <span aria-hidden="true" className="frei-stapel">
+          <span>frei {dauer}</span>
+          {haken}
+          {nadel}
+        </span>
+      ) : (
+        <span aria-hidden="true" className="frei-zeile">
+          {r.zeilen === 2 ? `frei ${dauer}` : dauer}
+          {haken ? <> {haken}</> : null}
+          {nadel ? <> {nadel}</> : null}
+        </span>
+      )}
+    </div>
+  );
+}

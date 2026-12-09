@@ -7,7 +7,7 @@ import { feiertagAm } from "../../lib/plan/feiertage.ts";
 import { tagesablauf } from "../../lib/plan/tagesablauf.ts";
 import { type Block, type Eintrag, type Ort, type Planung, TAGSTATUS_LEER, type TagErgebnis, type TagStatus } from "../../lib/plan/typen.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage } from "../db/schema.ts";
+import { anfahrt, anfrage } from "../db/schema.ts";
 import { abwesenheit, planeintrag, tagstatus } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { type PlanungEingabe, planungLaden } from "../einstellungen/planung.ts";
@@ -64,6 +64,8 @@ export type PlanStand = {
   bis: string;
   planung: PlanungEingabe;
   startort: Ort;
+  /** Startort, wie er in Einstellungen › Anfahrt steht („ab Hausham“); null, wenn keiner eingetragen ist */
+  startortName: string | null;
   /** Je Tag das Ergebnis des Planungskerns, der gespeicherte Status, die Einträge für den Kern (Vorschau im Browser) und das Wetter */
   tage: (TagErgebnis & { tagStatus: TagStatus; eintraege: Eintrag[]; wetter: Tageswetter | null })[];
   eintraege: EintragAnzeige[];
@@ -172,7 +174,7 @@ async function rohAnzeigen(db: Db, zeilen: Zeile[], abbau: number) {
 /** Stand der Tafel von … bis … (Tage einschließlich) */
 export async function planStand(db: Db, von: string, bis: string, o: OrsOptionen = standardOrs()): Promise<PlanStand> {
   const tage = tageVonBis(von, bis);
-  const [p, zeilen, stati, abw, noch, kand, wetter] = await Promise.all([
+  const [p, zeilen, stati, abw, noch, kand, wetter, [anfahrtZeile]] = await Promise.all([
     planungLaden(db),
     db
       .select()
@@ -190,6 +192,7 @@ export async function planStand(db: Db, von: string, bis: string, o: OrsOptionen
     nochEinzuplanen(db),
     kandidatenLaden(db),
     wetterFuer(db, tage),
+    db.select({ startort: anfahrt.startort }).from(anfahrt).limit(1),
   ]);
   const planung = alsPlanung(p);
   const roh = await rohAnzeigen(db, zeilen, planung.abbauMinuten);
@@ -214,6 +217,7 @@ export async function planStand(db: Db, von: string, bis: string, o: OrsOptionen
     bis,
     planung: p,
     startort,
+    startortName: anfahrtZeile?.startort?.trim() || null,
     tage: tage.map((d) => {
       const tagStatus = statusVon.get(d) ?? TAGSTATUS_LEER;
       const ein = jeTag.get(d) ?? [];
