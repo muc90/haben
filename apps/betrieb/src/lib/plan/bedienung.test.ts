@@ -76,10 +76,10 @@ describe("Kandidaten für „Verschieben nach …“", () => {
   const tage = Array.from({ length: 16 }, (_, i) => tag(plusTage("2026-12-14", i), []));
   tage[0] = tag("2026-12-14");
 
-  it("14 Tage ab dem ersten Tag, Sperrtage (Sonntag, Feiertage) ausgelassen, je zwei Blöcke", () => {
+  it("14 Tage ab dem ersten Tag, Sperrtage (Feiertage) ausgelassen, Wochenende dabei, je zwei Blöcke", () => {
     const k = zielKandidaten(tage, { dauerMinuten: 60, ort: ORTE.Miesbach }, "2026-12-14");
     const tageDrin = [...new Set(k.map((x) => x.datum))];
-    // 14.–27.12.: ohne So 20.12., Fr 25.12., Sa 26.12., So 27.12.
+    // 14.–27.12.: ohne Fr 25.12. und Sa 26.12. (Feiertage); Sonntage sind planbar
     expect(tageDrin).toEqual([
       "2026-12-14",
       "2026-12-15",
@@ -87,12 +87,14 @@ describe("Kandidaten für „Verschieben nach …“", () => {
       "2026-12-17",
       "2026-12-18",
       "2026-12-19",
+      "2026-12-20",
       "2026-12-21",
       "2026-12-22",
       "2026-12-23",
       "2026-12-24",
+      "2026-12-27",
     ]);
-    expect(k).toHaveLength(20);
+    expect(k).toHaveLength(24);
   });
 
   it("„passt“ und „in der Nähe“ je Block, der eigene Platz als „hier“", () => {

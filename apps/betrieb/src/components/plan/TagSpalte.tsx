@@ -1,6 +1,6 @@
 // Ein Tag der Woche (Entwurf: .tag-kopf und .tag-leib): Kopfband mit Wochentag, Datum fett, Wetter klein, „Heute“;
 // darunter die Spalte mit Stundenlinien, fast unsichtbaren Blockfenstern und den Rechtecken nach Uhrzeit. Feiertag,
-// Abwesenheit, Ausfall und Sonntag: schraffierte Fläche mit Namen. Keine Beschriftung „Vormittag/Nachmittag“.
+// Abwesenheit und Ausfall: schraffierte Fläche mit Namen; Samstag und Sonntag nur getönt. Keine Beschriftung „Vormittag/Nachmittag“.
 import { type Achse, achsenHoehe, blockFenster, PPM, py, rechtecke, stunden } from "../../lib/plan/achse.ts";
 import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
@@ -48,8 +48,6 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
   const B = useBedienKontext();
   const klassen = ["tag-kopf", "trenn", istHeute ? "heute" : "", wt >= 5 ? "we" : "", tag.gesperrt === "feiertag" ? "feiertag" : ""].filter(Boolean).join(" ");
   // Feste Höhe (drei Zeilen): Name, Wetter mit „Heute“, eine Hinweiszeile. So springt beim Blättern nichts.
-  const marke = grund && tag.gesperrt !== "sonntag" ? grund : null;
-  const hinweis = marke ? marke.text : wt === 5 ? "nur nach Absprache" : null;
   return (
     <div className={klassen} data-datum={tag.datum}>
       <div className="tag-zeile">
@@ -61,13 +59,9 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
         {istHeute ? <span className="heute-marke">Heute</span> : null}
       </div>
       <div className="tag-zeile tag-hinweis">
-        {marke ? (
-          <span className={`marke-tag ${tag.gesperrt}`} title={marke.text}>
-            <Icon name={marke.icon} size={14} /> <span className="marke-text">{hinweis}</span>
-          </span>
-        ) : hinweis ? (
-          <span className="muted klein-12 marke-text" title={hinweis}>
-            {hinweis}
+        {grund ? (
+          <span className={`marke-tag ${tag.gesperrt}`} title={grund.text}>
+            <Icon name={grund.icon} size={14} /> <span className="marke-text">{grund.text}</span>
           </span>
         ) : null}
       </div>

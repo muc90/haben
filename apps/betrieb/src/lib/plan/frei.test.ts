@@ -24,14 +24,14 @@ const woche = [
   donnerstag,
   tag("2026-12-18", [ganzerTag]),
   tag("2026-12-19"), // Samstag automatisch
-  tag("2026-12-20", [], { vormittag: "offen", nachmittag: "offen" }), // Sonntag nie
+  tag("2026-12-20", [], { vormittag: "offen" }), // Sonntag von Hand offen (Vormittag), Nachmittag automatisch
   weihnacht,
   tag("2026-12-26", [], { vormittag: "offen" }), // Feiertag am Samstag, auch von Hand offen nicht
   tag("2027-01-02", [], { nachmittag: "offen" }), // Samstag von Hand offen
 ];
 
 describe("freieBloecke (Spec §5 „Für Kunden“)", () => {
-  it("Lücke ≥ Dauer + Fahrt, Samstag nur offen, Sonntag und Feiertag nie, von Hand voll/offen", () => {
+  it("Lücke ≥ Dauer + Fahrt, Samstag und Sonntag nur offen, Feiertag nie, von Hand voll/offen", () => {
     // 45 Min. in Miesbach: Mo vormittags 45 + 5 (Miesbach → Miesbach) ≤ 70; nachmittags 45 + 19 > 40
     expect(freieBloecke(woche, 45, ORTE.Miesbach, fahrtWieImEntwurf)).toEqual([
       { datum: "2026-12-14", block: "vormittag" },
@@ -40,6 +40,7 @@ describe("freieBloecke (Spec §5 „Für Kunden“)", () => {
       { datum: "2026-12-16", block: "nachmittag" },
       { datum: "2026-12-17", block: "vormittag" },
       { datum: "2026-12-17", block: "nachmittag" },
+      { datum: "2026-12-20", block: "vormittag" },
       { datum: "2027-01-02", block: "nachmittag" },
     ]);
   });
@@ -48,6 +49,7 @@ describe("freieBloecke (Spec §5 „Für Kunden“)", () => {
     // leerer Block: 210 Min. frei; 206 + 15 (Hausham → Miesbach) > 210, 206 + 5 (Miesbach → Miesbach) > 210
     expect(freieBloecke(woche, 206, ORTE.Miesbach, fahrtWieImEntwurf)).toEqual([
       { datum: "2026-12-17", block: "vormittag" },
+      { datum: "2026-12-20", block: "vormittag" },
       { datum: "2027-01-02", block: "nachmittag" },
     ]);
   });

@@ -3,7 +3,6 @@
 // Reihenfolge der betroffenen Blöcke dicht 1..n neu vergeben und der Status der Aufträge nachgezogen.
 import { and, asc, count, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { formatDatum } from "../../lib/datum.ts";
-import { wochentag } from "../../lib/plan/datum.ts";
 import { feiertagAm } from "../../lib/plan/feiertage.ts";
 import type { Block, TagStatus } from "../../lib/plan/typen.ts";
 import type { Db } from "../db/index.ts";
@@ -36,7 +35,6 @@ export async function sperrgrund(tx: Tx, datum: string, status: TagStatus): Prom
   const tag = formatDatum(`${datum}T12:00:00Z`);
   const feiertag = feiertagAm(datum);
   if (feiertag) return `Am ${tag} ist Feiertag (${feiertag}); dort lässt sich nichts eintragen`;
-  if (wochentag(datum) === 6) return `Der ${tag} ist ein Sonntag; dort lässt sich nichts eintragen`;
   const [weg] = await tx
     .select({ n: count() })
     .from(abwesenheit)
@@ -46,7 +44,7 @@ export async function sperrgrund(tx: Tx, datum: string, status: TagStatus): Prom
   return null;
 }
 
-/** Wirft, wenn der (schon gesperrte) Tag nichts annimmt: Feiertag, Sonntag, Abwesenheit, Tag fällt aus */
+/** Wirft, wenn der (schon gesperrte) Tag nichts annimmt: Feiertag, Abwesenheit, Tag fällt aus (Wochenende ist planbar) */
 export async function offenPruefen(tx: Tx, datum: string, status: TagStatus): Promise<void> {
   const grund = await sperrgrund(tx, datum, status);
   if (grund) throw new EingabeFehler(grund);

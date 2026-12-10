@@ -246,16 +246,24 @@ describe("Blockstatus und gesperrte Tage", () => {
     expect(plan([...MONTAG, mittag], { status: { vormittag: "offen" } }).status.vormittag).toBe("frei");
   });
 
-  it("Feiertag, Sonntag, Ausfall und Abwesenheit", () => {
+  it("Feiertag, Ausfall und Abwesenheit", () => {
     const weihnacht = plan([], { datum: "2026-12-25" });
     expect(weihnacht.gesperrt).toBe("feiertag");
     expect(weihnacht.feiertagName).toBe("1. Weihnachtstag");
     expect(weihnacht.segmente).toEqual([]);
     expect(weihnacht.frei).toEqual({ vormittag: 0, nachmittag: 0 });
     expect(weihnacht.status).toEqual({ vormittag: "voll", nachmittag: "voll" });
-    expect(plan([], { datum: "2026-12-20" }).gesperrt).toBe("sonntag");
     expect(plan(MONTAG, { status: { faelltAus: true } }).gesperrt).toBe("ausfall");
     expect(plan([], { gesperrt: "abwesenheit" }).gesperrt).toBe("abwesenheit");
+  });
+
+  it("Sonntag ist planbar wie der Samstag: nicht gesperrt, Mittagspause ab Werk, freie Kästchen", () => {
+    const so = plan([], { datum: "2026-12-20" });
+    const sa = plan([], { datum: "2026-12-19" });
+    expect(so.gesperrt).toBeNull();
+    expect(achse(so)).toEqual(achse(sa));
+    expect(achse(so)).toEqual(["frei 8:00–11:30", "mittagspause mittag 12:00–13:00", "frei 13:00–16:30"]);
+    expect(so.status).toEqual({ vormittag: "frei", nachmittag: "frei" });
   });
 
   it("leerer Arbeitstag: beide Blöcke frei minus Puffer, Mittagspause dazwischen", () => {

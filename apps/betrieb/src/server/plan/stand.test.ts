@@ -61,7 +61,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("planStand", () => {
     expect(mo?.segmente.map((x) => x.art)).toEqual(expect.arrayContaining(["einsatz", "mittagspause", "frei"]));
     expect(mo?.segmente.find((x) => x.art === "mittagspause")?.eintragId).toBe("mittag");
     expect(s.tage.find((t) => t.datum === MI)?.gesperrt).toBe("abwesenheit");
-    expect(s.tage.find((t) => t.datum === SO)?.gesperrt).toBe("sonntag");
+    // Sonntag ist planbar wie der Samstag: nicht gesperrt, Mittagspause ab Werk
+    expect(s.tage.find((t) => t.datum === SO)?.gesperrt).toBeNull();
+    expect(s.tage.find((t) => t.datum === SO)?.segmente.some((x) => x.art === "mittagspause")).toBe(true);
     expect(s.tage.find((t) => t.datum === FEIERTAG)?.gesperrt).toBe("feiertag");
     expect(s.tage.find((t) => t.datum === DI)?.segmente.some((x) => x.art === "blockiert")).toBe(true);
 

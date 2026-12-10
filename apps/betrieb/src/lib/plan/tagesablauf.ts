@@ -1,7 +1,6 @@
 // Tagesablauf (Spec §5): Uhrzeiten, Fahrten, freie Kästchen, Restzeit und Status je Block eines Tages. Rein, wirft nie:
 // Überbuchtes läuft über das Blockende und trägt `ueberBlockende`.
 import { feiertagAm } from "./feiertage.ts";
-import { wochentag } from "./datum.ts";
 import { abziehen, hintenKuerzen, laenge, type Spanne } from "./spannen.ts";
 import { type Fest, fenster, type TourErgebnis, tourLegen } from "./tour.ts";
 import {
@@ -19,10 +18,10 @@ import {
   type TagStatus,
 } from "./typen.ts";
 
-/** Warum der Tag nichts annimmt: Vorgabe des Aufrufers (Abwesenheit), sonst Feiertag, Sonntag, „Tag fällt aus“ */
+/** Warum der Tag nichts annimmt: Vorgabe des Aufrufers (Abwesenheit), sonst Feiertag, „Tag fällt aus“ (Samstag und Sonntag sind planbar) */
 function sperreFuer(datum: string, status: TagStatus, gesperrt: Sperre): { gesperrt: Sperre; feiertagName?: string } {
   const feiertagName = feiertagAm(datum);
-  const grund: Sperre = gesperrt ?? (feiertagName ? "feiertag" : wochentag(datum) === 6 ? "sonntag" : status.faelltAus ? "ausfall" : null);
+  const grund: Sperre = gesperrt ?? (feiertagName ? "feiertag" : status.faelltAus ? "ausfall" : null);
   return feiertagName ? { gesperrt: grund, feiertagName } : { gesperrt: grund };
 }
 

@@ -288,12 +288,13 @@ describe("Tagesliste am Handy", () => {
     expect(html).toContain('aria-label="Dienstag, 15. Dezember, frei, Regen"');
     expect(html).toContain("KW 51 · Dezember 2026");
     // Gesperrte Tage heißen nach ihrem Grund, nie „frei“
-    expect(html).toContain('aria-label="Sonntag, 20. Dezember, kein Arbeitstag"');
+    expect(html).toContain('aria-label="Sonntag, 20. Dezember, frei"');
     expect(html).toContain('aria-label="Donnerstag, 17. Dezember, Urlaub"');
   });
 
   it("zeigt Vormittag und Nachmittag mit kleiner Überschrift, Karten zum Antippen, ohne Ziehen", () => {
     expect(html).toContain('<h2 aria-live="polite">Montag, 14. Dezember</h2>');
+    expect(html).not.toContain("Absprache");
     expect(html).toContain("<b>Vormittag</b>");
     expect(html).toMatch(/8:00(<!-- -->)?–(<!-- -->)?12:00/);
     expect(html).toContain('data-schluessel="hofer" aria-haspopup="dialog"');

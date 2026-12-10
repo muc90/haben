@@ -60,8 +60,11 @@ eine Uhrzeit, die Betrieb nicht erklären kann.
 - Restzeit = Blocklänge − Σ Dauer − Σ Fahrten im Block − Puffer − Mittagspause/Blockiert im Block. Anzeige nur über
   freie Kästchen; ein überlaufender Eintrag bekommt einen Warnrahmen und „über …“.
 - **Für Kunden (Phase 6):** Ein Block wird für einen Auftrag mit Dauer D angeboten, wenn er nicht von Hand „voll“ ist,
-  kein Feiertag/Abwesenheit/Ausfall/Sonntag ist und eine Lücke ≥ D + Fahrt (geschätzt) frei ist, oder wenn er von Hand
-  „offen“ ist. Samstage nur, wenn von Hand „offen“. Phase 5 baut diese Funktion und testet sie; Phase 6 nutzt sie.
+  kein Feiertag/Abwesenheit/Ausfall ist und eine Lücke ≥ D + Fahrt (geschätzt) frei ist, oder wenn er von Hand
+  „offen“ ist. Samstage und Sonntage nur, wenn von Hand „offen“. Phase 5 baut diese Funktion und testet sie; Phase 6 nutzt sie.
+- **Wochenende (Entscheidung des Inhabers, 10.12.2026):** Samstag und Sonntag sind gleich und nicht gesperrt: der
+  Inhaber plant dort wie an jedem Tag (Mittagspause aus den Einstellungen), die Tafel tönt sie nur anders ein; kein
+  Schloss, keine Schraffur, kein „nur nach Absprache“.
 - Alle Zeiten in ganzen Minuten, Anzeige auf 5 Min. gerundet („ca. 8:00–9:35“).
 
 ## 6. Fahrzeiten und Orte

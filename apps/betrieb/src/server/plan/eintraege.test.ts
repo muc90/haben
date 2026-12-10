@@ -24,15 +24,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einsätze auf der Plantafel", (
     await expect(einplanen(u.db, { auftragId: a, datum: DI, block: "vormittag" })).rejects.toThrow("Der Auftrag ist schon eingeplant");
   });
 
-  it("gesperrte Tage lehnen ab: Feiertag, Sonntag, Abwesenheit, Tag fällt aus", async () => {
+  it("gesperrte Tage lehnen ab: Feiertag, Abwesenheit, Tag fällt aus; Sonntag ist planbar", async () => {
     const a = await testAuftrag(u, "Huber", 60);
     await expect(einplanen(u.db, { auftragId: a, datum: FEIERTAG, block: "vormittag" })).rejects.toThrow("Feiertag (Heilige Drei Könige)");
-    await expect(einplanen(u.db, { auftragId: a, datum: SO, block: "vormittag" })).rejects.toThrow("Sonntag");
     await abwesenheitEintragen(u.db, { von: DI, bis: DI, art: "urlaub" });
     await expect(einplanen(u.db, { auftragId: a, datum: DI, block: "vormittag" })).rejects.toThrow("abwesend");
     await tagFaelltAus(u.db, MI, true);
     await expect(einplanen(u.db, { auftragId: a, datum: MI, block: "vormittag" })).rejects.toThrow("fällt aus");
-    await expect(blockiertEintragen(u.db, { datum: SO, startMinuten: 600, dauerMinuten: 30, titel: "Arzt" })).rejects.toThrow("Sonntag");
+    await expect(blockiertEintragen(u.db, { datum: SO, startMinuten: 600, dauerMinuten: 30, titel: "Arzt" })).resolves.toMatchObject({
+      eintragId: expect.any(String),
+    });
     const { eintragId } = await einplanen(u.db, { auftragId: a, datum: MO, block: "vormittag" });
     await expect(verschieben(u.db, { eintragId, datum: FEIERTAG, block: "vormittag" })).rejects.toThrow("Feiertag");
     expect((await auftragStatus(u, a))?.status).toBe("eingeplant");

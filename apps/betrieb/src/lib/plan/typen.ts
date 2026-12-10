@@ -66,11 +66,11 @@ export type TagStatus = { faelltAus: boolean; vormittag: BlockWahl; nachmittag: 
 
 export const TAGSTATUS_LEER: TagStatus = { faelltAus: false, vormittag: "auto", nachmittag: "auto", mittagGeloescht: false };
 
-export type Sperre = null | "feiertag" | "abwesenheit" | "ausfall" | "sonntag";
+export type Sperre = null | "feiertag" | "abwesenheit" | "ausfall";
 
 /**
  * Ergebnis eines Tages. `frei` = Blocklänge − Σ Dauer − Σ gezählte Fahrten − Puffer − Mittagspause/Blockiert im Block
- * (negativ = überbucht). `vonHand` ist die Wahl aus `TagStatus` (für `freieBloecke`: Samstag nur „offen“).
+ * (negativ = überbucht). `vonHand` ist die Wahl aus `TagStatus` (für `freieBloecke`: Samstag und Sonntag nur „offen“).
  */
 export type TagErgebnis = {
   datum: string;

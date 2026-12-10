@@ -48,9 +48,6 @@ export function markenAufteilung(anzahl: number): { breitMehr: number; schmalMeh
 /** Breite der Tönung in %: „voll“ und „über“ füllen immer die ganze Hälfte, sonst der belegte Anteil */
 export const fuellBreite = (prozent: number, ton: "leer" | "frei" | "voll" | "ueber"): number => (ton === "voll" || ton === "ueber" ? 100 : prozent);
 
-/** Sperrgrund für die Karte: ein Sonntag zeigt sich wie jeder Wochenendtag (nur Tönung, keine Schraffur, kein Schild) */
-export const kartenSperre = (tag: PlanTag, stand: PlanStand) => (tag.gesperrt === "sonntag" ? null : sperrGrund(tag, stand));
-
 type HaelfteDaten = { b: Block; a: ReturnType<typeof auslastung>; hier: EintragAnzeige[]; f: ReturnType<typeof freiKurz>; wahl: string; satz: string };
 
 function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: EintragAnzeige[]): HaelfteDaten {
@@ -114,7 +111,7 @@ function KartenKopf({ tag, istHeute }: { tag: PlanTag; istHeute: boolean }) {
 }
 
 function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand: PlanStand; heute: string; heuteMontag: string }) {
-  const grund = kartenSperre(tag, stand);
+  const grund = sperrGrund(tag, stand);
   const eintraege = stand.eintraege.filter((e) => e.datum === tag.datum && e.art !== "mittagspause");
   const istHeute = tag.datum === heute;
   const haelften = grund ? [] : BLOECKE.map((b) => haelfteDaten(tag, stand, b, eintraege));

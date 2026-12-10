@@ -70,13 +70,14 @@ describe("Woche mit Zeitachse", () => {
     expect(mit).toMatch(/data-schluessel="hofer" aria-pressed="true"/);
   });
 
-  it("schraffiert Sonntag und Abwesenheit mit Namen und zeigt das Wetter nur, wenn es eines gibt", () => {
-    expect(html.match(/class="gesperrt-flaeche"/g)).toHaveLength(2);
-    expect(html).toContain("</svg> Sonntag</span>");
+  it("schraffiert Abwesenheit mit Namen, Samstag und Sonntag nur getönt, Wetter nur, wenn es eines gibt", () => {
+    expect(html.match(/class="gesperrt-flaeche"/g)).toHaveLength(1);
+    expect(html).not.toContain("</svg> Sonntag</span>");
+    expect(html.match(/class="tag-leib trenn we"/g)).toHaveLength(2);
     expect(html).toContain("</svg> Urlaub</span>");
     expect(html.match(/class="wetter/g)).toHaveLength(1);
     expect(html).toContain('class="wetter nass" title="Regen, Regen 80 %, Wind 25 km/h. Quelle: Deutscher Wetterdienst (Bright Sky)"');
-    expect(html).toContain("nur nach Absprache");
+    expect(html).not.toContain("Absprache");
   });
 
   it("gibt jedem Tageskopf dieselben drei Zeilen (feste Höhe, nichts springt beim Blättern)", () => {
@@ -86,7 +87,6 @@ describe("Woche mit Zeitachse", () => {
       .map((k) => k.split(/class="(?:tag-leib|achse)"?/)[0] ?? "");
     expect(koepfe).toHaveLength(7);
     for (const k of koepfe) expect(k.match(/class="tag-zeile/g)).toHaveLength(3);
-    expect(html).toContain('title="nur nach Absprache"');
   });
 });
 
@@ -199,6 +199,7 @@ describe("Daten der Tafel", () => {
     expect(wetterInfo({ symbol: "partly-cloudy-day", regenProzent: 20, windKmh: 45 })).toMatchObject({ icon: "cloud", nass: true });
     const s = stand();
     const sonntag = s.tage[6];
-    expect(sonntag && sperrGrund(sonntag, s)).toEqual({ icon: "lock", text: "Sonntag" });
+    // Sonntag ist planbar wie der Samstag: kein Sperrgrund
+    expect(sonntag && sperrGrund(sonntag, s)).toBeNull();
   });
 });

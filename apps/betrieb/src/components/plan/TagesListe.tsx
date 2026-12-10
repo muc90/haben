@@ -41,7 +41,7 @@ function StreifenTag({ t, an, heute, grund, waehle }: { t: PlanTag; an: boolean;
   const wt = wochentag(t.datum);
   const voll = belegt(t);
   const w = t.wetter ? wetterInfo(t.wetter) : null;
-  // Gesperrte Tage (Sonntag, Feiertag, Urlaub, Ausfall) heißen nach ihrem Grund, nie „frei“
+  // Gesperrte Tage (Feiertag, Urlaub, Ausfall) heißen nach ihrem Grund, nie „frei“
   const zustand = grund ? `, ${grund}` : voll ? "" : ", frei";
   return (
     <button
@@ -132,7 +132,7 @@ function Streifen(p: { stand: PlanStand; datum: string; heute: string; heuteMont
             t={t}
             an={t.datum === p.datum}
             heute={p.heute}
-            grund={t.gesperrt === "sonntag" ? "kein Arbeitstag" : t.gesperrt ? (sperrGrund(t, p.stand)?.text ?? null) : null}
+            grund={t.gesperrt ? (sperrGrund(t, p.stand)?.text ?? null) : null}
             waehle={() => p.gehe({ tag: t.datum, woche: null })}
           />
         ))}
@@ -153,12 +153,11 @@ function TagKopfHandy({ tag, stand, heute }: { tag: PlanTag; stand: PlanStand; h
         <div className="h-tagzeile">
           {tag.wetter ? <Wetter w={tag.wetter} /> : null}
           {d === heute ? <span className="heute-marke">Heute</span> : null}
-          {grund && tag.gesperrt !== "sonntag" ? (
+          {grund ? (
             <span className={`marke-tag ${tag.gesperrt}`}>
               <Icon name={grund.icon} size={14} /> {grund.text}
             </span>
           ) : null}
-          {wochentag(d) === 5 && !grund ? <span className="muted klein-12">nur nach Absprache</span> : null}
         </div>
       </div>
       {B ? <MenueKnopf label={`Aktionen für ${tagLang(d)}`} klasse="btn btn-ghost btn-icon h-tagmenue" punkte={() => tagPunkte(B, tag)} /> : null}

@@ -111,8 +111,6 @@ export function sperrGrund(tag: PlanTag, stand: PlanStand): { icon: IconName; te
   switch (tag.gesperrt) {
     case "feiertag":
       return { icon: "star", text: tag.feiertagName ?? "Feiertag" };
-    case "sonntag":
-      return { icon: "lock", text: "Sonntag" };
     case "ausfall":
       return { icon: "rain", text: "Tag fällt aus" };
     case "abwesenheit": {

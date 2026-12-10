@@ -31,10 +31,11 @@ export function passtInKasten(kasten: Segment, dauerMinuten: number, fahrMinuten
 /**
  * Blöcke, die einem Kunden für einen Auftrag angeboten werden. `dauerMinuten` = Zeit vor Ort inkl. Abbau
  * (Auftragsdauer + `planung.abbauMinuten`). Angeboten wird ein Block, wenn
- * - der Tag nicht gesperrt ist (Feiertag, Abwesenheit, Ausfall, Sonntag) und kein Sonntag ist,
+ * - der Tag nicht gesperrt ist (Feiertag, Abwesenheit, Ausfall),
  * - nicht schon vorbei ist (mit `jetzt`: keine Vortage, heute nur die Zeit ab jetzt),
  * - von Hand „offen“ ist, oder (nur Mo–Fr) automatisch: nicht voll/überbucht und ein Kästchen ≥ Dauer + Fahrt
- *   (vom Ort vor der Lücke, sonst Startort) frei ist. Von Hand „voll“ wird nie angeboten; Samstag nur „offen“.
+ *   (vom Ort vor der Lücke, sonst Startort) frei ist. Von Hand „voll“ wird nie angeboten; Samstag
+ *   und Sonntag nur, wenn von Hand „offen“.
  */
 export function freieBloecke(
   tage: TagErgebnis[],
@@ -47,8 +48,8 @@ export function freieBloecke(
   const treffer: { datum: string; block: Block }[] = [];
   for (const tag of tage) {
     const wt = wochentag(tag.datum);
-    // Von Hand „offen“ hebt Feiertag, Abwesenheit, Ausfall und Sonntag nie auf
-    if (tag.gesperrt || wt === 6) continue;
+    // Von Hand „offen“ hebt Feiertag, Abwesenheit und Ausfall nie auf
+    if (tag.gesperrt) continue;
     // Heute zählt nur die Zeit ab jetzt
     const ab = jetzt && tag.datum === jetzt.heute ? jetzt.minuten : 0;
     for (const block of BLOECKE) {

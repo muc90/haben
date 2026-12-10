@@ -34,8 +34,8 @@ describe("Zeitleiste: Auslastung je Block", () => {
   });
 
   it("zählt an einem gesperrten Tag nichts", () => {
-    const so = tagesablauf("2026-12-20", MONTAG.slice(), PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, null);
-    expect(so.gesperrt).toBe("sonntag");
+    const so = tagesablauf("2026-12-25", MONTAG.slice(), PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, null);
+    expect(so.gesperrt).toBe("feiertag");
     expect(auslastung(so, MONTAG, PLANUNG, "vormittag")).toEqual({ prozent: 0, ueber: false, leer: true });
   });
 });

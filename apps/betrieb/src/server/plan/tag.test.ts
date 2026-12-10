@@ -3,7 +3,7 @@ import { dauerSetzen } from "./einsatz.ts";
 import { einplanen, eintragLoeschen, zurueck } from "./eintraege.ts";
 import { teilen } from "./einsatz.ts";
 import { verschieben } from "./eintraege.ts";
-import { auftragStatus, block, DI, MI, MO, planTestumgebung, SO, testAuftrag } from "./plan-testumgebung.ts";
+import { auftragStatus, block, DI, FEIERTAG, MI, MO, planTestumgebung, SO, testAuftrag } from "./plan-testumgebung.ts";
 import {
   abwesenheitEintragen,
   abwesenheitLoeschen,
@@ -107,7 +107,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Tage der Plantafel", () => {
     const { eintragIds } = await blockiertEintragenTage(u.db, { tage: [DI, MO], startMinuten: 540, dauerMinuten: 60, titel: "Kurs" });
     expect(eintragIds).toHaveLength(2);
     expect((await u.sql`select datum::text as datum from innen.planeintrag where titel = 'Kurs' order by datum`).map((z) => z.datum)).toEqual([MO, DI]);
-    await expect(blockiertEintragenTage(u.db, { tage: [MI, SO], startMinuten: 540, dauerMinuten: 60, titel: "Messe" })).rejects.toThrow("Sonntag");
+    await expect(blockiertEintragenTage(u.db, { tage: [MI, FEIERTAG], startMinuten: 540, dauerMinuten: 60, titel: "Messe" })).rejects.toThrow("Feiertag");
     expect(await u.sql`select 1 from innen.planeintrag where titel = 'Messe'`).toEqual([]);
   });
 
