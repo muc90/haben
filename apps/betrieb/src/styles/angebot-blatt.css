@@ -202,7 +202,10 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
 .ab-pos-unter .ab-pos-titel, .ab-pos-unter button.ab-pos-titel, .ab-pos-unter .ab-pos-titel .ab-feld { font-weight: 400; }
 /* Gruppe (Hauptleistung mit Unterleistungen): Kopf ohne Linie darunter, er gehört zu den Zeilen; Zwischensumme leise, Betrag betont */
 .ab-tabelle tr.ab-gruppe-kopf td { padding-bottom: 0; border-bottom: 0; }
-.ab-tabelle tr.ab-gruppe-summe td { padding-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 12.5px; }
+/* Unterpositionen eng untereinander, ohne Abstandszeile; die Gruppe liest sich als ein Block */
+.ab-tabelle tr.ab-pos-unter td { padding-top: 3px; padding-bottom: 3px; }
+.ab-tabelle tr.ab-gruppe-kopf + tr.ab-pos-unter td { padding-top: 6px; }
+.ab-tabelle tr.ab-gruppe-summe td { padding-top: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 12.5px; }
 .ab-tabelle tr.ab-gruppe-summe td.ab-c-ges { color: var(--ink); font-weight: 600; }
 
 /* Geschlossene Leistung: Zeiger, zarte Tönung beim Darüberfahren */
