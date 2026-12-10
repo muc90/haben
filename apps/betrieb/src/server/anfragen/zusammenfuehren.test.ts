@@ -123,17 +123,62 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen zusammenführen", { ti
     expect(await sql()`select 1 from kunde.link where token_hash = 'hq2'`).toHaveLength(0);
   });
 
-  it("kürzt die Notiz auf genau 2000 Zeichen mit „…“", async () => {
+  it("hängt Nachricht und Notiz der Quelle an und kürzt nur das Angehängte", async () => {
+    const q1 = await anlegen("Q1", { nachricht: "Hallo", notiz: "Hund im Garten" });
+    const z1 = await anlegen("Z1", { notiz: "Alt" });
+    await merge(q1, z1);
+    expect(String((await holen(z1))?.notiz)).toBe("Alt\nZusammengeführt am 10.12.2026: Anfrage vom 07.12. (Website): Hallo · Notiz: Hund im Garten");
+
     const quelle = await anlegen("Quelle", { nachricht: "x".repeat(500) });
-    const ziel = await anlegen("Ziel", { notiz: "n".repeat(1990) });
+    const alt = `${"n".repeat(1900)}`;
+    const ziel = await anlegen("Ziel", { notiz: alt });
     await merge(quelle, ziel);
     const notiz = String((await holen(ziel))?.notiz);
     expect(notiz).toHaveLength(2000);
+    expect(notiz.startsWith(`${alt}\nZusammengeführt am 10.12.2026: Anfrage vom 07.12. (Website): xxx`)).toBe(true);
     expect(notiz.endsWith("…")).toBe(true);
-    const leer = await anlegen("Q2");
-    const ziel2 = await anlegen("Z2", { notiz: "Alt" });
-    await merge(leer, ziel2);
-    expect(String((await holen(ziel2))?.notiz)).toMatch(/^Alt\nZusammengeführt am 10\.12\.2026: Anfrage vom 07\.12\. \(Website\): ohne Nachricht$/);
+
+    // Emoji werden nicht zerschnitten
+    const emoji = await anlegen("Emoji", { nachricht: "😀".repeat(300) });
+    const z3 = await anlegen("Z3", { notiz: "n".repeat(1900) });
+    await merge(emoji, z3);
+    const n3 = String((await holen(z3))?.notiz);
+    expect(n3.length).toBeLessThanOrEqual(2000);
+    expect(n3.endsWith("😀…")).toBe(true);
+
+    // Die bestehende Notiz bleibt auch dann ganz, wenn kaum Platz bleibt
+    const q4 = await anlegen("Q4", { nachricht: "Hallo" });
+    const z4 = await anlegen("Z4", { notiz: "m".repeat(1995) });
+    await merge(q4, z4);
+    const n4 = String((await holen(z4))?.notiz);
+    expect(n4.startsWith("m".repeat(1995))).toBe(true);
+    expect(n4.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("vereinigt die Leistungen (Ziel zuerst) und übernimmt den vorgemerkten Haben-Kunden", async () => {
+    const quelle = await anlegen("Quelle");
+    const ziel = await anlegen("Ziel");
+    const kontakt = crypto.randomUUID();
+    await sql()`update kunde.anfrage set leistungen = ${["solar", "fenster"]}, haben_kontakt_id = ${kontakt} where id = ${quelle}`;
+    await merge(quelle, ziel);
+    const a = await holen(ziel);
+    expect(a?.leistungen).toEqual(["fenster", "solar"]);
+    expect(a?.haben_kontakt_id).toBe(kontakt);
+    const q2 = await anlegen("Q2");
+    const z2 = await anlegen("Z2");
+    const eigener = crypto.randomUUID();
+    await sql()`update kunde.anfrage set haben_kontakt_id = ${eigener} where id = ${z2}`;
+    await sql()`update kunde.anfrage set haben_kontakt_id = ${kontakt} where id = ${q2}`;
+    await merge(q2, z2);
+    expect((await holen(z2))?.haben_kontakt_id).toBe(eigener);
+  });
+
+  it("Kandidaten: Suche nach „+49 160“ findet die Nummer 0160 …", async () => {
+    const quelle = await anlegen("Quelle");
+    const treffer = await anlegen("Treffer", { telefon: "0160 4471208" });
+    await anlegen("Anderer", { telefon: "0171 1234567" });
+    const k = await z.zusammenfuehrenKandidaten(db, quelle, "+49 160", jetzt);
+    expect(k.map((x) => x.id)).toEqual([treffer]);
   });
 
   it("lehnt ab: dieselbe, fehlende, archivierte, mit Angebot, Auftrag oder Besichtigung", async () => {

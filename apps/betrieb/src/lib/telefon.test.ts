@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { telefonSchluessel } from "./telefon.ts";
+import { telefonSchluessel, telefonSuchSchluessel } from "./telefon.ts";
 
 describe("telefonSchluessel", () => {
   it("macht verschiedene Schreibweisen derselben Nummer gleich", () => {
@@ -16,5 +16,18 @@ describe("telefonSchluessel", () => {
     expect(telefonSchluessel("")).toBeNull();
     expect(telefonSchluessel("123")).toBeNull();
     expect(telefonSchluessel("abc")).toBeNull();
+  });
+});
+
+describe("telefonSuchSchluessel", () => {
+  it("löst die Landesvorwahl schon bei kurzer Eingabe auf", () => {
+    expect(telefonSuchSchluessel("+49 160")).toBe("0160");
+    expect(telefonSuchSchluessel("0049 160")).toBe("0160");
+    expect(telefonSuchSchluessel("0160")).toBe("0160");
+  });
+
+  it("gibt unter 3 Ziffern null", () => {
+    expect(telefonSuchSchluessel("01")).toBeNull();
+    expect(telefonSuchSchluessel(null)).toBeNull();
   });
 });

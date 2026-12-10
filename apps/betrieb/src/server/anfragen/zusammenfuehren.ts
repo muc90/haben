@@ -5,7 +5,7 @@ import { copyFile, mkdir, rm, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 import { formatDatum, formatTagMonat } from "../../lib/datum.ts";
-import { telefonSchluessel } from "../../lib/telefon.ts";
+import { telefonSchluessel, telefonSuchSchluessel } from "../../lib/telefon.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, auftrag, foto, link, mailVersand, planeintrag } from "../db/schema.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
@@ -50,14 +50,34 @@ async function fotoIdsVon(db: Db | Tx, anfrageId: string): Promise<string[]> {
   return (await db.select({ id: foto.id }).from(foto).where(eq(foto.anfrageId, anfrageId))).map((f) => f.id);
 }
 
-/** Hängt die Zeile an die Notiz; wird sie zu lang, kürzt „…“ auf genau 2000 Zeichen */
-function notizMit(alt: string | null, q: Zeile, jetzt: Date): string {
-  const nachricht = (q.nachricht ?? "").replace(/\s+/g, " ").trim() || "ohne Nachricht";
-  const kanal = KANAL_NAME[q.kanal] ?? q.kanal;
-  const zeile = `Zusammengeführt am ${formatDatum(jetzt)}: Anfrage vom ${formatTagMonat(q.erstelltAm)} (${kanal}): ${nachricht}`;
-  const neu = alt ? `${alt}\n${zeile}` : zeile;
-  return neu.length > NOTIZ_MAX ? `${neu.slice(0, NOTIZ_MAX - 1)}…` : neu;
+/** Höchstens `grenze` UTF-16-Einheiten, nie mitten in einem Zeichen (Emoji bleiben ganz) */
+function kuerzen(text: string, grenze: number): string {
+  let aus = "";
+  for (const zeichen of Array.from(text)) {
+    if (aus.length + zeichen.length > grenze) break;
+    aus += zeichen;
+  }
+  return aus;
 }
+
+/**
+ * Hängt eine Zeile an die Notiz des Ziels: Kopf (Datum, Anfrage, Kanal), dann Nachricht und eigene Notiz der Quelle.
+ * Gekürzt wird nur das Angehängte, mit „…“, der Kopf bleibt möglichst vorn; die bestehende Notiz bleibt immer ganz.
+ */
+function notizMit(alt: string | null, q: Zeile, jetzt: Date): string {
+  const eins = (t: string | null) => (t ?? "").replace(/\s+/g, " ").trim();
+  const kanal = KANAL_NAME[q.kanal] ?? q.kanal;
+  const kopf = `Zusammengeführt am ${formatDatum(jetzt)}: Anfrage vom ${formatTagMonat(q.erstelltAm)} (${kanal})`;
+  const notiz = eins(q.notiz);
+  const zeile = `${kopf}: ${eins(q.nachricht) || "ohne Nachricht"}${notiz ? ` · Notiz: ${notiz}` : ""}`;
+  const vorn = alt ? `${alt}\n` : "";
+  const platz = NOTIZ_MAX - vorn.length;
+  if (platz < 1) return alt ?? "";
+  return vorn + (zeile.length <= platz ? zeile : `${kuerzen(zeile, platz - 1)}…`);
+}
+
+/** Leistungen des Ziels zuerst, dann die neuen der Quelle */
+const vereinigt = (ziel: string[], quelle: string[]) => [...new Set([...ziel, ...quelle])];
 
 /** Ein Angebot (auch ersetzt), ein Auftrag oder eine Besichtigung: dann steht die Anfrage nicht mehr zur Wahl */
 async function hatVorgang(tx: Tx, id: string): Promise<boolean> {
@@ -106,6 +126,8 @@ async function umhaengen(tx: Tx, q: Zeile, z: Zeile, jetzt: Date, kopierer: Retu
     .set({
       weitereKanaele: kanaeleVon(z, q),
       gelesenAm: null,
+      leistungen: vereinigt(z.leistungen, q.leistungen),
+      habenKontaktId: z.habenKontaktId ?? q.habenKontaktId,
       email: leer(z.email) ?? q.email,
       telefon: leer(z.telefon) ?? q.telefon,
       strasse: leer(z.strasse) ?? q.strasse,
@@ -144,6 +166,8 @@ export async function anfrageZusammenfuehren(db: Db, dateien: string, quelleId: 
       await umhaengen(tx, q, z, jetzt, k);
     });
   } catch (e) {
+    // Scheitert erst das COMMIT (Verbindung weg), ist ungewiss, ob die Transaktion durchging. Dann kann das Zurücknehmen Kopien
+    // löschen, die schon gebraucht werden; die Originale liegen aber bis zum Aufräumen unten noch bei der Quelle.
     await k.zuruecknehmen();
     throw e;
   }
@@ -173,8 +197,7 @@ export async function zusammenfuehrenKandidaten(db: Db, quelleId: string, suche:
   const qTelefon = telefonSchluessel(q.telefon);
   const qEmail = q.email?.trim().toLowerCase() || null;
   const text = suche.trim().toLowerCase();
-  const ziffern = suche.replace(/\D/g, "");
-  const nummer = ziffern.length >= 3 ? (telefonSchluessel(suche) ?? ziffern) : null;
+  const nummer = telefonSuchSchluessel(suche);
   const enthaelt = (wert: string | null) => !!wert && wert.toLowerCase().includes(text);
 
   const { offen } = await eingangLaden(db, jetzt);
