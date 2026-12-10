@@ -10,7 +10,7 @@ import { PlanKopf } from "./PlanKopf.tsx";
 import { EINTRAEGE, stand } from "./plan-teststand.ts";
 import { TagesListe } from "./TagesListe.tsx";
 import type { Bedienung } from "./use-bedienung.ts";
-import { Zeitleiste } from "./Zeitleiste.tsx";
+import { fuellBreite, markenAufteilung, Zeitleiste } from "./Zeitleiste.tsx";
 import { BlockListe } from "./BlockListe.tsx";
 import { Zeitachse } from "./Zeitachse.tsx";
 import { GREIF_FLAECHE, greiftHier, ZweiWochen } from "./ZweiWochen.tsx";
@@ -142,6 +142,21 @@ describe("Block der Tagesliste am Handy", () => {
   });
 });
 
+describe("Zeitleiste: reine Hilfen", () => {
+  it("teilt Orte für breite und schmale Karte", () => {
+    expect(markenAufteilung(0)).toEqual({ breitMehr: 0, schmalMehr: 0 });
+    expect(markenAufteilung(1)).toEqual({ breitMehr: 0, schmalMehr: 0 });
+    expect(markenAufteilung(2)).toEqual({ breitMehr: 0, schmalMehr: 1 });
+    expect(markenAufteilung(5)).toEqual({ breitMehr: 3, schmalMehr: 4 });
+  });
+  it("füllt „voll“ und „über“ immer ganz", () => {
+    expect(fuellBreite(95, "voll")).toBe(100);
+    expect(fuellBreite(60, "ueber")).toBe(100);
+    expect(fuellBreite(67, "frei")).toBe(67);
+    expect(fuellBreite(0, "leer")).toBe(0);
+  });
+});
+
 describe("Zeitleiste", () => {
   const s = stand(56);
   const html = renderToStaticMarkup(createElement(Zeitleiste, { stand: s, heute: "2026-12-14", heuteMontag: "2026-12-14" }));
@@ -159,7 +174,7 @@ describe("Zeitleiste", () => {
     expect(html).toContain('<span class="zl-frei">1:10 frei</span>');
     expect(html).toContain('<span class="zl-frei">0:40 frei</span>');
     expect(html).toContain('<span class="zl-marke-e" data-art="einsatz">Hausham</span>');
-    expect(html).toContain('<span class="zl-marke-e" data-art="besichtigung">Miesbach</span>');
+    expect(html).toContain('<span class="zl-marke-e zl-marke-2" data-art="besichtigung">Miesbach</span>');
     expect(html).toContain("Vormittag: 1:10 frei, 67 % belegt, Hausham, Miesbach");
     // Dienstag leer: ganzer Block ohne Puffer frei, keine Tönung
     expect(html).toContain("Vormittag: frei<");
@@ -219,18 +234,23 @@ describe("Zeitleiste", () => {
     const h = renderToStaticMarkup(
       createElement(Zeitleiste, { stand: { ...t, eintraege: [...t.eintraege, ...drei] }, heute: "2026-12-14", heuteMontag: "2026-12-14" }),
     );
-    expect(h).toContain('<span class="zl-mehr">+1</span>');
+    // breit: zwei Schilder, +1; schmal (Container-Abfrage): ein Schild, +2
+    expect(h).toContain('<span class="zl-mehr zl-mehr-breit">+1</span>');
+    expect(h).toContain('<span class="zl-mehr zl-mehr-schmal">+2</span>');
     expect(h.match(/>Adorf<|>Bdorf<|>Cdorf</g)).toHaveLength(2);
   });
 
-  it("zeigt samstags „nur nach Absprache“ und hat einen Tooltip je Karte mit „Klick: Woche öffnen“", () => {
-    expect(html).toContain('<span class="zl-absprache">nur nach Absprache</span>');
+  it("hat einen Tooltip je Karte mit „Klick: Woche öffnen“, ohne Samstagshinweis", () => {
+    expect(html).not.toContain("Absprache");
     expect(html).toMatch(/title="Montag, 14\. Dezember\n[^"]*Vormittag: 1:10 frei, 67 % belegt, Hausham, Miesbach\n[^"]*Klick: Woche öffnen"/);
     expect(html).not.toContain('class="zl-haelfte" title=');
   });
 
   it("schraffiert gesperrte Tage ohne Blockzeilen und nennt den Grund", () => {
-    expect(html).toMatch(/class="zl-tag gesperrt we"[^>]*>.*?Sonntag/);
+    expect(html).toContain("1. Weihnachtstag");
+    // Sonntag ist ein Wochenendtag wie der Samstag: Tönung, keine Schraffur, kein Schild, kein „Sonntag“
+    expect(html).not.toContain('zl-sperre-text">Sonntag');
+    expect(html).toMatch(/class="zl-tag we"[^>]*title="Sonntag, 20\. Dezember/);
     expect(html).toContain("1. Weihnachtstag");
     expect(html).toContain("Urlaub");
   });

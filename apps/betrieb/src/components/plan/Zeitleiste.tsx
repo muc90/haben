@@ -26,14 +26,30 @@ function WetterKlein({ w }: { w: NonNullable<PlanTag["wetter"]> }) {
   return (
     <span className={`zl-wetter${info.nass ? " nass" : ""}`}>
       <Icon name={info.icon} size={12} />
-      <span aria-hidden="true">{w.regenProzent} %</span>
+      <span className="zl-regen" aria-hidden="true">
+        {w.regenProzent} %
+      </span>
       <span className="visually-hidden">{info.text}</span>
     </span>
   );
 }
 
-/** Höchstens so viele Ortsschilder je Hälfte, dann „+n“ */
+/** Höchstens so viele Ortsschilder je Hälfte, dann „+n“ (schmale Karten: eins, Container-Abfrage im CSS) */
 const MARKEN_MAX = 2;
+
+/**
+ * Orte und „+n“ für breite und schmale Karte: beide Zählungen stehen im Markup, das CSS zeigt je nach Kartenbreite eine.
+ * Breit: bis zu zwei Schilder, Rest „+n“; schmal: ein Schild, Rest „+n“.
+ */
+export function markenAufteilung(anzahl: number): { breitMehr: number; schmalMehr: number } {
+  return { breitMehr: Math.max(0, anzahl - MARKEN_MAX), schmalMehr: Math.max(0, anzahl - 1) };
+}
+
+/** Breite der Tönung in %: „voll“ und „über“ füllen immer die ganze Hälfte, sonst der belegte Anteil */
+export const fuellBreite = (prozent: number, ton: "leer" | "frei" | "voll" | "ueber"): number => (ton === "voll" || ton === "ueber" ? 100 : prozent);
+
+/** Sperrgrund für die Karte: ein Sonntag zeigt sich wie jeder Wochenendtag (nur Tönung, keine Schraffur, kein Schild) */
+export const kartenSperre = (tag: PlanTag, stand: PlanStand) => (tag.gesperrt === "sonntag" ? null : sperrGrund(tag, stand));
 
 type HaelfteDaten = { b: Block; a: ReturnType<typeof auslastung>; hier: EintragAnzeige[]; f: ReturnType<typeof freiKurz>; wahl: string; satz: string };
 
@@ -53,11 +69,12 @@ function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: Eintr
  * nie als Klasse (die Klasse „frei“ gehört den Kästchen der Woche).
  */
 function Haelfte({ d }: { d: HaelfteDaten }) {
-  const mehr = d.hier.length - MARKEN_MAX;
+  const { breitMehr, schmalMehr } = markenAufteilung(d.hier.length);
+  const ton = d.a.leer ? "leer" : d.f.ton;
   return (
-    <span className="zl-haelfte" data-ton={d.a.leer ? "leer" : d.f.ton}>
+    <span className="zl-haelfte" data-ton={ton}>
       <span className="visually-hidden">{d.satz}</span>
-      <span className="zl-fuellung" style={{ width: `${d.a.prozent}%` }} aria-hidden="true" />
+      <span className="zl-fuellung" style={{ width: `${fuellBreite(d.a.prozent, ton)}%` }} aria-hidden="true" />
       <span className="zl-zeile" aria-hidden="true">
         {d.a.leer ? null : <span className="zl-frei">{d.f.text}</span>}
         {d.wahl !== "auto" ? (
@@ -69,44 +86,42 @@ function Haelfte({ d }: { d: HaelfteDaten }) {
       </span>
       {d.hier.length ? (
         <span className="zl-marken" aria-hidden="true">
-          {d.hier.slice(0, MARKEN_MAX).map((e) => (
-            <span key={`mk-${e.id}`} className="zl-marke-e" data-art={e.art}>
+          {d.hier.slice(0, MARKEN_MAX).map((e, i) => (
+            <span key={`mk-${e.id}`} className={`zl-marke-e${i > 0 ? " zl-marke-2" : ""}`} data-art={e.art}>
               {marke(e)}
             </span>
           ))}
-          {mehr > 0 ? <span className="zl-mehr">+{mehr}</span> : null}
+          {breitMehr > 0 ? <span className="zl-mehr zl-mehr-breit">+{breitMehr}</span> : null}
+          {schmalMehr > 0 ? <span className="zl-mehr zl-mehr-schmal">+{schmalMehr}</span> : null}
         </span>
       ) : null}
     </span>
   );
 }
 
-/** Kopfzeile der Karte: Datum, „Heute“ bzw. samstags „nach Absprache“, Wetter klein in der Ecke */
-function KartenKopf({ tag, istHeute, gesperrt }: { tag: PlanTag; istHeute: boolean; gesperrt: boolean }) {
+/** Kopfzeile der Karte: Datum, „Heute“, Wetter klein in der Ecke (Regentage tragen die Info-Tönung) */
+function KartenKopf({ tag, istHeute }: { tag: PlanTag; istHeute: boolean }) {
   const [, m, d] = tag.datum.split("-").map(Number) as [number, number, number];
   return (
-    <span className="zl-oben">
+    <span className={`zl-oben${tag.wetter && wetterInfo(tag.wetter).nass ? " nass" : ""}`}>
       <b aria-hidden="true">
         {d}.{d === 1 ? ` ${MON[m - 1]}` : ""}
       </b>
       {istHeute ? <span className="heute-marke">Heute</span> : null}
-      {wochentag(tag.datum) === 5 && !gesperrt ? <span className="zl-absprache">nur nach Absprache</span> : null}
       {tag.wetter ? <WetterKlein w={tag.wetter} /> : null}
     </span>
   );
 }
 
 function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand: PlanStand; heute: string; heuteMontag: string }) {
-  const grund = sperrGrund(tag, stand);
+  const grund = kartenSperre(tag, stand);
   const eintraege = stand.eintraege.filter((e) => e.datum === tag.datum && e.art !== "mittagspause");
   const istHeute = tag.datum === heute;
   const haelften = grund ? [] : BLOECKE.map((b) => haelfteDaten(tag, stand, b, eintraege));
   const klassen = ["zl-tag", grund ? "gesperrt" : "", istHeute ? "heute" : "", wochentag(tag.datum) >= 5 ? "we" : ""].filter(Boolean).join(" ");
   // Ein Tooltip für die ganze Karte (die Hälften haben keinen eigenen, der ihn verdecken würde)
   const wetter = tag.wetter ? wetterInfo(tag.wetter).text : null;
-  const titel = [tagLang(tag.datum), grund?.text, wochentag(tag.datum) === 5 && !grund ? "nur nach Absprache" : null, wetter, ...haelften.map((h) => h.satz)]
-    .filter(Boolean)
-    .join("\n");
+  const titel = [tagLang(tag.datum), grund?.text, wetter, ...haelften.map((h) => h.satz)].filter(Boolean).join("\n");
   return (
     <Link
       to="/plan"
@@ -122,7 +137,7 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand
         {tagLang(tag.datum)}
         {istHeute ? ", heute" : ""}:{" "}
       </span>
-      <KartenKopf tag={tag} istHeute={istHeute} gesperrt={grund !== null} />
+      <KartenKopf tag={tag} istHeute={istHeute} />
       {grund ? (
         <span className="zl-gesperrt">
           <span className="zl-sperre">
