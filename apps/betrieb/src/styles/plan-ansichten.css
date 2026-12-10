@@ -100,6 +100,11 @@
 /* Warntext auf der 40-%-Tönung: mit etwas Schrift gemischt, ≥ 4,5 : 1 auch auf Wochenende und Hover (hell und dunkel) */
 .zl-haelfte[data-ton="ueber"] .zl-frei { color: color-mix(in srgb, var(--warn-ink) 70%, var(--ink)); }
 .zl-vonhand { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 0 3px; border: 1px solid var(--control-border); border-radius: 3px; background: var(--surface); color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 12px; }
+/* Ziehen und Wählen aus „Noch einzuplanen“: „passt“ grün gestrichelt (wie die freien Kästchen der Woche), „in der Nähe“
+   mit Stecknadel, die Ablagestelle unter dem Zeiger mit Akzentring und -tönung. Gesperrt/vorbei: nichts (siehe zeitleiste.ts). */
+.zl-haelfte[data-passt] { background: color-mix(in srgb, var(--ok-soft) 70%, transparent); outline: 2px dashed var(--ok-ink); outline-offset: -3px; }
+.zl-haelfte[data-ablage] { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
+.zl-nah { flex: none; display: inline-flex; color: var(--info-ink); }
 /* Ortsschilder: links, jedes kürzt sich mit …; höchstens zwei, dann „+n“ */
 .zl-marken { font-size: 12px; font-weight: 500; }
 .zl-marke-e { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; border: 1px solid var(--t-einsatz-rand); border-radius: 3px; line-height: 14px; background: var(--surface); color: var(--ink); }

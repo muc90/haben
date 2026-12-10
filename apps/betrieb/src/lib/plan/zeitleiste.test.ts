@@ -3,7 +3,7 @@ import { plusTage } from "./datum.ts";
 import { tagesablauf } from "./tagesablauf.ts";
 import { eintrag, fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "./testdaten.ts";
 import { TAGSTATUS_LEER } from "./typen.ts";
-import { auslastung, freiKurz, imBlock, wochenZeilen } from "./zeitleiste.ts";
+import { auslastung, blockInZelle, freiKurz, haelfteMarken, imBlock, wochenZeilen } from "./zeitleiste.ts";
 
 const tag = (datum: string, ein = MONTAG.slice()) => tagesablauf(datum, ein, PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, null);
 
@@ -78,5 +78,35 @@ describe("Zeitleiste: freie Zeit kurz", () => {
     expect(freiKurz(14, true)).toEqual({ text: "voll", ton: "voll" });
     expect(freiKurz(-22, true)).toEqual({ text: "über 0:20", ton: "ueber" });
     expect(freiKurz(-2, true)).toEqual({ text: "über 0:05", ton: "ueber" });
+  });
+});
+
+describe("Zeitleiste: Ablegen auf eine Tageshälfte", () => {
+  // Zelle 104 px, oben 22 px Kopf (4 Rand + 18 Zeile), darunter zwei gleich hohe Hälften
+  it("findet die Hälfte unter dem Zeiger; der Kopf zählt zum Vormittag", () => {
+    expect(blockInZelle(0, 104, 22)).toBe("vormittag");
+    expect(blockInZelle(21, 104, 22)).toBe("vormittag");
+    expect(blockInZelle(62, 104, 22)).toBe("vormittag");
+    expect(blockInZelle(63, 104, 22)).toBe("nachmittag");
+    expect(blockInZelle(103, 104, 22)).toBe("nachmittag");
+    expect(blockInZelle(200, 104, 22)).toBe("nachmittag");
+  });
+
+  const mo = tag("2026-12-14");
+  const leer = { vorbei: false, gesperrt: false, hier: null };
+  it("„passt“, wenn ein Kästchen des Blocks passt; „in der Nähe“ nach den Hinweisen; „hier“ unter dem Zeiger", () => {
+    const vmKasten = mo.segmente.find((s) => s.art === "frei" && s.block === "vormittag")?.start ?? -1;
+    const h = { passt: [vmKasten], nah: ["nachmittag" as const] };
+    expect(haelfteMarken(mo, "vormittag", h, leer)).toEqual({ passt: true, nah: false, hier: false });
+    expect(haelfteMarken(mo, "nachmittag", h, leer)).toEqual({ passt: false, nah: true, hier: false });
+    expect(haelfteMarken(mo, "nachmittag", h, { ...leer, hier: "nachmittag" })).toEqual({ passt: false, nah: true, hier: true });
+    expect(haelfteMarken(mo, "vormittag", undefined, leer)).toEqual({ passt: false, nah: false, hier: false });
+  });
+
+  it("vorbei oder gesperrt: keine Hervorhebung, auch nicht unter dem Zeiger", () => {
+    const h = { passt: mo.segmente.filter((s) => s.art === "frei").map((s) => s.start), nah: ["vormittag" as const, "nachmittag" as const] };
+    const aus = { passt: false, nah: false, hier: false };
+    expect(haelfteMarken(mo, "vormittag", h, { vorbei: true, gesperrt: false, hier: "vormittag" })).toEqual(aus);
+    expect(haelfteMarken(mo, "nachmittag", h, { vorbei: false, gesperrt: true, hier: "nachmittag" })).toEqual(aus);
   });
 });

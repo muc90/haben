@@ -13,7 +13,11 @@ import type { PlanZustand } from "./use-plan.ts";
 import { karteMit, kopfMenue } from "./fokus.ts";
 import { zeigerZug } from "./zeit-ziehen.ts";
 
-export type Vorschau = { art: "tag"; datum: string; block: Block; linieMinute: number } | { art: "links" };
+export type Vorschau =
+  | { art: "tag"; datum: string; block: Block; linieMinute: number }
+  | { art: "links" }
+  /** Zeitleiste: Tageshälfte unter dem Zeiger */
+  | { art: "haelfte"; datum: string; block: Block };
 
 export type Dialog =
   | { art: "ziel"; g: Gewaehlt }
@@ -100,6 +104,44 @@ function amFensterBeenden(ende: () => void): () => void {
     window.removeEventListener("dragend", weg, { capture: true });
     window.removeEventListener("drop", weg);
     window.removeEventListener("pointermove", bewegt);
+  };
+}
+
+type ZugTeile = {
+  plan: PlanZustand;
+  gezogen: { current: Gewaehlt | null };
+  zeige: (v: Vorschau | null) => void;
+  ziehEnde: () => void;
+  ablegen: (arbeit: () => Promise<unknown>) => void;
+};
+
+/** Aus „Noch einzuplanen“ (Auftrag, Besichtigung): nur das nimmt die Zeitleiste an */
+const ausDerListe = (g: Gewaehlt | null): g is Extract<Gewaehlt, { art: "auftrag" | "kandidat" }> => g?.art === "auftrag" || g?.art === "kandidat";
+
+/**
+ * Zeitleiste: Ablegen auf eine Tageshälfte, immer ans Ende des Blocks (wie „Einplanen“ ohne Stelle). Gesperrte Tage und
+ * abgelaufene Blöcke nehmen den Zug an, ohne Vorschau, damit das Loslassen im Banner sagen kann, warum es dort nicht geht.
+ * Überbuchen von Hand bleibt erlaubt (wie in der Woche).
+ */
+export function haelftenZiehen(z: ZugTeile) {
+  const annahme = (tag: PlanTag, block: Block) => ablageAnnahme(z.gezogen.current, tag, block, z.plan.stand.planung, jetztHier());
+  return {
+    ueberHaelfte(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
+      if (!ausDerListe(z.gezogen.current)) return;
+      ev.preventDefault();
+      if (annahme(tag, block) !== "ablegen") return z.zeige(null);
+      ev.dataTransfer.dropEffect = "move";
+      z.zeige({ art: "haelfte", datum: tag.datum, block });
+    },
+    ablegenHaelfte(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
+      const g = z.gezogen.current;
+      if (!ausDerListe(g)) return;
+      ev.preventDefault();
+      const a = annahme(tag, block);
+      z.ziehEnde();
+      if (a === "vorbei" || a === "gesperrt") return z.plan.melde(grundText(z.plan.stand, tag, a, block));
+      z.ablegen(() => aufBlock(g, tag.datum, block));
+    },
   };
 }
 
@@ -191,6 +233,7 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
     verlassen(ev: DragEvent<HTMLElement>) {
       if (!(ev.relatedTarget instanceof Node && ev.currentTarget.contains(ev.relatedTarget))) zeige(null);
     },
+    ...haelftenZiehen({ plan, gezogen, zeige, ziehEnde, ablegen }),
   };
   return { vorschau, ziehen };
 }

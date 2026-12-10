@@ -2,17 +2,23 @@
 // (Linien statt Karten, wie ein Monatskalender). Jede Tageszelle hat oben eine
 // kleine Zeile (Datum, Wetter) und darunter zwei gleich hohe Hälften, oben Vormittag, unten Nachmittag: getönt nach dem
 // belegten Anteil, mit der freien Zeit kurz und den Orten als kleine Marken. Gesperrte Tage schraffiert mit Namen.
-// Ein Klick öffnet die Woche dieses Tages (nach der Zeit eines Doppelklicks), ein Doppelklick den Tag im Drawer. Alle Zellen sind gleich hoch, so springt beim Blättern nichts.
+// Ein Klick öffnet die Woche dieses Tages (nach der Zeit eines Doppelklicks), ein Doppelklick den Tag im Drawer. Alle
+// Zellen sind gleich hoch, so springt beim Blättern nichts. Aufträge und Besichtigungen aus „Noch einzuplanen“ lassen sich
+// auf eine Hälfte ziehen (ans Ende des Blocks); beim Ziehen und Wählen zeigen die Hälften „passt“ und „in der Nähe“.
 import { Link } from "@tanstack/react-router";
+import type { DragEvent } from "react";
 import { planSuche } from "../../lib/plan/ansicht.ts";
-import { wochentag } from "../../lib/plan/datum.ts";
+import { blockVorbei, type Jetzt } from "../../lib/plan/bedienung.ts";
+import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
+import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import { BLOECKE, type Block } from "../../lib/plan/typen.ts";
 import { montagVon, tagLang } from "../../lib/plan/woche.ts";
-import { auslastung, freiKurz, imBlock, wochenZeilen } from "../../lib/plan/zeitleiste.ts";
+import { auslastung, blockInZelle, freiKurz, type HaelfteMarken, haelfteMarken, imBlock, wochenZeilen } from "../../lib/plan/zeitleiste.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { BLOCK_NAME } from "./BlockListe.tsx";
 import { eintragName, ortKurz, type PlanTag, sperrGrund, wetterInfo } from "./plan-daten.ts";
+import { type Bedienung, useBedienKontext } from "./use-bedienung.ts";
 import { type TagKlick, useTagKlick } from "./use-tag-klick.ts";
 
 const WT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -49,16 +55,31 @@ export function markenAufteilung(anzahl: number): { breitMehr: number; schmalMeh
 /** Breite der Tönung in %: „voll“ und „über“ füllen immer die ganze Hälfte, sonst der belegte Anteil */
 export const fuellBreite = (prozent: number, ton: "leer" | "frei" | "voll" | "ueber"): number => (ton === "voll" || ton === "ueber" ? 100 : prozent);
 
-type HaelfteDaten = { b: Block; a: ReturnType<typeof auslastung>; hier: EintragAnzeige[]; f: ReturnType<typeof freiKurz>; wahl: string; satz: string };
+type HaelfteDaten = {
+  b: Block;
+  a: ReturnType<typeof auslastung>;
+  hier: EintragAnzeige[];
+  f: ReturnType<typeof freiKurz>;
+  wahl: string;
+  satz: string;
+  m: HaelfteMarken;
+};
 
-function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: EintragAnzeige[]): HaelfteDaten {
+/** Ablegen in der Zeitleiste: Hinweise der Wahl, Hälfte unter dem Zeiger und die Züge der Bedienung (ohne: nur Anzeige) */
+export type ZlAblage = { hinweise: Map<string, TagHinweise>; hier: { datum: string; block: Block } | null; B: Bedienung | null };
+
+/** Höhe der Kopfzeile einer Zelle samt oberem Rand (CSS: padding-top 4 px + Zeile 18 px); darunter die Hälften */
+const ZELLE_KOPF = 22;
+
+function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: EintragAnzeige[], m: HaelfteMarken): HaelfteDaten {
   const a = auslastung(tag, eintraege, stand.planung, b);
   const hier = eintraege.filter((e) => imBlock(e, stand.planung, b));
   const f = freiKurz(tag.frei[b], !a.leer);
   const wahl = tag.vonHand[b];
   const namen = hier.map(marke);
-  const satz = `${BLOCK_NAME[b]}: ${a.leer ? "frei" : `${f.text}, ${a.prozent} % belegt`}${wahl !== "auto" ? `, von dir ${wahl}` : ""}${namen.length ? `, ${namen.join(", ")}` : ""}`;
-  return { b, a, hier, f, wahl, satz };
+  const hinweis = `${m.passt ? ", passt" : ""}${m.nah ? ", in der Nähe" : ""}`;
+  const satz = `${BLOCK_NAME[b]}: ${a.leer ? "frei" : `${f.text}, ${a.prozent} % belegt`}${wahl !== "auto" ? `, von dir ${wahl}` : ""}${namen.length ? `, ${namen.join(", ")}` : ""}${hinweis}`;
+  return { b, a, hier, f, wahl, satz, m };
 }
 
 /**
@@ -70,11 +91,16 @@ function Haelfte({ d }: { d: HaelfteDaten }) {
   const { breitMehr, schmalMehr } = markenAufteilung(d.hier.length);
   const ton = d.a.leer ? "leer" : d.f.ton;
   return (
-    <span className="zl-haelfte" data-ton={ton}>
+    <span className="zl-haelfte" data-ton={ton} data-passt={d.m.passt || undefined} data-nah={d.m.nah || undefined} data-ablage={d.m.hier || undefined}>
       <span className="visually-hidden">{d.satz}</span>
       <span className="zl-fuellung" style={{ width: `${fuellBreite(d.a.prozent, ton)}%` }} aria-hidden="true" />
       <span className="zl-zeile" aria-hidden="true">
         {d.a.leer ? null : <span className="zl-frei">{d.f.text}</span>}
+        {d.m.nah ? (
+          <span className="zl-nah">
+            <Icon name="pin" size={11} />
+          </span>
+        ) : null}
         {d.wahl !== "auto" ? (
           <span className="zl-vonhand">
             {d.wahl === "voll" ? <Icon name="lock" size={11} /> : null}
@@ -111,13 +137,33 @@ function KartenKopf({ tag, istHeute }: { tag: PlanTag; istHeute: boolean }) {
   );
 }
 
-type TagProps = { tag: PlanTag; stand: PlanStand; heute: string; heuteMontag: string; k: TagKlick };
+type TagProps = { tag: PlanTag; stand: PlanStand; heute: string; heuteMontag: string; k: TagKlick; ablage: ZlAblage; jetzt: Jetzt | null };
 
-function ZeitleisteTag({ tag, stand, heute, heuteMontag, k }: TagProps) {
+/** Ziehen auf die Zelle: die Hälfte ergibt sich aus der Lage des Zeigers (der Kopf zählt zum Vormittag) */
+function ablageZuege(B: Bedienung | null, tag: PlanTag) {
+  if (!B) return {};
+  const block = (ev: DragEvent<HTMLElement>) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    return blockInZelle(ev.clientY - r.top, r.height, ZELLE_KOPF);
+  };
+  return {
+    onDragOver: (ev: DragEvent<HTMLElement>) => B.ziehen.ueberHaelfte(tag, block(ev), ev),
+    onDrop: (ev: DragEvent<HTMLElement>) => B.ziehen.ablegenHaelfte(tag, block(ev), ev),
+    onDragLeave: B.ziehen.verlassen,
+  };
+}
+
+function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: TagProps) {
   const grund = sperrGrund(tag, stand);
   const eintraege = stand.eintraege.filter((e) => e.datum === tag.datum && e.art !== "mittagspause");
   const istHeute = tag.datum === heute;
-  const haelften = grund ? [] : BLOECKE.map((b) => haelfteDaten(tag, stand, b, eintraege));
+  const h = ablage.hinweise.get(tag.datum);
+  const lage = (b: Block) => ({
+    vorbei: jetzt !== null && blockVorbei(tag.datum, b, stand.planung, jetzt),
+    gesperrt: tag.gesperrt !== null,
+    hier: ablage.hier?.datum === tag.datum ? ablage.hier.block : null,
+  });
+  const haelften = grund ? [] : BLOECKE.map((b) => haelfteDaten(tag, stand, b, eintraege, haelfteMarken(tag, b, h, lage(b))));
   const klassen = ["zl-tag", grund ? "gesperrt" : "", istHeute ? "heute" : "", wochentag(tag.datum) >= 5 ? "we" : ""].filter(Boolean).join(" ");
   // Ein Tooltip für die ganze Karte (die Hälften haben keinen eigenen, der ihn verdecken würde)
   const wetter = tag.wetter ? wetterInfo(tag.wetter).text : null;
@@ -132,6 +178,8 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k }: TagProps) {
       data-datum={tag.datum}
       title={`${titel}\nKlick: Woche öffnen · Doppelklick: Tag ansehen`}
       aria-keyshortcuts="Alt+Enter"
+      draggable={false}
+      {...ablageZuege(ablage.B, tag)}
     >
       <span className="visually-hidden">
         {tagLang(tag.datum)}
@@ -156,12 +204,20 @@ type ZeitleisteProps = { stand: PlanStand; heute: string; heuteMontag: string; z
 
 export function Zeitleiste(props: ZeitleisteProps) {
   const k = useTagKlick(props.heuteMontag, props.zeigeTag);
-  return <ZeitleisteRaster {...props} k={k} />;
+  const B = useBedienKontext();
+  const v = B?.vorschau;
+  const ablage: ZlAblage = { hinweise: B?.plan.hinweise ?? new Map(), hier: v?.art === "haelfte" ? v : null, B };
+  return <ZeitleisteRaster {...props} k={k} ablage={ablage} />;
 }
 
+const OHNE_ABLAGE: ZlAblage = { hinweise: new Map(), hier: null, B: null };
+
 /** Das Raster ohne Hooks (Tests rufen es direkt auf) */
-export function ZeitleisteRaster(props: ZeitleisteProps & { k: TagKlick }) {
+export function ZeitleisteRaster(props: ZeitleisteProps & { k: TagKlick; ablage?: ZlAblage }) {
   const { k } = props;
+  const ablage = props.ablage ?? OHNE_ABLAGE;
+  // Uhrzeit nur, wenn etwas gewählt oder gezogen ist (abgelaufene Hälften ohne Hervorhebung)
+  const jetzt = ablage.hinweise.size ? jetztHier() : null;
   const zeilen = wochenZeilen(props.stand.tage);
   return (
     <div className="zl">
@@ -175,7 +231,18 @@ export function ZeitleisteRaster(props: ZeitleisteProps & { k: TagKlick }) {
         <div key={`kw-${z.montag}`} className="zl-kw">
           KW {z.kw}
         </div>,
-        ...z.tage.map((t) => <ZeitleisteTag key={`zl-${t.datum}`} tag={t} stand={props.stand} heute={props.heute} heuteMontag={props.heuteMontag} k={k} />),
+        ...z.tage.map((t) => (
+          <ZeitleisteTag
+            key={`zl-${t.datum}`}
+            tag={t}
+            stand={props.stand}
+            heute={props.heute}
+            heuteMontag={props.heuteMontag}
+            k={k}
+            ablage={ablage}
+            jetzt={jetzt}
+          />
+        )),
       ])}
     </div>
   );
