@@ -1,25 +1,26 @@
 import { describe, expect, it } from "vitest";
 import type { RechnerLeistung } from "../vorbelegung";
-import { bausteine } from "./bausteine";
+import { type BausteinGruppe, type Kachel, bausteine, bausteineFiltern, passtSuche } from "./bausteine";
 import { fensterRegeln, solarRegeln } from "./testdaten";
 
-const leistung = (schluessel: string, regeln: RechnerLeistung["regeln"], aktiv = true): RechnerLeistung => ({
-  id: schluessel,
+const leistung = (schluessel: string, regeln: RechnerLeistung["regeln"], aktiv = true, name = schluessel): RechnerLeistung => ({
+  id: `id-${schluessel}`,
   schluessel,
-  name: schluessel,
+  name,
   aktiv,
   regeln,
 });
-const stein = leistung("stein", { ...solarRegeln, leistung: { ...solarRegeln.leistung, schluessel: "stein", eingabeEinheit: "m2" } });
+const stein = leistung("stein", { ...solarRegeln, leistung: { ...solarRegeln.leistung, schluessel: "stein", eingabeEinheit: "m2" } }, true, "Steinreinigung");
 
 describe("bausteine", () => {
-  const alle = [leistung("fenster", fensterRegeln), leistung("solar", solarRegeln), stein];
-  it("Gruppen in fester Reihenfolge, inaktive Typen fehlen", () => {
-    const g = bausteine(alle, []);
-    expect(g.map((x) => x.gruppe)).toEqual(["Fenster und Türen", "Glasflächen", "Dach", "Außenflächen"]);
-    const namen = g.flatMap((x) => x.kacheln.map((k) => k.name));
-    expect(namen).not.toContain("Altfenster");
-    expect(g[0]?.kacheln.map((k) => k.schluessel)).toEqual(["fenster:normal", "fenster:tuer"]);
+  it("je aktive Leistung eine Gruppe mit ihrem Namen und ihrer ID, inaktive Typen fehlen", () => {
+    const g = bausteine([leistung("fenster", fensterRegeln, true, "Fensterreinigung"), leistung("solar", solarRegeln, true, "Solarreinigung"), stein], []);
+    expect(g.map((x) => [x.gruppe, x.leistung, x.leistungId])).toEqual([
+      ["Fensterreinigung", "fenster", "id-fenster"],
+      ["Solarreinigung", "solar", "id-solar"],
+      ["Steinreinigung", "stein", "id-stein"],
+    ]);
+    expect(g[0]?.kacheln.map((k) => k.schluessel)).toEqual(["fenster:normal", "fenster:tuer", "fenster:gelaender"]);
     expect(g[0]?.kacheln[0]).toEqual({
       schluessel: "fenster:normal",
       leistung: "fenster",
@@ -29,29 +30,85 @@ describe("bausteine", () => {
       einheit: "stueck",
       favorit: false,
     });
-    expect(g[1]?.kacheln[0]).toMatchObject({ art: "gelaender", einheit: "m2" });
-    expect(g[2]?.kacheln[0]).toMatchObject({ schluessel: "solar:menge", art: "menge", name: "Solarmodule", einheit: "modul", preisCent: 500 });
-    expect(g[3]?.kacheln[0]).toMatchObject({ leistung: "stein", name: "Stein" });
+    expect(g[1]?.kacheln[0]).toMatchObject({ schluessel: "solar:menge", art: "menge", name: "Solarmodule", einheit: "modul", preisCent: 500 });
+    expect(g[2]?.kacheln[0]).toMatchObject({ leistung: "stein", name: "Stein" });
   });
-  it("Favoriten zuerst, nur dort; inaktive Leistung fehlt; Wintergarten und Pauschale", () => {
-    const winter = leistung("wintergarten", { ...stein.regeln, leistung: { ...solarRegeln.leistung, schluessel: "wintergarten", eingabeEinheit: "m2" } });
+  it("Favoriten zuerst; sie bleiben auch in ihrer Leistung (dort mit Stern); inaktive Leistung fehlt; Pauschale", () => {
     const pausch = leistung("dachrinne", { ...solarRegeln, leistung: { ...solarRegeln.leistung, schluessel: "dachrinne", eingabeEinheit: "pauschale" } });
     const aus = leistung("solar", solarRegeln, false);
-    const g = bausteine([leistung("fenster", fensterRegeln), aus, winter, pausch], ["fenster:tuer"]);
-    expect(g.map((x) => x.gruppe)).toEqual(["Favoriten", "Fenster und Türen", "Glasflächen", "Wintergarten", "Weitere"]);
+    const g = bausteine([leistung("fenster", fensterRegeln), aus, pausch], ["fenster:tuer"]);
+    expect(g.map((x) => x.gruppe)).toEqual(["Favoriten", "fenster", "dachrinne"]);
+    expect(g[0]).toMatchObject({ leistung: null, leistungId: null });
     expect(g[0]?.kacheln).toHaveLength(1);
     expect(g[0]?.kacheln[0]).toMatchObject({ schluessel: "fenster:tuer", favorit: true });
-    expect(g[1]?.kacheln.map((k) => k.art)).toEqual(["normal"]);
-    expect(g[4]?.kacheln[0]).toMatchObject({ name: "Pauschale", einheit: "pauschale" });
+    expect(g[1]?.kacheln.map((k) => [k.art, k.favorit])).toEqual([
+      ["normal", false],
+      ["tuer", true],
+      ["gelaender", false],
+    ]);
+    expect(g[2]?.kacheln[0]).toMatchObject({ name: "Pauschale", einheit: "pauschale" });
   });
-  it("Dachfenster als Favorit (Schlüssel der Vorgabe) landet in Favoriten", () => {
-    const mitDach: RechnerLeistung = leistung("fenster", {
-      ...fensterRegeln,
-      typen: [...fensterRegeln.typen, { schluessel: "dach", name: "Dachfenster", einheit: "stueck", preisCent: 1000, minutenJe10Einheiten: 50, aktiv: true }],
-    });
-    const g = bausteine([mitDach], ["fenster:normal", "fenster:tuer", "fenster:dach"]);
-    expect(g[0]?.gruppe).toBe("Favoriten");
-    expect(g[0]?.kacheln.map((k) => k.schluessel)).toEqual(["fenster:normal", "fenster:tuer", "fenster:dach"]);
-    expect(g.some((x) => x.gruppe === "Dach")).toBe(false);
+  it("Favoriten in der gespeicherten Reihenfolge, unbekannte fehlen", () => {
+    const g = bausteine([leistung("fenster", fensterRegeln)], ["fenster:gelaender", "weg:alt", "fenster:normal"]);
+    expect(g[0]?.kacheln.map((k) => k.schluessel)).toEqual(["fenster:gelaender", "fenster:normal"]);
+  });
+});
+
+const kachel = (leistungS: string, art: string, name: string): Kachel => ({
+  schluessel: `${leistungS}:${art}`,
+  leistung: leistungS as Kachel["leistung"],
+  art,
+  name,
+  preisCent: 100,
+  einheit: "stueck",
+  favorit: false,
+});
+const GRUPPEN: BausteinGruppe[] = [
+  { gruppe: "Favoriten", leistung: null, leistungId: null, kacheln: [{ ...kachel("fenster", "normal", "Fenster normal"), favorit: true }] },
+  {
+    gruppe: "Fensterreinigung",
+    leistung: "fenster",
+    leistungId: "l1",
+    kacheln: [kachel("fenster", "normal", "Fenster normal"), kachel("fenster", "tuer", "Tür")],
+  },
+  {
+    gruppe: "Steinreinigung",
+    leistung: "stein",
+    leistungId: "l2",
+    kacheln: [kachel("stein", "harz", "Harz entfernen"), kachel("stein", "fugen", "Fugen auskratzen")],
+  },
+  { gruppe: "Außenflächen", leistung: "solar", leistungId: "l3", kacheln: [kachel("solar", "menge", "Solarmodule")] },
+];
+
+describe("bausteineFiltern", () => {
+  it("„harz“ liefert nur die Gruppe mit dem Treffer, nur mit der passenden Kachel", () => {
+    expect(bausteineFiltern(GRUPPEN, "harz")).toEqual([{ ...GRUPPEN[2], kacheln: [kachel("stein", "harz", "Harz entfernen")] }]);
+  });
+  it("„“ (oder nur Leerzeichen) liefert alle", () => {
+    expect(bausteineFiltern(GRUPPEN, "")).toBe(GRUPPEN);
+    expect(bausteineFiltern(GRUPPEN, "  ")).toBe(GRUPPEN);
+  });
+  it("„xyz“ liefert eine leere Liste", () => {
+    expect(bausteineFiltern(GRUPPEN, "xyz")).toEqual([]);
+  });
+  it("ohne Groß und Klein: „fugen“ findet „Fugen auskratzen“", () => {
+    expect(bausteineFiltern(GRUPPEN, "fugen").flatMap((g) => g.kacheln.map((k) => k.name))).toEqual(["Fugen auskratzen"]);
+  });
+  it("Name der Leistung passt: alle ihre Kacheln; Favoriten passen über den Namen ihrer Leistung", () => {
+    const g = bausteineFiltern(GRUPPEN, "FENSTERREINIGUNG");
+    expect(g.map((x) => [x.gruppe, x.kacheln.length])).toEqual([
+      ["Favoriten", 1],
+      ["Fensterreinigung", 2],
+    ]);
+  });
+  it("ohne Umlaut-Unterschied: „aussen“, „außen“ und „Aussenflaechen“ finden „Außenflächen“, „tuer“ findet „Tür“", () => {
+    for (const s of ["aussen", "außen", "Aussenflaechen", "aussenflachen"]) expect(bausteineFiltern(GRUPPEN, s).map((g) => g.gruppe)).toEqual(["Außenflächen"]);
+    expect(bausteineFiltern(GRUPPEN, "tuer").flatMap((g) => g.kacheln.map((k) => k.name))).toEqual(["Tür"]);
+  });
+  it("passtSuche für die festen Kacheln unter „Sonstiges“", () => {
+    expect(passtSuche("Freie Position", "frei")).toBe(true);
+    expect(passtSuche("Aufmaß übernehmen", "aufmass")).toBe(true);
+    expect(passtSuche("Freie Position", "harz")).toBe(false);
+    expect(passtSuche("Freie Position", "")).toBe(true);
   });
 });

@@ -51,7 +51,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
     const h = await zeichnen();
     expect(h).toContain("<h1>Angebot für Maria Huber</h1>");
     expect(h).toMatch(/<a href="\/anfragen\/[^"]+"[^>]*>‹ Anfrage<\/a>/);
-    expect(h).toContain(">Wie PDF</button>");
+    expect(h).toContain(">Bearbeiten</button>");
+    expect(h).toContain(">Vorschau</button>");
+    expect(h).not.toContain("Wie PDF");
     expect(h).toContain(`href="/anfragen/${ANFRAGE}/angebot/haben"`);
     expect(h).toContain("Weiter zu Kunde und Angebot");
     // Blatt: ohne Kunde der Hinweis mit Link, Datum und gültig bis, Einleitung als Feld
@@ -67,7 +69,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
     expect(h).toContain("Gesamtbetrag");
     expect(h).toMatch(/Darin sind Arbeits-, Maschinen- und Fahrtkosten von [\d.,]+ € inkl\. USt enthalten \(§ 35a EStG\)\./);
     expect(h).toMatch(/<textarea[^>]*aria-label="Schlusstext"[^>]*>Grundlage des Festpreises/);
-    expect(h).toMatch(/<div class="ab-rechts"><aside class="ab-streifen" aria-label="Zuschläge, nur intern">[\s\S]*rk-bausteine/);
+    expect(h).toMatch(/<div class="ab-rechts"><aside class="ab-streifen" aria-label="Zuschläge, nur intern">[\s\S]*<aside class="bs-spalte"/);
     // Fotos ohne Wahl des Inhabers: Streifen und Inhalt, die Breite der Seite entscheidet (CSS), kein Aufblitzen
     expect(h).toMatch(/<aside class="card rk-fotos vorgabe"[^>]*><button[^>]*class="rk-foto-streifen"/);
     expect(h).toContain('data-k="fotos-zu"');

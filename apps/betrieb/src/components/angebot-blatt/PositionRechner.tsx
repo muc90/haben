@@ -12,7 +12,7 @@ import { BereichKarte, SpaltenKopf } from "../rechner/BereichKarte.tsx";
 import type { ZiehenHilfen } from "../rechner/PositionZeile.tsx";
 import { useBreite } from "../rechner/use-seite.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
-import { Festpreis, LeistungHinweise } from "../rechner/Vorschau.tsx";
+import { Festpreis, LeistungHinweise } from "./Festpreis.tsx";
 import type { ZuschlagHilfen } from "../rechner/ZuschlagZelle.tsx";
 
 type Kalk = AngebotStand["kalkulationen"][number];

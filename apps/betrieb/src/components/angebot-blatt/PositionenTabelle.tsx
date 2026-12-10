@@ -7,7 +7,7 @@ import type { Vorschau, VorschauZeile } from "../../lib/rechner/vorschau.ts";
 import { euroText, zehntelText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { positionsTextSetzenFn, zeileSpeichernFn } from "../../server/functions/angebote.ts";
-import { SpeicherHinweis } from "../rechner/Fusszeile.tsx";
+import { SpeicherHinweis } from "./SpeicherHinweis.tsx";
 import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
 import { useKmVorschlag } from "./use-blatt-daten.ts";

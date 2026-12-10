@@ -4,8 +4,8 @@
    - ab 1434 px (Fotos 322 + Blatt 680 + Streifen 96 + Bausteine 300 + 3 × 12 Abstand): Fotos in ihrer Spalte;
    - 1152 bis 1433 px (40 + 680 + 96 + 300 + 36): Fotos ein Streifen von 40 px, geöffnet 340 px breit über dem Blattrand;
    - darunter steht der Streifen „Zuschläge“ über den Bausteinen in einer Spalte von 280 px (40 + 12 + 680 + 12 + 280 = 1024).
-   Solange der Inhaber die Fotos nicht auf- oder zugeklappt hat (.vorgabe), entscheidet nur diese CSS. „Wie PDF“ (.nur-pdf)
-   blendet alles aus, was nur zum Bearbeiten da ist. Am Handy eine Spalte mit Reitern „Angebot“/„Fotos“. */
+   Solange der Inhaber die Fotos nicht auf- oder zugeklappt hat (.vorgabe), entscheidet nur diese CSS. „Vorschau“ (.nur-pdf)
+   blendet alles aus, was nur zum Bearbeiten da ist; der Streifen „Zuschläge“ bleibt. Am Handy eine Spalte mit Reitern „Angebot“/„Fotos“. */
 
 .ab-seite { --pos-bg: color-mix(in srgb, var(--ink) 6%, var(--surface)); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ab-seite, .ab-seite * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
@@ -22,18 +22,16 @@
 /* Fotospalte so breit, dass das Blatt 680 px behält: ab 1434 px Seite 322 px, höchstens 360 px */
 .ab-raster { --fw: clamp(300px, calc(100cqi - 1112px), 360px); display: grid; grid-template-columns: var(--fw) minmax(0, 820px) 96px 300px; justify-content: center; gap: 12px; align-items: start; }
 .ab-raster.fotos-zu { --fw: 40px; }
-.ab-seite.nur-pdf .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 300px; gap: 24px; }
-.ab-raster.nur-lesen, .ab-seite.nur-pdf .ab-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 820px); }
+.ab-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 820px); }
 .ab-mitte { min-width: 0; }
 .ab-rechts { display: contents; }
-.ab-rechts .rk-palette { position: static; }
 .ab-raster > .card.rk-fotos.zu { padding: 2px; }
 .ab-raster > .card.rk-fotos.zu .rk-foto-streifen { width: 100%; }
 @media (min-width: 900px) {
   /* 12 px an den Seiten, damit das Blatt neben Streifen und Bausteinen Platz hat */
   .main:has(> .ab-seite) { padding-left: 12px; padding-right: 12px; }
   .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
-  .ab-raster > .rk-fotos, .ab-rechts > .ab-streifen, .ab-rechts > .rk-bausteine {
+  .ab-raster > .rk-fotos, .ab-rechts > .ab-streifen, .ab-rechts > .bs-spalte {
     position: sticky; top: 16px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
   }
   /* Breit: Fotos in der Spalte; ohne Wahl des Inhabers offen */
@@ -50,24 +48,78 @@
   }
   /* Schmal: Streifen „Zuschläge“ über den Bausteinen in einer Spalte */
   @container abseite (max-width: 1151px) {
-    .ab-raster, .ab-seite.nur-pdf .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 280px; gap: 12px; }
+    .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 280px; }
     .ab-rechts {
       position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
       max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
     }
-    .ab-rechts > .ab-streifen, .ab-rechts > .rk-bausteine { position: static; max-height: none; overflow: visible; }
+    .ab-rechts > .ab-streifen, .ab-rechts > .bs-spalte { position: static; max-height: none; overflow: visible; }
+    /* Kacheln nebeneinander, so viele die Spalte fasst */
+    .zs-liste { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   }
 }
 
-/* Streifen „Zuschläge“ (bis Task 9 die bisherige Leiste, senkrecht gestellt, nur in seiner eigenen Spalte) */
-@container abseite (min-width: 1152px) {
-  .ab-streifen .rk-palette { position: static; padding: 0; border: 0; background: none; }
-  .ab-streifen .rk-palette-zeile { flex-direction: column; align-items: stretch; }
-  .ab-streifen .rk-palette-marken { grid-template-columns: minmax(0, 1fr); }
-  .ab-streifen .rk-zchip { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 56px; padding: 4px 8px; border-radius: 6px; white-space: normal; text-align: left; }
-  .ab-streifen .rk-zchip-name { overflow-wrap: anywhere; }
-  .ab-streifen .rk-zchip-wert { margin-left: 0; }
-  .ab-streifen .rk-palette > p, .ab-streifen .rk-scharf-leiste { font-size: 11px; line-height: 1.35; }
+/* Streifen „Zuschläge · nur intern“ (Entwurf .streifen): gleich hohe Kacheln (mindestens 72 px, alle so hoch wie die höchste, damit
+   nichts abgeschnitten wird), oben das Kürzel der Gruppe, dann Name und Wert; scharf mit Rahmen und Tönung */
+.zs-streifen { display: flex; flex-direction: column; gap: 6px; }
+.zs-kopf { padding: 2px 2px 0; color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 1.3; }
+.zs-kopf small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.zs-liste { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(72px, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.zs-liste li { display: flex; min-width: 0; }
+.zs-kachel {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 1px; width: 100%; padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.25;
+  text-align: left; cursor: pointer; box-shadow: var(--shadow-xs); transition: background-color var(--fade), border-color var(--fade);
+}
+.zs-kachel[draggable="true"] { cursor: grab; }
+.zs-kachel[draggable="true"]:active { cursor: grabbing; }
+@media (hover: hover) and (pointer: fine) { .zs-kachel:hover { background: var(--hover); border-color: var(--line-strong); } }
+.zs-kachel[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.zs-kurz { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
+.zs-name { overflow-wrap: anywhere; }
+.zs-wert { color: var(--accent-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.zs-hinweis { margin: 0; padding: 0 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.zs-hinweis b { color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
+.zs-scharf { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; line-height: 1.35; }
+
+/* Bausteine (Entwurf .leiste, .bs-*): Suche, Ziel, je Leistung eine graue Kopfzeile mit Pfeil, Name, ✓ und Zahl; nur eine Gruppe offen.
+   Kacheln 60 px hoch, beim Drücken scale(0.97), Hover nur mit Maus; ohne Bewegung, wenn der Nutzer das so eingestellt hat */
+.bs-spalte { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.bs-titelzeile { display: flex; align-items: center; height: 44px; margin: 0; padding: 0 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.bs-oben { padding: 12px 14px 8px; }
+.bs-suche { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.bs-suche:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.bs-ziel { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.bs-ziel b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.bs-liste { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 12px; }
+.rk-blatt-rumpf .bs-liste { padding: 0; }
+.bs-kopf {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 0 10px 0 8px; border: 0; border-radius: 8px;
+  background: var(--pos-bg, color-mix(in srgb, var(--ink) 6%, var(--surface))); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; transition: background-color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) { .bs-kopf:hover { background: color-mix(in srgb, var(--ink) 9%, var(--surface)); } }
+.bs-pfeil { display: inline-block; width: 12px; color: var(--muted); font-size: 15px; line-height: 1; transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+.bs-gruppe.offen .bs-pfeil { transform: rotate(90deg); }
+.bs-titel { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bs-drin { color: var(--accent-ink); font-size: 12px; font-weight: 700; }
+.bs-zahl { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 500; line-height: 18px; text-align: center; }
+.bs-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 6px 2px 8px; list-style: none; }
+.bs-baustein { position: relative; min-width: 0; }
+.bs-kachel {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; width: 100%; height: 60px; padding: 6px 10px;
+  overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease;
+}
+.bs-kachel[draggable="true"] { cursor: grab; }
+.bs-kachel:active:not(.platzhalter) { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .bs-kachel:hover:not(.platzhalter) { border-color: var(--line-strong); } }
+.bs-kachel.platzhalter { border-style: dashed; opacity: 0.6; cursor: default; }
+.bs-name { display: -webkit-box; padding-right: 16px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink); font-size: 13.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.bs-preis { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.bs-leer { margin: 0; padding: 8px 6px; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .bs-pfeil, .bs-kachel, .bs-kopf { transition: none; }
+  .bs-kachel:active:not(.platzhalter) { transform: none; }
 }
 
 /* ===== Das Blatt: bleibt Papier, auch im dunklen Modus (eigene helle Werte) ===== */
@@ -257,10 +309,10 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
   .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
   .main:has(> .ab-seite) { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   .ab-kopf-knoepfe { justify-content: flex-start; align-self: stretch; }
-  .ab-raster, .ab-seite.nur-pdf .ab-raster, .ab-raster.nur-lesen { display: block; }
+  .ab-raster { display: block; }
   .ab-raster > .rk-fotos { width: auto; box-shadow: none; }
   .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { display: none; }
-  .ab-streifen { display: none; }
+  .ab-streifen, .ab-rechts > .bs-spalte { display: none; }
   .ab-reiter { position: sticky; top: var(--nav-height); z-index: 25; display: flex; margin: 0 calc(-1 * var(--main-pad-x, 16px)); padding: 0 var(--main-pad-x, 16px); background: var(--ground); border-bottom: 1px solid var(--line); }
   .ab-reiter button { flex: 1; min-height: 44px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
   .ab-reiter button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }

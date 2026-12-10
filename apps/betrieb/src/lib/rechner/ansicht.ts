@@ -92,11 +92,15 @@ export type Ablage = {
 
 /**
  * Wo etwas landet: ein Baustein im Bereich; eine Position vor der Position darunter oder am Ende des Bereichs; auf sich selbst nirgends;
- * eine Zuschlag-Marke an einer Position oder am Kopf eines Bereichs (`kopf`), nicht auf der freien Fläche darunter.
+ * eine Zuschlag-Marke an einer Position oder am Kopf eines Bereichs (`kopf`), nicht auf der freien Fläche darunter. Ein Baustein nur in
+ * einem Bereich seiner Leistung (`leistung` des Bereichs; ohne Angabe überall).
  */
-export function ablage(ziehen: Ziehen, ort: { bereichId: string; positionId: string | null; kopf?: boolean }): Ablage | null {
+export function ablage(ziehen: Ziehen, ort: { bereichId: string; positionId: string | null; kopf?: boolean; leistung?: string }): Ablage | null {
   if (!ziehen) return null;
-  if (ziehen.art === "baustein") return { markiert: `b:${ort.bereichId}`, aktion: { art: "einfuegen", bereichId: ort.bereichId } };
+  if (ziehen.art === "baustein") {
+    if (ort.leistung !== undefined && ort.leistung !== ziehen.leistung) return null;
+    return { markiert: `b:${ort.bereichId}`, aktion: { art: "einfuegen", bereichId: ort.bereichId } };
+  }
   if (ziehen.art === "zuschlag") {
     if (ort.positionId) return { markiert: `p:${ort.positionId}`, aktion: { art: "zuschlag", bereichId: ort.bereichId, positionId: ort.positionId } };
     return ort.kopf ? { markiert: `b:${ort.bereichId}`, aktion: { art: "zuschlag", bereichId: ort.bereichId, positionId: null } } : null;

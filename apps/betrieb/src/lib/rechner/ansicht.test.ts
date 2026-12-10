@@ -104,6 +104,9 @@ describe("Sortierung beim Verschieben", () => {
   it("Ablegen: Baustein auf Bereich fügt ein; Position auf Position stellt davor, auf den Bereich ans Ende, auf sich selbst nichts", () => {
     const baustein = { art: "baustein" as const, leistung: "fenster" as const, artSchluessel: "normal" };
     expect(ablage(baustein, { bereichId: "og", positionId: "c" })).toEqual({ markiert: "b:og", aktion: { art: "einfuegen", bereichId: "og" } });
+    // Nur in einen Bereich seiner Leistung: auf einem Bereich einer anderen Leistung keine Ablage
+    expect(ablage(baustein, { bereichId: "og", positionId: null, leistung: "fenster" })?.markiert).toBe("b:og");
+    expect(ablage(baustein, { bereichId: "st", positionId: null, leistung: "stein" })).toBeNull();
     const zug = { art: "position" as const, id: "a" };
     expect(ablage(zug, { bereichId: "og", positionId: "c" })).toEqual({
       markiert: "p:c",

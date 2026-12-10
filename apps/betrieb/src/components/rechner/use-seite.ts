@@ -56,9 +56,15 @@ export function useUebernahme(r: ReturnType<typeof useRechnerStand>, anfrageId: 
 
 /**
  * Ziehen mit HTML5 Drag and Drop: Baustein auf Bereich, Position am Griff auf Position oder Bereich, Zuschlag-Marke auf Position oder
- * Bereichskopf; das Ziel ist markiert. `onZuschlag` bekommt die Marke und den Ort.
+ * Bereichskopf; das Ziel ist markiert. `onZuschlag` bekommt die Marke und den Ort. Ein Baustein landet nur in einem Bereich seiner
+ * Leistung (`leistungVon` liefert die Leistung eines Bereichs).
  */
-export function useZiehen(a: RechnerAktionen, ziehbar: boolean, onZuschlag: (schluessel: string, bereichId: string, positionId: string | null) => void) {
+export function useZiehen(
+  a: RechnerAktionen,
+  ziehbar: boolean,
+  onZuschlag: (schluessel: string, bereichId: string, positionId: string | null) => void,
+  leistungVon: (bereichId: string) => string | undefined,
+) {
   const [markiert, setMarkiert] = useState<string | null>(null);
   const ziehen = useRef<{ was: Ziehen; kachel?: Kachel; position?: StandPosition }>({ was: null });
   const ende = () => {
@@ -87,7 +93,7 @@ export function useZiehen(a: RechnerAktionen, ziehbar: boolean, onZuschlag: (sch
         setMarkiert(null);
         return;
       }
-      const ab = ablage(was, { bereichId, positionId, kopf });
+      const ab = ablage(was, { bereichId, positionId, kopf, leistung: leistungVon(bereichId) });
       if (!ab) return;
       e.preventDefault();
       e.stopPropagation();
@@ -96,7 +102,7 @@ export function useZiehen(a: RechnerAktionen, ziehbar: boolean, onZuschlag: (sch
     },
     onAblegen(e, bereichId, positionId, kopf) {
       const { was, kachel, position } = ziehen.current;
-      const ab = ablage(was, { bereichId, positionId, kopf });
+      const ab = ablage(was, { bereichId, positionId, kopf, leistung: leistungVon(bereichId) });
       if (!ab) return;
       e.preventDefault();
       e.stopPropagation();

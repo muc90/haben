@@ -13,13 +13,14 @@ import { rechnerAktionen } from "../rechner/aktionen.ts";
 import { BausteinBlatt } from "../rechner/BausteinBlatt.tsx";
 import { Bausteine } from "../rechner/Bausteine.tsx";
 import { FotoSpalte } from "../rechner/FotoSpalte.tsx";
-import { SpeicherHinweis } from "../rechner/Fusszeile.tsx";
 import { useAnfahrtAmStand, useHinweisWeg, useUebernahme, useZiehbar, useZiehen } from "../rechner/use-seite.ts";
 import { type RechnerStand, useRechnerStand } from "../rechner/use-rechner-stand.ts";
 import { useZuschlaege } from "../rechner/use-zuschlaege.ts";
 import { Zuschlagleiste } from "../rechner/Zuschlagleiste.tsx";
 import { Blatt } from "./Blatt.tsx";
 import { PositionRechner } from "./PositionRechner.tsx";
+import { SpeicherHinweis } from "./SpeicherHinweis.tsx";
+import { bausteinBedienung, useBausteinBlatt } from "./use-bausteine.ts";
 import { type EintragBedienung, useEintraege } from "./use-eintraege.ts";
 
 const STATUS: Record<string, string | undefined> = { entwurf: "Entwurf", festgeschrieben: "Festgeschrieben", ersetzt: "Ersetzt" };
@@ -57,7 +58,7 @@ function GehenNachSpeichern(props: { to: Ziel; anfrageId: string; fertig: () => 
   );
 }
 
-/** „Bearbeiten“ oder „Wie PDF“: blendet alles aus, was nur zum Bearbeiten da ist */
+/** „Bearbeiten“ oder „Vorschau“: blendet alles aus, was nur zum Bearbeiten da ist (der Streifen „Zuschläge“ bleibt) */
 function AnsichtWahl(props: { pdf: boolean; onPdf: (pdf: boolean) => void }) {
   return (
     <div className="ab-segment" role="group" aria-label="Ansicht">
@@ -65,13 +66,13 @@ function AnsichtWahl(props: { pdf: boolean; onPdf: (pdf: boolean) => void }) {
         Bearbeiten
       </button>
       <button type="button" aria-pressed={props.pdf} onClick={() => props.onPdf(true)}>
-        Wie PDF
+        Vorschau
       </button>
     </div>
   );
 }
 
-/** Seitenkopf: „‹ Anfrage“, Titel, Status, gespeichert; rechts „Wie PDF“, „Echtes PDF aus Haben“ und „Weiter zu Kunde und Angebot“ */
+/** Seitenkopf: „‹ Anfrage“, Titel, Status, gespeichert; rechts „Bearbeiten“/„Vorschau“, „Echtes PDF aus Haben“ und „Weiter zu Kunde und Angebot“ */
 function Kopf(props: {
   r: RechnerStand;
   anfrage: AnfrageDetail;
@@ -163,25 +164,10 @@ function Reiter(props: { reiter: "blatt" | "fotos"; onReiter: (r: "blatt" | "fot
   );
 }
 
-/** Bausteine als Blatt am Handy: „+ Hinzufügen“ unten */
-function useBausteinBlatt(r: RechnerStand, setZiel: (id: string) => void) {
-  const [offen, setOffen] = useState(false);
-  const beimOeffnen = useRef("");
-  return {
-    offen,
-    ansage: offen && r.ansage !== beimOeffnen.current ? r.ansage : "",
-    auf(bereichId?: string) {
-      if (bereichId) setZiel(bereichId);
-      beimOeffnen.current = r.ansage;
-      setOffen(true);
-    },
-    zu: () => setOffen(false),
-  };
-}
-
 /**
  * Seitenkopf, Meldungen und Hinweise über dem Raster; „Mit aktuellen Preisen neu rechnen“ rechnet auch die Anfahrt neu. „Position
- * entfernt · Rückgängig“ bleibt oben stehen, auch wenn die Seite rollt, bis die nächste Entfernung ihn ersetzt oder er geschlossen wird.
+ * entfernt · Rückgängig“ bleibt oben stehen, auch wenn die Seite rollt, bis die nächste Entfernung ihn ersetzt oder er geschlossen wird;
+ * in der Vorschau steht er nicht da.
  */
 function Oben(props: {
   r: RechnerStand;
@@ -204,7 +190,7 @@ function Oben(props: {
       {r.meldungen.map((m) => (
         <MeldungBanner key={m.quelle} meldung={m.meldung} />
       ))}
-      {props.ez.entfernt ? (
+      {props.ez.entfernt && !props.pdf ? (
         <MeldungBanner
           meldung={{ ton: "ok", text: "Position entfernt" }}
           aktion={{ text: "Rückgängig", onClick: () => void props.ez.rueckgaengig(), k: "rueckgaengig" }}
@@ -247,14 +233,15 @@ function useOffen(stand: AngebotStand, bearbeiten: boolean, setZiel: (id: string
   };
 }
 
-/** Streifen „Zuschläge · nur intern“ zwischen Blatt und Bausteinen (bis Task 9 die bisherige Zuschlagleiste) */
-function Streifen({ zus, ziehbar }: { zus: ReturnType<typeof useZuschlaege>; ziehbar: boolean }) {
+/** Streifen „Zuschläge · nur intern“ zwischen Blatt und Bausteinen; bleibt auch in der Vorschau */
+function Streifen({ zus, ziehbar, zielName }: { zus: ReturnType<typeof useZuschlaege>; ziehbar: boolean; zielName: string | null }) {
   return (
     <aside className="ab-streifen" aria-label="Zuschläge, nur intern">
       <Zuschlagleiste
         marken={zus.zh.marken}
         scharf={zus.zh.scharf}
         ziehbar={ziehbar}
+        zielName={zielName}
         onScharf={zus.setScharf}
         onZiehStart={zus.zh.ziehStart}
         onZiehEnde={zus.zh.ziehEnde}
@@ -294,10 +281,16 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
   const ziel = bereiche.find((b) => b.id === zielId) ?? null;
   const a = rechnerAktionen(r, setZiel);
   const ablegen = useRef<(schluessel: string, bereichId: string, positionId: string | null) => void>(() => {});
-  const { z, ziehStart, markeStart, ende, markiert, setMarkiert } = useZiehen(a, ziehbar, (s, b, p) => ablegen.current(s, b, p));
+  const { z, ziehStart, markeStart, ende, markiert, setMarkiert } = useZiehen(
+    a,
+    ziehbar,
+    (s, b, p) => ablegen.current(s, b, p),
+    (id) => stand.bereiche.find((b) => b.id === id)?.leistung,
+  );
   const zus = useZuschlaege(r, a, regeln.leistungen, { markeStart, ende });
   ablegen.current = zus.abgelegt;
   const hinweis = vorbelegungHinweis(stand.angebot, stand.bereiche, stand.positionen, hinweisWeg);
+  const bs = bausteinBedienung(r, a, { zielId, setZiel, oeffnen, freiePosition: () => void ez.freiePosition(null) });
   const fertig = async () => (await Promise.all([r.fertig(), anf.fertig()])).every(Boolean);
 
   const klassen = ["ab-raster", fotosZu === true ? "fotos-zu" : "", nurLesen ? "nur-lesen" : ""].filter(Boolean).join(" ");
@@ -336,16 +329,8 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
         </div>
         {nurLesen ? null : (
           <div className="ab-rechts">
-            {bearbeiten ? <Streifen zus={zus} ziehbar={ziehbar} /> : null}
-            <Bausteine
-              gruppen={stand.bausteine}
-              zielName={ziel?.name ?? null}
-              ziehbar={ziehbar}
-              onEinfuegen={(k) => zielId && a.einfuegen(k, zielId)}
-              onFavorit={a.favorit}
-              onZiehStart={ziehStart}
-              onZiehEnde={ende}
-            />
+            <Streifen zus={zus} ziehbar={ziehbar} zielName={ziel?.name ?? null} />
+            <Bausteine {...bs} zielName={ziel?.name ?? null} ziehbar={ziehbar} onZiehStart={ziehStart} onZiehEnde={ende} />
           </div>
         )}
       </div>
@@ -356,17 +341,7 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
           </button>
         </div>
       )}
-      <BausteinBlatt
-        offen={blatt.offen && !nurLesen}
-        bereiche={bereiche}
-        zielId={zielId}
-        onZiel={setZiel}
-        gruppen={stand.bausteine}
-        ansage={blatt.ansage}
-        onEinfuegen={(k) => zielId && a.einfuegen(k, zielId)}
-        onFavorit={a.favorit}
-        onZu={blatt.zu}
-      />
+      <BausteinBlatt offen={blatt.offen && !nurLesen} bereiche={bereiche} zielId={zielId} onZiel={setZiel} ansage={blatt.ansage} onZu={blatt.zu} {...bs} />
       <p className="visually-hidden" aria-live="polite">
         {r.ansage}
       </p>

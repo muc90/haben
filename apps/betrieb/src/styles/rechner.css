@@ -1,36 +1,12 @@
-/* Rechner nach Bereichen (Spec 6.3, Werte aus dem Entwurf tectovia/docs/entwuerfe/phase-4-rechner.html, Ansicht „Kalkulation“).
-   Desktop ab 900 px: Fotos links (einklappbar zu einem Streifen), Rechner in der Mitte, Bausteine rechts (fest 294 px). Die Seite rollt
-   nicht; Kopf bleibt stehen, jede Spalte rollt für sich bis zum Fensterrand, ohne an Nachbarn oder Seite weiterzugeben. */
+/* Bausteine des Rechners (Spec 6.3, Werte aus dem Entwurf tectovia/docs/entwuerfe/phase-4-rechner.html, Ansicht „Kalkulation“):
+   Fotospalte, Bereiche, Positionen, Zuschlagszellen, Menüs und das Blatt mit den Bausteinen am Handy. Die Seite selbst, der Streifen
+   „Zuschläge“ und die Spalte „Bausteine“ stehen in angebot-blatt.css. */
 
-.rk-seite { --pos-bg: color-mix(in srgb, var(--ink) 6%, var(--surface)); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-/* Bildlaufleisten wie in Haben: schmal, Daumen in --ink mit 55 % Deckkraft, Bahn durchsichtig, ohne Pfeile */
-.rk-seite, .rk-seite * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
-.rk-seite ::-webkit-scrollbar { width: 8px; height: 8px; }
-.rk-seite ::-webkit-scrollbar-track, .rk-seite ::-webkit-scrollbar-corner { background: transparent; }
-.rk-seite ::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--ink) 55%, transparent); }
-.rk-seite ::-webkit-scrollbar-button { display: none; }
 .rk-klein { font-size: 13px; }
-.rk-seite .card h2 { font-size: 14px; line-height: 20px; }
-.rk-seite h3 { margin: 0; font-size: 14px; font-weight: 600; }
-
-.rk-raster { --fw: clamp(330px, calc(22vw + 30px), 370px); display: grid; grid-template-columns: var(--fw) minmax(0, 1fr) 294px; gap: 8px; align-items: start; }
-/* Bis 1366 px bekommen die Fotos weniger Platz, damit eine Position auch mit vier Zuschlagsspalten einzeilig bleibt */
-@media (max-width: 1366px) { .rk-raster { --fw: 240px; } }
-.rk-raster.fotos-zu { --fw: 44px; }
-.rk-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 1fr); }
-.card.rk-fotos, .card.rk-bausteine { padding: 16px; gap: 12px; }
-.rk-haupt { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.rk-haupt > * { flex: none; }
+.card.rk-fotos { padding: 16px; gap: 12px; }
 
 @media (min-width: 900px) {
-  html:has(.rk-seite) { overflow: hidden; }
-  /* 12 px an den Seiten: bei 1280 px bleibt eine Position mit vier Zuschlagsspalten einzeilig */
-  .main:has(> .rk-seite) { height: 100vh; height: 100dvh; padding: 16px 12px; overflow: hidden; }
-  .rk-seite { flex: 1; min-height: 0; }
-  .rk-seite > .page-head { position: static; flex: none; margin: 0; padding: 0; }
-  .rk-seite > .banner { flex: none; }
-  .rk-raster { flex: 1; min-height: 0; align-items: stretch; }
-  .rk-fotos, .rk-bausteine, .rk-haupt { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .rk-fotos { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 }
 
 /* Fotos: großes Foto mit Blättern, darunter alle klein; eingeklappt ein senkrechter Streifen */
@@ -50,9 +26,6 @@
 .rk-foto-kachel[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
 /* Rechner-Karte und Bereiche: Rahmen in --line-strong, Kopf auf --accent-soft (DESIGN.md, Positionen im Editor) */
-.card.rk-rechner { padding: 0; gap: 0; }
-.rk-rechner-kopf { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; padding: 16px 16px 4px; }
-.rk-rechner-kopf .rk-klein { margin-left: auto; }
 .rk-bereiche { display: flex; flex-direction: column; gap: 12px; padding: 12px 6px; }
 .rk-bereich { border: 1px solid var(--line-strong); border-radius: 10px; }
 /* Ziel: nur die Marke „Ziel“ im Kopf, kein Rahmen und kein Ring (Wunsch des Inhabers) */
@@ -63,7 +36,6 @@
 .rk-bereich.zu .rk-kopf-zu svg { transform: rotate(-90deg); }
 .rk-kopf-name { display: inline-flex; align-items: baseline; gap: 6px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .rk-kopf-name:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.rk-seite h3.rk-kopf-titel { flex: none; min-width: 0; font-size: 14px; font-weight: 400; }
 .rk-kopf-text { font-weight: 600; }
 .rk-anzahl { color: var(--muted); font-size: 12px; white-space: nowrap; }
 /* „n Positionen“ mit der Marke „Ziel“: Klick wählt den Bereich als Ziel der Bausteine */
@@ -174,77 +146,27 @@ span.rk-ep { cursor: default; }
 .rk-menue-chip:hover, .rk-menue-chip:focus-visible { background: var(--hover); outline-offset: 1px; }
 .rk-menue-chip[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 
-/* Bausteine: gleich große Kacheln in zwei Spalten, Name höchstens zwei Zeilen, Preis darunter; Stern für Favoriten */
-.rk-ziel-zeile { padding: 6px 8px; border-radius: 8px; background: var(--ground); font-size: 13px; }
-.rk-b-gruppe { display: flex; flex-direction: column; gap: 6px; }
-.rk-b-gruppe h3 { font-size: 12px; font-weight: 500; color: var(--muted); }
-.rk-b-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.rk-baustein { position: relative; }
-.rk-b-knopf { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; width: 100%; height: 65px; padding: 6px 8px; overflow: hidden; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.3; text-align: left; cursor: pointer; }
-.rk-b-knopf[draggable="true"] { cursor: grab; }
-.rk-b-knopf:hover:not(:disabled) { background: var(--hover); }
-.rk-b-knopf:disabled { opacity: 0.55; cursor: not-allowed; }
-.rk-b-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; overflow-wrap: break-word; padding-right: 16px; }
-.rk-b-preis { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Stern für Favoriten unten rechts in der Kachel eines Bausteins */
 .rk-stern { position: absolute; bottom: 2px; right: 2px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .rk-stern:hover { background: var(--hover); color: var(--ink); }
 .rk-stern[aria-pressed="true"] { color: var(--warn-ink); }
 .rk-stern[aria-pressed="true"] svg { fill: currentColor; }
 
-/* Zuschlagleiste oben im Rechner (bleibt stehen): gleich große Marken; scharf darunter die Leiste mit „Fertig“ */
-.rk-palette { position: sticky; top: 0; z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.rk-palette-zeile { display: flex; align-items: center; gap: 6px; }
-.rk-palette-name { flex: none; margin-right: 2px; color: var(--muted); font-size: 12px; }
-.rk-palette-marken { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.rk-palette-marken li { display: flex; min-width: 0; }
-.rk-zchip { flex: 1; display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; padding: 0 10px 0 8px; border: 1px solid var(--control-border); border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.rk-zchip[draggable="true"] { cursor: grab; }
-.rk-zchip:hover { background: var(--hover); }
-.rk-zchip-name { overflow: hidden; text-overflow: ellipsis; }
-.rk-zchip-wert { margin-left: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-.rk-zchip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
-.rk-zchip[aria-pressed="true"] .rk-zchip-wert { color: var(--accent-fg); }
-.rk-scharf-leiste { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 6px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; box-shadow: 0 0 0 1px var(--accent); }
 /* Anhängen: „+“ in leeren Zellen, „+ … für ganzes EG“ im Kopf; die Positionen sind Ziele */
 .rk-anh { min-height: 26px; padding: 2px 10px; border: 1px dashed var(--accent); border-radius: 13px; background: var(--surface); color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rk-zelle .rk-anh { min-width: 36px; padding: 2px 6px; }
 .rk-anh[aria-pressed="true"] { display: inline-flex; align-items: center; gap: 4px; border-style: solid; background: var(--accent); color: var(--accent-fg); }
 .rk-bereiche.ist-scharf .rk-pos { cursor: copy; outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; }
-.rk-pillen, .rk-reiter, .rk-nur-handy, .btn.rk-nur-handy { display: none; }
+.rk-pillen { display: none; }
 
-/* Angebot: Eingaben (Anfahrt, weitere Zeilen) über dem Blatt; das Blatt zeigt die Zeilen, die Haben bekommt */
-.rk-vorschau-eingaben { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
-.rk-anfahrt-zeile { display: flex; align-items: flex-end; gap: 8px 16px; flex-wrap: wrap; }
-.rk-anfahrt-zeile .feld { width: 200px; }
-.rk-anfahrt-zeile > .rk-klein { padding-bottom: 10px; }
-/* Vorschlag aus der Fahrstrecke: eigene Zeile unter dem Feld */
-.rk-anfahrt-zeile > .rk-km-vorschlag { flex-basis: 100%; margin-top: -8px; padding-bottom: 0; }
+/* Weitere Zeilen (eingebettet) */
 .rk-zeilen { display: flex; flex-direction: column; gap: 8px; }
 .rk-zeilen h3 { font-size: 13px; font-weight: 500; color: var(--ink-2); }
-.rk-blatt { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); box-shadow: 0 2px 10px rgb(0 0 0 / 0.06); }
-.rk-blatt-marke { align-self: flex-start; padding: 2px 8px; border-radius: 4px; background: var(--warn-soft); color: var(--warn-ink); font-size: 12px; font-weight: 500; }
-.rk-blatt-zeilen { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.rk-blatt-zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
-.rk-blatt-text { min-width: 0; }
-.rk-blatt-detail { margin: 2px 0 0; color: var(--muted); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
-.rk-blatt-warn { margin: 4px 0 0; color: var(--warn-ink); font-size: 13px; }
-.rk-blatt-betrag { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Festpreis einer Leistung und die Hinweise darunter (Mindestpreis, von Hand) */
 .rk-fp { font-weight: 600; color: var(--ink); text-decoration: underline dotted var(--line-strong); text-underline-offset: 4px; }
 .rk-fp.hand { color: var(--accent-ink); }
-.rk-blatt-zeile.optional .rk-blatt-betrag .num { color: var(--muted); font-style: italic; }
-.rk-blatt-nicht { color: var(--muted); font-size: 12px; }
 .rk-blatt-info { grid-column: 1 / -1; margin: 0; color: var(--warn-ink); font-size: 13px; }
 .rk-blatt-hand { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); }
-.rk-blatt-summe { display: flex; flex-direction: column; gap: 2px; margin: 0; }
-.rk-blatt-summe > div { display: flex; justify-content: space-between; gap: 16px; }
-.rk-blatt-summe dd { margin: 0; }
-.rk-blatt-gesamt { padding-top: 8px; border-top: 1px solid var(--line-strong); font-size: 16px; font-weight: 600; }
-
-/* Fußleiste am Fuß der mittleren Spalte: Gesamt, Zeit, „Weiter“ (bzw. der Grund, warum noch nicht) */
-.rk-leiste { position: sticky; bottom: 0; z-index: 15; display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06); }
-.rk-leiste-summe { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
-.rk-leiste-betrag { font-size: 16px; font-weight: 600; }
-.rk-weiter-grund { margin: 0; }
 
 /* Blatt mit den Bausteinen (Handy): von unten, nur der Inhalt rollt */
 .rk-blatt-dialog { width: 100%; max-width: none; max-height: 85dvh; margin: auto 0 0; padding: 0; border: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--surface); color: var(--ink); box-shadow: 0 -8px 24px rgb(0 0 0 / 0.2); }
@@ -265,31 +187,12 @@ span.rk-ep { cursor: default; }
   .rk-stepper button { width: 44px; }
   .rk-art, .rk-ep, .rk-betrag, .rk-zs, .rk-kopf-name, .rk-kopf-zu, .rk-ziel-knopf, .rk-menue-punkt, .rk-menue-chip { min-height: 44px; }
   .rk-kopf-zu { width: 44px; }
-  .rk-zchip { min-height: 44px; padding: 0 14px; border-radius: 22px; }
   .rk-anh { min-height: 40px; padding: 0 12px; }
 }
 
-/* Handy und Tablet unter 900 px: Reiter „Rechner“/„Fotos“, normaler Bildlauf, Zeile zweizeilig mit Zuschlägen als Schalter unter dem
-   Namen, Bausteine als Blatt, feste Leiste unten (mit Abstand für safe-area-inset-bottom; die Seite hält unten so viel Platz frei) */
+/* Handy und Tablet unter 900 px: Zeile zweizeilig mit Zuschlägen als Schalter unter dem Namen */
 @media (max-width: 899px) {
-  /* Reiter und Palette kleben unter der Leiste oben (60 px, nav.css); der Seitenkopf läuft mit, sonst klebten vier Streifen übereinander */
-  .rk-seite { --rk-oben: var(--nav-height); }
-  .rk-seite > .page-head { position: static; margin: 0; padding: 0; }
-  .main:has(> .rk-seite) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  html:has(.rk-seite) { scroll-padding-top: 160px; scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .rk-raster { display: block; }
-  .rk-raster > * + * { margin-top: 12px; }
-  .card.rk-bausteine, .rk-nur-desktop { display: none; }
-  .rk-nur-handy, .btn.rk-nur-handy { display: inline-flex; }
-  .rk-reiter { position: sticky; top: var(--rk-oben); z-index: 25; display: flex; margin: 0 calc(-1 * var(--main-pad-x, 16px)); padding: 0 var(--main-pad-x, 16px); background: var(--ground); border-bottom: 1px solid var(--line); }
-  .rk-reiter button { flex: 1; min-height: 44px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
-  .rk-reiter button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-  .rk-raster[data-reiter="rechner"] .rk-fotos, .rk-raster[data-reiter="fotos"] .rk-haupt > :not(.rk-leiste) { display: none; }
   .rk-fotos .rk-spalte-kopf .btn { display: none; }
-  .rk-palette { top: calc(var(--rk-oben) + 45px); padding: 8px 12px; }
-  .rk-palette-marken { display: flex; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding: 2px 12px 2px 0; }
-  .rk-palette-marken li { flex: 0 0 188px; }
-  .rk-rechner-kopf { padding: 12px 12px 4px; }
   .rk-bereiche { padding: 12px; }
   .rk-spalten, .rk-anzahl { display: none; }
   .rk-kopf { flex-wrap: wrap; }
@@ -306,10 +209,4 @@ span.rk-ep { cursor: default; }
   .rk-pillen:empty { display: none; }
   .rk-pillen .rk-zs { padding: 2px 10px; }
   .rk-pos > :is(.rk-rechenweg, .rk-teilen, .rk-menge-fehler) { grid-column: 1 / -1; }
-  .rk-blatt { padding: 16px; }
-  .rk-leiste { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-  .rk-leiste-summe { flex-direction: column; gap: 0; }
-  .rk-leiste-betrag { font-size: 18px; }
-  .rk-leiste .btn { min-height: 48px; padding: 0 12px; }
-  .rk-weiter-grund { max-width: 120px; }
 }
