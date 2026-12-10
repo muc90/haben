@@ -15,13 +15,26 @@ export function tageSeit(wert: string | Date, heute = new Date()): number {
   return Math.round((Date.parse(deutscherTag(heute)) - Date.parse(deutscherTag(new Date(wert)))) / 86_400_000);
 }
 
-/** Wann eine Anfrage einging: „heute“, „gestern“, „vor 3 Tagen“ bis sechs Tage, danach das Datum */
+const uhrzeitFormat = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone });
+const WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+
+/** „Mo“ … „So“ für den Kalendertag in Deutschland */
+const wochentagKurz = (wert: Date) => WOCHENTAGE[(new Date(`${deutscherTag(wert)}T00:00:00Z`).getUTCDay() + 6) % 7];
+
+/** Wann eine Anfrage einging: „heute 09:40“, „gestern 17:30“, „vor 3 Tagen“ bis sechs Tage, danach „Mo 23.11.“ */
 export function eingangsDatum(wert: string | Date, heute = new Date()): string {
-  const tage = tageSeit(wert, heute);
-  if (tage <= 0) return "heute";
-  if (tage === 1) return "gestern";
+  const d = new Date(wert);
+  const tage = tageSeit(d, heute);
+  if (tage <= 0) return `heute ${uhrzeitFormat.format(d)}`;
+  if (tage === 1) return `gestern ${uhrzeitFormat.format(d)}`;
   if (tage < 7) return `vor ${tage} Tagen`;
-  return formatDatum(wert);
+  return `${wochentagKurz(d)} ${formatTagMonat(d)}`;
+}
+
+/** Genauer Zeitpunkt beim Darüberfahren: „Eingegangen Mo, 23.11.2026, 09:40 Uhr“ */
+export function eingangsTitel(wert: string | Date): string {
+  const d = new Date(wert);
+  return `Eingegangen ${wochentagKurz(d)}, ${formatDatum(d)}, ${uhrzeitFormat.format(d)} Uhr`;
 }
 
 const tagMonatFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone });

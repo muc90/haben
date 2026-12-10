@@ -18,6 +18,8 @@ export type EingangZeile = {
   telefon: string | null;
   email: string | null;
   gelesen: boolean;
+  /** Offen und ohne Angebot, Auftrag und Besichtigung: Nur so nimmt der Server sie als Quelle beim Zusammenführen an */
+  zusammenfuehrbar: boolean;
   stand: EingangStand;
 };
 export type EingangDaten = { offen: EingangZeile[]; archiv: EingangZeile[] };
@@ -34,6 +36,22 @@ export function linkStandAus(l: { gueltigBis: Date; erledigtAm: Date | null; ges
 }
 
 type AnfrageZeileDb = typeof anfrage.$inferSelect;
+
+/** Doppelte: dieselbe Nummer bei einer anderen offenen Anfrage; zeigt auf die jüngste ältere. Nur für Anfragen, die sich zusammenführen lassen */
+function doppelteFinder(anfragen: AnfrageZeileDb[], zusammenfuehrbar: (a: AnfrageZeileDb) => boolean) {
+  const nachSchluessel = new Map<string, AnfrageZeileDb[]>();
+  for (const a of anfragen) {
+    const s = telefonSchluessel(a.telefon);
+    if (s && (a.status === "offen" || a.status === "besichtigung")) nachSchluessel.set(s, [...(nachSchluessel.get(s) ?? []), a]);
+  }
+  return (a: AnfrageZeileDb): EingangFakten["doppeltVon"] => {
+    if (!zusammenfuehrbar(a)) return null;
+    const s = telefonSchluessel(a.telefon);
+    const aelter = (s ? (nachSchluessel.get(s) ?? []) : []).filter((b) => b.id !== a.id && b.erstelltAm < a.erstelltAm);
+    const j = aelter.sort((x, y) => y.erstelltAm.getTime() - x.erstelltAm.getTime())[0];
+    return j ? { id: j.id, erstelltAm: j.erstelltAm } : null;
+  };
+}
 
 /** Je Tabelle eine Abfrage für alle Anfragen, dann Fakten je Anfrage zusammensetzen und den Stand ableiten */
 async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Promise<EingangZeile[]> {
@@ -94,20 +112,10 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
   }
   const hatAuftrag = new Set(auftraege.map((t) => t.anfrageId));
 
-  // Doppelte: dieselbe Nummer bei einer anderen offenen Anfrage; zeigt auf die jüngste ältere
-  const nachSchluessel = new Map<string, AnfrageZeileDb[]>();
-  for (const a of anfragen) {
-    const s = telefonSchluessel(a.telefon);
-    if (s && (a.status === "offen" || a.status === "besichtigung")) nachSchluessel.set(s, [...(nachSchluessel.get(s) ?? []), a]);
-  }
   // Nur Anfragen ohne Angebot, Auftrag und Besichtigung lassen sich zusammenführen (Task 3 lehnt sonst ab)
-  const doppeltVon = (a: AnfrageZeileDb): EingangFakten["doppeltVon"] => {
-    if (hatAngebot.has(a.id) || hatAuftrag.has(a.id) || hatBesichtigung.has(a.id)) return null;
-    const s = telefonSchluessel(a.telefon);
-    const aelter = (s ? (nachSchluessel.get(s) ?? []) : []).filter((b) => b.id !== a.id && b.erstelltAm < a.erstelltAm);
-    const j = aelter.sort((x, y) => y.erstelltAm.getTime() - x.erstelltAm.getTime())[0];
-    return j ? { id: j.id, erstelltAm: j.erstelltAm } : null;
-  };
+  const zusammenfuehrbar = (a: AnfrageZeileDb) =>
+    (a.status === "offen" || a.status === "besichtigung") && !hatAngebot.has(a.id) && !hatAuftrag.has(a.id) && !hatBesichtigung.has(a.id);
+  const doppeltVon = doppelteFinder(anfragen, zusammenfuehrbar);
 
   return anfragen.map((a) => {
     const g = angebotJe.get(a.id);
@@ -138,6 +146,7 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
       telefon: a.telefon,
       email: a.email,
       gelesen: a.gelesenAm !== null,
+      zusammenfuehrbar: zusammenfuehrbar(a),
       stand: eingangStand(fakten, jetzt),
     };
   });

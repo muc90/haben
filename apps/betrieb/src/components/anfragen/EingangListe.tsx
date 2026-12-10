@@ -1,71 +1,204 @@
-import { KANAL_TEXT } from "../../lib/anfrage.ts";
-import { eingangsDatum, formatDatumZeit } from "../../lib/datum.ts";
-import type { EingangGruppe } from "../../lib/eingang-stand.ts";
-import { leistungenKurz } from "../../lib/katalog.ts";
-import type { EingangDaten, EingangZeile } from "../../server/anfragen/eingang.ts";
+// Eingang nach dem Entwurf phase-6-eingang.html: drei Gruppen nach „Wer ist dran?“, Filterleiste mit Zähler, Archiv als eigene Ansicht.
+// Rein zum Anzeigen; was die Knöpfe auslösen, führt die Seite aus (routes/_innen/eingang.tsx).
+import { type ReactNode, useState } from "react";
+import { gruppieren, passtZurSuche, zaehlerText } from "../../lib/eingang-filter.ts";
+import type { EingangDaten, EingangZeile as Zeile } from "../../server/anfragen/eingang.ts";
 import { EinfacherVerweis, type VerweisKomponente } from "../verweis.tsx";
+import { EingangFilter } from "./EingangFilter.tsx";
+import { EingangZeile, type ZeilenAktionen, type ZeilenProps } from "./EingangZeile.tsx";
 
-const GRUPPEN: { schluessel: EingangGruppe; titel: string }[] = [
-  { schluessel: "zutun", titel: "Zu tun" },
-  { schluessel: "wartet", titel: "Wartet" },
-  { schluessel: "angenommen", titel: "Angenommen, noch einzuplanen" },
-];
+const OHNE_AKTION: ZeilenAktionen = { oeffnen: () => {}, zusammenfuehren: () => {}, absagen: () => {}, wiederOeffnen: () => {} };
 
-/** Vorläufige Zeile (Task 4 ersetzt die Liste): Name, Ort, Leistungen, Kanal, Eingang und Status */
-function Zeile(props: { zeile: EingangZeile; jetzt: Date; Verweis: VerweisKomponente }) {
-  const { zeile: z, Verweis } = props;
+export type EingangListeProps = {
+  eingang: EingangDaten;
+  suche: string;
+  archiv: boolean;
+  jetzt?: Date;
+  verweis?: VerweisKomponente;
+  onSuche?: (suche: string) => void;
+  onAnsicht?: (archiv: boolean) => void;
+  aktionen?: ZeilenAktionen;
+  busy?: boolean;
+  /** Ziel im offenen Dialog „Zusammenführen“ */
+  zielId?: string | null;
+  /** Gerade zusammengeführt: leuchtet kurz auf */
+  markiertId?: string | null;
+};
+
+type Zeilen = Omit<ZeilenProps, "zeile" | "ziel" | "markiert"> & { zielId: string | null; markiertId: string | null };
+
+const KOPF = (
+  <div className="table-row head cols">
+    <div>Name</div>
+    <div>Ort</div>
+    <div>Leistungen</div>
+    <div>Eingang</div>
+    <div className="z-stand">Stand</div>
+    <div />
+  </div>
+);
+
+function zeilen(liste: Zeile[], z: Zeilen) {
+  return liste.map((zeile) => <EingangZeile key={zeile.id} {...z} zeile={zeile} ziel={z.zielId === zeile.id} markiert={z.markiertId === zeile.id} />);
+}
+
+function Gruppe(props: { id: string; titel: string; anzahl: number; leer: string; hinweis?: string; rechts?: ReactNode; children: ReactNode }) {
+  const kopfId = `gruppe-${props.id}`;
   return (
-    <Verweis to={`/anfragen/${z.id}`} className={z.gelesen ? "table-row eingang-cols" : "table-row eingang-cols ungelesen"}>
-      <div className="eingang-name">
-        <span className="row-title">{z.name}</span>
-        {z.gelesen ? null : <span className="visually-hidden"> (ungelesen)</span>}
+    <section className="gruppe" aria-labelledby={kopfId}>
+      <div className="gruppe-kopf">
+        <h2 id={kopfId} className="gruppe-titel">
+          {props.titel} <span className="gruppe-anzahl">{props.anzahl}</span>
+        </h2>
+        {props.hinweis && props.anzahl ? <span className="gruppe-hinweis">{props.hinweis}</span> : null}
+        {props.anzahl ? props.rechts : null}
       </div>
-      <div className="eingang-ort">{z.ort}</div>
-      <div className="eingang-leistungen muted">{leistungenKurz(z.leistungen)}</div>
-      <div className="eingang-kanal muted">{z.kanaele.map((k) => KANAL_TEXT[k] ?? k).join(", ")}</div>
-      <div className="eingang-datum muted">
-        <time dateTime={new Date(z.eingangAm).toISOString()} title={formatDatumZeit(z.eingangAm)}>
-          {eingangsDatum(z.eingangAm, props.jetzt)}
-        </time>
-      </div>
-      <div className="eingang-fotos">{z.stand.status.wort}</div>
-    </Verweis>
+      {props.anzahl ? (
+        <div className="table">
+          {KOPF}
+          {props.children}
+        </div>
+      ) : (
+        <p className="gruppe-leer">{props.leer}</p>
+      )}
+    </section>
   );
 }
 
-/** Die drei Gruppen des Eingangs je als Karte mit Überschrift und Anzahl; mit `archiv` folgt das Archiv. Leere Gruppen fehlen. */
-export function EingangListe(props: { eingang: EingangDaten; archiv?: boolean; jetzt?: Date; verweis?: VerweisKomponente }) {
-  const Verweis = props.verweis ?? EinfacherVerweis;
-  const jetzt = props.jetzt ?? new Date();
-  const gruppen = [
-    ...GRUPPEN.map((g) => ({ ...g, zeilen: props.eingang.offen.filter((z) => z.stand.gruppe === g.schluessel) })),
-    ...(props.archiv ? [{ schluessel: "archiv" as const, titel: "Archiv", zeilen: props.eingang.archiv }] : []),
-  ].filter((g) => g.zeilen.length > 0);
+function Untertitel(props: { titel: string; anzahl: number }) {
   return (
-    <>
-      {gruppen.map((gruppe) => {
-        const id = `gruppe-${gruppe.schluessel}`;
-        return (
-          <section key={gruppe.schluessel} className="card eingang-gruppe" aria-labelledby={id}>
-            <h2 id={id} className="eingang-titel">
-              {gruppe.titel} <span className="eingang-anzahl">{gruppe.zeilen.length}</span>
-            </h2>
-            <div className="table">
-              <div className="table-row head eingang-cols">
-                <div>Name</div>
-                <div>Ort</div>
-                <div>Leistungen</div>
-                <div>Kanal</div>
-                <div>Eingang</div>
-                <div>Status</div>
-              </div>
-              {gruppe.zeilen.map((zeile) => (
-                <Zeile key={zeile.id} zeile={zeile} jetzt={jetzt} Verweis={Verweis} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </>
+    <div className="untertitel">
+      {props.titel} <span className="gruppe-anzahl">{props.anzahl}</span>
+    </div>
+  );
+}
+
+/** Die drei Gruppen; beim Suchen fallen leere weg */
+function Gruppen(props: { treffer: Zeile[]; gesucht: boolean; z: Zeilen }) {
+  const { zutun, wartet, angenommen } = gruppieren(props.treffer);
+  const { z, gesucht } = props;
+  const Verweis = z.Verweis;
+  const anzahlZutun = zutun.kundeWartet.length + zutun.alsNaechstes.length;
+  return (
+    <div className="gruppen">
+      {gesucht && !anzahlZutun ? null : (
+        <Gruppe id="zutun" titel="Zu tun" anzahl={anzahlZutun} leer="Nichts zu tun.">
+          {zutun.kundeWartet.length ? <Untertitel titel="Kunde wartet auf Antwort" anzahl={zutun.kundeWartet.length} /> : null}
+          {zeilen(zutun.kundeWartet, z)}
+          {zutun.alsNaechstes.length ? <Untertitel titel="Als Nächstes" anzahl={zutun.alsNaechstes.length} /> : null}
+          {zeilen(zutun.alsNaechstes, z)}
+        </Gruppe>
+      )}
+      {gesucht && !wartet.length ? null : (
+        <Gruppe id="wartet" titel="Wartet" anzahl={wartet.length} leer="Nichts offen beim Kunden." hinweis="auf Fotos oder Besichtigung">
+          {zeilen(wartet, z)}
+        </Gruppe>
+      )}
+      {gesucht && !angenommen.length ? null : (
+        <Gruppe
+          id="angenommen"
+          titel="Angenommen, noch einzuplanen"
+          anzahl={angenommen.length}
+          leer="Alle angenommenen Aufträge sind eingeplant."
+          rechts={
+            <Verweis to="/plan" className="btn btn-sm rechts">
+              Zur Plantafel
+            </Verweis>
+          }
+        >
+          {zeilen(angenommen, z)}
+        </Gruppe>
+      )}
+    </div>
+  );
+}
+
+function KeineTreffer(props: { suche: string; archiv: boolean; andere: number; onSuche: (s: string) => void; onAnsicht: (archiv: boolean) => void }) {
+  const { archiv, andere } = props;
+  return (
+    <div className="keine-treffer">
+      <p>
+        Keine {archiv ? "archivierte" : "offene"} Anfrage passt zu „{props.suche.trim()}“.
+      </p>
+      <p>
+        {andere ? (
+          <>
+            <button type="button" className="link-knopf" onClick={() => props.onAnsicht(!archiv)}>
+              {andere} {archiv ? "offene" : "im Archiv"} anzeigen
+            </button>
+            {" · "}
+          </>
+        ) : null}
+        <button type="button" className="link-knopf" onClick={() => props.onSuche("")}>
+          Filter zurücksetzen
+        </button>
+      </p>
+    </div>
+  );
+}
+
+function LeererEingang(props: { Verweis: VerweisKomponente }) {
+  const { Verweis } = props;
+  return (
+    <div className="keine-treffer leer-eingang">
+      <h2>Noch keine Anfragen</h2>
+      <p className="muted">Sie kommen über das Formular auf der Website, per WhatsApp, E-Mail oder Telefon. Du kannst auch selbst eine anlegen.</p>
+      <p>
+        <Verweis to="/anfragen/neu" className="btn btn-primary">
+          Neue Anfrage
+        </Verweis>
+      </p>
+    </div>
+  );
+}
+
+/** Filterleiste und Gruppen; ohne jede Anfrage nur die Karte „Noch keine Anfragen“ */
+export function EingangListe(props: EingangListeProps) {
+  const [gezeigtesZiel, setGezeigtesZiel] = useState<string | null>(null);
+  const Verweis = props.verweis ?? EinfacherVerweis;
+  const onSuche = props.onSuche ?? (() => {});
+  const onAnsicht = props.onAnsicht ?? (() => {});
+  const { offen, archiv } = props.eingang;
+  if (offen.length === 0 && archiv.length === 0) return <LeererEingang Verweis={Verweis} />;
+
+  const alle = props.archiv ? archiv : offen;
+  const gesucht = props.suche.trim() !== "";
+  const treffer = alle.filter((z) => passtZurSuche(z, props.suche));
+  const z: Zeilen = {
+    jetzt: props.jetzt ?? new Date(),
+    Verweis,
+    aktionen: props.aktionen ?? OHNE_AKTION,
+    busy: props.busy ?? false,
+    zielId: props.zielId ?? gezeigtesZiel,
+    markiertId: props.markiertId ?? null,
+    onZielZeigen: setGezeigtesZiel,
+  };
+
+  let inhalt: ReactNode;
+  if (gesucht && treffer.length === 0) {
+    const andere = (props.archiv ? offen : archiv).filter((a) => passtZurSuche(a, props.suche)).length;
+    inhalt = <KeineTreffer suche={props.suche} archiv={props.archiv} andere={andere} onSuche={onSuche} onAnsicht={onAnsicht} />;
+  } else if (props.archiv) {
+    inhalt = (
+      <div className="gruppen">
+        <Gruppe id="archiv" titel="Archiv" anzahl={treffer.length} leer="Keine archivierten Anfragen.">
+          {zeilen(treffer, z)}
+        </Gruppe>
+      </div>
+    );
+  } else {
+    inhalt = <Gruppen treffer={treffer} gesucht={gesucht} z={z} />;
+  }
+  return (
+    <div className="eingang">
+      <EingangFilter
+        suche={props.suche}
+        archiv={props.archiv}
+        zaehler={zaehlerText(treffer.length, alle.length, props.archiv, gesucht)}
+        onSuche={onSuche}
+        onAnsicht={onAnsicht}
+      />
+      {inhalt}
+    </div>
   );
 }

@@ -11,7 +11,7 @@ export function BesichtigungKarte({ anfrage }: { anfrage: Pick<AnfrageDetail, "i
   const termin = anfrage.besichtigung;
   if (!termin && anfrage.status !== "besichtigung") return null;
   return (
-    <section className="anfrage-teil anfrage-besichtigung" aria-labelledby="besichtigung-titel">
+    <section id="besichtigung" className="anfrage-teil anfrage-besichtigung" aria-labelledby="besichtigung-titel">
       <h2 id="besichtigung-titel">Besichtigung</h2>
       {termin ? (
         <>
