@@ -38,7 +38,7 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 /* Abschnitte: getrennt durch Abstand und eine Linie, nicht jeder in einem eigenen Kasten */
 .kunde .abschnitt { padding:1.1rem 0; }
 .kunde .abschnitt:not([hidden]) ~ .abschnitt { border-top:1px solid var(--line); }
-.kunde .tun > .abschnitt:first-of-type { padding-top:0; }
+.kunde .tun > .abschnitt:first-of-type, .kunde .tun > .abschnitt[hidden]:first-of-type + .abschnitt { padding-top:0; }
 .kunde .abschnitt h2 { font-size:1.05rem; margin-bottom:.6rem; }
 .kunde .klein { font-size:.85rem; line-height:1.45; color:var(--leise); margin:.55rem 0 0; }
 .kunde .tun .wahl { min-height:0; padding:.55rem .75rem; }
