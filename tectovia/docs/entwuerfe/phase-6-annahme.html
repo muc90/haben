@@ -123,10 +123,14 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 /* Desktop: links das Angebot als Blatt, rechts annehmen */
 @media (min-width:1040px) {
   .kunde main.zweispaltig { max-width:76rem; padding:2.5rem 2rem 4rem; display:grid; grid-template-columns:minmax(0, 1fr) 27rem; gap:3.5rem; align-items:start; }
-  .kunde .blatt-spalte { display:block; position:sticky; top:4.25rem; }
+  .kunde main.zweispaltig { grid-template-rows:auto 1fr; row-gap:1.25rem; }
+  .kunde .seitenkopf { grid-column:1; grid-row:1; }
+  .kunde .seitenkopf .meta { margin-bottom:0; }
+  .kunde .blatt-spalte { display:block; grid-column:1; grid-row:2; position:sticky; top:4.25rem; }
+  .kunde .tun { grid-column:2; grid-row:1 / span 2; }
   .kunde .blatt-rahmen { max-height:calc(100vh - 9rem); overflow:auto; padding:.25rem .25rem 2rem; margin:-.25rem; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
   .kunde .nur-handy { display:none; }
-  .kunde .tun > .abschnitt:first-of-type { border-top:0; padding-top:.5rem; }
+  .kunde .tun > .nur-handy + .abschnitt { border-top:0; padding-top:.25rem; }
   .kunde .termine-reihe { grid-template-columns:1fr; }
   .kunde main.auftrag { max-width:64rem; display:grid; grid-template-columns:minmax(0, 1fr) 22rem; gap:1.5rem 3rem; align-items:start; padding-top:3rem; }
   .kunde main.auftrag > header { grid-column:1 / -1; }
@@ -236,6 +240,12 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
   <!-- Annahmeseite (Privat, Firma, vergeben, alle weg) -->
   <main class="zweispaltig" data-seite="k-annahme k-firma k-vergeben k-alle-weg">
 
+    <header class="seitenkopf">
+      <h1>Ihr Angebot</h1>
+      <p class="lead">Guten Tag Maria Huber, hier ist Ihr Festpreis für die Reinigung in der Seestraße 12 in Starnberg.</p>
+      <p class="meta">Angebot AN-2026-0147 · gültig bis 9. Januar 2027<span class="nur-handy"> · <a href="#">Angebot als PDF</a> · <a href="#">Aufstellung der Mengen (PDF)</a></span></p>
+    </header>
+
     <!-- Desktop: das Angebot liegt sofort sichtbar daneben -->
     <aside class="blatt-spalte" aria-label="Ihr Angebot als Dokument">
       <div class="reiter" role="tablist" aria-label="Dokument">
@@ -285,9 +295,6 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
     </aside>
 
     <div class="tun">
-      <h1>Ihr Angebot</h1>
-      <p class="lead">Guten Tag Maria Huber, hier ist Ihr Festpreis für die Reinigung in der Seestraße 12 in Starnberg.</p>
-      <p class="meta">Angebot AN-2026-0147 · gültig bis 9. Januar 2027<span class="nur-handy"> · <a href="#">Angebot als PDF</a> · <a href="#">Aufstellung der Mengen (PDF)</a></span></p>
 
       <div class="hinweis warn" data-nur="k-vergeben" role="alert">Dieser Termin wurde gerade vergeben. Bitte wählen Sie einen der anderen. Ihre übrigen Angaben sind noch da.</div>
 
