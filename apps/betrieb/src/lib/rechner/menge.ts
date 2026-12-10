@@ -21,3 +21,20 @@ export function mengeLesen(eingabe: string, einheit: MengeEinheit): { zehntel: n
   const mass = terme.map((faktoren) => faktoren.map((z) => z.replace(".", ",")).join(" × ")).join(" + ");
   return { zehntel, mass: einheit === "m2" ? `${mass} m` : mass };
 }
+
+/** Größte Menge einer Position in Zehnteln (wie die Prüfung am Server) */
+const HOECHSTENS = 99_990;
+
+export type MengeAuswertung = { art: "gleich" } | { art: "fehler" } | { art: "menge"; zehntel: number } | { art: "mass"; zehntel: number; mass: string };
+
+/**
+ * Was das Mengenfeld beim Verlassen oder mit Enter speichert: leer oder unverändert nichts; eine Zahl als Menge (der Server löscht dann
+ * das Maß); Maße als Menge mit Maß. Unsinn und Mengen über 9999 sind ein Fehler, die Position behält dann ihren Wert.
+ */
+export function mengeAuswerten(eingabe: string, einheit: MengeEinheit, alt: { zehntel: number; mass: string | null }): MengeAuswertung {
+  if (eingabe.trim() === "") return { art: "gleich" };
+  const neu = mengeLesen(eingabe, einheit);
+  if (!neu || neu.zehntel > HOECHSTENS) return { art: "fehler" };
+  if (neu.zehntel === alt.zehntel && neu.mass === alt.mass) return { art: "gleich" };
+  return neu.mass === null ? { art: "menge", zehntel: neu.zehntel } : { art: "mass", zehntel: neu.zehntel, mass: neu.mass };
+}

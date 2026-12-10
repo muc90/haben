@@ -9,17 +9,26 @@ const SPALTEN: readonly ZellenSchluessel[] = ["hoehe", "verschmutzung", "erschwe
 
 /** Kurzköpfe der Zuschlagsspalten; der volle Name steht im title */
 export const SPALTEN_KOPF: Record<ZellenSchluessel, { kurz: string; name: string }> = {
-  hoehe: { kurz: "Höhe", name: "Höhe" },
-  verschmutzung: { kurz: "Schm.", name: "Verschmutzung" },
-  erschwernis: { kurz: "Ersch.", name: "Erschwernis" },
-  erstreinigung: { kurz: "Erst", name: "Erstreinigung" },
+  hoehe: { kurz: "HÖ", name: "Höhe" },
+  verschmutzung: { kurz: "VS", name: "Verschmutzung" },
+  erschwernis: { kurz: "EW", name: "Erschwernis" },
+  erstreinigung: { kurz: "ER", name: "Erstreinigung" },
 };
 
 /**
  * Zuschlagsspalten in Verwendung (alle Bereiche zeigen dieselben): Höhe, sobald ein Bereich eine Höhe hat oder eine Position Höhe von
- * Hand; eine Gruppe, sobald sie an einem Bereich oder einer Position hängt; dazu die gerade scharfe Gruppe.
+ * Hand; eine Gruppe, sobald sie an einem Bereich oder einer Position hängt; dazu die gerade scharfe Gruppe. Mit `leistung` zählen nur
+ * Bereiche und Positionen dieser Leistung (Rechner in der Position).
  */
-export function zuschlagSpalten(bereiche: Bereich[], positionen: Position[], hoehen: Hoehen, scharf: ZellenSchluessel | null = null): ZellenSchluessel[] {
+export function zuschlagSpalten(
+  alleBereiche: Bereich[],
+  allePositionen: Position[],
+  hoehen: Hoehen,
+  scharf: ZellenSchluessel | null = null,
+  leistung?: LeistungSchluessel,
+): ZellenSchluessel[] {
+  const bereiche = leistung ? alleBereiche.filter((b) => b.leistung === leistung) : alleBereiche;
+  const positionen = leistung ? allePositionen.filter((p) => p.leistung === leistung) : allePositionen;
   const da = new Set<ZellenSchluessel>(scharf ? [scharf] : []);
   if (bereiche.some((b) => hoeheVon(b, hoehen) > 0) || positionen.some((p) => p.hoeheHand)) da.add("hoehe");
   for (const z of [...bereiche.flatMap((b) => b.zuschlaege), ...positionen.flatMap((p) => p.zuschlaege)]) da.add(z.gruppe);
@@ -99,30 +108,6 @@ export function ablage(ziehen: Ziehen, ort: { bereichId: string; positionId: str
   };
 }
 
-export type NeuerBereich = { art: BereichArt; name: string; ebene: Ebene | null; stelle: number; hinweis?: string };
-
-/** „+ Geschoss“: die Ebene über dem höchsten Geschoss (bis Dachgeschoss), Name = Name der Ebene, direkt hinter dem letzten Geschoss */
-export function naechstesGeschoss(bereiche: Bereich[]): NeuerBereich {
-  const sortiert = nachReihe(bereiche);
-  const index = (e: Ebene | null) => EBENEN.findIndex((x) => x.schluessel === e);
-  const hoechste = Math.max(-1, ...sortiert.filter((b) => b.art === "geschoss").map((b) => index(b.ebene)));
-  const ebene = hoechste < 0 ? EBENEN[1] : EBENEN[Math.min(hoechste + 1, EBENEN.length - 1)];
-  const letztes = sortiert.map((b) => b.art).lastIndexOf("geschoss");
-  return { art: "geschoss", name: ebene?.name ?? "Erdgeschoss", ebene: ebene?.schluessel ?? "eg", stelle: letztes + 1 };
-}
-
-/** „+ Bereich“: Dach, Außenflächen und Wintergarten hinten, Keller vorn; nur, was es noch nicht gibt */
-export function weitereBereiche(bereiche: Bereich[]): NeuerBereich[] {
-  const ende = bereiche.length;
-  const alle: (NeuerBereich & { da: boolean })[] = [
-    { art: "dach", name: "Dach", ebene: null, stelle: ende, hinweis: "Solar, Dachrinne", da: bereiche.some((b) => b.art === "dach") },
-    { art: "aussen", name: "Außenflächen", ebene: null, stelle: ende, hinweis: "Stein", da: bereiche.some((b) => b.art === "aussen") },
-    { art: "wintergarten", name: "Wintergarten", ebene: null, stelle: ende, hinweis: "Glasflächen", da: bereiche.some((b) => b.art === "wintergarten") },
-    { art: "geschoss", name: "Keller", ebene: "ug", stelle: 0, da: bereiche.some((b) => b.art === "geschoss" && b.ebene === "ug") },
-  ];
-  return alle.filter((b) => !b.da).map(({ da: _da, ...b }) => b);
-}
-
 /** Feste Breite einer Zeile ohne den Namen: Griff, Menge, Zuschlagsspalten, Preis, Betrag, ⋯ und die Abstände (Entwurf) */
 const festeBreite = (spalten: number) => 262 + 44 * spalten + 3 * (7 + spalten) + 22;
 
@@ -135,6 +120,24 @@ export function spaltenVorlage(spalten: number, zweizeilig: boolean): string {
   return ["14px", ...(zweizeilig ? [] : ["minmax(0,180px)"]), "102px", ...Array.from({ length: spalten }, () => "44px"), "58px 64px 24px minmax(0,1fr)"].join(
     " ",
   );
+}
+
+/** Rechner in der Position: Griff, Menge, je Zuschlagsspalte 44 px, Preis, Betrag, ⋮ und 3 px Abstand dazwischen */
+const RECHNER_FEST = { griff: 14, menge: 102, spalte: 44, preis: 64, betrag: 76, menue: 24, abstand: 3, art: 140 };
+
+/**
+ * Spaltenvorlage des Rechners in der Position (Entwurf: Art mindestens 140 px, Zuschlagsspalten 44 px). Passt die Art bei `breite`
+ * nicht daneben, steht sie darüber (zweizeilig); dann wächst die Spalte Preis, damit die Beträge rechts bleiben. Ungemessen (0): einzeilig.
+ */
+export function rechnerRaster(spalten: number, breite: number): { zweizeilig: boolean; vorlage: string } {
+  const f = RECHNER_FEST;
+  const fest = f.griff + f.menge + f.spalte * spalten + f.preis + f.betrag + f.menue + f.abstand * (5 + spalten);
+  const zuschlaege = Array.from({ length: spalten }, () => `${f.spalte}px`);
+  const zweizeilig = breite > 0 && breite - fest < f.art;
+  const vorlage = zweizeilig
+    ? [`${f.griff}px`, `${f.menge}px`, ...zuschlaege, `minmax(${f.preis}px,1fr)`, `${f.betrag}px`, `${f.menue}px`]
+    : [`${f.griff}px`, `minmax(${f.art}px,1fr)`, `${f.menge}px`, ...zuschlaege, `${f.preis}px`, `${f.betrag}px`, `${f.menue}px`];
+  return { zweizeilig, vorlage: vorlage.join(" ") };
 }
 
 /**
@@ -219,10 +222,15 @@ export function bereichVorschlaege(leistung: LeistungSchluessel, vorhanden: stri
   return (VORSCHLAEGE[leistung] ?? []).filter((n) => !vorhanden.includes(n));
 }
 
-/** Auswahl der Bereiche in „+ Bereich“ am Angebotsblatt: Geschosse, Dach, Boden, Wintergarten */
+/** Auswahl „Ebene (Höhe)“ im Menü eines Bereichs: Geschosse, Dach, Boden, Wintergarten */
 export const EBENEN_WAHL: { schluessel: string; kurz: string; art: BereichArt; ebene: Ebene | null }[] = [
   ...EBENEN.map((e) => ({ schluessel: e.schluessel, kurz: e.kurz, art: "geschoss" as const, ebene: e.schluessel })),
   { schluessel: "dach", kurz: "Dach", art: "dach", ebene: null },
   { schluessel: "boden", kurz: "Boden", art: "aussen", ebene: null },
   { schluessel: "wintergarten", kurz: "Wintergarten", art: "wintergarten", ebene: null },
 ];
+
+/** Der gewählte Eintrag aus `EBENEN_WAHL` für einen Bereich; ein Geschoss ohne Ebene („Garage“) hat keinen */
+export function ebeneWahlVon(b: Pick<Bereich, "art" | "ebene">): string | null {
+  return EBENEN_WAHL.find((e) => e.art === b.art && (e.art !== "geschoss" || e.ebene === b.ebene))?.schluessel ?? null;
+}

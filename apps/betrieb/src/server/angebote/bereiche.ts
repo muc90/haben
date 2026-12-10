@@ -44,11 +44,21 @@ async function platzMachen(tx: Tx, angebotId: string, leistungId: string, stelle
     .where(and(derLeistung(angebotId, leistungId), gte(angebotBereich.reihenfolge, stelle)));
 }
 
-/** Art und Ebene aus dem Namen: ein Geschossname („1. Obergeschoss“) ergibt dieses Geschoss, sonst gilt die Art des Startbereichs der Leistung */
+/** Namen aus den Vorschlägen (`bereichVorschlaege`), die keine Geschossnamen sind, aber eine eigene Art oder Ebene haben */
+const NAMEN_MIT_ART: Record<string, { art: BereichArt; ebene: Ebene | null }> = {
+  keller: { art: "geschoss", ebene: "ug" },
+  wintergarten: { art: "wintergarten", ebene: null },
+};
+
+/**
+ * Art und Ebene aus dem Namen (Groß- und Kleinschreibung egal): ein Geschossname („1. Obergeschoss“) ergibt dieses Geschoss, „Keller“
+ * das Untergeschoss, „Wintergarten“ einen Wintergarten; sonst gilt die Art des Startbereichs der Leistung
+ */
 function artAusName(name: string, leistungSchluessel: string): { art: BereichArt; ebene: Ebene | null } {
-  const geschoss = EBENEN.find((e) => e.name === name);
+  const klein = name.toLowerCase();
+  const geschoss = EBENEN.find((e) => e.name.toLowerCase() === klein);
   if (geschoss) return { art: "geschoss", ebene: geschoss.schluessel };
-  return { art: startBereich(leistungSchluessel).art, ebene: null };
+  return NAMEN_MIT_ART[klein] ?? { art: startBereich(leistungSchluessel).art, ebene: null };
 }
 
 /** Fügt den Bereich an `stelle` unter den Bereichen der Leistung ein (hinter dem Ende = hinten) */

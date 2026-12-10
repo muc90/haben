@@ -1,7 +1,6 @@
 /** Aktionen des Rechners: je Bedienung eine Server Function, dazu Ansage (aria-live), Fokus und Ziel. */
 import { basispunkteZuProzent } from "../../lib/geld.ts";
-import { EBENEN, type Ebene } from "../../lib/katalog.ts";
-import { type NeuerBereich, type PositionZiel, bereichKurz, einheitKurz, positionenVerschieben, reiheZiel } from "../../lib/rechner/ansicht.ts";
+import { EBENEN_WAHL, type PositionZiel, bereichKurz, einheitKurz, positionenVerschieben, reiheZiel } from "../../lib/rechner/ansicht.ts";
 import type { Kachel } from "../../lib/rechner/bausteine.ts";
 import { hoeheVon } from "../../lib/rechner/rechnen.ts";
 import type { ZuschlagRef } from "../../lib/rechner/typen.ts";
@@ -67,8 +66,16 @@ function positionAktionen(r: RechnerStand, setZiel: (id: string) => void) {
         fokus: `stern-${k.schluessel}`,
       });
     },
+    /** Menge ohne Maß (getippt oder mit − und +); der Server löscht dabei das Maß */
     menge(p: StandPosition, zehntel: number) {
       r.mengeSetzen(p.id, zehntel);
+    },
+    /** Maße wie „10 × 5 + 3 × 2 m“ mit der Menge, die sie ergeben; die Anzeige folgt sofort */
+    mass(p: StandPosition, zehntel: number, mass: string) {
+      r.vorab((s) => ({ ...s, positionen: s.positionen.map((x) => (x.id === p.id ? { ...x, mengeZehntel: zehntel, mass } : x)) }));
+      void r.ausfuehren(() => positionAendernFn({ data: { positionId: p.id, aenderung: { mengeZehntel: zehntel, mass } } }), {
+        ansage: `${name(p)}: ${mass} = ${zehntelText(zehntel)} ${einheitKurz(kachelVon(stand, p)?.einheit ?? "")}`,
+      });
     },
     art(p: StandPosition, art: string) {
       const neu = kachelVon(stand, { leistung: p.leistung, art });
@@ -117,34 +124,17 @@ function positionAktionen(r: RechnerStand, setZiel: (id: string) => void) {
   };
 }
 
-/**
- * Bis zum Angebotsblatt (Task 7) legt der alte Rechner neue Bereiche bei der Leistung des ersten Bereichs an (sonst der ersten
- * Kalkulation); ohne Kalkulation dieser Leistung legt er keinen an
- */
-function neuLeistung(stand: AngebotStand): { leistungId: string; leistung: StandBereich["leistung"] } | null {
-  const schluessel = stand.bereiche[0]?.leistung ?? stand.kalkulationen[0]?.leistungSchluessel;
-  const k = stand.kalkulationen.find((x) => x.leistungSchluessel === schluessel);
-  return k ? { leistungId: k.leistungId, leistung: k.leistungSchluessel as StandBereich["leistung"] } : null;
-}
-
-/** Die Bereiche der Leistung, bei der der alte Rechner neue Bereiche anlegt; daraus „+ Geschoss“ und „+ Bereich“ mit ihrer Stelle */
-export function neuLeistungBereiche(stand: AngebotStand): StandBereich[] {
-  const l = neuLeistung(stand);
-  return l ? stand.bereiche.filter((b) => b.leistung === l.leistung) : [];
-}
-
 /** Bereiche: anlegen, umbenennen, Ebene, ordnen, kopieren, entfernen, Zuschlag weg */
 function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
   const { stand } = r;
   return {
-    /** `n` kommt aus `neuLeistungBereiche(stand)`: die Stelle zählt unter den Bereichen der Leistung */
-    bereichNeu(n: NeuerBereich) {
-      const leistung = neuLeistung(stand);
-      if (!leistung) return;
-      const bereich = { art: n.art, name: n.name, ebene: n.ebene, leistungId: leistung.leistungId };
-      void r.ausfuehren(() => bereichAnlegenFn({ data: { angebotId: stand.angebot.id, bereich, stelle: n.stelle } }), {
+    /** „+ Bereich“ in der Position: Art und Ebene leitet der Server aus dem Namen ab; der neue Bereich ist Ziel der Bausteine */
+    bereichNeu(leistungId: string, name: string) {
+      const n = name.trim();
+      if (n === "") return;
+      void r.ausfuehren(() => bereichAnlegenFn({ data: { angebotId: stand.angebot.id, bereich: { leistungId, name: n } } }), {
         danach: (w) => setZiel(w.id),
-        ansage: `${n.name} angelegt${n.art === "geschoss" && n.ebene ? hoeheAnsage(stand, { ...bereich, leistung: leistung.leistung, id: "", zuschlaege: [], notiz: null, reihenfolge: 0 }) : ""}, ist jetzt Ziel`,
+        ansage: `${n} angelegt, ist jetzt Ziel`,
         fokus: (w) => `ziel-${w.id}`,
       });
     },
@@ -152,15 +142,23 @@ function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
       if (neu.trim() === "" || neu.trim() === b.name) return;
       void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { name: neu.trim() } } }), {
         ansage: `Umbenannt in ${neu.trim()}`,
-        fokus: `ziel-${b.id}`,
+        fokus: `bname-${b.id}`,
       });
     },
-    ebene(b: StandBereich, ebene: Ebene) {
-      const e = EBENEN.find((x) => x.schluessel === ebene);
-      const bp = stand.hoehen[ebene];
-      void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { ebene } } }), {
-        ansage: `${b.name}: Ebene ${e?.kurz ?? ebene}${bp > 0 ? `, Höhe +${basispunkteZuProzent(bp)} %` : ", ohne Höhe"}`,
-        fokus: `ziel-${b.id}`,
+    /** „Ebene (Höhe)“: ein Eintrag aus `EBENEN_WAHL` (Geschoss, Dach, Boden, Wintergarten) */
+    ebene(b: StandBereich, wahl: string) {
+      const e = EBENEN_WAHL.find((x) => x.schluessel === wahl);
+      if (!e) return;
+      const bp = hoeheVon({ ...b, art: e.art, ebene: e.ebene }, stand.hoehen);
+      void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { wahl } } }), {
+        ansage: `${b.name}: Ebene ${e.kurz}${bp > 0 ? `, Höhe +${basispunkteZuProzent(bp)} %` : ", ohne Höhe"}`,
+        fokus: `bmehr-${b.id}`,
+      });
+    },
+    /** Notiz für die Anlage; leer löscht sie */
+    notiz(b: StandBereich, text: string) {
+      void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { notiz: text } } }), {
+        ansage: text.trim() === "" ? `Notiz zu ${b.name} gelöscht` : `Notiz zu ${b.name} gespeichert`,
       });
     },
     bereichReihe(b: StandBereich, richtung: -1 | 1) {
@@ -177,7 +175,7 @@ function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
       });
     },
     bereichEntfernen(b: StandBereich) {
-      void r.ausfuehren(() => bereichEntfernenFn({ data: b.id }), { ansage: `${b.name} entfernt`, fokus: "geschoss-neu" });
+      void r.ausfuehren(() => bereichEntfernenFn({ data: b.id }), { ansage: `${b.name} entfernt`, fokus: "bereich-neu" });
     },
     bereichZuschlagWeg(b: StandBereich, ref: ZuschlagRef) {
       void r.ausfuehren(() => bereichZuschlagFn({ data: { bereichId: b.id, ref, an: false } }), {

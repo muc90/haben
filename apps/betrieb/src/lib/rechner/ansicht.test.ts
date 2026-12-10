@@ -8,13 +8,14 @@ import {
   hatMenge,
   ergebnisseMitEntwurf,
   hoeheText,
+  ebeneWahlVon,
   istZweizeilig,
-  naechstesGeschoss,
   positionenVerschieben,
+  rechnerRaster,
   reiheZiel,
+  SPALTEN_KOPF,
   spaltenVorlage,
   vorbelegungHinweis,
-  weitereBereiche,
   zielBereich,
   zuschlagSpalten,
 } from "./ansicht";
@@ -39,6 +40,18 @@ describe("zuschlagSpalten", () => {
     expect(zuschlagSpalten([aussen], [position("a", "aussen", "normal", 10, { hoeheHand: true })], hoehen)).toEqual(["hoehe"]);
     expect(zuschlagSpalten([eg], [], hoehen, "erschwernis")).toEqual(["erschwernis"]);
     expect(zuschlagSpalten([eg, og], [], hoehen, "hoehe")).toEqual(["hoehe"]);
+  });
+
+  it("je Leistung: Bereiche und Positionen anderer Leistungen zählen nicht", () => {
+    const stein = bereich("hof", null, { art: "aussen", name: "Hof", leistung: "stein", zuschlaege: [{ gruppe: "erschwernis", name: "Hang" }] });
+    const p = position("s", "hof", "menge", 500, { leistung: "stein", zuschlaege: [{ gruppe: "erstreinigung", name: "Erst" }] });
+    expect(zuschlagSpalten([eg, og, stein], [p], hoehen, null, "fenster")).toEqual(["hoehe"]);
+    expect(zuschlagSpalten([eg, og, stein], [p], hoehen, null, "stein")).toEqual(["erschwernis", "erstreinigung"]);
+  });
+
+  it("Kürzel HÖ, VS, EW, ER, der volle Name im title", () => {
+    expect(Object.values(SPALTEN_KOPF).map((k) => k.kurz)).toEqual(["HÖ", "VS", "EW", "ER"]);
+    expect(SPALTEN_KOPF.erschwernis.name).toBe("Erschwernis");
   });
 });
 
@@ -117,26 +130,6 @@ describe("Sortierung beim Verschieben", () => {
   });
 });
 
-describe("Neue Bereiche", () => {
-  it("+ Geschoss: Ebene über dem höchsten Geschoss, Name der Ebene, Stelle hinter dem letzten Geschoss", () => {
-    expect(naechstesGeschoss([eg, dach])).toEqual({ art: "geschoss", name: "1. Obergeschoss", ebene: "og1", stelle: 1 });
-    expect(naechstesGeschoss([eg, og, dach])).toEqual({ art: "geschoss", name: "2. Obergeschoss", ebene: "og2", stelle: 2 });
-    expect(naechstesGeschoss([dach])).toEqual({ art: "geschoss", name: "Erdgeschoss", ebene: "eg", stelle: 0 });
-    const dg = bereich("dg", "dg", { name: "Dachgeschoss", reihenfolge: 1 });
-    expect(naechstesGeschoss([eg, dg])).toMatchObject({ ebene: "dg", stelle: 2 });
-  });
-
-  it("+ Bereich: Dach, Außenflächen, Wintergarten hinten, Keller vorn; was es schon gibt, fehlt", () => {
-    expect(weitereBereiche([eg, dach]).map((b) => [b.name, b.art, b.ebene, b.stelle])).toEqual([
-      ["Außenflächen", "aussen", null, 2],
-      ["Wintergarten", "wintergarten", null, 2],
-      ["Keller", "geschoss", "ug", 0],
-    ]);
-    const keller = bereich("ug", "ug", { name: "Keller" });
-    expect(weitereBereiche([keller, eg, dach, aussen, bereich("wg", null, { art: "wintergarten", name: "Wintergarten" })])).toEqual([]);
-  });
-});
-
 describe("Breite der Zeile", () => {
   it("einzeilig, solange neben den festen Spalten 130 px für den Namen bleiben", () => {
     // 262 + 4 × 44 + 3 × 11 + 22 = 493 feste Pixel bei vier Zuschlagsspalten
@@ -148,6 +141,20 @@ describe("Breite der Zeile", () => {
   it("Spaltenvorlage mit je 44 px je Zuschlagsspalte; zweizeilig ohne die Spalte des Namens", () => {
     expect(spaltenVorlage(1, false)).toBe("14px minmax(0,180px) 102px 44px 58px 64px 24px minmax(0,1fr)");
     expect(spaltenVorlage(2, true)).toBe("14px 102px 44px 44px 58px 64px 24px minmax(0,1fr)");
+  });
+});
+
+describe("Raster des Rechners in der Position", () => {
+  it("Art mindestens 140 px, je Zuschlagsspalte 44 px; passt die Art nicht daneben, steht sie darüber", () => {
+    // 14 + 102 + 4 × 44 + 64 + 76 + 24 + 9 Abstände × 3 = 483 feste Pixel bei vier Zuschlagsspalten
+    expect(rechnerRaster(4, 623)).toEqual({ zweizeilig: false, vorlage: "14px minmax(140px,1fr) 102px 44px 44px 44px 44px 64px 76px 24px" });
+    expect(rechnerRaster(4, 622).zweizeilig).toBe(true);
+    // 324 + 6 × 3 = 342
+    expect(rechnerRaster(1, 481)).toEqual({ zweizeilig: true, vorlage: "14px 102px 44px minmax(64px,1fr) 76px 24px" });
+    expect(rechnerRaster(1, 482).zweizeilig).toBe(false);
+    expect(rechnerRaster(0, 528).zweizeilig).toBe(false);
+    // Noch nicht gemessen: einzeilig
+    expect(rechnerRaster(4, 0).zweizeilig).toBe(false);
   });
 });
 
@@ -216,5 +223,11 @@ describe("bereichVorschlaege und EBENEN_WAHL", () => {
     expect(EBENEN_WAHL.map((e) => e.kurz)).toEqual(["UG", "EG", "1. OG", "2. OG", "3. OG", "DG", "Dach", "Boden", "Wintergarten"]);
     expect(EBENEN_WAHL[1]).toEqual({ schluessel: "eg", kurz: "EG", art: "geschoss", ebene: "eg" });
     expect(EBENEN_WAHL.find((e) => e.kurz === "Boden")).toMatchObject({ art: "aussen", ebene: null });
+  });
+
+  it("ebeneWahlVon: der gewählte Eintrag der Auswahl; ein Geschoss ohne Ebene hat keinen", () => {
+    expect([eg, og, dach, aussen].map(ebeneWahlVon)).toEqual(["eg", "og1", "dach", "boden"]);
+    expect(ebeneWahlVon(bereich("wg", null, { art: "wintergarten", name: "Wintergarten" }))).toBe("wintergarten");
+    expect(ebeneWahlVon(bereich("garage", null, { name: "Garage" }))).toBeNull();
   });
 });

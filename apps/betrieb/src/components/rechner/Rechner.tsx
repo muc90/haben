@@ -2,31 +2,20 @@ import { Link } from "@tanstack/react-router";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { massgeblicheSumme } from "../../lib/festschreiben.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
-import {
-  hatMenge,
-  istZweizeilig,
-  naechstesGeschoss,
-  spaltenVorlage,
-  vorbelegungHinweis,
-  weitereBereiche,
-  zielBereich,
-  zuschlagSpalten,
-} from "../../lib/rechner/ansicht.ts";
+import { hatMenge, istZweizeilig, spaltenVorlage, vorbelegungHinweis, zielBereich, zuschlagSpalten } from "../../lib/rechner/ansicht.ts";
 import type { ZellenSchluessel } from "../../lib/rechner/typen.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import type { AnfahrtRegel } from "../../server/angebote/regeln.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { angebotNeuRechnenFn } from "../../server/functions/angebote.ts";
-import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
-import { type RechnerAktionen, alleKacheln, neuLeistungBereiche, rechnerAktionen } from "./aktionen.ts";
+import { type RechnerAktionen, alleKacheln, rechnerAktionen } from "./aktionen.ts";
 import { BausteinBlatt } from "./BausteinBlatt.tsx";
-import { BereichKarte } from "./BereichKarte.tsx";
+import { BereichKarte, SpaltenKopf } from "./BereichKarte.tsx";
 import { Bausteine } from "./Bausteine.tsx";
 import { FotoSpalte } from "./FotoSpalte.tsx";
 import { Fusszeile, SpeicherHinweis } from "./Fusszeile.tsx";
-import { Menue } from "./Menue.tsx";
 import type { ZiehenHilfen } from "./PositionZeile.tsx";
 import { useAnfahrtAmStand, useBreite, useHinweisWeg, useUebernahme, useZiehbar, useZiehen } from "./use-seite.ts";
 import { useRechnerStand } from "./use-rechner-stand.ts";
@@ -97,34 +86,7 @@ function Hinweise(props: { stand: AngebotStand; uebernahme: string[]; warnung: s
   );
 }
 
-/** „+ Geschoss“ (nächste Ebene) und „+ Bereich“ (Dach, Außenflächen, Wintergarten, Keller) unter den Bereichen einer Leistung; ein „+ Position“ gibt es am Desktop nicht */
-function BereichNeu({ bereiche, a }: { bereiche: AngebotStand["bereiche"]; a: RechnerAktionen }) {
-  const neueBereiche = weitereBereiche(bereiche);
-  return (
-    <div className="rk-bereich-neu">
-      <button type="button" className="btn btn-dashed" data-k="geschoss-neu" onClick={() => a.bereichNeu(naechstesGeschoss(bereiche))}>
-        <Icon name="plus" size={16} /> Geschoss
-      </button>
-      <Menue
-        label="Bereich"
-        knopfKlasse="btn btn-dashed"
-        links
-        knopf={
-          <>
-            <Icon name="plus" size={16} /> Bereich <Icon name="chevron-down" size={16} />
-          </>
-        }
-        eintraege={() =>
-          neueBereiche.length > 0
-            ? neueBereiche.map((n) => ({ art: "punkt" as const, text: n.name, rechts: n.hinweis, onWahl: () => a.bereichNeu(n) }))
-            : [{ art: "titel" as const, text: "Alle Bereiche sind schon da" }]
-        }
-      />
-    </div>
-  );
-}
-
-/** Mittlere Karte: Kopf mit „gespeichert“, Zuschlagleiste, die Bereiche mit ihren Positionen, „+ Geschoss“ und „+ Bereich“ */
+/** Mittlere Karte: Kopf mit „gespeichert“, Zuschlagleiste, die Bereiche mit ihren Positionen */
 function RechnerKarte(props: {
   karte: React.RefObject<HTMLElement | null>;
   r: ReturnType<typeof useRechnerStand>;
@@ -135,7 +97,6 @@ function RechnerKarte(props: {
   hinweis: boolean;
   onHinweisWeg: () => void;
   setZiel: (id: string) => void;
-  onPositionNeu: (bereichId: string) => void;
   nurLesen: boolean;
   ziehbar: boolean;
   a: RechnerAktionen;
@@ -163,6 +124,7 @@ function RechnerKarte(props: {
         />
       )}
       <div className={klassen} style={raster}>
+        <SpaltenKopf spalten={spalten} zweizeilig={zweizeilig} />
         {bereiche.map((b, i) => (
           <BereichKarte
             key={b.id}
@@ -186,7 +148,6 @@ function RechnerKarte(props: {
               setZiel(b.id);
               r.ansagen(`Ziel für Bausteine: ${b.name}`);
             }}
-            onPositionNeu={() => props.onPositionNeu(b.id)}
             nurLesen={nurLesen}
             a={a}
             z={z}
@@ -194,7 +155,6 @@ function RechnerKarte(props: {
           />
         ))}
       </div>
-      {nurLesen ? null : <BereichNeu bereiche={neuLeistungBereiche(r.stand)} a={a} />}
     </section>
   );
 }
@@ -212,7 +172,7 @@ function Reiter(props: { reiter: "rechner" | "fotos"; onReiter: (r: "rechner" | 
   );
 }
 
-/** Bausteine als Blatt am Handy: „+ Hinzufügen“ in der Leiste oder „+ Position“ im Bereich (dieser Bereich wird Ziel) */
+/** Bausteine als Blatt am Handy: „+ Hinzufügen“ in der Leiste */
 function useBlatt(r: ReturnType<typeof useRechnerStand>, setZiel: (id: string) => void) {
   const [offen, setOffen] = useState(false);
   const beimOeffnen = useRef("");
@@ -317,7 +277,6 @@ export function Rechner({ anfrage, stand: start, regeln }: Props) {
             hinweis={hinweis}
             onHinweisWeg={hinweisWegklicken}
             setZiel={setZiel}
-            onPositionNeu={blatt.auf}
             nurLesen={nurLesen}
             ziehbar={ziehbar}
             a={a}

@@ -103,7 +103,8 @@ function AngebotText(props: { r: RechnerStand; was: "einleitung" | "schluss"; la
 
 /**
  * Das Angebot als Blatt wie das PDF: Kopf, Einleitung, Positionen, Summen, Satz zu § 35a, Schluss. Titel, Texte und Beträge kommen aus
- * `vorschau` (dieselben Zeilen, die an Haben gehen). Das Blatt bleibt weiß, auch im dunklen Modus.
+ * `vorschau` (dieselben Zeilen, die an Haben gehen); ist Haben nicht erreichbar, sagt ein leiser Hinweis, dass sie vorläufig sind. Das
+ * Blatt bleibt weiß, auch im dunklen Modus.
  */
 export function Blatt(props: {
   r: RechnerStand;
@@ -125,6 +126,11 @@ export function Blatt(props: {
       <div className="ab-text-block">
         <AngebotText r={r} was="einleitung" label="Einleitung" bearbeiten={bearbeiten} />
       </div>
+      {art.verfuegbar ? null : (
+        <p className="ab-haben-weg" role="status">
+          Artikel aus Haben nicht erreichbar – Titel, Texte und § 35a vorläufig
+        </p>
+      )}
       <PositionenTabelle r={r} v={v} anf={props.anf} bearbeiten={bearbeiten} offenId={props.offenId} onOeffnen={props.onOeffnen} kinder={props.kinder} />
       <dl className="ab-summen">
         <dt>Summe netto</dt>

@@ -46,6 +46,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
     await expect(bereichAnlegen(u.db, u.angebotId, { leistungId: "x", name: "Hof" })).rejects.toThrow("Die Leistungs-ID ist ungültig");
   });
 
+  it("bereichAnlegen: die Vorschläge „Keller“ und „Wintergarten“ ergeben Keller (ug) und Wintergarten, auch klein geschrieben", async () => {
+    const { bereichAnlegen } = await b();
+    const keller = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.fenster, name: "Keller" });
+    const wg = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.fenster, name: "Wintergarten" });
+    const klein = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.fenster, name: "keller" });
+    const og = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.fenster, name: "1. obergeschoss" });
+    const zeilen = await u.sql`select id, art, ebene from innen.angebot_bereich where id in ${u.sql([keller.id, wg.id, klein.id, og.id])}`;
+    const je = new Map(zeilen.map((z) => [z.id, [z.art, z.ebene]]));
+    expect([je.get(keller.id), je.get(wg.id), je.get(klein.id), je.get(og.id)]).toEqual([
+      ["geschoss", "ug"],
+      ["wintergarten", null],
+      ["geschoss", "ug"],
+      ["geschoss", "og1"],
+    ]);
+  });
+
   it("bereichAnlegen an einer Stelle der Leistung: Keller vorn, hinter dem Ende = hinten", async () => {
     const { bereichAnlegen } = await b();
     const og = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.fenster, name: "1. Obergeschoss" }, 1);

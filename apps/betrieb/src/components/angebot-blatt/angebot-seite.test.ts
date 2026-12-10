@@ -7,6 +7,12 @@ import { ANFRAGE, rechnerTestumgebung } from "../../server/angebote/rechner-test
 
 // Ohne Server Functions und Router: die Seite ruft sie erst nach dem Zeichnen oder bei einer Bedienung
 vi.mock("../../server/functions/angebote.ts", () => ({}));
+// Artikel aus Haben: erreichbar oder nicht, je Test
+const haben = vi.hoisted(() => ({ verfuegbar: true }));
+vi.mock("./use-blatt-daten.ts", () => ({
+  useVorschauArtikel: () => ({ artikel: {}, verfuegbar: haben.verfuegbar }),
+  useKmVorschlag: () => null,
+}));
 vi.mock("../../server/functions/einstellungen.ts", () => ({}));
 vi.mock("@tanstack/react-router", async () => {
   const { createElement: h } = await import("react");
@@ -65,6 +71,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
     // Fotos ohne Wahl des Inhabers: Streifen und Inhalt, die Breite der Seite entscheidet (CSS), kein Aufblitzen
     expect(h).toMatch(/<aside class="card rk-fotos vorgabe"[^>]*><button[^>]*class="rk-foto-streifen"/);
     expect(h).toContain('data-k="fotos-zu"');
+  });
+
+  it("Haben nicht erreichbar: ein leiser Hinweis auf dem Blatt statt still der Namen der Leistungen", async () => {
+    const { bausteinEinfuegen } = await import("../../server/angebote/positionen.ts");
+    await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
+    expect(await zeichnen()).not.toContain("Artikel aus Haben nicht erreichbar");
+    haben.verfuegbar = false;
+    try {
+      expect(await zeichnen()).toContain('<p class="ab-haben-weg" role="status">Artikel aus Haben nicht erreichbar – Titel, Texte und § 35a vorläufig</p>');
+    } finally {
+      haben.verfuegbar = true;
+    }
   });
 });
 

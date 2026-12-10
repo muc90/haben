@@ -19,7 +19,7 @@ import { type RechnerStand, useRechnerStand } from "../rechner/use-rechner-stand
 import { useZuschlaege } from "../rechner/use-zuschlaege.ts";
 import { Zuschlagleiste } from "../rechner/Zuschlagleiste.tsx";
 import { Blatt } from "./Blatt.tsx";
-import { RechnerVorlaeufig } from "./RechnerVorlaeufig.tsx";
+import { PositionRechner } from "./PositionRechner.tsx";
 
 const STATUS: Record<string, string | undefined> = { entwurf: "Entwurf", festgeschrieben: "Festgeschrieben", ersetzt: "Ersetzt" };
 
@@ -162,7 +162,7 @@ function Reiter(props: { reiter: "blatt" | "fotos"; onReiter: (r: "blatt" | "fot
   );
 }
 
-/** Bausteine als Blatt am Handy: „+ Hinzufügen“ unten oder „+ Position“ im Bereich (dieser Bereich wird Ziel) */
+/** Bausteine als Blatt am Handy: „+ Hinzufügen“ unten */
 function useBausteinBlatt(r: RechnerStand, setZiel: (id: string) => void) {
   const [offen, setOffen] = useState(false);
   const beimOeffnen = useRef("");
@@ -300,18 +300,17 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
             onOeffnen={oeffnen}
             kinder={
               offen ? (
-                <RechnerVorlaeufig
+                <PositionRechner
                   r={r}
-                  k={offen}
                   a={a}
+                  kalkulation={offen}
+                  ziel={zielId}
+                  onZiel={setZiel}
+                  onFertig={schliessen}
                   z={z}
                   zh={zus.zh}
-                  zielId={zielId}
-                  setZiel={setZiel}
                   hinweis={hinweis}
                   onHinweisWeg={hinweisWegklicken}
-                  onPositionNeu={blatt.auf}
-                  onFertig={schliessen}
                 />
               ) : null
             }
