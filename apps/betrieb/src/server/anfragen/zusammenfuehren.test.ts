@@ -15,7 +15,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen zusammenführen", { ti
   let db: Db;
   let dateien: string;
   let z: typeof import("./zusammenfuehren.ts");
-  const sql = () => testDb.sql("eigentuemer");
+  // Ein Client für alle Aufrufe: testDb.sql() legt jedes Mal einen neuen an und hielte bis zum Ende Verbindungen offen
+  let eigentuemer: ReturnType<BetriebTestDb["sql"]> | undefined;
+  const sql = () => {
+    eigentuemer ??= testDb.sql("eigentuemer");
+    return eigentuemer;
+  };
 
   beforeAll(async () => {
     const { betriebTestDb } = await import("../db/test-db.ts");
