@@ -98,6 +98,29 @@ export function Plantafel(props: Props) {
     if (d) kopfMenue(d)?.focus();
   }, [props.stand, props.ansicht]);
 
+  // Ein Wechsel der Ansicht schließt den Tag (sonst ginge er bei der Rückkehr in die Zeitleiste von selbst wieder auf)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: läuft nur beim Wechsel der Ansicht
+  useEffect(() => setTagAnsicht(null), [props.ansicht]);
+  const tagOffen = props.ansicht === "zeitleiste" && tagAnsicht !== null;
+  const details = (
+    <Details
+      g={plan.drawer}
+      stand={props.stand}
+      zu={plan.drawerZu}
+      busy={plan.busy}
+      meldung={plan.meldung}
+      ausfuehren={plan.ausfuehren}
+      loeschen={(g) => {
+        plan.drawerZu();
+        setLoeschen(g);
+      }}
+      verschieben={(g) => {
+        plan.drawerZu();
+        B.setDialog({ art: "ziel", g });
+      }}
+    />
+  );
+
   function loeschenLos(g: Gewaehlt) {
     if (g.art === "mittag") void plan.ausfuehren(() => mittagspauseFn({ data: { datum: g.datum, aktion: "loeschen" } }));
     else if (g.art === "eintrag") void plan.ausfuehren(() => eintragLoeschenFn({ data: { eintragId: g.e.id } }));
@@ -130,6 +153,7 @@ export function Plantafel(props: Props) {
           eintragVon={eintragVon}
           bedienung={handy}
         />
+        {/* Zeitleiste: die Details öffnen über dem Tag als verschachtelter Drawer (Base UI: Esc schließt nur den obersten) */}
         <TagDrawer
           datum={props.ansicht === "zeitleiste" ? tagAnsicht : null}
           stand={props.stand}
@@ -138,23 +162,10 @@ export function Plantafel(props: Props) {
           eintragVon={eintragVon}
           bedienung={bedienung}
           zu={() => setTagAnsicht(null)}
-        />
-        <Details
-          g={plan.drawer}
-          stand={props.stand}
-          zu={plan.drawerZu}
-          busy={plan.busy}
-          meldung={plan.meldung}
-          ausfuehren={plan.ausfuehren}
-          loeschen={(g) => {
-            plan.drawerZu();
-            setLoeschen(g);
-          }}
-          verschieben={(g) => {
-            plan.drawerZu();
-            B.setDialog({ art: "ziel", g });
-          }}
-        />
+        >
+          {tagOffen ? details : null}
+        </TagDrawer>
+        {tagOffen ? null : details}
         <LoeschenFrage g={loeschen} zu={() => setLoeschen(null)} los={loeschenLos} />
         <PunktMenue
           label="Markierten Bereich eintragen"

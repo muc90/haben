@@ -1,5 +1,6 @@
 // Freie Zeit (Entwurf: .frei): nur gestrichelte Kontur, keine Fläche. Ist etwas gewählt, das hineinpasst: grün gestrichelt
-// mit Haken („passt“); liegt im Block schon ein Ort in der Nähe: Stecknadel. Inhalt nach Höhe, nie überlaufend.
+// mit Haken („passt“); liegt im Block schon ein Ort in der Nähe: Stecknadel. Inhalt nach Höhe und Breite, nie überlaufend:
+// hoch gestapelt mit Wörtern, eine Zeile nur Dauer und Zeichen, ganz schmal nur die Zeichen.
 // Klick auf das Kästchen: Gewähltes gleich dorthin, sonst die Liste der passenden Aufträge (ohne Bedienung nur Anzeige).
 import type { Rechteck } from "../../lib/plan/achse.ts";
 import { ab5 } from "../../lib/plan/datum.ts";
@@ -22,18 +23,27 @@ export function FreiKasten(props: {
   const dauer = props.kurz ? `${Math.floor(frei / 60)}:${String(frei % 60).padStart(2, "0")}` : dauerText(frei);
   // Für Hilfstechnik und Tooltip immer ausgeschrieben („frei 1 Std. 10 Min.“), auch wenn das Kästchen „1:10“ zeigt
   const voll = `${props.blockName}: frei ${dauerText(frei)}${passt ? (props.ganzerTag ? ", passt (ganzer Tag)" : ", passt") : ""}${nah ? ", in der Nähe" : ""}`;
+  // Wörter („frei“, „passt“, „in der Nähe“) stehen nur, wo Platz ist; das CSS blendet sie nach der Breite des Kästchens
+  // aus (Container-Abfrage), zuletzt auch die Dauer. Ganz ausgeschrieben bleibt alles im Tooltip und für Hilfstechnik.
+  const stapel = r.zeilen === 3;
   const haken = passt ? (
     <span className="hinweis-passt">
       <Icon name="check" size={14} />
-      {r.zeilen >= 2 ? " passt" : null}
+      {stapel ? <span className="frei-wort"> passt</span> : null}
     </span>
   ) : null;
   const nadel = nah ? (
     <span className="hinweis-nah">
       <Icon name="pin" size={14} />
-      {r.zeilen === 3 ? " in der Nähe" : null}
+      {stapel ? <span className="frei-wort"> in der Nähe</span> : null}
     </span>
   ) : null;
+  const zeit = (
+    <span className="frei-dauer">
+      {r.zeilen >= 2 ? <span className="frei-wort">frei </span> : null}
+      {dauer}
+    </span>
+  );
   const Tag = props.onKlick ? "button" : "div";
   return (
     <Tag
@@ -43,19 +53,11 @@ export function FreiKasten(props: {
       title={props.onKlick ? `${voll}\nKlick: einplanen` : voll}
     >
       <span className="visually-hidden">{voll}</span>
-      {r.zeilen === 3 ? (
-        <span aria-hidden="true" className="frei-stapel">
-          <span>frei {dauer}</span>
-          {haken}
-          {nadel}
-        </span>
-      ) : (
-        <span aria-hidden="true" className="frei-zeile">
-          {r.zeilen === 2 ? `frei ${dauer}` : dauer}
-          {haken ? <> {haken}</> : null}
-          {nadel ? <> {nadel}</> : null}
-        </span>
-      )}
+      <span aria-hidden="true" className={stapel ? "frei-stapel" : "frei-zeile"}>
+        {zeit}
+        {haken}
+        {nadel}
+      </span>
     </Tag>
   );
 }

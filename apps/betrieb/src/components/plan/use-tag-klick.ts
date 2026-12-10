@@ -9,7 +9,8 @@ import { merkeFokusTag } from "./fokus.ts";
 
 export type TagKlick = { klick: (ev: MouseEvent, datum: string) => void; taste: (ev: KeyboardEvent, datum: string) => void };
 
-export function useTagKlick(heuteMontag: string, zeigeTag: ((datum: string) => void) | undefined): TagKlick {
+/** `von`: erster Tag der Zeitleiste; ändert er sich (‹ › oder Heute), fällt ein wartender Klick weg */
+export function useTagKlick(heuteMontag: string, zeigeTag: ((datum: string) => void) | undefined, von?: string): TagKlick {
   const navigate = useNavigate();
   const zustand = useRef(TAGKLICK_LEER);
   const uhr = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -24,6 +25,12 @@ export function useTagKlick(heuteMontag: string, zeigeTag: ((datum: string) => v
     if (uhr.current) clearTimeout(uhr.current);
     uhr.current = null;
   };
+  // Geblättert: ein Klick aus dem alten Zeitraum öffnet nicht 250 ms später doch noch dessen Woche
+  // biome-ignore lint/correctness/useExhaustiveDependencies: läuft bei jedem neuen Zeitraum
+  useEffect(() => {
+    halt();
+    zustand.current = TAGKLICK_LEER;
+  }, [von]);
 
   function schritt(e: TagKlickEreignis) {
     const r = tagKlickSchritt(zustand.current, e);

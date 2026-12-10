@@ -83,7 +83,7 @@ describe("2 Wochen", () => {
 
   it("schreibt freie Zeit kurz als „frei 1:10“", () => {
     // Montag Vormittag: frei 10:20–11:30 = 70 Min.
-    expect(html).toContain("frei 1:10");
+    expect(html).toContain('<span class="frei-dauer"><span class="frei-wort">frei </span>1:10</span>');
     // Hilfstechnik hört die Dauer ausgeschrieben
     expect(html).toMatch(/<span class="visually-hidden">Mo 14\.12\. vormittags: frei 1 Std\. 10 Min\./);
   });

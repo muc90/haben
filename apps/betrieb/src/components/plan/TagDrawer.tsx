@@ -4,13 +4,13 @@
 // über die Bedienung der Tafel wie in der Woche. „Woche öffnen“ springt in die Woche dieses Tages.
 import { Drawer } from "@base-ui/react/drawer";
 import { Link } from "@tanstack/react-router";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { planSuche } from "../../lib/plan/ansicht.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import { montagVon, tagLang } from "../../lib/plan/woche.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
-import { useBlatt } from "./Details.tsx";
+import { useBlatt } from "./use-blatt.ts";
 import type { KartenBedienung } from "./Eintrag.tsx";
 import { merkeFokusTag, sichtbar } from "./fokus.ts";
 import { Zeitachse } from "./Zeitachse.tsx";
@@ -24,6 +24,8 @@ type Props = {
   eintragVon: Map<string, EintragAnzeige>;
   bedienung: KartenBedienung;
   zu: () => void;
+  /** Die Details, solange der Tag offen ist: als verschachtelter Drawer (Esc schließt nur den obersten, Fokus zurück zur Karte) */
+  children?: ReactNode;
 };
 
 /** Der Stand mit nur diesem Tag (die Zeitleiste hat 56 Tage geladen; keine neue Anfrage) */
@@ -37,6 +39,7 @@ const zelleVon = (datum: string) => sichtbar(`.zl-tag[data-datum="${CSS.escape(d
 
 export function TagDrawer(props: Props) {
   const blatt = useBlatt();
+  const { children, ...ohneKinder } = props;
   // Beim Schließen bleibt der Inhalt stehen, bis der Drawer hinausgefahren ist (auch wenn danach die Woche geladen ist)
   const zuletzt = useRef<{ datum: string; stand: PlanStand } | null>(null);
   const jetzt = props.datum ? tagStand(props.stand, props.datum) : null;
@@ -48,15 +51,16 @@ export function TagDrawer(props: Props) {
         <Drawer.Backdrop className="pt-drawer-hinten" />
         <Drawer.Viewport className="pt-drawer-bahn">
           <Drawer.Popup className="pt-drawer pt-tag-drawer" finalFocus={() => (z ? zelleVon(z.datum) : null) ?? true}>
-            {z ? <TagInhalt {...props} datum={z.datum} stand={z.stand} /> : null}
+            {z ? <TagInhalt {...ohneKinder} datum={z.datum} stand={z.stand} /> : null}
           </Drawer.Popup>
         </Drawer.Viewport>
       </Drawer.Portal>
+      {children}
     </Drawer.Root>
   );
 }
 
-function TagInhalt(props: Props & { datum: string }) {
+function TagInhalt(props: Omit<Props, "children"> & { datum: string }) {
   const d = props.datum;
   return (
     <>

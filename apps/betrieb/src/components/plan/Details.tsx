@@ -2,7 +2,7 @@
 // Kopf: Kunde, Art, Ort. Rumpf: Fakten (Adresse, Leistung, Termin, Wunsch), geschätzte Zeit mit Rechenweg und Fahrt davor,
 // darunter die einfachen Aktionen (DetailAktionen).
 import { Drawer } from "@base-ui/react/drawer";
-import { useRef, useSyncExternalStore } from "react";
+import { useRef } from "react";
 import { caZeit, rund5, uhrzeit } from "../../lib/plan/datum.ts";
 import type { Meldung } from "../../lib/use-aktion.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
@@ -11,17 +11,8 @@ import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { type Ausfuehren, DetailAktionen } from "./DetailAktionen.tsx";
 import { karteMit, sichtbar } from "./fokus.ts";
+import { useBlatt } from "./use-blatt.ts";
 import { dauerRund, dauerText, eintragName, fahrtDavor, type Gewaehlt, zeitVon } from "./plan-daten.ts";
-
-const BLATT = "(max-width: 899px)";
-const abonniere = (f: () => void) => {
-  const mq = window.matchMedia(BLATT);
-  mq.addEventListener("change", f);
-  return () => mq.removeEventListener("change", f);
-};
-const istBlatt = () => window.matchMedia(BLATT).matches;
-/** Unter 900 px ist ein Drawer ein Blatt von unten (Wischen nach unten schließt) */
-export const useBlatt = () => useSyncExternalStore(abonniere, istBlatt, () => false);
 
 type Zeile = [string, string];
 

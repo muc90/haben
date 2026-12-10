@@ -44,4 +44,18 @@ describe("CSS der Plantafel", () => {
     expect(regel(".zl-tag")).toContain("border-right: 1px solid var(--zl-linie)");
     expect(regel(".zl-tag:focus-visible")).toMatch(/outline-offset: -\d/);
   });
+
+  it("Zeitleiste: kein Markieren von Text beim Doppelklick, Ablagering über der Tönung", () => {
+    const css = readFileSync(new URL("../../styles/plan-ansichten.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const regel = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.+[\]:]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+    expect(regel(".zl-tag")).toContain("user-select: none");
+    expect(regel(".zl-haelfte[data-ablage]::after")).toContain("box-shadow: inset 0 0 0 2px var(--accent)");
+    expect(regel(".zl-haelfte[data-ablage]")).not.toContain("box-shadow");
+  });
+
+  it("freie Kästchen der Woche: nie beidseitig abgeschnitten (safe center) und schmal nur Zeichen", () => {
+    const css = readFileSync(new URL("../../styles/plan.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.raster\.zeit \.frei-zeile \{[^}]*justify-content: safe center/);
+    expect(css).toContain("@container frei (max-width: 55px)");
+  });
 });

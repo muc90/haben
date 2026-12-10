@@ -85,8 +85,11 @@ export type ZlAblage = {
   wunsch?: Wunsch | null;
 };
 
-/** Höhe der Kopfzeile einer Zelle samt oberem Rand (CSS: padding-top 4 px + Zeile 18 px); darunter die Hälften */
-const ZELLE_KOPF = 22;
+/** Höhe der Kopfzeile samt oberem Rand, gemessen: Abstand der ersten Hälfte zur Oberkante der Zelle (CSS .zl-tag) */
+function kopfHoehe(zelle: HTMLElement, oben: number): number {
+  const h = zelle.querySelector(".zl-haelfte");
+  return h ? h.getBoundingClientRect().top - oben : 0;
+}
 
 function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: EintragAnzeige[], m: HaelfteMarken): HaelfteDaten {
   const a = auslastung(tag, eintraege, stand.planung, b);
@@ -161,7 +164,7 @@ function ablageZuege(B: Bedienung | null, tag: PlanTag) {
   if (!B) return {};
   const block = (ev: DragEvent<HTMLElement>) => {
     const r = ev.currentTarget.getBoundingClientRect();
-    return blockInZelle(ev.clientY - r.top, r.height, ZELLE_KOPF);
+    return blockInZelle(ev.clientY - r.top, r.height, kopfHoehe(ev.currentTarget, r.top));
   };
   return {
     onDragOver: (ev: DragEvent<HTMLElement>) => B.ziehen.ueberHaelfte(tag, block(ev), ev),
@@ -228,7 +231,7 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
 type ZeitleisteProps = { stand: PlanStand; heute: string; heuteMontag: string; zeigeTag?: (datum: string) => void };
 
 export function Zeitleiste(props: ZeitleisteProps) {
-  const k = useTagKlick(props.heuteMontag, props.zeigeTag);
+  const k = useTagKlick(props.heuteMontag, props.zeigeTag, props.stand.von);
   const B = useBedienKontext();
   const v = B?.vorschau;
   const ablage: ZlAblage = { hinweise: B?.plan.hinweise ?? new Map(), hier: v?.art === "haelfte" ? v : null, B, wunsch: B?.plan.wunsch ?? null };

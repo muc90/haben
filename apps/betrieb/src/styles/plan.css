@@ -178,13 +178,22 @@
 .raster.zeit .fk-unter { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 16px; }
 
 /* Freie Zeit: nur gestrichelte Kontur; „passt“ grün gestrichelt mit Haken */
-.raster.zeit .frei { z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px dashed var(--t-frei-rand); color: var(--muted); font-size: 12px; text-align: center; }
+/* Freie Zeit: Container (Breite), Inhalt nie über den Rand: „safe center“ rückt nach links, statt beidseitig abzuschneiden */
+.raster.zeit .frei { z-index: 1; container: frei / inline-size; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; box-sizing: border-box; padding: 0 3px; border: 1px dashed var(--t-frei-rand); color: var(--muted); font-size: 12px; text-align: center; }
 .raster.zeit .frei.passt { border: 2px dashed var(--ok-ink); background: color-mix(in srgb, var(--ok-soft) 70%, transparent); color: var(--ok-ink); font-weight: 500; }
 /* Puffer am Blockende: leise Schraffur, kein Ziel (Klick, Ablage und Markieren gehen durch auf den Block) */
 .raster.zeit .puffer { position: absolute; left: 2px; right: 2px; z-index: 0; display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; border-radius: 3px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 5%, transparent) 0 6px, transparent 6px 12px); color: var(--muted); font-size: 12px; line-height: 14px; white-space: nowrap; pointer-events: none; user-select: none; }
 .raster.zeit .puffer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
-.raster.zeit .frei-zeile { display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; white-space: nowrap; overflow: hidden; }
-.raster.zeit .frei-stapel { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.raster.zeit .frei-zeile { display: flex; align-items: center; justify-content: safe center; gap: 4px; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; }
+.raster.zeit .frei-zeile > *, .raster.zeit .frei-stapel > * { min-width: 0; }
+.raster.zeit .frei-zeile .hinweis-passt, .raster.zeit .frei-zeile .hinweis-nah { flex: none; }
+.raster.zeit .frei-dauer { overflow: hidden; text-overflow: clip; }
+.raster.zeit .frei-stapel { display: flex; flex-direction: column; align-items: safe center; gap: 2px; min-width: 0; max-width: 100%; }
+.raster.zeit .frei-stapel > * { max-width: 100%; overflow: hidden; white-space: nowrap; }
+/* Schmal (2 Wochen, enge Woche): ohne „frei“ in der Zeile, ohne „passt“/„in der Nähe“ im Stapel; ganz schmal nur die Zeichen */
+@container frei (max-width: 109px) { .raster.zeit .frei-zeile .frei-wort { display: none; } }
+@container frei (max-width: 89px) { .raster.zeit .frei-stapel .frei-wort { display: none; } }
+@container frei (max-width: 55px) { .raster.zeit .frei-dauer:has(~ *) { display: none; } }
 
 /* Mittagspause: weiße Fläche, feine Kontur, Tasse */
 .raster.zeit .mittag-karte { z-index: 2; list-style: none; border: 1px solid var(--line-strong); background: var(--surface); }
@@ -303,7 +312,7 @@
 .tag-leib { user-select: none; }
 .markierung { position: absolute; left: 0; right: 0; z-index: 5; border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
 /* Freies Kästchen als Knopf */
-.raster.zeit button.frei { padding: 0; background: none; font: inherit; font-size: 12px; cursor: pointer; }
+.raster.zeit button.frei { padding: 0 3px; background: none; font: inherit; font-size: 12px; cursor: pointer; }
 .raster.zeit button.frei:hover { background: var(--hover); color: var(--ink); }
 .raster.zeit button.frei.passt:hover { background: color-mix(in srgb, var(--ok-soft) 100%, transparent); color: var(--ok-ink); }
 .raster.zeit button.frei:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
