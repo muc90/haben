@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { KANAELE } from "../../lib/anfrage.ts";
-import { LEISTUNGEN, type LeistungSchluessel } from "../../lib/katalog.ts";
+import { KUNDEN_LEISTUNGEN, type KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage } from "../db/schema.ts";
 import { pruefe } from "../einstellungen/schema.ts";
 
-const SCHLUESSEL = LEISTUNGEN.map((l) => l.schluessel) as [LeistungSchluessel, ...LeistungSchluessel[]];
+const SCHLUESSEL = KUNDEN_LEISTUNGEN.map((l) => l.schluessel) as [KundenLeistung, ...KundenLeistung[]];
 
 /** Leere Eingaben eines Felds gelten als nicht ausgefüllt */
 const optional = <T extends z.ZodType>(schema: T) =>

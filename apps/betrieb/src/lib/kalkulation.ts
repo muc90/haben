@@ -1,5 +1,6 @@
-import type { LeistungSchluessel } from "./katalog";
 import { centZuEuro } from "./geld";
+import type { LeistungSchluessel, TypEinheit } from "./katalog";
+import type { BereichArt } from "./rechner/typen";
 
 /**
  * Gemeinsame Rechenbausteine und Typen (Regeln, alte Eingabe und altes Ergebnis aus Phase 4): rein, ohne Server-Importe (läuft im
@@ -9,17 +10,19 @@ import { centZuEuro } from "./geld";
 export type Regeln = {
   leistung: {
     schluessel: LeistungSchluessel;
-    eingabeEinheit: "m2" | "modul" | "meter" | "pauschale" | "typen";
-    grundpreisCent: number;
+    /** Art des ersten Bereichs, wenn die Leistung ins Angebot kommt */
+    startArt: BereichArt;
     mindestpreisCent: number;
-    minutenJe10Einheiten: number;
     ruestzeitMinuten: number;
   };
+  /** Arten der Leistung (jede Leistung hat mindestens eine); gerechnet wird nur über sie */
   typen: {
     schluessel: string;
     name: string;
-    einheit: "stueck" | "m2";
+    einheit: TypEinheit;
+    /** Brutto je Einheit, Material eingeschlossen */
     preisCent: number;
+    materialCent: number;
     minutenJe10Einheiten: number;
     aktiv: boolean;
   }[];
@@ -33,7 +36,7 @@ export type Regeln = {
 };
 
 export type Eingabe = {
-  /** Zehntel; Schlüssel "menge" bzw. Typschlüssel */
+  /** Zehntel je Typschlüssel (Leistungen ohne Typen hatten „menge“; die Migration 0024 hat es auf die neue Art umgeschrieben) */
   mengen: Record<string, number>;
   /** ohne mengeZehntel = ganze Menge (bzw. ganze Menge des Typs); `typ` begrenzt den Zuschlag auf einen Typ */
   zuschlaege: { id: string; mengeZehntel?: number; typ?: string }[];

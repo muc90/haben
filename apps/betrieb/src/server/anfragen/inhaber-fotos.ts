@@ -4,7 +4,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { schritteFuer } from "../../lib/foto-schritte.ts";
-import type { LeistungSchluessel } from "../../lib/katalog.ts";
+import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, foto, link } from "../db/schema.ts";
 import { fotoDatei, fotoEntfernen, fotoSpeichern, istUuid } from "../fotos/ablage.ts";
@@ -60,7 +60,7 @@ export async function inhaberFotoHochladen(
       .where(and(eq(link.anfrageId, anfrageId), eq(link.zweck, "fotos")));
     if (l) return fehler(409, NICHT_JETZT);
   }
-  if (!schritteFuer(a.leistungen as LeistungSchluessel[]).some((s) => s.schluessel === schritt && s.fotos)) return fehler(400, FALSCHER_SCHRITT);
+  if (!schritteFuer(a.leistungen as KundenLeistung[]).some((s) => s.schluessel === schritt && s.fotos)) return fehler(400, FALSCHER_SCHRITT);
   if (await grenzeErreicht(db, anfrageId)) return fehler(409, ZU_VIELE);
 
   const roh = await (optionen.leser ?? standard.leser).ausfuehren(async () => (typeof bytes === "function" ? bytes() : bytes));

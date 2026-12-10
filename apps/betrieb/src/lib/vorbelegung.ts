@@ -16,23 +16,26 @@ function zehntel(menge: number | null | undefined): number | null {
   return z > 0 ? z : null;
 }
 
+/**
+ * Mengen je Art aus den Angaben des Kunden. Die Fensterreinigung fragt je Typ („fenster.normal“), die Arten tragen dieselben Schlüssel.
+ * Die anderen Leistungen fragen auf der Foto-Seite genau eine Menge („wintergarten.flaeche“, „solar.module“, „dachrinne.laenge“): Sie gehört
+ * zur ersten aktiven Art (eine Angabe zu einer ausgeblendeten Art zählt dafür nicht). Ist die erste Art eine Pauschale, steht sie einmal da.
+ */
 function mengenFuer(l: RechnerLeistung, angaben: Map<string, number | null>): Record<string, number> {
   const mengen: Record<string, number> = {};
-  const { eingabeEinheit } = l.regeln.leistung;
-  if (eingabeEinheit === "pauschale") return mengen;
-  if (eingabeEinheit === "typen") {
-    // Nur Typen, die es in den Einstellungen gibt und die aktiv sind
-    for (const typ of l.regeln.typen) {
-      const z = typ.aktiv ? zehntel(angaben.get(`${l.schluessel}.${typ.schluessel}`)) : null;
-      if (z !== null) mengen[typ.schluessel] = z;
-    }
-    return mengen;
+  const aktiv = l.regeln.typen.filter((t) => t.aktiv);
+  for (const typ of aktiv) {
+    const z = zehntel(angaben.get(`${l.schluessel}.${typ.schluessel}`));
+    if (z !== null) mengen[typ.schluessel] = z;
   }
-  // Die Foto-Seite fragt je Leistung ohne Typen genau eine Menge ab („wintergarten.flaeche“, „solar.module“, „dachrinne.laenge“)
+  const erste = aktiv[0];
+  if (Object.keys(mengen).length > 0 || !erste) return mengen;
+  if (erste.einheit === "pauschale") return { [erste.schluessel]: 10 };
+  const zuArt = new Set(l.regeln.typen.map((t) => `${l.schluessel}.${t.schluessel}`));
   for (const [schluessel, menge] of angaben) {
-    if (!schluessel.startsWith(`${l.schluessel}.`)) continue;
+    if (!schluessel.startsWith(`${l.schluessel}.`) || zuArt.has(schluessel)) continue;
     const z = zehntel(menge);
-    if (z !== null) mengen.menge = z;
+    if (z !== null) mengen[erste.schluessel] = z;
     break;
   }
   return mengen;
@@ -47,12 +50,11 @@ export type VorbelegungBereich = {
   positionen: { leistungId: string; art: string; mengeZehntel: number }[];
 };
 
-/** Erster Bereich einer Leistung: Dach für Solar und Dachrinne, Außenbereich für Stein, Wintergarten; sonst (Fenster) das Erdgeschoss */
-export function startBereich(schluessel: string): { art: BereichArt; name: string; ebene: Ebene | null } {
-  if (schluessel === "solar" || schluessel === "dachrinne") return { art: "dach", name: "Dach", ebene: null };
-  if (schluessel === "stein") return { art: "aussen", name: "Außenbereich", ebene: null };
-  if (schluessel === "wintergarten") return { art: "wintergarten", name: "Wintergarten", ebene: null };
-  return { art: "geschoss", name: "Erdgeschoss", ebene: "eg" };
+const START_NAME: Record<BereichArt, string> = { geschoss: "Erdgeschoss", dach: "Dach", aussen: "Außenbereich", wintergarten: "Wintergarten" };
+
+/** Erster Bereich einer Leistung nach ihrer Startart (Einstellungen); ein Geschoss ist das Erdgeschoss */
+export function startBereich(startArt: BereichArt): { art: BereichArt; name: string; ebene: Ebene | null } {
+  return { art: startArt, name: START_NAME[startArt], ebene: startArt === "geschoss" ? "eg" : null };
 }
 
 /**
@@ -68,10 +70,7 @@ export function vorbelegungBereiche(
   return leistungen
     .filter((l) => l.aktiv && anfrage.leistungen.includes(l.schluessel))
     .map((l) => {
-      const positionen =
-        l.regeln.leistung.eingabeEinheit === "pauschale"
-          ? [{ leistungId: l.id, art: "menge", mengeZehntel: 10 }]
-          : Object.entries(mengenFuer(l, nachSchluessel)).map(([art, mengeZehntel]) => ({ leistungId: l.id, art, mengeZehntel }));
-      return { leistungId: l.id, ...startBereich(l.schluessel), positionen };
+      const positionen = Object.entries(mengenFuer(l, nachSchluessel)).map(([art, mengeZehntel]) => ({ leistungId: l.id, art, mengeZehntel }));
+      return { leistungId: l.id, ...startBereich(l.regeln.leistung.startArt), positionen };
     });
 }

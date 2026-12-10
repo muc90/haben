@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import type { LeistungSchluessel } from "../lib/katalog.ts";
+import type { KundenLeistung } from "../lib/katalog.ts";
 import type { Db } from "./db/index.ts";
 import { link } from "./db/schema.ts";
 import { env } from "./env.ts";
@@ -13,7 +13,7 @@ export type LinkZweck = "fotos";
  * „inhaber“ ein Link, den der Inhaber selbst erstellt oder erneuert hat. Nachgefasst wird nur bei „website“; ältere Links ohne
  * Angabe gelten als vom Inhaber.
  */
-export type LinkInhalt = { anrede: string; leistungen: LeistungSchluessel[]; fenstertypen?: string[]; quelle?: "website" | "inhaber" };
+export type LinkInhalt = { anrede: string; leistungen: KundenLeistung[]; fenstertypen?: string[]; quelle?: "website" | "inhaber" };
 
 export type GueltigerLink = { id: string; anfrageId: string | null; inhalt: LinkInhalt; gueltigBis: Date; erledigtAm: Date | null };
 

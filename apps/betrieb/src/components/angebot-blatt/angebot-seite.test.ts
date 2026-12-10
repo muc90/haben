@@ -114,7 +114,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
 
   it("mit einer Position mit Menge: zu Beginn ist nichts offen", async () => {
     const { bausteinEinfuegen } = await import("../../server/angebote/positionen.ts");
-    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     expect(await zeichnen()).not.toContain('aria-label="Rechner ');
   });
 

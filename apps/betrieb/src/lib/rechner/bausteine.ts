@@ -5,38 +5,20 @@ export type Kachel = { schluessel: string; leistung: LeistungSchluessel; art: st
 /** Gruppe der Bausteine: je Leistung eine (mit ihrer ID, für „Leistung hinzufügen“); „Favoriten“ hat keine Leistung */
 export type BausteinGruppe = { gruppe: string; leistung: LeistungSchluessel | null; leistungId: string | null; kacheln: Kachel[] };
 
-const MENGE_NAME: Record<string, string> = { solar: "Solarmodule", dachrinne: "Dachrinne", stein: "Stein", wintergarten: "Wintergarten" };
-
-/** Alle Kacheln einer Leistung; Schlüssel „<leistung>:<art>“ (so stehen auch die Favoriten) */
+/** Alle Kacheln einer Leistung, je aktive Art eine; Schlüssel „<leistung>:<art>“ (so stehen auch die Favoriten) */
 function kachelnVon(l: RechnerLeistung, favoriten: string[]): Kachel[] {
-  const { leistung, typen } = l.regeln;
-  const schluessel = leistung.schluessel;
-  const favorit = (art: string) => favoriten.includes(`${schluessel}:${art}`);
-  if (leistung.eingabeEinheit === "typen") {
-    return typen
-      .filter((t) => t.aktiv)
-      .map((t) => ({
-        schluessel: `${schluessel}:${t.schluessel}`,
-        leistung: schluessel,
-        art: t.schluessel,
-        name: t.name,
-        preisCent: t.preisCent,
-        einheit: t.einheit,
-        favorit: favorit(t.schluessel),
-      }));
-  }
-  const pauschale = leistung.eingabeEinheit === "pauschale";
-  return [
-    {
-      schluessel: `${schluessel}:menge`,
+  const schluessel = l.regeln.leistung.schluessel;
+  return l.regeln.typen
+    .filter((t) => t.aktiv)
+    .map((t) => ({
+      schluessel: `${schluessel}:${t.schluessel}`,
       leistung: schluessel,
-      art: "menge",
-      name: pauschale ? "Pauschale" : (MENGE_NAME[schluessel] ?? l.name),
-      preisCent: leistung.grundpreisCent,
-      einheit: leistung.eingabeEinheit,
-      favorit: favorit("menge"),
-    },
-  ];
+      art: t.schluessel,
+      name: t.name,
+      preisCent: t.preisCent,
+      einheit: t.einheit,
+      favorit: favoriten.includes(`${schluessel}:${t.schluessel}`),
+    }));
 }
 
 /**

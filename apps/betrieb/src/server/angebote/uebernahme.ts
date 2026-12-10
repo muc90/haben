@@ -52,20 +52,16 @@ export async function vorbelegungAnlegen(tx: Tx, angebotId: string, anfrageId: s
 type AltePosition = { art: string; mengeZehntel: number; zuschlaege: ZuschlagRef[]; hoeheHand: boolean };
 
 /**
- * Positionen aus einer alten Eingabe: je Menge > 0 eine Position (Pauschale: Menge 1). Zuschläge auf die ganze Menge (bzw. die ganze Menge
+ * Positionen aus einer alten Eingabe: je Menge > 0 eine Position. Zuschläge auf die ganze Menge (bzw. die ganze Menge
  * eines Typs) werden Positionszuschläge, je Gruppe einer; die abgelöste Gruppe „Höhe“ wird „Höhe von Hand“. Zuschläge auf Teilmengen entfallen.
  */
 export function alteEingabeUmwandeln(eingabe: Eingabe, regeln: Regeln, schnappschuss: Regeln | null): { positionen: AltePosition[]; teilmengen: boolean } {
-  const { leistung, typen } = regeln;
-  const mengen = Object.entries(eingabe.mengen).filter(([, z]) => z > 0);
-  const geordnet =
-    leistung.eingabeEinheit === "typen"
-      ? mengen.sort(([a], [b]) => typen.findIndex((t) => t.schluessel === a) - typen.findIndex((t) => t.schluessel === b))
-      : mengen;
-  const positionen: AltePosition[] =
-    leistung.eingabeEinheit === "pauschale"
-      ? [{ art: "menge", mengeZehntel: 10, zuschlaege: [], hoeheHand: false }]
-      : geordnet.map(([art, mengeZehntel]) => ({ art: leistung.eingabeEinheit === "typen" ? art : "menge", mengeZehntel, zuschlaege: [], hoeheHand: false }));
+  const { typen } = regeln;
+  // Die Migration 0024 hat „menge“ auf die Art umgeschrieben (eine Pauschale steht mit Menge 1 darin)
+  const positionen: AltePosition[] = Object.entries(eingabe.mengen)
+    .filter(([, z]) => z > 0)
+    .sort(([a], [b]) => typen.findIndex((t) => t.schluessel === a) - typen.findIndex((t) => t.schluessel === b))
+    .map(([art, mengeZehntel]) => ({ art, mengeZehntel, zuschlaege: [], hoeheHand: false }));
   let teilmengen = false;
   for (const w of eingabe.zuschlaege) {
     const z = schnappschuss?.zuschlaege.find((x) => x.id === w.id) ?? regeln.zuschlaege.find((x) => x.id === w.id);

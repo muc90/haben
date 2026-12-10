@@ -72,24 +72,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
   it("die Migration legt fünf Leistungen und die Anfahrt mit 20 km an", async () => {
     setHabenClientForTests(fakeHaben("da"));
     const alle = await l.leistungenLaden();
-    expect(alle.map((x) => [x.schluessel, x.eingabeEinheit])).toEqual([
-      ["fenster", "typen"],
-      ["wintergarten", "m2"],
-      ["solar", "modul"],
-      ["stein", "m2"],
-      ["dachrinne", "meter"],
+    // Seit 0024 rechnet jede Leistung über Arten
+    expect(alle.map((x) => [x.schluessel, x.eingabeEinheit, x.startArt])).toEqual([
+      ["fenster", "typen", "geschoss"],
+      ["wintergarten", "typen", "wintergarten"],
+      ["solar", "typen", "dach"],
+      ["stein", "typen", "aussen"],
+      ["dachrinne", "typen", "dach"],
     ]);
     expect(alle.every((x) => x.mindestpreisCent === 0 && x.zuschlaege.length === 0 && x.habenArtikelId === null)).toBe(true);
     expect(await a.anfahrtLaden()).toMatchObject({ inklusiveKm: 20, startort: "Hausham", pauschaleCent: 0, centJeKmDarueber: 0 });
   });
 
-  it("fenster hat genau die Fenstertypen aus dem Katalog mit Preis 0; nur fenster hat Typen", async () => {
+  it("fenster hat genau die Fenstertypen aus dem Katalog mit Preis 0; die anderen haben je eine Art", async () => {
     setHabenClientForTests(fakeHaben("da"));
     const alle = await l.leistungenLaden();
     const f = alle.find((x) => x.schluessel === "fenster");
     expect(f?.typen.map((t) => [t.schluessel, t.name, t.einheit])).toEqual(FENSTERTYPEN.map((t) => [t.schluessel, t.name, t.einheit]));
     expect(f?.typen.every((t) => t.preisCent === 0 && t.minutenJe10Einheiten === 0 && t.aktiv)).toBe(true);
-    expect(alle.filter((x) => x.schluessel !== "fenster").every((x) => x.typen.length === 0)).toBe(true);
+    expect(alle.filter((x) => x.schluessel !== "fenster").map((x) => x.typen.map((t) => [t.schluessel, t.einheit, t.preisCent]))).toEqual([
+      [["glas", "m2", 0]],
+      [["modul", "stueck", 0]],
+      [["flaeche", "m2", 0]],
+      [["rinne", "meter", 0]],
+    ]);
   });
 
   it("typSpeichern lehnt einen negativen Preis mit deutscher Meldung ab und speichert gültige Werte", async () => {
@@ -113,7 +119,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     expect(f?.artikel).toMatchObject({ id: ARTIKEL_ID });
   });
 
-  it("grundpreisCent: Standard 0, ungültiger Wert wird deutsch abgelehnt, gültiger gespeichert, bei typen bleibt 0", async () => {
+  it("grundpreisCent: Standard 0, ungültiger Wert wird deutsch abgelehnt; alle Leistungen haben Arten, der Grundpreis bleibt 0", async () => {
     setHabenClientForTests(fakeHaben("da"));
     const alle = await l.leistungenLaden();
     expect(alle.every((x) => x.grundpreisCent === 0)).toBe(true);
@@ -122,10 +128,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     );
     await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: 450 });
     expect((await testDb.sql("eigentuemer")`select grundpreis_cent from innen.leistung where schluessel = 'wintergarten'`)[0]).toMatchObject({
-      grundpreis_cent: 450,
+      grundpreis_cent: 0,
     });
-    await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: 0 });
-    // Fenster hat Typen: Der Grundpreis wird ignoriert
+    // Die Preise stehen in den Arten: Der Grundpreis wird ignoriert
     await l.leistungSpeichern("fenster", { ...eingabe, grundpreisCent: 999 });
     expect(await zeile()).toMatchObject({ grundpreis_cent: 0 });
   });

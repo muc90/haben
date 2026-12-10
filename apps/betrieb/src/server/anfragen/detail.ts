@@ -2,7 +2,7 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type AngabeEinheit, schritteFuer } from "../../lib/foto-schritte.ts";
-import type { LeistungSchluessel } from "../../lib/katalog.ts";
+import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
@@ -44,7 +44,7 @@ export type AnfrageDetail = {
   strasse: string | null;
   plz: string | null;
   ort: string;
-  leistungen: LeistungSchluessel[];
+  leistungen: KundenLeistung[];
   wunschzeitraum: string | null;
   nachricht: string | null;
   notiz: string | null;
@@ -102,7 +102,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
       .limit(1),
   ]);
 
-  const leistungen = a.leistungen as LeistungSchluessel[];
+  const leistungen = a.leistungen as KundenLeistung[];
   // Alle Fenstertypen: Es erscheinen ohnehin nur ausgefüllte Mengen, auch die eines inzwischen abgeschalteten Typs
   const schritte = schritteFuer(leistungen);
   const menge = new Map(angaben.filter((x) => x.menge !== null).map((x) => [x.schluessel, x.menge as number]));

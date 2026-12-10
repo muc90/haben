@@ -1,11 +1,11 @@
 // Filter über der Eingangsliste: Die Daten kommen einmal vom Server, gesucht wird im Browser.
 import type { EingangZeile } from "../server/anfragen/eingang.ts";
-import { LEISTUNGEN } from "./katalog.ts";
+import { KUNDEN_LEISTUNGEN } from "./katalog.ts";
 import { telefonSuchSchluessel } from "./telefon.ts";
 
 /** Kurz- und voller Name der Leistungen einer Anfrage („Solar“, „Solarreinigung“) */
 function leistungsNamen(schluessel: readonly string[]): string[] {
-  return LEISTUNGEN.filter((l) => schluessel.includes(l.schluessel)).flatMap((l) => [l.kurz, l.name]);
+  return KUNDEN_LEISTUNGEN.filter((l) => schluessel.includes(l.schluessel)).flatMap((l) => [l.kurz, l.name]);
 }
 
 /** Teiltext in Name, Ort, E-Mail und Leistungen (ohne Groß/klein); Telefon über die nationalen Ziffern ab 3 Ziffern, wie immer geschrieben */

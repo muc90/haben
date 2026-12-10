@@ -13,14 +13,10 @@ export function hoeheVon(bereich: Bereich, hoehen: Hoehen): number {
   return 0;
 }
 
-/** Listenpreis in Cent und Minuten je 10 Einheiten der Art; null, wenn es die Art nicht (mehr) gibt */
+/** Listenpreis in Cent und Minuten je 10 Einheiten der Art; null, wenn es die Art nicht (mehr) gibt oder sie ausgeblendet ist */
 function artDaten(regeln: Regeln, art: string): { listeCent: number; minuten: number; name: string } | null {
-  const { leistung } = regeln;
-  if (leistung.eingabeEinheit === "typen") {
-    const typ = regeln.typen.find((t) => t.schluessel === art);
-    return typ?.aktiv ? { listeCent: typ.preisCent, minuten: typ.minutenJe10Einheiten, name: typ.name } : null;
-  }
-  return art === "menge" ? { listeCent: leistung.grundpreisCent, minuten: leistung.minutenJe10Einheiten, name: "Menge" } : null;
+  const typ = regeln.typen.find((t) => t.schluessel === art);
+  return typ?.aktiv ? { listeCent: typ.preisCent, minuten: typ.minutenJe10Einheiten, name: typ.name } : null;
 }
 
 /** Zuschlag der Leistung nach Gruppe und Name; Einträge der abgelösten Gruppe „hoehe“ treffen nie, da `ref.gruppe` nur die drei Gruppen kennt */

@@ -57,7 +57,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Migration 0023 Angebotsblatt", 
   it("teilt geteilte Bereiche je Leistung, hängt leere an die erste Leistung und ordnet Leistungen vor den Zeilen", async () => {
     const vorher = await preisGrundlagen();
     const { migrieren } = await import("../db/test-db.ts");
-    await migrieren(t.url("eigentuemer"));
+    await migrieren(t.url("eigentuemer"), { bis: "0023_angebotsblatt" });
 
     const bereiche = await sql`
       select b.id, b.name, l.schluessel as leistung, b.zuschlaege, b.reihenfolge,

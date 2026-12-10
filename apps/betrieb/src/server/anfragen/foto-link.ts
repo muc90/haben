@@ -1,6 +1,6 @@
 /** Foto-Link einer Anfrage: erstellen bzw. erneuern, per Mail schicken, sperren (nur Innenteil) */
 import { and, asc, eq, sql } from "drizzle-orm";
-import type { LeistungSchluessel } from "../../lib/katalog.ts";
+import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, leistung, leistungTyp, link } from "../db/schema.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
@@ -58,7 +58,7 @@ export async function fotoLinkSenden(db: Db, id: string, { perMail }: { perMail:
       .where(and(eq(link.anfrageId, id), eq(link.zweck, "fotos")));
     if (bisher && Date.now() - bisher.erstelltAm.getTime() < SPERRFRIST_MS) throw new EingabeFehler(ZU_FRUEH);
     // Herkunft „inhaber“: Einen selbst verschickten Link erneuert der Hintergrundlauf nicht still
-    const inhalt = { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen, quelle: "inhaber" as const };
+    const inhalt = { anrede, leistungen: a.leistungen as KundenLeistung[], fenstertypen, quelle: "inhaber" as const };
     return linkErzeugen(tx, { anfrageId: id, zweck: "fotos", inhalt });
   });
   const adresse = linkAdresse(token);
@@ -96,7 +96,7 @@ export async function fotoLinkErneuernNurMitMail(
       const { token, gueltigBis } = await linkErzeugen(tx, {
         anfrageId: id,
         zweck: "fotos",
-        inhalt: { anrede, leistungen: a.leistungen as LeistungSchluessel[], fenstertypen, quelle: "website" },
+        inhalt: { anrede, leistungen: a.leistungen as KundenLeistung[], fenstertypen, quelle: "website" },
       });
       const mail = await mailSicher(db, { id, an: a.email, anrede, adresse: linkAdresse(token), gueltigBis, nachfassen: true }, transport);
       if (!mail.ok) throw new MailGescheitert(mail);

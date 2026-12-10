@@ -110,7 +110,7 @@ export async function leistungHinzufuegen(db: Db, angebotId: string, leistungId:
       ? [vorhanden]
       : await tx
           .insert(angebotBereich)
-          .values({ angebotId, leistungId, ...startBereich(l.schluessel), reihenfolge: 0 })
+          .values({ angebotId, leistungId, ...startBereich(l.startArt), reihenfolge: 0 })
           .returning({ id: angebotBereich.id });
     const [k] = await tx
       .insert(kalkulation)

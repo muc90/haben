@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bereich, fensterRegeln, position, solarRegeln } from "./testdaten";
 import type { Regeln } from "../kalkulation";
+import type { TypEinheit } from "../katalog";
 import { mengeTitel, titelText, umfangText } from "./umfang";
 
 describe("umfangText", () => {
@@ -28,19 +29,21 @@ describe("umfangText", () => {
     );
     expect(t).toBe("EG: 4 × Fenster normal · Anbau: 2 × Fenster normal");
   });
-  it("ein umbenannter Bereich allein bleibt ohne Präfix; Solar nennt Module", () => {
+  it("ein umbenannter Bereich allein bleibt ohne Präfix; Solar nennt die Art", () => {
     const b = bereich("b1", "eg", { name: "Anbau" });
-    expect(umfangText([b], [position("p1", "b1", "menge", 120, { leistung: "solar" })], solarRegeln)).toBe("12 Module");
+    expect(umfangText([b], [position("p1", "b1", "modul", 120, { leistung: "solar" })], solarRegeln)).toBe("12 × Solarmodul");
   });
   it("ignoriert Positionen anderer Leistungen und inaktive Typen", () => {
     const b = bereich("b1", "eg");
-    expect(umfangText([b], [position("p1", "b1", "menge", 10, { leistung: "solar" }), position("p2", "b1", "alt", 10)], fensterRegeln)).toBe("");
+    expect(umfangText([b], [position("p1", "b1", "modul", 10, { leistung: "solar" }), position("p2", "b1", "alt", 10)], fensterRegeln)).toBe("");
   });
 });
 
-const mit = (e: Regeln["leistung"]["eingabeEinheit"], schluessel: Regeln["leistung"]["schluessel"]): Regeln => ({
+/** Eine Leistung mit einer einzigen Art „menge“ in dieser Einheit */
+const mit = (einheit: TypEinheit, schluessel: string): Regeln => ({
   ...solarRegeln,
-  leistung: { ...solarRegeln.leistung, schluessel, eingabeEinheit: e },
+  leistung: { ...solarRegeln.leistung, schluessel },
+  typen: [{ schluessel: "menge", name: "Menge", einheit, preisCent: 100, materialCent: 0, minutenJe10Einheiten: 0, aktiv: true }],
 });
 const steinRegeln = mit("m2", "stein");
 const rinneRegeln = mit("meter", "dachrinne");
@@ -63,7 +66,25 @@ describe("mengeTitel und titelText", () => {
   it("Stein, Rinne, Solar", () => {
     expect(mengeTitel(steinRegeln, [{ art: "menge", mengeZehntel: 950 }])).toBe("95 m²");
     expect(mengeTitel(rinneRegeln, [{ art: "menge", mengeZehntel: 125 }])).toBe("12,5 m");
-    expect(mengeTitel(solarRegeln, [{ art: "menge", mengeZehntel: 240 }])).toBe("24 Stück");
+    expect(mengeTitel(solarRegeln, [{ art: "modul", mengeZehntel: 240 }])).toBe("24 Stück");
+  });
+  it("Haupteinheit = Einheit der ersten aktiven Art: m² vor Stück, wenn die erste Art in m² ist; Pauschalen zählen nie", () => {
+    const regeln: Regeln = {
+      ...solarRegeln,
+      typen: [
+        { schluessel: "flaeche", name: "Fläche", einheit: "m2", preisCent: 700, materialCent: 0, minutenJe10Einheiten: 0, aktiv: true },
+        { schluessel: "stufe", name: "Stufe", einheit: "stueck", preisCent: 300, materialCent: 0, minutenJe10Einheiten: 0, aktiv: true },
+        { schluessel: "anfahrt", name: "Pauschale", einheit: "pauschale", preisCent: 900, materialCent: 0, minutenJe10Einheiten: 0, aktiv: true },
+      ],
+    };
+    const p = [
+      { art: "stufe", mengeZehntel: 40 },
+      { art: "flaeche", mengeZehntel: 500 },
+      { art: "anfahrt", mengeZehntel: 10 },
+    ];
+    expect(mengeTitel(regeln, p)).toBe("50 m²");
+    expect(mengeTitel(regeln, [{ art: "stufe", mengeZehntel: 40 }])).toBe("4 Stück");
+    expect(mengeTitel(regeln, [{ art: "anfahrt", mengeZehntel: 10 }])).toBeNull();
   });
   it("null bei Pauschale und Menge 0", () => {
     expect(mengeTitel(pauschalRegeln, [{ art: "menge", mengeZehntel: 100 }])).toBeNull();

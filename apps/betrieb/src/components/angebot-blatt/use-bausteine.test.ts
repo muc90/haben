@@ -32,8 +32,8 @@ function aufbau(extra: { bereiche?: object[]; kalkulationen?: object[] } = {}) {
       { id: "dach", leistung: "solar", reihenfolge: 0 },
     ],
     kalkulationen: extra.kalkulationen ?? [
-      { id: "k-fenster", leistungSchluessel: "fenster" },
-      { id: "k-solar", leistungSchluessel: "solar" },
+      { id: "k-fenster", leistungSchluessel: "fenster", regeln: { leistung: { startArt: "geschoss" } } },
+      { id: "k-solar", leistungSchluessel: "solar", regeln: { leistung: { startArt: "dach" } } },
     ],
     bausteine: [
       { gruppe: "Fensterreinigung", leistung: "fenster", leistungId: "l-fenster", kacheln: [] },
@@ -68,18 +68,18 @@ describe("bausteinEinsetzen", () => {
 
   it("auf einem Bereich einer anderen Leistung abgelegt: wie Antippen in den ersten Bereich der eigenen Leistung, deren Position offen", () => {
     const { einsetzen, a, h } = aufbau();
-    einsetzen(kachel("solar", "menge"), "og");
+    einsetzen(kachel("solar", "modul"), "og");
     expect(a.einfuegen).toHaveBeenCalledWith(expect.objectContaining({ leistung: "solar" }), "dach");
     expect(h.oeffnen).toHaveBeenCalledWith("k-solar", "dach");
   });
 
   it("Leistung nicht im Angebot: anlegen, Kachel in ihren Bereich, danach ist ihre Position offen und der Bereich Ziel", async () => {
     const { einsetzen, a, h, fertig } = aufbau();
-    einsetzen(kachel("stein", "menge"), "eg");
+    einsetzen(kachel("stein", "flaeche"), "eg");
     await fertig();
     expect(a.einfuegen).not.toHaveBeenCalled();
     expect(server.leistungHinzufuegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", leistungId: "l-stein" } });
-    expect(server.bausteinEinfuegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", bereichId: "b-neu", baustein: { leistung: "stein", art: "menge" } } });
+    expect(server.bausteinEinfuegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", bereichId: "b-neu", baustein: { leistung: "stein", art: "flaeche" } } });
     expect(h.setZiel).toHaveBeenCalledWith("b-neu");
     expect(h.oeffnen).toHaveBeenCalledWith("k-neu", "b-neu");
   });
@@ -91,7 +91,7 @@ describe("bausteinEinsetzen", () => {
         { id: "hof", leistung: "stein", reihenfolge: 0 },
       ],
     });
-    einsetzen(kachel("stein", "menge"), "eg");
+    einsetzen(kachel("stein", "flaeche"), "eg");
     await fertig();
     expect(a.einfuegen).not.toHaveBeenCalled();
     expect(server.leistungHinzufuegenFn).toHaveBeenCalledTimes(1);
@@ -100,7 +100,7 @@ describe("bausteinEinsetzen", () => {
 
   it("Leistung im Angebot, aber ohne Bereich: ihr Startbereich wird angelegt, die Kachel landet darin, die Position ist offen", async () => {
     const { einsetzen, h, fertig } = aufbau({ bereiche: [{ id: "eg", leistung: "fenster", reihenfolge: 0 }] });
-    einsetzen(kachel("solar", "menge"), "eg");
+    einsetzen(kachel("solar", "modul"), "eg");
     await fertig();
     expect(server.bereichAnlegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", bereich: { leistungId: "l-solar", name: "Dach" } } });
     expect(server.bausteinEinfuegenFn).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ bereichId: "b-start" }) }));

@@ -35,7 +35,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Ze
   beforeEach(async () => {
     await sql()`delete from kunde.anfrage`;
     await sql()`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ANFRAGE}, 'website', 'Maria Huber', 'Hausham', ${["wintergarten"]})`;
-    await sql()`update innen.leistung set grundpreis_cent = 1000, mindestpreis_cent = 0, minuten_je_10_einheiten = 10, ruestzeit_minuten = 0 where schluessel in ('wintergarten', 'solar')`;
+    await sql()`update innen.leistung set mindestpreis_cent = 0, ruestzeit_minuten = 0 where schluessel in ('wintergarten', 'solar')`;
+    // Die eine Art von Wintergarten („glas“) und Solar („modul“) aus der Migration 0024
+    await sql()`update innen.leistung_typ set preis_cent = 1000, minuten_je_10_einheiten = 10 where schluessel in ('glas', 'modul')`;
     await sql()`delete from innen.zuschlag`;
     await sql()`update innen.anfahrt set inklusive_km = 20, pauschale_cent = 1000, cent_je_km_darueber = 100`;
     wintergarten = (await sql()`select id from innen.leistung where schluessel = 'wintergarten'`)[0]?.id;
@@ -52,7 +54,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Ze
       bereichId = (await (await import("./eintraege.ts")).leistungHinzufuegen(db, angebotId, l?.id)).bereichId;
       await sql()`update innen.angebot_bereich set art = 'aussen', name = 'Carport', ebene = null where id = ${bereichId}`;
     }
-    const { positionId } = await p.bausteinEinfuegen(db, angebotId, bereichId, { leistung, art: "menge" });
+    const { positionId } = await p.bausteinEinfuegen(db, angebotId, bereichId, { leistung, art: leistung === "solar" ? "modul" : "glas" });
     await p.positionAendern(db, positionId, { mengeZehntel });
     return positionId;
   }
@@ -100,7 +102,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Ze
   it("Review Focus 3: Regeln nach dem Speichern ändern, Endpreis bleibt, regelnGeaendert = true", async () => {
     await setzen("wintergarten", 100);
     expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen[0]).toMatchObject({ regelnGeaendert: false, endpreisCent: 10_000 });
-    await sql()`update innen.leistung set grundpreis_cent = 2000 where id = ${wintergarten}`;
+    await sql()`update innen.leistung_typ set preis_cent = 2000 where leistung_id = ${wintergarten}`;
     const stand = (await s.angebotStand(db, ANFRAGE))?.kalkulationen[0];
     expect(stand).toMatchObject({ regelnGeaendert: true, endpreisCent: 10_000, wirksamCent: 10_000 });
     // Neu rechnen übernimmt die neuen Regeln
@@ -188,7 +190,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Ze
     await setzen("wintergarten", 100);
     await k.angebotKmSetzen(db, angebotId, 25);
     await sql()`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
-    await sql()`update innen.leistung set grundpreis_cent = 2000 where id = ${wintergarten}`;
+    await sql()`update innen.leistung_typ set preis_cent = 2000 where leistung_id = ${wintergarten}`;
     await sql()`update innen.anfahrt set pauschale_cent = 5000`;
     const stand = await s.angebotStand(db, ANFRAGE);
     expect(stand?.kalkulationen[0]?.regelnGeaendert).toBe(false);

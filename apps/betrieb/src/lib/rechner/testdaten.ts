@@ -5,12 +5,12 @@ import type { Bereich, Hoehen, Position } from "./typen";
 export const hoehen: Hoehen = { ug: 0, eg: 0, og1: 2000, og2: 2500, og3: 3000, dg: 2500, dach: 3000, hand: 2000 };
 
 export const fensterRegeln: Regeln = {
-  leistung: { schluessel: "fenster", eingabeEinheit: "typen", grundpreisCent: 0, mindestpreisCent: 12000, minutenJe10Einheiten: 0, ruestzeitMinuten: 15 },
+  leistung: { schluessel: "fenster", startArt: "geschoss", mindestpreisCent: 12000, ruestzeitMinuten: 15 },
   typen: [
-    { schluessel: "normal", name: "Fenster normal", einheit: "stueck", preisCent: 800, minutenJe10Einheiten: 50, aktiv: true },
-    { schluessel: "tuer", name: "Balkon- oder Terrassentür", einheit: "stueck", preisCent: 1200, minutenJe10Einheiten: 80, aktiv: true },
-    { schluessel: "gelaender", name: "Glasgeländer", einheit: "m2", preisCent: 500, minutenJe10Einheiten: 100, aktiv: true },
-    { schluessel: "alt", name: "Altfenster", einheit: "stueck", preisCent: 700, minutenJe10Einheiten: 50, aktiv: false },
+    { schluessel: "normal", name: "Fenster normal", einheit: "stueck", preisCent: 800, materialCent: 0, minutenJe10Einheiten: 50, aktiv: true },
+    { schluessel: "tuer", name: "Balkon- oder Terrassentür", einheit: "stueck", preisCent: 1200, materialCent: 0, minutenJe10Einheiten: 80, aktiv: true },
+    { schluessel: "gelaender", name: "Glasgeländer", einheit: "m2", preisCent: 500, materialCent: 0, minutenJe10Einheiten: 100, aktiv: true },
+    { schluessel: "alt", name: "Altfenster", einheit: "stueck", preisCent: 700, materialCent: 0, minutenJe10Einheiten: 50, aktiv: false },
   ],
   zuschlaege: [
     { id: "v1", gruppe: "verschmutzung", name: "Starke Verschmutzung", art: "prozent", wert: 1500 },
@@ -21,8 +21,8 @@ export const fensterRegeln: Regeln = {
 };
 
 export const solarRegeln: Regeln = {
-  leistung: { schluessel: "solar", eingabeEinheit: "modul", grundpreisCent: 500, mindestpreisCent: 0, minutenJe10Einheiten: 20, ruestzeitMinuten: 10 },
-  typen: [],
+  leistung: { schluessel: "solar", startArt: "dach", mindestpreisCent: 0, ruestzeitMinuten: 10 },
+  typen: [{ schluessel: "modul", name: "Solarmodul", einheit: "stueck", preisCent: 500, materialCent: 0, minutenJe10Einheiten: 20, aktiv: true }],
   zuschlaege: [{ id: "s1", gruppe: "erschwernis", name: "Zugang schwierig", art: "cent_fest", wert: 2500 }],
 };
 

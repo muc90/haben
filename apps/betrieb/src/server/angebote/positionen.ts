@@ -46,8 +46,11 @@ async function positionAenderung(db: Db, positionId: string, arbeit: (tx: Tx, p:
   });
 }
 
-async function artPruefen(tx: Tx, leistungId: string, art: string): Promise<void> {
-  if (!artGueltig(await regelnLaden(tx as unknown as Db, leistungId), art)) throw new EingabeFehler(`Die Art „${art}“ gibt es bei dieser Leistung nicht`);
+/** Die Regeln der Leistung, wenn sie die Art (aktiv) hat */
+async function artPruefen(tx: Tx, leistungId: string, art: string): Promise<Regeln> {
+  const regeln = await regelnLaden(tx as unknown as Db, leistungId);
+  if (!artGueltig(regeln, art)) throw new EingabeFehler(`Die Art „${art}“ gibt es bei dieser Leistung nicht`);
+  return regeln;
 }
 
 const amEnde = (bereichId: string) => sql<number>`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_position where bereich_id = ${bereichId})`;
@@ -82,13 +85,10 @@ export async function bausteinEinfuegen(
   const b = pruefe(bausteinEingabe, baustein);
   return imEntwurf(db, angebotId, async (tx) => {
     const bereich = await bereichLesen(tx, bereichId, angebotId);
-    const [l] = await tx
-      .select({ id: leistung.id, aktiv: leistung.aktiv, einheit: leistung.eingabeEinheit })
-      .from(leistung)
-      .where(eq(leistung.schluessel, b.leistung));
+    const [l] = await tx.select({ id: leistung.id, aktiv: leistung.aktiv }).from(leistung).where(eq(leistung.schluessel, b.leistung));
     if (!l?.aktiv) throw new EingabeFehler("Die Leistung gibt es nicht oder sie ist abgeschaltet");
     await bereichDerLeistung(tx, bereich, l.id, "Dieser Baustein");
-    await artPruefen(tx, l.id, b.art);
+    const regeln = await artPruefen(tx, l.id, b.art);
     // Unter der Sperre des Entwurfs: ein zweiter gleichzeitiger Klick sieht die Position des ersten
     const [da] = await tx
       .select()
@@ -98,7 +98,7 @@ export async function bausteinEinfuegen(
       .limit(1);
     if (da) {
       // Eine Pauschale gibt es nur einmal: der Klick lässt (oder setzt) die Menge auf eine Pauschale
-      const menge = l.einheit === "pauschale" ? 10 : da.mengeZehntel + 10;
+      const menge = einheitDerArt(regeln, b.art) === "pauschale" ? 10 : da.mengeZehntel + 10;
       if (menge > MAX_ZEHNTEL) throw new EingabeFehler("Die Menge ist zu groß");
       if (menge !== da.mengeZehntel) await tx.update(angebotPosition).set({ mengeZehntel: menge, mass: null }).where(eq(angebotPosition.id, da.id));
       return { wert: { positionId: da.id }, leistungen: [l.id] };
@@ -112,10 +112,8 @@ export async function bausteinEinfuegen(
   });
 }
 
-/** Einheit, in der die Art gezählt wird (bei Typen die des Typs) */
+/** Einheit, in der die Art gezählt wird */
 function einheitDerArt(regeln: Regeln, art: string): MengeEinheit {
-  const { eingabeEinheit } = regeln.leistung;
-  if (eingabeEinheit !== "typen") return eingabeEinheit;
   return regeln.typen.find((t) => t.schluessel === art)?.einheit ?? "stueck";
 }
 

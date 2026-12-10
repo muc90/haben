@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Regeln } from "../kalkulation";
 import { bereich, fensterRegeln, hoehen, position, solarRegeln } from "./testdaten";
 import type { ZuschlagRef } from "./typen";
 import { hoeheVon, rechnenLeistung } from "./rechnen";
@@ -71,7 +72,7 @@ describe("rechnenLeistung", () => {
 
   it("Zuschlag, den die Leistung nicht kennt: Zelle nicht_moeglich, Betrag unverändert, kein Fehler", () => {
     const b = bereich("b1", "eg", { zuschlaege: [{ gruppe: "verschmutzung", name: "Starke Verschmutzung" }] });
-    const e = rechnenLeistung(solarRegeln, [b], [position("p1", "b1", "menge", 100, { leistung: "solar" })], hoehen);
+    const e = rechnenLeistung(solarRegeln, [b], [position("p1", "b1", "modul", 100, { leistung: "solar" })], hoehen);
     expect(e.fehler).toEqual([]);
     expect(e.positionen[0]?.betragCent).toBe(5000);
     expect(e.positionen[0]?.zellen.verschmutzung).toEqual({ zustand: "nicht_moeglich", betragCent: 0 });
@@ -93,7 +94,7 @@ describe("rechnenLeistung", () => {
       hoehen,
     );
     expect(fenster.positionen[0]?.betragCent).toBe(2400 + 300);
-    const solar = rechnenLeistung(solarRegeln, [b], [position("p1", "b1", "menge", 30, { leistung: "solar" })], hoehen);
+    const solar = rechnenLeistung(solarRegeln, [b], [position("p1", "b1", "modul", 30, { leistung: "solar" })], hoehen);
     expect(solar.positionen[0]?.betragCent).toBe(1500 + 2500);
   });
 
@@ -106,10 +107,25 @@ describe("rechnenLeistung", () => {
     expect(leer).toMatchObject({ summeCent: 0, endpreisCent: 0, mindestGegriffen: false, minuten: 0 });
   });
 
-  it("Pauschale: eine Position art menge, Menge 10", () => {
-    const regeln = { ...solarRegeln, leistung: { ...solarRegeln.leistung, eingabeEinheit: "pauschale" as const, grundpreisCent: 9000 } };
-    const e = rechnenLeistung(regeln, [eg], [position("p1", "b1", "menge", 10, { leistung: "solar" })], hoehen);
+  it("Pauschale: eine Position der Art mit Einheit pauschale, Menge 10", () => {
+    const regeln: Regeln = {
+      ...solarRegeln,
+      typen: [{ schluessel: "pauschale", name: "Pauschale", einheit: "pauschale", preisCent: 9000, materialCent: 0, minutenJe10Einheiten: 0, aktiv: true }],
+    };
+    const e = rechnenLeistung(regeln, [eg], [position("p1", "b1", "pauschale", 10, { leistung: "solar" })], hoehen);
     expect(e.endpreisCent).toBe(9000);
+    expect(e.umfangText).toBe("Pauschale");
+  });
+
+  it("Art in Metern: 32 m × 5 € = 160 €, Umfang „32 m Dachrinne“", () => {
+    const regeln: Regeln = {
+      ...solarRegeln,
+      leistung: { ...solarRegeln.leistung, schluessel: "dachrinne" },
+      typen: [{ schluessel: "rinne", name: "Dachrinne", einheit: "meter", preisCent: 500, materialCent: 0, minutenJe10Einheiten: 0, aktiv: true }],
+    };
+    const e = rechnenLeistung(regeln, [eg], [position("p1", "b1", "rinne", 320, { leistung: "dachrinne" })], hoehen);
+    expect(e.endpreisCent).toBe(16000);
+    expect(e.umfangText).toBe("32 m Dachrinne");
   });
 
   it("Fehler: inaktiver oder unbekannter Typ, krumme Menge, zu hoher Betrag; Position wird nicht gerechnet", () => {
@@ -132,7 +148,7 @@ describe("rechnenLeistung", () => {
   });
 
   it("Positionen anderer Leistungen werden ignoriert", () => {
-    const e = rechnenLeistung(fensterRegeln, [eg], [position("p1", "b1", "menge", 10, { leistung: "solar" })], hoehen);
+    const e = rechnenLeistung(fensterRegeln, [eg], [position("p1", "b1", "modul", 10, { leistung: "solar" })], hoehen);
     expect(e.positionen).toEqual([]);
   });
 

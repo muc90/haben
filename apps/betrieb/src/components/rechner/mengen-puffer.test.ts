@@ -13,7 +13,7 @@ vi.mock("../../server/functions/angebote.ts", () => ({
 }));
 vi.mock("../../server/functions/einstellungen.ts", () => ({}));
 
-const P = { id: "p1", bereichId: "b1", leistung: "stein", art: "menge", mengeZehntel: 300, mass: null } as AngebotStand["positionen"][number];
+const P = { id: "p1", bereichId: "b1", leistung: "stein", art: "flaeche", mengeZehntel: 300, mass: null } as AngebotStand["positionen"][number];
 
 /** Rechnerstand mit echtem Puffer und einer Kette, die jede Arbeit der Reihe nach ausführt (wie `useRechnerStand`) */
 function aufbau() {

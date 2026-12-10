@@ -15,6 +15,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { TypEinheit } from "../../lib/katalog.ts";
+import type { BereichArt } from "../../lib/rechner/typen.ts";
 export * from "./schema-rechner.ts"; // Rechner, freie Zeilen des Angebots und Plantafel (schema.ts ist voll)
 export * from "./schema-plan.ts";
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
@@ -204,8 +206,9 @@ export const leistung = innen.table(
     name: text("name").notNull(),
     /** Artikel in Haben (nur Bezeichnung, Steuersatz, § 35a; nie der Preis); null, solange keiner gewählt ist */
     habenArtikelId: uuid("haben_artikel_id"),
-    eingabeEinheit: text("eingabe_einheit").notNull(),
-    /** Brutto-Grundpreis je Eingabeeinheit in Cent; bei Leistungen mit Typen immer 0 (die Preise stehen in den Typen) */
+    /** Seit 0024 immer „typen“: jede Leistung rechnet über ihre Arten (`leistung_typ`); die Spalte bleibt nur, um nichts Weiteres umzubauen */
+    eingabeEinheit: text("eingabe_einheit").notNull().default("typen"),
+    /** Seit 0024 immer 0 (die Preise stehen in den Arten); nicht mehr gerechnet */
     grundpreisCent: integer("grundpreis_cent").notNull().default(0),
     mindestpreisCent: integer("mindestpreis_cent").notNull().default(0),
     minutenJe10Einheiten: integer("minuten_je_10_einheiten").notNull().default(0),
@@ -214,8 +217,15 @@ export const leistung = innen.table(
     erinnerungMonate: integer("erinnerung_monate"),
     aktiv: boolean("aktiv").notNull().default(true),
     reihenfolge: integer("reihenfolge").notNull().default(0),
+    /** Unterleistung (etwa „Fugen füllen“) steht im Angebot unter ihrer Hauptleistung; null = eigenständige Leistung */
+    hauptLeistungId: uuid("haupt_leistung_id").references((): AnyPgColumn => leistung.id),
+    /** Art des ersten Bereichs, wenn die Leistung ins Angebot kommt */
+    startArt: text("start_art").$type<BereichArt>().notNull().default("geschoss"),
+    /** Name der Hauptleistung als erste Unterposition ihrer Gruppe in Haben */
+    gruppenName: text("gruppen_name").notNull().default("Reinigung"),
   },
   (t) => [
+    check("leistung_start_art", sql`${t.startArt} in ('geschoss', 'dach', 'aussen', 'wintergarten')`),
     check("leistung_einheit", sql`${t.eingabeEinheit} in ('m2', 'modul', 'meter', 'pauschale', 'typen')`),
     check(
       "leistung_nicht_negativ",
@@ -225,7 +235,7 @@ export const leistung = innen.table(
   ],
 );
 
-/** Typen einer Leistung mit eigenem Preis je Stück oder m² (bisher nur die Fensterreinigung); die Liste ist fest, siehe lib/katalog.ts */
+/** Arten einer Leistung mit eigenem Preis je Stück, m², Meter oder pauschal; jede Leistung hat mindestens eine (Tabellenname aus der Zeit der Fenstertypen) */
 export const leistungTyp = innen.table(
   "leistung_typ",
   {
@@ -235,16 +245,20 @@ export const leistungTyp = innen.table(
       .references(() => leistung.id, { onDelete: "cascade" }),
     schluessel: text("schluessel").notNull(),
     name: text("name").notNull(),
-    einheit: text("einheit").notNull(),
+    einheit: text("einheit").$type<TypEinheit>().notNull(),
+    /** Brutto je Einheit, Material eingeschlossen */
     preisCent: integer("preis_cent").notNull().default(0),
+    /** Brutto-Materialanteil je Einheit (ohne § 35a) */
+    materialCent: integer("material_cent").notNull().default(0),
     minutenJe10Einheiten: integer("minuten_je_10_einheiten").notNull().default(0),
     aktiv: boolean("aktiv").notNull().default(true),
     reihenfolge: integer("reihenfolge").notNull().default(0),
   },
   (t) => [
     unique("leistung_typ_schluessel").on(t.leistungId, t.schluessel),
-    check("leistung_typ_einheit", sql`${t.einheit} in ('stueck', 'm2')`),
+    check("leistung_typ_einheit", sql`${t.einheit} in ('stueck', 'm2', 'meter', 'pauschale')`),
     check("leistung_typ_nicht_negativ", sql`${t.preisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0`),
+    check("leistung_typ_material", sql`${t.materialCent} >= 0`),
   ],
 );
 

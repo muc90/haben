@@ -41,7 +41,7 @@ describe("zuschlagSpalten", () => {
 
   it("je Leistung: Bereiche und Positionen anderer Leistungen zählen nicht", () => {
     const stein = bereich("hof", null, { art: "aussen", name: "Hof", leistung: "stein", zuschlaege: [{ gruppe: "erschwernis", name: "Hang" }] });
-    const p = position("s", "hof", "menge", 500, { leistung: "stein", zuschlaege: [{ gruppe: "erstreinigung", name: "Erst" }] });
+    const p = position("s", "hof", "flaeche", 500, { leistung: "stein", zuschlaege: [{ gruppe: "erstreinigung", name: "Erst" }] });
     expect(zuschlagSpalten([eg, og, stein], [p], hoehen, "fenster")).toEqual(["hoehe"]);
     expect(zuschlagSpalten([eg, og, stein], [p], hoehen, "stein")).toEqual(["erschwernis", "erstreinigung"]);
   });

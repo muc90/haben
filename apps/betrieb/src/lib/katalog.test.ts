@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FENSTERTYPEN, LEISTUNGEN } from "./katalog.ts";
+import { FENSTERTYPEN, KUNDEN_LEISTUNGEN } from "./katalog.ts";
 
 describe("Katalog", () => {
   it("hat neun Fenstertypen mit eindeutigen Schlüsseln, drei davon je m²", () => {
@@ -9,7 +9,7 @@ describe("Katalog", () => {
   });
 
   it("hat die fünf Leistungen", () => {
-    expect(LEISTUNGEN.map((l) => l.schluessel)).toEqual(["fenster", "wintergarten", "solar", "stein", "dachrinne"]);
+    expect(KUNDEN_LEISTUNGEN.map((l) => l.schluessel)).toEqual(["fenster", "wintergarten", "solar", "stein", "dachrinne"]);
   });
 });
 

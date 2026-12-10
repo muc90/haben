@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TypEinheit } from "../katalog";
 import type { RechnerLeistung } from "../vorbelegung";
 import { type BausteinGruppe, type Kachel, bausteine, bausteineFiltern, passtSuche } from "./bausteine";
 import { fensterRegeln, solarRegeln } from "./testdaten";
@@ -10,7 +11,21 @@ const leistung = (schluessel: string, regeln: RechnerLeistung["regeln"], aktiv =
   aktiv,
   regeln,
 });
-const stein = leistung("stein", { ...solarRegeln, leistung: { ...solarRegeln.leistung, schluessel: "stein", eingabeEinheit: "m2" } }, true, "Steinreinigung");
+const art = (schluessel: string, name: string, einheit: TypEinheit, preisCent: number) => ({
+  schluessel,
+  name,
+  einheit,
+  preisCent,
+  materialCent: 0,
+  minutenJe10Einheiten: 0,
+  aktiv: true,
+});
+const stein = leistung(
+  "stein",
+  { ...solarRegeln, leistung: { ...solarRegeln.leistung, schluessel: "stein" }, typen: [art("flaeche", "Fläche", "m2", 700)] },
+  true,
+  "Steinreinigung",
+);
 
 describe("bausteine", () => {
   it("je aktive Leistung eine Gruppe mit ihrem Namen und ihrer ID, inaktive Typen fehlen", () => {
@@ -30,11 +45,15 @@ describe("bausteine", () => {
       einheit: "stueck",
       favorit: false,
     });
-    expect(g[1]?.kacheln[0]).toMatchObject({ schluessel: "solar:menge", art: "menge", name: "Solarmodule", einheit: "modul", preisCent: 500 });
-    expect(g[2]?.kacheln[0]).toMatchObject({ leistung: "stein", name: "Stein" });
+    expect(g[1]?.kacheln[0]).toMatchObject({ schluessel: "solar:modul", art: "modul", name: "Solarmodul", einheit: "stueck", preisCent: 500 });
+    expect(g[2]?.kacheln[0]).toMatchObject({ leistung: "stein", name: "Fläche", einheit: "m2", preisCent: 700 });
   });
   it("Favoriten zuerst; sie bleiben auch in ihrer Leistung (dort mit Stern); inaktive Leistung fehlt; Pauschale", () => {
-    const pausch = leistung("dachrinne", { ...solarRegeln, leistung: { ...solarRegeln.leistung, schluessel: "dachrinne", eingabeEinheit: "pauschale" } });
+    const pausch = leistung("dachrinne", {
+      ...solarRegeln,
+      leistung: { ...solarRegeln.leistung, schluessel: "dachrinne" },
+      typen: [art("pauschale", "Pauschale", "pauschale", 9000)],
+    });
     const aus = leistung("solar", solarRegeln, false);
     const g = bausteine([leistung("fenster", fensterRegeln), aus, pausch], ["fenster:tuer"]);
     expect(g.map((x) => x.gruppe)).toEqual(["Favoriten", "fenster", "dachrinne"]);
@@ -77,7 +96,7 @@ const GRUPPEN: BausteinGruppe[] = [
     leistungId: "l2",
     kacheln: [kachel("stein", "harz", "Harz entfernen"), kachel("stein", "fugen", "Fugen auskratzen")],
   },
-  { gruppe: "Außenflächen", leistung: "solar", leistungId: "l3", kacheln: [kachel("solar", "menge", "Solarmodule")] },
+  { gruppe: "Außenflächen", leistung: "solar", leistungId: "l3", kacheln: [kachel("solar", "modul", "Solarmodul")] },
 ];
 
 describe("bausteineFiltern", () => {

@@ -1,6 +1,6 @@
 import { pgSchema, text as textSpalte, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { LEISTUNGEN, type LeistungSchluessel } from "../../lib/katalog.ts";
+import { KUNDEN_LEISTUNGEN, type KundenLeistung } from "../../lib/katalog.ts";
 import { begrenzer as neuerBegrenzer } from "../begrenzung.ts";
 import { readBodyLimited } from "../body-limit.ts";
 import type { Db } from "../db/index.ts";
@@ -38,7 +38,7 @@ const standardBegrenzer = neuerBegrenzer({ fenster: STUNDE, max: MAX_JE_STUNDE }
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((wert) => (typeof wert === "string" && wert.trim() === "" ? undefined : wert), schema.optional());
 const text = (max: number) => z.string().trim().max(max);
-const schluessel = LEISTUNGEN.map((l) => l.schluessel) as [LeistungSchluessel, ...LeistungSchluessel[]];
+const schluessel = KUNDEN_LEISTUNGEN.map((l) => l.schluessel) as [KundenLeistung, ...KundenLeistung[]];
 
 export const formularEingabe = z.object({
   name: text(100).min(1),

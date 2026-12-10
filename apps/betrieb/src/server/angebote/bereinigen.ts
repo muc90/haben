@@ -22,10 +22,9 @@ export type Bereinigung = {
 
 export const zuschlagBekannt = (regeln: Regeln, ref: ZuschlagRef) => regeln.zuschlaege.some((z) => z.gruppe === ref.gruppe && z.name === ref.name);
 
-/** Gibt es die Art bei der Leistung (aktiver Typ bzw. „menge“ bei Leistungen ohne Typen)? */
+/** Gibt es die Art bei der Leistung, und ist sie aktiv? */
 export function artGueltig(regeln: Regeln, art: string): boolean {
-  if (regeln.leistung.eingabeEinheit === "typen") return regeln.typen.some((t) => t.schluessel === art && t.aktiv);
-  return art === "menge";
+  return regeln.typen.some((t) => t.schluessel === art && t.aktiv);
 }
 
 /** Wie Phase 4 (`zuschlaegeBereinigen`), jetzt je Position: die Hinweise zeigt der Stand, die nächste Speicherung entfernt */

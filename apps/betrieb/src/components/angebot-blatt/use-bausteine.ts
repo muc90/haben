@@ -48,7 +48,8 @@ export function bausteinEinsetzen(r: RechnerStand, a: RechnerAktionen, h: Bauste
     };
     if (kalk) {
       // Im Angebot, aber ohne Bereich: Startbereich anlegen
-      const name = startBereich(k.leistung).name;
+      // Die Startart steht im Schnappschuss der Regeln (beim letzten Rechnen gespeichert)
+      const name = startBereich(kalk.regeln.leistung.startArt).name;
       void r.ausfuehren(
         async () => {
           const { id } = await bereichAnlegenFn({ data: { angebotId, bereich: { leistungId, name } } });

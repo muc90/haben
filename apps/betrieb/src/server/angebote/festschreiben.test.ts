@@ -161,7 +161,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
   /** Wintergarten mit dieser Menge (Zehntel) im ersten Bereich */
   async function wintergartenSetzen(mengeZehntel: number): Promise<void> {
     const [b] = await eigentuemer`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
-    const { positionId } = await pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "menge" });
+    const { positionId } = await pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "glas" });
     await pos.positionAendern(db, positionId, { mengeZehntel });
   }
 
@@ -169,7 +169,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     await eigentuemer`delete from kunde.anfrage`;
     await eigentuemer`delete from innen.objekt`;
     await eigentuemer`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ANFRAGE}, 'website', 'Maria Huber', 'Hausham', ${["wintergarten"]})`;
-    await eigentuemer`update innen.leistung set grundpreis_cent = 1000, mindestpreis_cent = 0, haben_artikel_id = ${ART} where schluessel = 'wintergarten'`;
+    await eigentuemer`update innen.leistung set mindestpreis_cent = 0, haben_artikel_id = ${ART} where schluessel = 'wintergarten'`;
+    await eigentuemer`update innen.leistung_typ set preis_cent = 1000 where schluessel = 'glas'`;
     angebotId = (await kalk.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
     await wintergartenSetzen(100);
     await kalk.zeileSpeichern(db, angebotId, {
@@ -329,7 +330,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
   it("Review Focus 5: danach lehnen Rechner-Funktionen Änderungen ab", async () => {
     await f.festschreiben(db, angebotId);
     const [b] = await eigentuemer`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
-    await expect(pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "menge" })).rejects.toThrow("festgeschrieben");
+    await expect(pos.bausteinEinfuegen(db, angebotId, b?.id, { leistung: "wintergarten", art: "glas" })).rejects.toThrow("festgeschrieben");
     await expect(kalk.angebotKmSetzen(db, angebotId, 3)).rejects.toThrow("festgeschrieben");
   });
 
@@ -384,7 +385,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Festschreiben, PDF und Neues An
     await pos.positionAendern(db, kopie.id, { mengeZehntel: 30 });
     await f.festschreiben(db, angebotId);
     // Preis nach dem Festschreiben ändern: die Kopie behält den Schnappschuss
-    await eigentuemer`update innen.leistung set grundpreis_cent = 9999 where schluessel = 'wintergarten'`;
+    await eigentuemer`update innen.leistung_typ set preis_cent = 9999 where schluessel = 'glas'`;
     const neu = await f.neuesAngebotDaraus(db, angebotId);
     type Erg = { positionen: { positionId: string; betragCent: number }[] };
     const lesen = async (id: string) => {

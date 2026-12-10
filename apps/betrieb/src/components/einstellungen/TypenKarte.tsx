@@ -6,7 +6,7 @@ import type { LeistungTyp } from "../../server/einstellungen/leistungen.ts";
 import { typSpeichernFn } from "../../server/functions/einstellungen.ts";
 import { Meldung, MitEinheit } from "./felder.tsx";
 
-export const EINHEIT_TEXT = { stueck: "Stück", m2: "m²" } as const;
+export const EINHEIT_TEXT = { stueck: "Stück", m2: "m²", meter: "m", pauschale: "pauschal" } as const;
 
 /** Hinweis zum Typ aus dem Katalog („z. B. Bad oder Keller“), falls es einen gibt */
 const hinweisZu = (schluessel: string) => FENSTERTYPEN.find((t) => t.schluessel === schluessel)?.hinweis;

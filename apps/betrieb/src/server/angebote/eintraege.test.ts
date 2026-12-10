@@ -55,7 +55,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     const dach = (await u.sql`select id from innen.angebot_bereich where angebot_id = ${u.angebotId} and leistung_id = ${u.solar}`)[0]?.id as string;
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
-    for (let i = 0; i < 3; i++) await bausteinEinfuegen(u.db, u.angebotId, dach, { leistung: "solar", art: "menge" });
+    for (let i = 0; i < 3; i++) await bausteinEinfuegen(u.db, u.angebotId, dach, { leistung: "solar", art: "modul" });
     const zusatz = (await zeileSpeichern(u.db, u.angebotId, ZUSATZ)).id;
     return { dach, zusatz, fenster: await kalkVon(u.fenster), solar: await kalkVon(u.solar) };
   }
@@ -134,7 +134,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     await expect(leistungHinzufuegen(u.db, u.angebotId, u.stein)).rejects.toThrow("ist schon im Angebot");
     // Die erste Kachel landet im neuen Bereich und rechnet; die Stelle bleibt
     const { bausteinEinfuegen } = await import("./positionen.ts");
-    await bausteinEinfuegen(u.db, u.angebotId, bereichId, { leistung: "stein", art: "menge" });
+    await bausteinEinfuegen(u.db, u.angebotId, bereichId, { leistung: "stein", art: "flaeche" });
     expect((await stand()).eintraege.at(-1)).toEqual({ art: "leistung", kalkulationId });
   });
 
