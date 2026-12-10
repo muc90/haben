@@ -21,30 +21,69 @@ const artikel = (extra: Partial<HabenArtikel> = {}): HabenArtikel => ({
   ...extra,
 });
 
-/** Fenster mit Festpreis von Hand, Solar zu 7 %, eine leere Dachrinne, Zusatz, Anfahrt und optionale Position */
+const K = (n: number) => `00000000-0000-4000-8000-0000000000e${n}`;
+const Z_RAHMEN = "00000000-0000-4000-8000-0000000000d1";
+const Z_MATERIAL = "00000000-0000-4000-8000-0000000000d2";
+
+/** Fenster mit Festpreis von Hand und eigenem Text, optionale Position, Solar zu 7 %, eine leere Dachrinne, Zusatz und Anfahrt */
 const stand = (): ZeilenStand => ({
+  eintraege: [
+    { art: "leistung", kalkulationId: K(1) },
+    { art: "zeile", zeileId: Z_RAHMEN },
+    { art: "leistung", kalkulationId: K(2) },
+    { art: "leistung", kalkulationId: K(3) },
+    { art: "zeile", zeileId: Z_MATERIAL },
+  ],
   kalkulationen: [
-    { leistungId: FENSTER, leistungName: "Fensterreinigung", wirksamCent: 12_345, leer: false, ergebnis: { umfangText: "EG: 4 × Fenster normal" } },
-    { leistungId: SOLAR, leistungName: "Solarreinigung", wirksamCent: 25_001, leer: false, ergebnis: { umfangText: "Dach: 20 Module" } },
-    { leistungId: RINNE, leistungName: "Dachrinnenreinigung", wirksamCent: 9900, leer: true, ergebnis: { umfangText: "" } },
+    {
+      id: K(1),
+      leistungId: FENSTER,
+      leistungName: "Fensterreinigung",
+      titel: "Fensterreinigung, 4 Stück",
+      text: "Innen und außen",
+      wirksamCent: 12_345,
+      leer: false,
+    },
+    { id: K(2), leistungId: SOLAR, leistungName: "Solarreinigung", titel: "Solarreinigung, 20 Stück", text: null, wirksamCent: 25_001, leer: false },
+    { id: K(3), leistungId: RINNE, leistungName: "Dachrinnenreinigung", titel: "Dachrinnenreinigung", text: null, wirksamCent: 9900, leer: true },
   ],
   anfahrt: { km: 27, betragCent: 1799 },
   zeilen: [
-    { art: "optional", bezeichnung: "Rahmen", detail: null, mengeZehntel: 10, einheit: "Psch.", preisCent: 3500, steuersatz: 1900, arbeitskosten: true },
-    { art: "zusatz", bezeichnung: "Material", detail: null, mengeZehntel: 25, einheit: "Stk.", preisCent: 333, steuersatz: 700, arbeitskosten: false },
+    {
+      id: Z_RAHMEN,
+      art: "optional",
+      bezeichnung: "Rahmen",
+      detail: null,
+      mengeZehntel: 10,
+      einheit: "Psch.",
+      preisCent: 3500,
+      steuersatz: 1900,
+      arbeitskosten: true,
+    },
+    {
+      id: Z_MATERIAL,
+      art: "zusatz",
+      bezeichnung: "Material",
+      detail: null,
+      mengeZehntel: 25,
+      einheit: "Stk.",
+      preisCent: 333,
+      steuersatz: 700,
+      arbeitskosten: false,
+    },
   ],
 });
 
 const ARTIKEL = { [FENSTER]: artikel(), [SOLAR]: artikel({ description: "Solarreinigung", detail: "", taxRate: 700 }), [RINNE]: artikel() };
 
 describe("vorschau", () => {
-  it("dieselben Zeilen wie angebotZeilen, in derselben Reihenfolge: Leistungen, Zusatz, Anfahrt, optional (Review Focus 5)", () => {
+  it("dieselben Zeilen wie angebotZeilen, in derselben Reihenfolge: wie die Einträge, die Anfahrt zuletzt (Review Focus 5)", () => {
     const v = vorschau(stand(), ARTIKEL);
     const { quelle: _q, leistungId: _l, betragCent: _b, hinweis: _h, ...ohne } = v.zeilen[0] ?? ({} as never);
     expect(ohne).toEqual(angebotZeilen(stand(), ARTIKEL)[0]);
     expect(v.zeilen.map(({ quelle, leistungId, betragCent, hinweis, ...z }) => z)).toEqual(angebotZeilen(stand(), ARTIKEL));
-    expect(v.zeilen.map((z) => z.quelle)).toEqual(["leistung", "leistung", "zusatz", "anfahrt", "optional"]);
-    expect(v.zeilen.map((z) => z.leistungId ?? null)).toEqual([FENSTER, SOLAR, null, null, null]);
+    expect(v.zeilen.map((z) => z.quelle)).toEqual(["leistung", "optional", "leistung", "zusatz", "anfahrt"]);
+    expect(v.zeilen.map((z) => z.leistungId ?? null)).toEqual([FENSTER, null, SOLAR, null, null]);
   });
 
   it("Gesamt = Summe in Betrieb = Summe der Haben-Zeilen auf den Cent; USt je Satz aus dem Artikel; optional getrennt", () => {
@@ -75,28 +114,32 @@ describe("vorschau", () => {
         ],
       }).ust,
     );
-    expect(v.zeilen.map((z) => z.betragCent)).toEqual([12_345, 25_001, 833, 1799, 3500]);
+    expect(v.zeilen.map((z) => z.betragCent)).toEqual([12_345, 3500, 25_001, 833, 1799]);
   });
 
   it("Haben gerade nicht erreichbar: Name der Leistung, Hinweis, Summe bleibt gleich", () => {
     const v = vorschau(stand(), {}, false);
-    expect(v.zeilen[0]).toMatchObject({ description: "Fensterreinigung", detail: "EG: 4 × Fenster normal", hinweis: "Text aus Haben gerade nicht verfügbar" });
-    expect(v.zeilen[1]).toMatchObject({ description: "Solarreinigung", hinweis: "Text aus Haben gerade nicht verfügbar" });
+    expect(v.zeilen[0]).toMatchObject({
+      description: "Fensterreinigung, 4 Stück",
+      detail: "Innen und außen",
+      hinweis: "Text aus Haben gerade nicht verfügbar",
+    });
+    expect(v.zeilen[2]).toMatchObject({ description: "Solarreinigung, 20 Stück", detail: "", hinweis: "Text aus Haben gerade nicht verfügbar" });
     expect(v.gesamtCent).toBe(12_345 + 25_001 + 833 + 1799);
   });
 
   it("kein Artikel verknüpft oder ein Satz, den Haben nicht kennt: der Hinweis aus angebotZeilen, die Zeile steht trotzdem da", () => {
     const v = vorschau(stand(), { [FENSTER]: null, [SOLAR]: artikel({ taxRate: 1600 }) });
     expect(v.zeilen[0]?.hinweis).toBe("Für Fensterreinigung ist kein Haben-Artikel gewählt. Bitte in den Einstellungen verknüpfen.");
-    expect(v.zeilen[1]?.hinweis).toContain("hat einen Steuersatz von 16 %");
-    expect(v.zeilen[0]?.description).toBe("Fensterreinigung");
+    expect(v.zeilen[2]?.hinweis).toContain("hat einen Steuersatz von 16 %");
+    expect(v.zeilen[0]?.description).toBe("Fensterreinigung, 4 Stück");
     expect(v.zeilen).toHaveLength(5);
   });
 
   it("Artikel noch nicht geladen: Name der Leistung ohne Hinweis", () => {
     const v = vorschau(stand(), {});
     expect(v.zeilen[0]?.hinweis).toBeUndefined();
-    expect(v.zeilen[0]?.description).toBe("Fensterreinigung");
+    expect(v.zeilen[0]?.description).toBe("Fensterreinigung, 4 Stück");
   });
 
   it("ohne Anfahrt und ohne Zeilen nur die Leistungen; alle leer: keine Zeile, Summe 0", () => {

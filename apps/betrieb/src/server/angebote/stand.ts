@@ -1,7 +1,10 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { STEUERSATZ_KALKULATION, summeRechnen } from "../../lib/angebot-summe.ts";
+import { angebotTexte } from "../../lib/angebot-texte.ts";
+import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
 import { type Eingabe, type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
 import { bausteine } from "../../lib/rechner/bausteine.ts";
+import { titelText } from "../../lib/rechner/umfang.ts";
 import type { Hoehen, LeistungErgebnis } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, angebotZeile, kalkulation, leistung, objekt } from "../db/schema.ts";
@@ -51,6 +54,24 @@ function alsErgebnis(e: Ergebnis | LeistungErgebnis): Ergebnis {
   };
 }
 
+/**
+ * Eine Zählung für Leistungen und freie Zeilen: nach `reihenfolge` (ohne Wert ans Ende), bei Gleichstand die Leistung vor der Zeile,
+ * dann nach ID
+ */
+function eintraege(kalks: { id: string; reihenfolge: number }[], zeilen: { id: string; reihenfolge: number | null }[]): AngebotEintrag[] {
+  const alle = [
+    ...kalks.map((k) => ({ stelle: k.reihenfolge, rang: 0, id: k.id, eintrag: { art: "leistung", kalkulationId: k.id } as AngebotEintrag })),
+    ...zeilen.map((z) => ({
+      stelle: z.reihenfolge ?? Number.POSITIVE_INFINITY,
+      rang: 1,
+      id: z.id,
+      eintrag: { art: "zeile", zeileId: z.id } as AngebotEintrag,
+    })),
+  ];
+  alle.sort((a, b) => a.stelle - b.stelle || a.rang - b.rang || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return alle.map((x) => x.eintrag);
+}
+
 async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   const [[kunde], [obj], kalks, zeilen, daten, leistungen, hoehen, favoriten] = await Promise.all([
     db.select().from(anfrage).where(eq(anfrage.id, kopf.anfrageId)),
@@ -72,6 +93,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     const neu = k.eingabe === null;
     const gespeichert = k.ergebnis as Ergebnis | LeistungErgebnis;
     const aktuell = leistungen.find((l) => l.id === k.leistungId)?.regeln;
+    const regeln = k.regeln as Regeln & { hoehen?: Hoehen };
     return {
       id: k.id,
       leistungId: k.leistungId,
@@ -79,6 +101,12 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       leistungName: name,
       /** Stelle im Angebot, eine Zählung mit den freien Zeilen (die Anfahrt steht immer zuletzt) */
       reihenfolge: k.reihenfolge,
+      /** „<Name>, <Menge> <Einheit>“ (Gesamtmenge aus den Positionen); an Haben mit der Bezeichnung des Artikels statt des Namens */
+      titel: titelText(
+        name,
+        regeln,
+        daten.positionen.filter((p) => p.leistungId === k.leistungId),
+      ),
       /** Text unter der Position; null = Detail des Haben-Artikels */
       text: k.text,
       /** Nur Kalkulationen im alten Format (Phase 4); neue rechnen aus Bereichen und Positionen */
@@ -88,7 +116,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       positionen: "positionen" in gespeichert ? gespeichert.positionen : [],
       umfangText: gespeichert.umfangText,
       /** Schnappschuss der Regeln (neu mit `hoehen`) beim letzten Rechnen */
-      regeln: k.regeln as Regeln & { hoehen?: Hoehen },
+      regeln,
       endpreisCent: k.endpreisCent,
       ueberschriebenCent: k.ueberschriebenCent,
       ueberschriebenAm: k.ueberschriebenAm,
@@ -113,8 +141,17 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     anfahrtCent: anf?.betragCent ?? 0,
     zeilen,
   });
+  const texte = angebotTexte(kopf);
   return {
     angebot: { ...kopf, anfahrtRegel: gespeichert },
+    /** Leistungen und freie Zeilen in Angebotsreihenfolge (die Anfahrt steht nie darin, sie kommt zuletzt) */
+    eintraege: eintraege(kalkulationen, zeilen),
+    /** Einleitung und Schluss, wie sie an Haben gehen (ohne eigenen Text die Vorgabe) */
+    einleitung: texte.einleitung,
+    schluss: texte.schluss,
+    /** Gespeicherte Texte für den Editor; null = Vorgabe */
+    einleitungGespeichert: kopf.einleitung,
+    schlussGespeichert: kopf.schluss,
     kunde: kunde ?? null,
     objekt: obj ?? null,
     kalkulationen,

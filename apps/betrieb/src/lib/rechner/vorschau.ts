@@ -5,7 +5,7 @@
  */
 import type { HabenArtikel, HabenZeile } from "../../server/haben/client.ts";
 import { type SummenZeile, type UstZeile, summeRechnen } from "../angebot-summe.ts";
-import { type ArtikelJeLeistung, type ZeilenStand, angebotZeilen } from "../angebot-zeilen.ts";
+import { type ArtikelJeLeistung, type ZeilenStand, angebotZeilen, geordnet } from "../angebot-zeilen.ts";
 import { EingabeFehler } from "../eingabe-fehler.ts";
 import { malZehntel } from "../kalkulation.ts";
 
@@ -51,7 +51,7 @@ function artikelFuer(kalks: Kalk[], artikel: ArtikelJeLeistung, verfuegbar: bool
     }
     try {
       // Dieselbe Prüfung wie beim Anlegen in Haben (fehlender Artikel, Steuersatz), mit ihrer Meldung
-      angebotZeilen({ kalkulationen: [k], anfahrt: null, zeilen: [] }, { [k.leistungId]: a });
+      angebotZeilen({ eintraege: [{ art: "leistung", kalkulationId: k.id }], kalkulationen: [k], anfahrt: null, zeilen: [] }, { [k.leistungId]: a });
       nutzbar[k.leistungId] = a as HabenArtikel;
     } catch (error) {
       if (!(error instanceof EingabeFehler)) throw error;
@@ -62,14 +62,16 @@ function artikelFuer(kalks: Kalk[], artikel: ArtikelJeLeistung, verfuegbar: bool
   return { nutzbar, hinweise };
 }
 
-/** Herkunft jeder Zeile: `angebotZeilen` liefert Leistungen (ohne leere), Zusatz, Anfahrt, optional – in dieser Reihenfolge */
-function quellen(stand: ZeilenStand, kalks: Kalk[]): Pick<VorschauZeile, "quelle" | "leistungId">[] {
+/** Herkunft jeder Zeile in der Reihenfolge von `angebotZeilen`: die Einträge (ohne leere Leistungen), dann die Anfahrt */
+function quellen(stand: ZeilenStand): Pick<VorschauZeile, "quelle" | "leistungId">[] {
   const anfahrt = stand.anfahrt && stand.anfahrt.betragCent > 0 ? 1 : 0;
   return [
-    ...kalks.map((k) => ({ quelle: "leistung" as const, leistungId: k.leistungId })),
-    ...stand.zeilen.filter((z) => z.art === "zusatz").map(() => ({ quelle: "zusatz" as const })),
+    ...geordnet(stand).map((e) =>
+      e.art === "leistung"
+        ? { quelle: "leistung" as const, leistungId: e.k.leistungId }
+        : { quelle: e.z.art === "optional" ? ("optional" as const) : ("zusatz" as const) },
+    ),
     ...Array.from({ length: anfahrt }, () => ({ quelle: "anfahrt" as const })),
-    ...stand.zeilen.filter((z) => z.art === "optional").map(() => ({ quelle: "optional" as const })),
   ];
 }
 
@@ -77,7 +79,7 @@ function quellen(stand: ZeilenStand, kalks: Kalk[]): Pick<VorschauZeile, "quelle
 export function vorschau(stand: ZeilenStand, artikel: ArtikelJeLeistung, verfuegbar = true): Vorschau {
   const kalks = stand.kalkulationen.filter((k) => !k.leer);
   const { nutzbar, hinweise } = artikelFuer(kalks, artikel, verfuegbar);
-  const herkunft = quellen(stand, kalks);
+  const herkunft = quellen(stand);
   const zeilen = angebotZeilen(stand, nutzbar).map((z, i): VorschauZeile => {
     const q = herkunft[i] ?? { quelle: "zusatz" as const };
     const hinweis = q.leistungId ? hinweise.get(q.leistungId) : undefined;
