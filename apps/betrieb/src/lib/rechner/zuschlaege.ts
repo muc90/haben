@@ -63,6 +63,26 @@ export function zuschlagMarken(leistungen: readonly { aktiv: boolean; regeln: Re
   return ohneHoehe ? [hand, ...marken] : marken;
 }
 
+/**
+ * Marken für den Streifen „Zuschläge“: nur die Zuschläge der Leistung `leistung` (Schlüssel; die des Ziel-Bereichs, sonst die der offenen
+ * Position), jeder Name einmal, dazu „Höhe von Hand“ wie in `zuschlagMarken`. Ohne Leistung keine Marke.
+ */
+export function streifenMarken(
+  leistungen: readonly { schluessel: string; aktiv: boolean; regeln: Regeln }[],
+  leistung: string | null,
+  bereiche: readonly Bereich[],
+  hoehen: Hoehen,
+): Marke[] {
+  if (leistung === null) return [];
+  const marken = zuschlagMarken(
+    leistungen.filter((l) => l.schluessel === leistung),
+    bereiche,
+    hoehen,
+  );
+  // Derselbe Name in zwei Gruppen: nur die erste Marke
+  return marken.filter((m, i) => marken.findIndex((x) => x.name === m.name) === i);
+}
+
 export type ZellenAnsicht = { art: "bereich" | "aus" | "eigen" | "strich" | "nichts"; text: string };
 
 /** Text einer Zelle: Prozent, sonst Betrag */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Regeln } from "../kalkulation.ts";
 import type { Bereich, Hoehen, Position, Zelle } from "./typen.ts";
-import { anBereich, anPosition, zelleAnsicht, zelleKlick, zuschlagMarken } from "./zuschlaege.ts";
+import { anBereich, anPosition, streifenMarken, zelleAnsicht, zelleKlick, zuschlagMarken } from "./zuschlaege.ts";
 
 const HOEHEN: Hoehen = { ug: 0, eg: 0, og1: 2000, og2: 2500, og3: 3000, dg: 2500, dach: 3000, hand: 2000 };
 
@@ -68,6 +68,33 @@ describe("zuschlagMarken", () => {
 
   it("gleicher Wert bei allen Leistungen: der Wert steht auf der Marke", () => {
     expect(zuschlagMarken([{ aktiv: true, regeln: FENSTER }], [], HOEHEN)[0]).toMatchObject({ name: "Starke Verschmutzung", wert: "+15 %" });
+  });
+});
+
+describe("streifenMarken", () => {
+  const leistungen = [
+    { schluessel: "fenster", aktiv: true, regeln: FENSTER },
+    { schluessel: "solar", aktiv: true, regeln: SOLAR },
+    { schluessel: "stein", aktiv: true, regeln: STEIN },
+  ];
+  it("nur die Zuschläge der Leistung des Ziels, mit ihrem Wert; Höhe von Hand wie bisher", () => {
+    expect(streifenMarken(leistungen, "fenster", [bereich()], HOEHEN).map((m) => [m.name, m.wert])).toEqual([
+      ["Höhe von Hand", "+20 %"],
+      ["Starke Verschmutzung", "+15 %"],
+      ["Erschwernis", "+2 € je Einheit"],
+    ]);
+    // Solar: dieselbe „Starke Verschmutzung“ mit eigenem Wert, kein „je Leistung“, keine Fenster-Zuschläge
+    expect(streifenMarken(leistungen, "solar", [bereich({ ebene: "og1" })], HOEHEN).map((m) => [m.name, m.wert])).toEqual([["Starke Verschmutzung", "+20 %"]]);
+    expect(streifenMarken(leistungen, "stein", [], HOEHEN).map((m) => m.name)).toEqual(["Erstreinigung"]);
+  });
+  it("ohne Leistung keine Marke; jeder Name nur einmal, auch in zwei Gruppen", () => {
+    expect(streifenMarken(leistungen, null, [bereich()], HOEHEN)).toEqual([]);
+    const doppelt = regeln([
+      { id: "a", gruppe: "verschmutzung", name: "Moos", art: "prozent", wert: 1000 },
+      { id: "b", gruppe: "erschwernis", name: "Moos", art: "prozent", wert: 500 },
+    ]);
+    const marken = streifenMarken([{ schluessel: "stein", aktiv: true, regeln: doppelt }], "stein", [], HOEHEN);
+    expect(marken.map((m) => [m.gruppe, m.name])).toEqual([["verschmutzung", "Moos"]]);
   });
 });
 

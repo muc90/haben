@@ -1,6 +1,6 @@
 /** Zuschläge der Rechner-Seite: Marken der Leiste und die Hilfen für Zellen und Ziehen. */
 import type { DragEvent } from "react";
-import { type Marke, anBereich, anPosition, zelleKlick, zuschlagMarken } from "../../lib/rechner/zuschlaege.ts";
+import { type Marke, anBereich, anPosition, streifenMarken, zelleKlick, zuschlagMarken } from "../../lib/rechner/zuschlaege.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
 import { type RechnerAktionen, type StandBereich, type StandPosition, positionName } from "./aktionen.ts";
 import type { RechnerStand } from "./use-rechner-stand.ts";
@@ -44,5 +44,8 @@ export function useZuschlaege(
     else aufBereich(m, b);
   };
 
-  return { marken, zh, abgelegt };
+  /** Marken des Streifens für die Leistung des Ziels bzw. der offenen Position (Schlüssel) */
+  const streifen = (leistung: string | null) => streifenMarken(leistungen, leistung, stand.bereiche, stand.hoehen);
+
+  return { marken, zh, abgelegt, streifen };
 }
