@@ -1,13 +1,17 @@
-import { createElement } from "react";
+import { readFileSync } from "node:fs";
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { BausteinGruppe, Kachel } from "../../lib/rechner/bausteine.ts";
 import type { Marke } from "../../lib/rechner/zuschlaege.ts";
 import { bereichFuer } from "../angebot-blatt/use-bausteine.ts";
+import type { AngebotStand } from "../../server/angebote/stand.ts";
+import { alleKacheln } from "./aktionen.ts";
 import { BausteinListe, Bausteine } from "./Bausteine.tsx";
 import { Zuschlagleiste } from "./Zuschlagleiste.tsx";
 
 vi.mock("../../server/functions/angebote.ts", () => ({}));
+vi.mock("../../server/functions/einstellungen.ts", () => ({}));
 
 const kachel = (leistung: string, art: string, name: string, preisCent = 800, einheit = "stueck"): Kachel => ({
   schluessel: `${leistung}:${art}`,
@@ -20,7 +24,12 @@ const kachel = (leistung: string, art: string, name: string, preisCent = 800, ei
 });
 const gruppen: BausteinGruppe[] = [
   { gruppe: "Favoriten", leistung: null, leistungId: null, kacheln: [{ ...kachel("fenster", "tuer", "Tür"), favorit: true }] },
-  { gruppe: "Fensterreinigung", leistung: "fenster", leistungId: "l-fenster", kacheln: [kachel("fenster", "normal", "Fenster normal"), kachel("fenster", "tuer", "Tür")] },
+  {
+    gruppe: "Fensterreinigung",
+    leistung: "fenster",
+    leistungId: "l-fenster",
+    kacheln: [kachel("fenster", "normal", "Fenster normal"), kachel("fenster", "tuer", "Tür")],
+  },
   { gruppe: "Steinreinigung", leistung: "stein", leistungId: "l-stein", kacheln: [kachel("stein", "harz", "Harz entfernen", 350, "m2")] },
 ];
 const leer = () => undefined;
@@ -30,6 +39,7 @@ const basis = {
   zielLeistung: "fenster",
   ziehbar: true,
   onAntippen: leer,
+  zielFuer: (k: Kachel) => (k.leistung === "fenster" ? "Erdgeschoss" : "neuer Position Steinreinigung"),
   onFavorit: leer,
   onFreiePosition: leer,
 };
@@ -39,11 +49,14 @@ describe("Bausteine", () => {
     const h = renderToStaticMarkup(createElement(Bausteine, { ...basis, zielName: "Erdgeschoss" }));
     expect(h).toContain('placeholder="Baustein suchen …"');
     expect(h).toContain("Antippen fügt hinzu zu: <b>Erdgeschoss</b>");
-    expect(h).toMatch(/aria-expanded="true" data-k="gruppe-fenster">[\s\S]*?Fensterreinigung<\/span><span class="bs-drin"[^>]*>✓<\/span><span class="bs-zahl">2<\/span>/);
+    expect(h).toMatch(
+      /aria-expanded="true" data-k="gruppe-fenster">[\s\S]*?Fensterreinigung<\/span><span class="bs-drin"[^>]*>✓<\/span><span class="bs-zahl">2<\/span>/,
+    );
     expect(h).toMatch(/aria-expanded="false" data-k="gruppe-stein">[\s\S]*?Steinreinigung<\/span><span class="bs-zahl">1<\/span>/);
     expect(h).toMatch(/aria-expanded="false" data-k="gruppe-favoriten">/);
     expect(h).toContain('<span class="bs-name">Fenster normal</span><span class="bs-preis">8 € / Stück</span>');
     expect(h).not.toContain("Harz entfernen");
+    expect(h).toContain('aria-label="Fenster normal, 8 € je Stück: zu Erdgeschoss hinzufügen"');
     // „Sonstiges“ zuletzt, zu
     expect(h).toMatch(/aria-expanded="false" data-k="gruppe-sonst">[\s\S]*Sonstiges<\/span><span class="bs-zahl">2<\/span>/);
   });
@@ -60,7 +73,9 @@ describe("Bausteine", () => {
     const sonst = renderToStaticMarkup(createElement(BausteinListe, { ...basis, suche: "e" }));
     expect(sonst).toMatch(/aria-expanded="true" data-k="gruppe-sonst"/);
     expect(sonst).toContain('data-k="frei-neu" draggable="true"><span class="bs-name">Freie Position</span><span class="bs-preis">Text und Preis frei</span>');
-    expect(sonst).toMatch(/class="bs-kachel platzhalter" aria-disabled="true"[^>]*><span class="bs-name">Aufmaß übernehmen<\/span><span class="bs-preis">folgt: Aufmaß-Seite/);
+    expect(sonst).toMatch(
+      /class="bs-kachel platzhalter" aria-disabled="true"[^>]*><span class="bs-name">Aufmaß übernehmen<\/span><span class="bs-preis">folgt: Aufmaß-Seite/,
+    );
     expect(renderToStaticMarkup(createElement(BausteinListe, { ...basis, suche: "xyz" }))).toContain("Nichts gefunden für „xyz“.");
   });
   it("Favoriten-Kacheln haben eigene Fokus-Schlüssel", () => {
@@ -84,27 +99,71 @@ describe("Antippen: wohin die Kachel kommt", () => {
   });
 });
 
+/** Alle Elemente eines Baums mit dieser Klasse (die Komponente hat keine Hooks und lässt sich direkt aufrufen) */
+function finden(knoten: ReactNode, klasse: string): ReactElement<{ className?: string; onClick?: () => void; disabled?: boolean }>[] {
+  if (Array.isArray(knoten)) return knoten.flatMap((k) => finden(k, klasse));
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(knoten)) return [];
+  const eigen = knoten.props.className === klasse ? [knoten as ReactElement<{ className?: string; onClick?: () => void; disabled?: boolean }>] : [];
+  return [...eigen, ...finden(knoten.props.children, klasse)];
+}
+
 describe("Streifen „Zuschläge“", () => {
   const marken: Marke[] = [
     { schluessel: "hoehe", gruppe: "hoehe", name: "Höhe von Hand", wert: "+20 %", ref: null },
-    { schluessel: "verschmutzung:Stark", gruppe: "verschmutzung", name: "Starke Verschmutzung", wert: "+15 %", ref: { gruppe: "verschmutzung", name: "Stark" } },
+    {
+      schluessel: "verschmutzung:Stark",
+      gruppe: "verschmutzung",
+      name: "Starke Verschmutzung",
+      wert: "+15 %",
+      ref: { gruppe: "verschmutzung", name: "Stark" },
+    },
   ];
-  const streifen = (scharf: Marke | null) =>
-    renderToStaticMarkup(
-      createElement(Zuschlagleiste, { marken, scharf, ziehbar: true, zielName: "Erdgeschoss", onScharf: leer, onZiehStart: leer, onZiehEnde: leer }),
-    );
-  it("Kopf „Zuschläge · nur intern“, je Kachel Kürzel der Gruppe, Name und Wert; unten der Hinweis mit dem Ziel", () => {
-    const h = streifen(null);
+  const props = (zielName: string | null, onAntippen: (m: Marke) => void = leer) => ({
+    marken,
+    ziehbar: true,
+    zielName,
+    onAntippen,
+    onZiehStart: leer,
+    onZiehEnde: leer,
+  });
+  it("Kopf „Zuschläge · nur intern“, je Kachel Kürzel der Gruppe, Name und Wert; unten der Hinweis mit dem Ziel; kein „scharf“", () => {
+    const h = renderToStaticMarkup(createElement(Zuschlagleiste, props("Erdgeschoss")));
     expect(h).toContain("Zuschläge<small>nur intern</small>");
     expect(h).toContain('<span class="zs-kurz">HÖ</span><span class="zs-name">Höhe von Hand</span><b class="zs-wert">+20 %</b>');
     expect(h).toContain('<span class="zs-kurz">VS</span><span class="zs-name">Starke Verschmutzung</span>');
-    expect(h).toContain('title="Verschmutzung"');
+    expect(h).toContain('aria-label="Verschmutzung: Starke Verschmutzung +15 %, für Erdgeschoss"');
     expect(h).toContain("Auf Position oder Bereich ziehen. Antippen: gilt für <b>Erdgeschoss</b>");
+    expect(h).not.toContain("aria-pressed");
+    expect(h).not.toContain("scharf");
   });
-  it("scharf: die Kachel gedrückt, statt des Hinweises „Fertig“", () => {
-    const h = streifen(marken[1] ?? null);
-    expect(h).toMatch(/aria-pressed="true"[^>]*><span class="zs-kurz">VS/);
-    expect(h).toContain('data-k="scharf-fertig"');
-    expect(h).not.toContain("Antippen: gilt für");
+  it("Antippen gibt die Marke weiter (die Seite hängt sie an den Ziel-Bereich); ohne Ziel sind die Kacheln gesperrt", () => {
+    const getippt: Marke[] = [];
+    const kacheln = finden(Zuschlagleiste(props("Erdgeschoss", (m) => getippt.push(m))), "zs-kachel");
+    expect(kacheln).toHaveLength(2);
+    kacheln[1]?.props.onClick?.();
+    expect(getippt).toEqual([marken[1]]);
+    expect(kacheln[0]?.props.disabled).toBe(false);
+    const ohne = renderToStaticMarkup(createElement(Zuschlagleiste, props(null)));
+    expect(ohne.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
+    expect(ohne).toContain("Antippen: gilt für <b>–</b>");
+  });
+});
+
+describe("CSS der Kacheln", () => {
+  const css = readFileSync(new URL("../../styles/angebot-blatt.css", import.meta.url), "utf8");
+  it("Namen der Bausteine werden nie abgeschnitten: mindestens 60 px, gleich hohe Reihen, kein line-clamp", () => {
+    expect(css).toMatch(/\.bs-kachel \{[^}]*min-height: 60px/);
+    expect(css).not.toMatch(/\.bs-kachel \{[^}]*[^-]height: 60px/);
+    expect(css).toMatch(/\.bs-raster \{[^}]*grid-auto-rows: 1fr/);
+    expect(css).not.toContain("line-clamp");
+  });
+});
+
+describe("Kacheln für die Art-Auswahl im Rechner", () => {
+  it("je Art einmal, Favoriten zuerst (in ihrer Reihenfolge), die Spalte bleibt nach Leistungen gruppiert", () => {
+    const stand = {
+      bausteine: gruppen.map((g) => (g.leistung === "fenster" ? { ...g, kacheln: g.kacheln.map((k) => ({ ...k, favorit: k.art === "tuer" })) } : g)),
+    };
+    expect(alleKacheln(stand as unknown as AngebotStand).map((k) => k.schluessel)).toEqual(["fenster:tuer", "fenster:normal", "stein:harz"]);
   });
 });

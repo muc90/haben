@@ -31,8 +31,12 @@ export type StandPosition = AngebotStand["positionen"][number];
 
 export type RechnerAktionen = ReturnType<typeof rechnerAktionen>;
 
-/** Alle Kacheln (je Art einmal, ohne die Gruppe „Favoriten“) für Namen, Einheiten und Listenpreise */
-export const alleKacheln = (stand: AngebotStand): Kachel[] => stand.bausteine.flatMap((g) => (g.leistung === null ? [] : g.kacheln));
+/** Alle Kacheln, je Art einmal, Favoriten zuerst (für die Art-Auswahl), dazu Namen, Einheiten und Listenpreise */
+export function alleKacheln(stand: AngebotStand): Kachel[] {
+  const favoriten = stand.bausteine.find((g) => g.leistung === null)?.kacheln ?? [];
+  const rest = stand.bausteine.flatMap((g) => (g.leistung === null ? [] : g.kacheln.filter((k) => !k.favorit)));
+  return [...favoriten, ...rest];
+}
 
 export function kachelVon(stand: AngebotStand, p: Pick<StandPosition, "leistung" | "art">): Kachel | undefined {
   return alleKacheln(stand).find((k) => k.leistung === p.leistung && k.art === p.art);

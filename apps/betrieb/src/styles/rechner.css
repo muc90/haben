@@ -159,9 +159,6 @@ span.rk-ep { cursor: default; }
 .rk-bereiche.ist-scharf .rk-pos { cursor: copy; outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; }
 .rk-pillen { display: none; }
 
-/* Weitere Zeilen (eingebettet) */
-.rk-zeilen { display: flex; flex-direction: column; gap: 8px; }
-.rk-zeilen h3 { font-size: 13px; font-weight: 500; color: var(--ink-2); }
 /* Festpreis einer Leistung und die Hinweise darunter (Mindestpreis, von Hand) */
 .rk-fp { font-weight: 600; color: var(--ink); text-decoration: underline dotted var(--line-strong); text-underline-offset: 4px; }
 .rk-fp.hand { color: var(--accent-ink); }

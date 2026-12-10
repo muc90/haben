@@ -2,22 +2,23 @@ import type { DragEvent } from "react";
 import { SPALTEN_KOPF } from "../../lib/rechner/ansicht.ts";
 import type { Marke } from "../../lib/rechner/zuschlaege.ts";
 
-/**
- * Streifen „Zuschläge · nur intern“ (Entwurf `.streifen`): senkrecht gleich hohe Kacheln, oben das Kürzel der Gruppe (HÖ, VS, EW, ER wie
- * in den Spalten des Rechners), dann der Name, dann der Wert. Am Desktop mit Maus auf eine Position oder einen Bereichskopf ziehen; oder
- * antippen (scharf), dann Ziele antippen, „Fertig“ oder Esc beendet.
- */
-export function Zuschlagleiste(props: {
+export type ZuschlagleisteProps = {
   marken: Marke[];
-  scharf: Marke | null;
   ziehbar: boolean;
-  /** Bereich, der gerade Ziel ist (für den Hinweis unten) */
+  /** Bereich, der gerade Ziel ist: Antippen hängt den Zuschlag dort an; null = kein Bereich, die Kacheln sind gesperrt */
   zielName: string | null;
-  onScharf: (m: Marke | null) => void;
+  onAntippen: (m: Marke) => void;
   onZiehStart: (e: DragEvent<HTMLElement>, m: Marke) => void;
   onZiehEnde: () => void;
-}) {
-  const { marken, scharf } = props;
+};
+
+/**
+ * Streifen „Zuschläge · nur intern“ (Entwurf `.streifen`): senkrecht gleich hohe Kacheln, oben das Kürzel der Gruppe (HÖ, VS, EW, ER wie
+ * in den Spalten des Rechners), dann der Name, dann der Wert. Antippen hängt den Zuschlag an den Ziel-Bereich (wie Ablegen auf dessen
+ * Kopf); am Desktop mit Maus auf eine Position oder einen Bereichskopf ziehen. Einzelne Positionen ohne Maus über ihre Zuschlagszellen.
+ */
+export function Zuschlagleiste(props: ZuschlagleisteProps) {
+  const { marken, zielName } = props;
   if (marken.length === 0) return null;
   return (
     <div className="zs-streifen">
@@ -26,7 +27,6 @@ export function Zuschlagleiste(props: {
       </div>
       <ul className="zs-liste" aria-labelledby="zs-kopf">
         {marken.map((m) => {
-          const an = scharf?.schluessel === m.schluessel;
           const gruppe = SPALTEN_KOPF[m.gruppe];
           return (
             <li key={m.schluessel}>
@@ -34,11 +34,11 @@ export function Zuschlagleiste(props: {
                 type="button"
                 className="zs-kachel"
                 data-k={`chip-${m.schluessel}`}
-                aria-pressed={an}
-                aria-label={`${gruppe.name}: ${m.name} ${m.wert}`}
+                aria-label={`${gruppe.name}: ${m.name} ${m.wert}${zielName ? `, für ${zielName}` : ""}`}
                 title={gruppe.name}
-                draggable={props.ziehbar}
-                onClick={() => props.onScharf(an ? null : m)}
+                disabled={zielName === null}
+                draggable={props.ziehbar && zielName !== null}
+                onClick={() => props.onAntippen(m)}
                 onDragStart={(e) => props.onZiehStart(e, m)}
                 onDragEnd={props.onZiehEnde}
               >
@@ -50,19 +50,10 @@ export function Zuschlagleiste(props: {
           );
         })}
       </ul>
-      {scharf ? (
-        <div className="zs-scharf" role="status">
-          <span>Tippe auf Positionen oder ein Geschoss, um „{scharf.name}“ anzuhängen</span>
-          <button type="button" className="btn btn-sm" data-k="scharf-fertig" onClick={() => props.onScharf(null)}>
-            Fertig
-          </button>
-        </div>
-      ) : (
-        <p className="zs-hinweis">
-          {props.ziehbar ? "Auf Position oder Bereich ziehen. " : null}
-          Antippen: gilt für <b>{props.zielName ?? "–"}</b>
-        </p>
-      )}
+      <p className="zs-hinweis">
+        {props.ziehbar ? "Auf Position oder Bereich ziehen. " : null}
+        Antippen: gilt für <b>{zielName ?? "–"}</b>
+      </p>
     </div>
   );
 }

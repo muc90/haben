@@ -233,16 +233,19 @@ function useOffen(stand: AngebotStand, bearbeiten: boolean, setZiel: (id: string
   };
 }
 
-/** Streifen „Zuschläge · nur intern“ zwischen Blatt und Bausteinen; bleibt auch in der Vorschau */
-function Streifen({ zus, ziehbar, zielName }: { zus: ReturnType<typeof useZuschlaege>; ziehbar: boolean; zielName: string | null }) {
+/**
+ * Streifen „Zuschläge · nur intern“ zwischen Blatt und Bausteinen; bleibt auch in der Vorschau. Antippen nimmt denselben Weg wie Ablegen
+ * auf dem Kopf des Ziel-Bereichs.
+ */
+function Streifen(props: { zus: ReturnType<typeof useZuschlaege>; ziehbar: boolean; ziel: { id: string; name: string } | null }) {
+  const { zus, ziel } = props;
   return (
     <aside className="ab-streifen" aria-label="Zuschläge, nur intern">
       <Zuschlagleiste
         marken={zus.zh.marken}
-        scharf={zus.zh.scharf}
-        ziehbar={ziehbar}
-        zielName={zielName}
-        onScharf={zus.setScharf}
+        ziehbar={props.ziehbar}
+        zielName={ziel?.name ?? null}
+        onAntippen={(m) => ziel && zus.abgelegt(m.schluessel, ziel.id, null)}
         onZiehStart={zus.zh.ziehStart}
         onZiehEnde={zus.zh.ziehEnde}
       />
@@ -329,7 +332,7 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
         </div>
         {nurLesen ? null : (
           <div className="ab-rechts">
-            <Streifen zus={zus} ziehbar={ziehbar} zielName={ziel?.name ?? null} />
+            <Streifen zus={zus} ziehbar={ziehbar} ziel={ziel} />
             <Bausteine {...bs} zielName={ziel?.name ?? null} ziehbar={ziehbar} onZiehStart={ziehStart} onZiehEnde={ende} />
           </div>
         )}

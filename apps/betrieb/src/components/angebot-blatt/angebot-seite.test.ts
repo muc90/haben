@@ -8,9 +8,9 @@ import { ANFRAGE, rechnerTestumgebung } from "../../server/angebote/rechner-test
 // Ohne Server Functions und Router: die Seite ruft sie erst nach dem Zeichnen oder bei einer Bedienung
 vi.mock("../../server/functions/angebote.ts", () => ({}));
 // Artikel aus Haben: erreichbar oder nicht, je Test
-const haben = vi.hoisted(() => ({ verfuegbar: true }));
+const haben = vi.hoisted(() => ({ verfuegbar: true, laedt: false }));
 vi.mock("./use-blatt-daten.ts", () => ({
-  useVorschauArtikel: () => ({ artikel: {}, verfuegbar: haben.verfuegbar }),
+  useVorschauArtikel: () => ({ artikel: {}, verfuegbar: haben.verfuegbar, laedt: haben.laedt }),
   useKmVorschlag: () => null,
 }));
 vi.mock("../../server/functions/einstellungen.ts", () => ({}));
@@ -84,6 +84,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
       expect(await zeichnen()).toContain('<p class="ab-haben-weg" role="status">Artikel aus Haben nicht erreichbar – Titel, Texte und § 35a vorläufig</p>');
     } finally {
       haben.verfuegbar = true;
+    }
+  });
+
+  it("Artikel laden noch: weder Satz zu § 35a noch Hinweis „nicht erreichbar“, die Titel sind die Namen der Leistungen", async () => {
+    const { bausteinEinfuegen } = await import("../../server/angebote/positionen.ts");
+    await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
+    haben.laedt = true;
+    haben.verfuegbar = true;
+    try {
+      const h = await zeichnen();
+      expect(h).not.toContain("§ 35a");
+      expect(h).not.toContain("Artikel aus Haben nicht erreichbar");
+      expect(h).toContain("Fensterreinigung, 1 Stück");
+    } finally {
+      haben.laedt = false;
     }
   });
 });

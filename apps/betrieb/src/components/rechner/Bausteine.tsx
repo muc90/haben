@@ -14,6 +14,8 @@ export type BausteinProps = {
   /** Vorsilbe der Fokus-Schlüssel (Spalte und Blatt am Handy haben dieselben Kacheln) */
   vor?: string;
   onAntippen: (k: Kachel) => void;
+  /** Wohin Antippen die Kachel bringt (Name des Bereichs oder der neuen Leistung), für die Ansage am Knopf */
+  zielFuer: (k: Kachel) => string;
   onFavorit: (k: Kachel) => void;
   onFreiePosition: () => void;
   onZiehStart?: (e: DragEvent<HTMLElement>, k: Kachel) => void;
@@ -54,7 +56,7 @@ function KachelKnopf({ k, p, vor }: { k: Kachel; p: BausteinProps; vor: string }
         className="bs-kachel"
         data-k={`${vor}baustein-${k.schluessel}`}
         draggable={p.ziehbar}
-        aria-label={`${k.name}, ${euroKurz(k.preisCent)} je ${einheitText(k.einheit)}, hinzufügen`}
+        aria-label={`${k.name}, ${euroKurz(k.preisCent)} je ${einheitText(k.einheit)}: zu ${p.zielFuer(k)} hinzufügen`}
         onClick={() => p.onAntippen(k)}
         onDragStart={(e) => p.onZiehStart?.(e, k)}
         onDragEnd={p.onZiehEnde}

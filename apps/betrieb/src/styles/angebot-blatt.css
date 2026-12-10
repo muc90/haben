@@ -60,7 +60,7 @@
 }
 
 /* Streifen „Zuschläge · nur intern“ (Entwurf .streifen): gleich hohe Kacheln (mindestens 72 px, alle so hoch wie die höchste, damit
-   nichts abgeschnitten wird), oben das Kürzel der Gruppe, dann Name und Wert; scharf mit Rahmen und Tönung */
+   nichts abgeschnitten wird), oben das Kürzel der Gruppe, dann Name und Wert; ohne Ziel-Bereich gesperrt */
 .zs-streifen { display: flex; flex-direction: column; gap: 6px; }
 .zs-kopf { padding: 2px 2px 0; color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 1.3; }
 .zs-kopf small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
@@ -73,17 +73,17 @@
 }
 .zs-kachel[draggable="true"] { cursor: grab; }
 .zs-kachel[draggable="true"]:active { cursor: grabbing; }
-@media (hover: hover) and (pointer: fine) { .zs-kachel:hover { background: var(--hover); border-color: var(--line-strong); } }
-.zs-kachel[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (hover: hover) and (pointer: fine) { .zs-kachel:hover:not(:disabled) { background: var(--hover); border-color: var(--line-strong); } }
+.zs-kachel:disabled { opacity: 0.55; cursor: default; }
 .zs-kurz { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
 .zs-name { overflow-wrap: anywhere; }
 .zs-wert { color: var(--accent-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .zs-hinweis { margin: 0; padding: 0 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
 .zs-hinweis b { color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
-.zs-scharf { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; line-height: 1.35; }
 
 /* Bausteine (Entwurf .leiste, .bs-*): Suche, Ziel, je Leistung eine graue Kopfzeile mit Pfeil, Name, ✓ und Zahl; nur eine Gruppe offen.
-   Kacheln 60 px hoch, beim Drücken scale(0.97), Hover nur mit Maus; ohne Bewegung, wenn der Nutzer das so eingestellt hat */
+   Kacheln mindestens 60 px hoch und gleich hoch, lange Namen brechen um statt abgeschnitten zu werden; beim Drücken scale(0.97), Hover
+   nur mit Maus; ohne Bewegung, wenn der Nutzer das so eingestellt hat */
 .bs-spalte { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .bs-titelzeile { display: flex; align-items: center; height: 44px; margin: 0; padding: 0 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
 .bs-oben { padding: 12px 14px 8px; }
@@ -103,19 +103,19 @@
 .bs-titel { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .bs-drin { color: var(--accent-ink); font-size: 12px; font-weight: 700; }
 .bs-zahl { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 500; line-height: 18px; text-align: center; }
-.bs-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 6px 2px 8px; list-style: none; }
-.bs-baustein { position: relative; min-width: 0; }
+.bs-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; margin: 0; padding: 6px 2px 8px; list-style: none; }
+.bs-baustein { position: relative; display: flex; min-width: 0; }
 .bs-kachel {
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; width: 100%; height: 60px; padding: 6px 10px;
-  overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4px; width: 100%; min-height: 60px; padding: 7px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
   transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease;
 }
 .bs-kachel[draggable="true"] { cursor: grab; }
 .bs-kachel:active:not(.platzhalter) { transform: scale(0.97); }
 @media (hover: hover) and (pointer: fine) { .bs-kachel:hover:not(.platzhalter) { border-color: var(--line-strong); } }
 .bs-kachel.platzhalter { border-style: dashed; opacity: 0.6; cursor: default; }
-.bs-name { display: -webkit-box; padding-right: 16px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink); font-size: 13.5px; line-height: 1.25; overflow-wrap: anywhere; }
-.bs-preis { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.bs-name { padding-right: 16px; color: var(--ink); font-size: 13.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.bs-preis { flex: none; padding-right: 16px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .bs-leer { margin: 0; padding: 8px 6px; color: var(--muted); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) {
   .bs-pfeil, .bs-kachel, .bs-kopf { transition: none; }

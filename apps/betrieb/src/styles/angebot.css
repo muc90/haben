@@ -1,4 +1,4 @@
-/* Angebot: Kopf mit „gespeichert“ (Karten unter dem Rechner), Hinweis mit Aktion, Zusatzzeilen und Summen (Seite „Angebot in Haben“,
+/* Angebot: Kopf mit „gespeichert“ (Karten unter dem Rechner), Hinweis mit Aktion, optionale Beträge und Summen (Seite „Angebot in Haben“,
    Angebot auf der Anfrage). Der Rechner selbst steht in rechner.css. */
 
 .rechner-kopf { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
@@ -8,10 +8,8 @@
 /* Hinweis mit Aktion (DESIGN.md, Karten): Text links, der eine Knopf rechts, auch am Handy */
 .banner-aktion { align-items: center; justify-content: space-between; flex-wrap: wrap; }
 
-/* Zusatzzeilen: wie die Zeilen der Zuschläge; optionale Beträge gedämpft und kursiv (DESIGN.md, Was nicht zur Summe zählt) */
-.zusatz-fakten { display: block; }
+/* Optionale Beträge gedämpft und kursiv (DESIGN.md, Was nicht zur Summe zählt) */
 .betrag-optional { color: var(--muted); font-style: italic; }
-.zeilen-formular .feld-gitter { align-items: start; }
 
 /* Summen */
 .summe-zeilen dd { white-space: nowrap; }

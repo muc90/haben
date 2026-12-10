@@ -104,8 +104,9 @@ function AngebotText(props: { r: RechnerStand; was: "einleitung" | "schluss"; la
 
 /**
  * Das Angebot als Blatt wie das PDF: Kopf, Einleitung, Positionen, Summen, Satz zu § 35a, Schluss. Titel, Texte und Beträge kommen aus
- * `vorschau` (dieselben Zeilen, die an Haben gehen); ist Haben nicht erreichbar, sagt ein leiser Hinweis, dass sie vorläufig sind. Das
- * Blatt bleibt weiß, auch im dunklen Modus.
+ * `vorschau` (dieselben Zeilen, die an Haben gehen); ist Haben nicht erreichbar, sagt ein leiser Hinweis, dass sie vorläufig sind. Solange
+ * die Artikel laden, fehlen Satz zu § 35a und Hinweis (die Titel sind bis dahin die Namen der Leistungen). Das Blatt bleibt weiß, auch im
+ * dunklen Modus.
  */
 export function Blatt(props: {
   r: RechnerStand;
@@ -121,14 +122,14 @@ export function Blatt(props: {
   const art = useVorschauArtikel();
   const v = vorschau(r.stand, art.artikel, art.verfuegbar);
   const summen = blattSummen(v);
-  const satz35a = arbeitskostenSatz(v.zeilen);
+  const satz35a = art.laedt ? null : arbeitskostenSatz(v.zeilen);
   return (
     <article className="blatt" aria-label="Angebot als Blatt">
       <BlattKopf r={r} anfrageId={props.anfrageId} bearbeiten={bearbeiten} />
       <div className="ab-text-block">
         <AngebotText r={r} was="einleitung" label="Einleitung" bearbeiten={bearbeiten} />
       </div>
-      {art.verfuegbar ? null : (
+      {art.laedt || art.verfuegbar ? null : (
         <p className="ab-haben-weg" role="status">
           Artikel aus Haben nicht erreichbar – Titel, Texte und § 35a vorläufig
         </p>

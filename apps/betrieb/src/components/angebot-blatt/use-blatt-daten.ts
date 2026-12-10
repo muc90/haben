@@ -3,14 +3,19 @@ import { useEffect, useState } from "react";
 import type { ArtikelJeLeistung } from "../../lib/angebot-zeilen.ts";
 import { kmVorschlagFn, vorschauArtikelFn } from "../../server/functions/angebote.ts";
 
-/** Artikel aus Haben einmal je Seite; Haben nicht erreichbar: das Blatt zeigt die Namen der Leistungen */
-export function useVorschauArtikel(): { artikel: ArtikelJeLeistung; verfuegbar: boolean } {
-  const [stand, setStand] = useState<{ artikel: ArtikelJeLeistung; verfuegbar: boolean }>({ artikel: {}, verfuegbar: true });
+export type VorschauArtikel = { artikel: ArtikelJeLeistung; verfuegbar: boolean; laedt: boolean };
+
+/**
+ * Artikel aus Haben einmal je Seite. Solange sie laden (`laedt`), sind Titel vorläufig und das Blatt zeigt weder den Satz zu § 35a noch
+ * den Hinweis „nicht erreichbar“; Haben nicht erreichbar: das Blatt zeigt die Namen der Leistungen und den Hinweis.
+ */
+export function useVorschauArtikel(): VorschauArtikel {
+  const [stand, setStand] = useState<VorschauArtikel>({ artikel: {}, verfuegbar: true, laedt: true });
   useEffect(() => {
     let aktiv = true;
     vorschauArtikelFn()
-      .then((v) => aktiv && setStand(v))
-      .catch(() => aktiv && setStand({ artikel: {}, verfuegbar: false }));
+      .then((v) => aktiv && setStand({ ...v, laedt: false }))
+      .catch(() => aktiv && setStand({ artikel: {}, verfuegbar: false, laedt: false }));
     return () => {
       aktiv = false;
     };

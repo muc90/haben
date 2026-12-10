@@ -63,6 +63,11 @@ export function bausteinBedienung(
     imAngebot: new Set(stand.kalkulationen.map((k) => k.leistungId)),
     zielLeistung: stand.bereiche.find((b) => b.id === h.zielId)?.leistung ?? null,
     onAntippen: bausteinAntippen(r, a, h),
+    zielFuer: (k: Kachel) => {
+      const id = bereichFuer(stand.bereiche, h.zielId, k);
+      const b = id ? stand.bereiche.find((x) => x.id === id) : undefined;
+      return b?.name ?? `neuer Position ${stand.bausteine.find((g) => g.leistung === k.leistung)?.gruppe ?? k.leistung}`;
+    },
     onFavorit: a.favorit,
     onFreiePosition: h.freiePosition,
   };
