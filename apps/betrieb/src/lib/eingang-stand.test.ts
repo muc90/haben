@@ -155,6 +155,11 @@ describe("eingangStand", () => {
     expect(s).toMatchObject({ gruppe: "wartet", status: { wort: "Foto-Link offen", ton: "neutral" }, detail: "2 Fotos · gilt bis 20.12.", schritt: null });
   });
 
+  it("11 und 12: ohne Fotos steht keine „0 Fotos“ in der Auskunft", () => {
+    expect(eingangStand(fakten({ link: { stand: "offen", gueltigBis: tag("2026-12-20") } }), jetzt).detail).toBe("gilt bis 20.12.");
+    expect(eingangStand(fakten({ link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") } }), jetzt).detail).toBe("seit 05.12.");
+  });
+
   it("12: abgelaufener Link ist eine Warnung", () => {
     const s = eingangStand(fakten({ link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") }, fotos: { alle: 1, inhaber: 0, zuletzt: null } }), jetzt);
     expect(s).toMatchObject({

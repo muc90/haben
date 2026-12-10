@@ -150,14 +150,19 @@ function regel(f: EingangFakten, jetzt: Date, zuletzt: Date): Teil {
   }
   if (link.stand === "offen") {
     const bis = link.gueltigBis ? `gilt bis ${formatTagMonat(link.gueltigBis)}` : null;
-    return { gruppe: "wartet", status: { wort: "Foto-Link offen", ton: "neutral" }, detail: punkt(fotosText(fotos.alle), bis), schritt: null };
+    return {
+      gruppe: "wartet",
+      status: { wort: "Foto-Link offen", ton: "neutral" },
+      detail: punkt(fotos.alle > 0 && fotosText(fotos.alle), bis),
+      schritt: null,
+    };
   }
   if (link.stand === "abgelaufen") {
     const seit = link.gueltigBis ? `seit ${formatTagMonat(link.gueltigBis)}` : null;
     return {
       gruppe: "zutun",
       status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" },
-      detail: punkt(seit, fotosText(fotos.alle)),
+      detail: punkt(seit, fotos.alle > 0 && fotosText(fotos.alle)),
       schritt: seite("Link neu schicken", "foto-link"),
     };
   }

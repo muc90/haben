@@ -31,5 +31,7 @@ describe("centKurz", () => {
   it("lässt bei runden Beträgen den Nachkomma weg", () => {
     expect(centKurz(49000)).toBe("490 €");
     expect(centKurz(49050)).toBe("490,50 €");
+    expect(centKurz(186000)).toBe("1.860 €");
+    expect(centKurz(123456)).toBe("1.234,56 €");
   });
 });
