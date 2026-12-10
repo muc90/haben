@@ -65,8 +65,14 @@ describe("eintragAktionen", () => {
     vorab: (f: (s: AngebotStand) => AngebotStand) => {
       stand = f(stand);
     },
+    // Wie die echte Kette: ein Fehler wird zur Meldung, das Ergebnis ist false
     ausfuehren: async <T>(arbeit: () => Promise<T>, n: { danach?: (w: T) => void; fokus?: string | ((w: T) => string) } = {}) => {
-      const w = await arbeit();
+      let w: T;
+      try {
+        w = await arbeit();
+      } catch {
+        return false;
+      }
       nachher.push(typeof n.fokus === "function" ? n.fokus(w) : n.fokus);
       n.danach?.(w);
       return true;
@@ -75,7 +81,7 @@ describe("eintragAktionen", () => {
   const a = () =>
     eintragAktionen(r, {
       merken: (x) => {
-        merk = x;
+        merk = typeof x === "function" ? x(merk) : x;
       },
       zu,
     });
@@ -134,6 +140,32 @@ describe("eintragAktionen", () => {
     const zeile: Entfernt = { art: "zeile", zeile: { id: "Z1", reihenfolge: 2 } as never };
     await a().rueckgaengig(zeile);
     expect(fn.zeileWiederherstellenFn).toHaveBeenCalledWith({ data: { angebotId: "A1", zeile: zeile.zeile } });
+  });
+
+  it("scheitert das Entfernen, gibt es keinen Schnappschuss", async () => {
+    fn.leistungEntfernenFn.mockRejectedValueOnce(new Error("Netz weg"));
+    expect(await a().entfernen({ art: "leistung", id: "K2" })).toBe(false);
+    expect(merk).toBeNull();
+    fn.zeileLoeschenFn.mockRejectedValueOnce(new Error("Netz weg"));
+    expect(await a().entfernen({ art: "zeile", id: "Z1" })).toBe(false);
+    expect(merk).toBeNull();
+  });
+
+  it("scheitert Rückgängig, steht der Schnappschuss wieder da, außer eine neuere Entfernung hat ihn ersetzt", async () => {
+    const leistung: Entfernt = { art: "leistung", schnappschuss: { kalkulation: { id: "K2" } } as never };
+    merk = leistung;
+    fn.leistungWiederherstellenFn.mockRejectedValueOnce(new Error("Netz weg"));
+    expect(await a().rueckgaengig(leistung)).toBe(false);
+    expect(merk).toBe(leistung);
+
+    const neuer: Entfernt = { art: "zeile", zeile: { id: "Z1", reihenfolge: 2 } as never };
+    let fertig: (v: undefined) => void = () => {};
+    fn.leistungWiederherstellenFn.mockImplementationOnce(() => new Promise((_, nein) => (fertig = () => nein(new Error("Netz weg")))) as Promise<undefined>);
+    const lauf = a().rueckgaengig(leistung);
+    merk = neuer;
+    fertig(undefined);
+    expect(await lauf).toBe(false);
+    expect(merk).toBe(neuer);
   });
 
   it("freie Position: neue Zeile, dann an die Stelle; ans Ende ohne Verschieben; Fokus in die Bezeichnung", async () => {

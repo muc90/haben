@@ -75,9 +75,11 @@ const ohne = (liste: AngebotEintrag[], e: Eintrag) => liste.filter((x) => !gleic
 
 /**
  * Die Aktionen, ohne React: Verschieben und Entfernen zeigen sofort den neuen Stand (`vorab`), dann gilt der Stand des Servers.
- * `merken` hält den Schnappschuss für „Rückgängig“, `zu` schließt die Position, wenn ihre Leistung entfernt wird.
+ * `merken` hält den Schnappschuss für „Rückgängig“ (Wert oder Funktion des alten, wie ein State-Setter), `zu` schließt die Position, wenn ihre Leistung entfernt wird.
  */
-export function eintragAktionen(r: RechnerStand, h: { merken: (x: Entfernt | null) => void; zu: (kalkulationId: string) => void }) {
+type Merken = (x: Entfernt | null | ((alt: Entfernt | null) => Entfernt | null)) => void;
+
+export function eintragAktionen(r: RechnerStand, h: { merken: Merken; zu: (kalkulationId: string) => void }) {
   const angebotId = r.stand.angebot.id;
   const verschieben = (e: Eintrag, vor: Eintrag | null, fokus?: string) => {
     if (!bewegt(r.stand.eintraege, e, vor)) return;
@@ -106,14 +108,20 @@ export function eintragAktionen(r: RechnerStand, h: { merken: (x: Entfernt | nul
             };
       return r.ausfuehren(arbeit, { fokus: "rueckgaengig" });
     },
-    /** Der Hinweis verschwindet sofort (kein zweites Wiederherstellen); scheitert es, sagt es die Meldung */
+    /**
+     * Der Hinweis verschwindet sofort (kein zweites Wiederherstellen). Scheitert es, sagt es die Meldung, und der Hinweis kommt mit
+     * demselben Schnappschuss zurück, außer eine neuere Entfernung steht inzwischen da.
+     */
     rueckgaengig(x: Entfernt) {
       h.merken(null);
       const arbeit =
         x.art === "leistung"
           ? () => leistungWiederherstellenFn({ data: { angebotId, schnappschuss: x.schnappschuss } })
           : () => zeileWiederherstellenFn({ data: { angebotId, zeile: x.zeile } });
-      return r.ausfuehren(arbeit, { ansage: "Position wiederhergestellt" });
+      return r.ausfuehren(arbeit, { ansage: "Position wiederhergestellt" }).then((ok) => {
+        if (!ok) h.merken((alt) => alt ?? x);
+        return ok;
+      });
     },
     /** Neue freie Position vor `vor` (null = ans Ende, vor die Anfahrt); danach steht der Fokus in ihrer Bezeichnung */
     freiePosition(vor: Eintrag | null) {
