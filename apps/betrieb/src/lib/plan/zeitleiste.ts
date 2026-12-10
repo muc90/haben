@@ -1,7 +1,8 @@
 // Zeitleiste (Spec §8): acht Wochen als Zeilen, je Tag zwei Zellen (Vormittag, Nachmittag) mit Auslastung und den Einträgen
 // als kleine Marken. Rein; die Restzeit kommt aus dem Planungskern (`TagErgebnis.frei`).
 import { kalenderwoche, montagVon } from "./woche.ts";
-import type { Block, Eintrag, Planung, TagErgebnis } from "./typen.ts";
+import { ab5, rund5 } from "./datum.ts";
+import { type Block, type Eintrag, FREI_AB_MINUTEN, type Planung, type TagErgebnis } from "./typen.ts";
 
 type Bloecke = Pick<Planung, "vormittagAb" | "nachmittagAb" | "blockMinuten">;
 export type BlockEintrag = Pick<Eintrag, "art" | "block" | "startMinuten" | "dauerMinuten" | "ganzerTag">;
@@ -53,4 +54,16 @@ export function wochenZeilen<T extends { datum: string }>(tage: readonly T[]): {
     else zeilen.push({ montag, kw: kalenderwoche(montag), tage: [t] });
   }
   return zeilen;
+}
+
+const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * Freie Zeit einer Tageshälfte, kurz: „3:30 frei“ (auf 5 Min. abgerundet), „voll“ unter 15 Min., „über 0:20“ bei
+ * Überbuchung (auf 5 Min. gerundet, mindestens 5). `ton` wählt die Farbe.
+ */
+export function freiKurz(frei: number, mitEintraegen: boolean): { text: string; ton: "frei" | "voll" | "ueber" } {
+  if (frei < 0 && mitEintraegen) return { text: `über ${hm(Math.max(5, rund5(-frei)))}`, ton: "ueber" };
+  if (mitEintraegen && frei < FREI_AB_MINUTEN) return { text: "voll", ton: "voll" };
+  return { text: `${hm(ab5(Math.max(0, frei)))} frei`, ton: "frei" };
 }

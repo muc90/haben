@@ -1,18 +1,18 @@
-// Ansicht „Zeitleiste“ (Spec §8, Entwurf .zl): acht Wochen als Zeilen, je Tag eine Zelle mit Datum, Wetter, einer Hinweiszeile
-// und zwei Blockzeilen (Vormittag, Nachmittag) mit Auslastung und den Einträgen als kleine Marken. Gesperrte Tage schraffiert.
+// Ansicht „Zeitleiste“ (Spec §8, Entwurf .zl; Wunsch des Inhabers): acht Wochen als Zeilen. Jede Tageszelle hat oben eine
+// kleine Zeile (Datum, Wetter) und darunter zwei gleich hohe Hälften, oben Vormittag, unten Nachmittag: getönt nach dem
+// belegten Anteil, mit der freien Zeit kurz und den Orten als kleine Marken. Gesperrte Tage schraffiert mit Namen.
 // Ein Klick öffnet die Woche dieses Tages. Alle Zellen sind gleich hoch, so springt beim Blättern nichts.
 import { Link } from "@tanstack/react-router";
 import { planSuche } from "../../lib/plan/ansicht.ts";
 import { wochentag } from "../../lib/plan/datum.ts";
 import { BLOECKE, type Block } from "../../lib/plan/typen.ts";
 import { montagVon, tagLang } from "../../lib/plan/woche.ts";
-import { auslastung, imBlock, wochenZeilen } from "../../lib/plan/zeitleiste.ts";
+import { auslastung, freiKurz, imBlock, wochenZeilen } from "../../lib/plan/zeitleiste.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { BLOCK_NAME } from "./BlockListe.tsx";
 import { merkeFokusTag } from "./fokus.ts";
-import { eintragName, ortKurz, type PlanTag, sperrGrund } from "./plan-daten.ts";
-import { Wetter } from "./TagSpalte.tsx";
+import { eintragName, ortKurz, type PlanTag, sperrGrund, wetterInfo } from "./plan-daten.ts";
 
 const WT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const MON = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."];
@@ -20,30 +20,48 @@ const MON = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Se
 /** Kurzer Name als Marke: Ort, sonst Kunde; Blockiert mit Titel */
 const marke = (e: EintragAnzeige) => (e.art === "blockiert" ? eintragName(e) : ortKurz(e.ortText) || e.kunde || "Termin");
 
-function Zelle({ tag, stand, b, eintraege }: { tag: PlanTag; stand: PlanStand; b: Block; eintraege: EintragAnzeige[] }) {
+/** Wetter kurz: Zeichen und Regenwahrscheinlichkeit (ganz im Tooltip und für Hilfstechnik) */
+function WetterKlein({ w }: { w: NonNullable<PlanTag["wetter"]> }) {
+  const info = wetterInfo(w);
+  return (
+    <span className={`zl-wetter${info.nass ? " nass" : ""}`} title={info.text}>
+      <Icon name={info.icon} size={12} />
+      <span aria-hidden="true">{w.regenProzent} %</span>
+      <span className="visually-hidden">{info.text}</span>
+    </span>
+  );
+}
+
+/**
+ * Eine Tageshälfte (oben Vormittag, unten Nachmittag): Tönung so breit wie der belegte Anteil, freie Zeit kurz,
+ * von Hand voll/offen als kleine Marke, darunter die Orte der Einträge.
+ */
+function Haelfte({ tag, stand, b, eintraege }: { tag: PlanTag; stand: PlanStand; b: Block; eintraege: EintragAnzeige[] }) {
   const a = auslastung(tag, eintraege, stand.planung, b);
   const hier = eintraege.filter((e) => imBlock(e, stand.planung, b));
   const namen = hier.map(marke);
-  const text = a.leer ? "frei" : a.ueber ? `${a.prozent} %, überbucht` : `${a.prozent} % belegt`;
+  const f = freiKurz(tag.frei[b], !a.leer);
+  const wahl = tag.vonHand[b];
+  const satz = `${BLOCK_NAME[b]}: ${f.text}${a.leer ? "" : `, ${a.prozent} % belegt`}${wahl !== "auto" ? `, von dir ${wahl}` : ""}${namen.length ? `, ${namen.join(", ")}` : ""}`;
   return (
-    <span className={`zl-zelle${a.ueber ? " ueber" : ""}`} title={`${BLOCK_NAME[b]}: ${text}${namen.length ? ` · ${namen.join(", ")}` : ""}`}>
-      <span className="visually-hidden">
-        {BLOCK_NAME[b]}: {text}
-        {namen.length ? `, ${namen.join(", ")}` : ""}
-      </span>
-      <span className="kap-balken" aria-hidden="true">
-        <span style={{ width: `${a.prozent}%` }} />
+    <span className={`zl-haelfte ${f.ton}`} title={satz}>
+      <span className="visually-hidden">{satz}</span>
+      <span className="zl-fuellung" style={{ width: `${a.prozent}%` }} aria-hidden="true" />
+      <span className="zl-zeile" aria-hidden="true">
+        <span className="zl-frei">{f.text}</span>
+        {wahl !== "auto" ? (
+          <span className="zl-vonhand">
+            {wahl === "voll" ? <Icon name="lock" size={11} /> : null}
+            {wahl}
+          </span>
+        ) : null}
       </span>
       <span className="zl-marken" aria-hidden="true">
-        {hier.length ? (
-          hier.map((e) => (
-            <span key={`mk-${e.id}`} className={`zl-marke-e ${e.art}`}>
-              {marke(e)}
-            </span>
-          ))
-        ) : (
-          <span className="muted">frei</span>
-        )}
+        {hier.map((e) => (
+          <span key={`mk-${e.id}`} className={`zl-marke-e ${e.art}`}>
+            {marke(e)}
+          </span>
+        ))}
       </span>
     </span>
   );
@@ -71,18 +89,18 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand
         <b aria-hidden="true">
           {d}.{d === 1 ? ` ${MON[m - 1]}` : ""}
         </b>
-        {tag.wetter ? <Wetter w={tag.wetter} /> : null}
+        {istHeute ? <span className="heute-marke">Heute</span> : null}
+        {tag.wetter ? <WetterKlein w={tag.wetter} /> : null}
       </span>
-      <span className="zl-hinweis">
-        {grund ? (
+      {grund ? (
+        <span className="zl-gesperrt">
           <span className="zl-sperre">
             <Icon name={grund.icon} size={12} /> {grund.text}
           </span>
-        ) : istHeute ? (
-          <span className="heute-marke">Heute</span>
-        ) : null}
-      </span>
-      {grund ? null : BLOECKE.map((b) => <Zelle key={`zz-${b}`} tag={tag} stand={stand} b={b} eintraege={eintraege} />)}
+        </span>
+      ) : (
+        BLOECKE.map((b) => <Haelfte key={`zh-${b}`} tag={tag} stand={stand} b={b} eintraege={eintraege} />)
+      )}
       <span className="visually-hidden">. In der Woche öffnen</span>
     </Link>
   );

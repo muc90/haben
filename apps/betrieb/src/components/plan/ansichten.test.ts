@@ -11,7 +11,7 @@ import { EINTRAEGE, stand } from "./plan-teststand.ts";
 import { TagesListe } from "./TagesListe.tsx";
 import type { Bedienung } from "./use-bedienung.ts";
 import { Zeitleiste } from "./Zeitleiste.tsx";
-import { ZweiWochen } from "./ZweiWochen.tsx";
+import { tagSpalten, ZweiWochen } from "./ZweiWochen.tsx";
 
 vi.mock("../../server/functions/plan.ts", () => ({}));
 // Router: Links als <a> mit der Suche in der Adresse; Navigieren zählt nur mit
@@ -102,7 +102,7 @@ describe("2 Wochen", () => {
   });
 
   it("jeder Tag hat einen eigenen Schlüssel", () => {
-    const k = kinder(ZweiWochen(props));
+    const k = tagSpalten(props).map((x) => x.key);
     expect(k).toHaveLength(14);
     expect(new Set(k).size).toBe(14);
   });
@@ -118,12 +118,52 @@ describe("Zeitleiste", () => {
     expect(html.match(/class="zl-tag/g)).toHaveLength(56);
   });
 
-  it("zeigt Auslastung je Block und die Einträge als Marken", () => {
-    expect(html).toContain('style="width:67%;"');
-    expect(html).toContain('style="width:81%;"');
+  it("teilt jeden Tag in zwei Hälften: Tönung nach Belegung, freie Zeit kurz, Orte als Marken", () => {
+    // Montag: oben Vormittag (67 %, 1:10 frei), unten Nachmittag (81 %, 0:40 frei)
+    expect(html).toContain('<span class="zl-fuellung" style="width:67%;" aria-hidden="true"></span>');
+    expect(html).toContain('<span class="zl-fuellung" style="width:81%;" aria-hidden="true"></span>');
+    expect(html).toContain('<span class="zl-frei">1:10 frei</span>');
+    expect(html).toContain('<span class="zl-frei">0:40 frei</span>');
     expect(html).toContain('<span class="zl-marke-e einsatz">Hausham</span>');
     expect(html).toContain('<span class="zl-marke-e besichtigung">Miesbach</span>');
-    expect(html).toContain("Vormittag: 67 % belegt, Hausham, Miesbach");
+    expect(html).toContain("Vormittag: 1:10 frei, 67 % belegt, Hausham, Miesbach");
+    // Dienstag leer: ganzer Block ohne Puffer frei, keine Tönung
+    expect(html).toContain("Vormittag: 3:30 frei<");
+    expect(html.match(/class="zl-haelfte/g)?.length).toBeGreaterThan(60);
+  });
+
+  it("zeigt von Hand gesetztes voll/offen und Überbuchung in Warnfarbe", () => {
+    const t = stand(14);
+    const mo = t.tage[0];
+    if (!mo) throw new Error("Testtag fehlt");
+    t.tage[0] = { ...mo, frei: { ...mo.frei, nachmittag: -20 }, vonHand: { ...mo.vonHand, vormittag: "voll" } };
+    const h = renderToStaticMarkup(createElement(Zeitleiste, { stand: t, heute: "2026-12-14", heuteMontag: "2026-12-14" }));
+    expect(h).toContain('<span class="zl-haelfte ueber"');
+    expect(h).toContain('<span class="zl-frei">über 0:20</span>');
+    expect(h).toMatch(/<span class="zl-vonhand"><svg[\s\S]*?<\/svg>voll<\/span>/);
+  });
+
+  it("zeigt das Wetter an jedem Tag, für den es eines gibt, in allen Wochen", () => {
+    const t = stand(56);
+    const regen = { symbol: "rain", regenProzent: 70, windKmh: 10 };
+    for (const i of [0, 9, 13, 40]) {
+      const x = t.tage[i];
+      if (x) t.tage[i] = { ...x, wetter: regen };
+    }
+    const h = renderToStaticMarkup(createElement(Zeitleiste, { stand: t, heute: "2026-12-14", heuteMontag: "2026-12-14" }));
+    // 15.12. aus dem Teststand und die vier gesetzten Tage
+    expect(h.match(/class="zl-wetter/g)).toHaveLength(5);
+    const zwei = renderToStaticMarkup(
+      createElement(ZweiWochen, {
+        stand: { ...t, tage: t.tage.slice(0, 14) },
+        heute: "2026-12-14",
+        hinweise: new Map(),
+        eintragVon: new Map(),
+        bedienung: ohne,
+      }),
+    );
+    // Auch in der zweiten Woche (23. und 27.12.)
+    expect(zwei.match(/class="wetter/g)).toHaveLength(4);
   });
 
   it("schraffiert gesperrte Tage ohne Blockzeilen und nennt den Grund", () => {
