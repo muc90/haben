@@ -13,6 +13,7 @@
   --t-fahrt: color-mix(in srgb, var(--ink) 4%, var(--surface));
   --t-frei-rand: color-mix(in srgb, var(--control-border) 75%, var(--surface));
   --t-fenster: color-mix(in srgb, var(--ink) 1.5%, transparent);
+  /* Samstag und Sonntag in allen Ansichten: kaum sichtbar getönt (hell und dunkel, da aus --ink gemischt) */
   --t-we: color-mix(in srgb, var(--ink) 2.5%, var(--surface));
   /* Linien der Zeitleiste: leise wie Tabellenzeilen; dunkel etwas kräftiger, sonst verschwinden sie im Wochenende */
   --t-zl-linie: var(--line);
