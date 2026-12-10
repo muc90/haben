@@ -1,8 +1,8 @@
 /* Angebot als Blatt (Plan 2026-12-10-angebotsblatt, Werte aus tectovia/docs/entwuerfe/phase-6-kalkulation-als-angebot.html).
    Desktop ab 900 px: Fotos | Blatt | Streifen „Zuschläge“ | Bausteine; die Seite rollt, die Spalten neben dem Blatt bleiben stehen.
    Die Breiten richten sich nach der Seite ohne Navigation (Container „abseite“), damit das Blatt mindestens 680 px behält (Entwurf):
-   - ab 1434 px (Fotos 322 + Blatt 680 + Streifen 96 + Bausteine 300 + 3 × 12 Abstand): Fotos in ihrer Spalte;
-   - 1152 bis 1433 px (40 + 680 + 96 + 300 + 36): Fotos ein Streifen von 40 px, geöffnet 340 px breit über dem Blattrand;
+   - ab 1454 px (Fotos 322 + Blatt 680 + Streifen 116 + Bausteine 300 + 3 × 12 Abstand): Fotos in ihrer Spalte;
+   - 1172 bis 1453 px (40 + 680 + 116 + 300 + 36): Fotos ein Streifen von 40 px, geöffnet 340 px breit über dem Blattrand;
    - darunter steht der Streifen „Zuschläge“ über den Bausteinen in einer Spalte von 280 px (40 + 12 + 680 + 12 + 280 = 1024).
    Solange der Inhaber die Fotos nicht auf- oder zugeklappt hat (.vorgabe), entscheidet nur diese CSS. „Vorschau“ (.nur-pdf)
    blendet alles aus, was nur zum Bearbeiten da ist; der Streifen „Zuschläge“ bleibt. Am Handy eine Spalte mit Reitern „Angebot“/„Fotos“. */
@@ -19,8 +19,9 @@
 
 /* Raster */
 .ab-seite { container: abseite / inline-size; }
-/* Fotospalte so breit, dass das Blatt 680 px behält: ab 1434 px Seite 322 px, höchstens 360 px */
-.ab-raster { --fw: clamp(300px, calc(100cqi - 1112px), 360px); display: grid; grid-template-columns: var(--fw) minmax(0, 820px) 96px 300px; justify-content: center; gap: 12px; align-items: start; }
+/* Fotospalte so breit, dass das Blatt 680 px behält: ab 1454 px Seite 322 px, höchstens 360 px. Das Raster steht links bündig mit dem
+   Seitenkopf (Wunsch des Inhabers); übrige Breite bleibt rechts frei. */
+.ab-raster { --fw: clamp(300px, calc(100cqi - 1132px), 360px); display: grid; grid-template-columns: var(--fw) minmax(0, 820px) 116px 300px; justify-content: start; gap: 12px; align-items: start; }
 .ab-raster.fotos-zu { --fw: 40px; }
 .ab-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 820px); }
 .ab-mitte { min-width: 0; }
@@ -31,15 +32,17 @@
   /* 12 px an den Seiten, damit das Blatt neben Streifen und Bausteinen Platz hat */
   .main:has(> .ab-seite) { padding-left: 12px; padding-right: 12px; }
   .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
-  .ab-raster > .rk-fotos, .ab-rechts > .ab-streifen, .ab-rechts > .bs-spalte {
+  /* Der Streifen „Zuschläge“ hat nur wenige Kacheln (eine Leistung): mitlaufend, aber ohne eigenen Bildlauf */
+  .ab-rechts > .ab-streifen { position: sticky; top: 16px; }
+  .ab-raster > .rk-fotos, .ab-rechts > .bs-spalte {
     position: sticky; top: 16px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
   }
   /* Breit: Fotos in der Spalte; ohne Wahl des Inhabers offen */
-  @container abseite (min-width: 1434px) {
+  @container abseite (min-width: 1454px) {
     .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { display: none; }
   }
   /* Mittel: Fotos als Streifen; ohne Wahl zu, geöffnet über dem Blattrand, ohne die Seite zu verbreitern */
-  @container abseite (max-width: 1433px) {
+  @container abseite (max-width: 1453px) {
     .ab-raster { --fw: 40px; }
     .ab-raster:not(.fotos-zu) > .rk-fotos:not(.vorgabe) { width: 340px; z-index: 12; box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
     .ab-raster > .card.rk-fotos.vorgabe { padding: 2px; }
@@ -47,7 +50,7 @@
     .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { width: 100%; }
   }
   /* Schmal: Streifen „Zuschläge“ über den Bausteinen in einer Spalte */
-  @container abseite (max-width: 1151px) {
+  @container abseite (max-width: 1171px) {
     .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 280px; }
     .ab-rechts {
       position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0;

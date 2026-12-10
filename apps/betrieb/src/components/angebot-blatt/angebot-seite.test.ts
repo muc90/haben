@@ -104,6 +104,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
     expect(h).not.toContain("§ 35a");
   });
 
+  it("Streifen „Zuschläge“: nur die Zuschläge der Leistung des Ziel-Bereichs (hier Fenster im EG)", async () => {
+    await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.solar}, 'erschwernis', 'Vogelkot', 'prozent', 1000)`;
+    const h = await zeichnen();
+    const streifen = h.slice(h.indexOf('<aside class="ab-streifen"'), h.indexOf('<aside class="bs-spalte"'));
+    expect(streifen).toContain("Starke Verschmutzung");
+    expect(streifen).not.toContain("Vogelkot");
+  });
+
   it("mit einer Position mit Menge: zu Beginn ist nichts offen", async () => {
     const { bausteinEinfuegen } = await import("../../server/angebote/positionen.ts");
     await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
@@ -142,11 +150,26 @@ describe("Breiten des Angebotsblatts", () => {
   const css = readFileSync(new URL("../../styles/angebot-blatt.css", import.meta.url), "utf8");
   it("richten sich nach der Seite ohne Navigation, damit das Blatt 680 px behält", () => {
     expect(css).toContain(".ab-seite { container: abseite / inline-size; }");
-    // 322 + 680 + 96 + 300 + 36 = 1434; 40 + 680 + 96 + 300 + 36 = 1152
-    expect(css).toContain("@container abseite (min-width: 1434px)");
-    expect(css).toContain("@container abseite (max-width: 1433px)");
-    expect(css).toContain("@container abseite (max-width: 1151px)");
-    expect(css).toContain("calc(100cqi - 1112px)");
+    // Streifen 116 px: 322 + 680 + 116 + 300 + 36 = 1454; 40 + 680 + 116 + 300 + 36 = 1172
+    expect(css).toContain("@container abseite (min-width: 1454px)");
+    expect(css).toContain("@container abseite (max-width: 1453px)");
+    expect(css).toContain("@container abseite (max-width: 1171px)");
+    expect(css).toContain("calc(100cqi - 1132px)");
+    expect(css).toContain("minmax(0, 820px) 116px 300px");
     expect(css).not.toMatch(/@media \(max-width: 1549px\)/);
+  });
+  it("der Streifen „Zuschläge“ läuft mit, ist aber kein eigener Bildlauf (kein max-height, kein overflow)", () => {
+    const regeln = [...css.matchAll(/([^{}]*)\{([^}]*)\}/g)].filter((m) => (m[1] ?? "").includes(".ab-streifen"));
+    expect(regeln.some((m) => m[2]?.includes("position: sticky"))).toBe(true);
+    for (const m of regeln) {
+      if (m[2]?.includes("position: static")) continue;
+      expect(m[2]).not.toMatch(/max-height|overflow: auto/);
+    }
+  });
+  it("das Raster steht links bündig (Fotos unter „‹ Anfrage“), übrige Breite bleibt rechts", () => {
+    const raster = css.match(/\.ab-raster \{[^}]*\}/)?.[0] ?? "";
+    expect(raster).toContain("justify-content: start");
+    expect(raster).toContain("minmax(0, 820px)");
+    expect(css).not.toMatch(/\.ab-raster[^{]*\{[^}]*justify-content: center/);
   });
 });
