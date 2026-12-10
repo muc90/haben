@@ -5,14 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Entwurf: Eingang mit allen Ständen (vor Phase 6)</title>
 <style>
-/* ===== Farben und Grundwerte: wie apps/betrieb/src/styles/innen.css ===== */
+/* ===== Farben und Grundwerte: wie apps/betrieb/src/styles/innen.css und apps/web/src/styles.css (Haben) ===== */
 :root {
   --ink:#152030; --ink-2:#3c4859; --muted:#546173; --ground:#f3f5f8; --surface:#fff;
   --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda; --control-border:#858f9c;
-  --nav:#131c2b; --nav-active:#24324a; --nav-ink:#b6c2d4; --brand:#4a90d9;
+  --nav:#131c2b; --nav-active:#24324a; --nav-ink:#b6c2d4;
   --accent:#1d5fa8; --accent-hover:#164a84; --accent-ink:#174d8a; --accent-soft:#e4eefa; --accent-fg:#fff;
+  --info-ink:#1d4e89; --info-soft:#e6eef8;
   --danger-ink:#9b1c1c; --danger-soft:#fbe4e4; --warn-ink:#8a3f05; --warn-soft:#fbebdd; --warn-dot:#c2610c;
   --shadow-xs:0 1px 2px rgb(0 0 0 / .05); --hover:var(--line-soft); --fade:.15s ease;
+  --ease-out:cubic-bezier(.23, 1, .32, 1); --sheet-curve:cubic-bezier(.2, 0, 0, 1);
   --control-h:40px; --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
   color-scheme:light;
 }
@@ -21,33 +23,39 @@
   --line:#2c2c31; --line-soft:#232327; --line-strong:#3f3f46; --control-border:#66666b;
   --nav:#111113; --nav-active:#232327; --nav-ink:#b4b4bb;
   --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113;
+  --info-ink:#a3c4ee; --info-soft:#1a2536;
   --danger-ink:#f2a8a8; --danger-soft:#371d1e; --warn-ink:#f0bd8c; --warn-soft:#30241a; --warn-dot:#e08a3c;
   --shadow-xs:0 1px 2px rgb(0 0 0 / .3); color-scheme:dark;
 }
 @media (pointer: coarse) { :root { --control-h:44px; } }
 * { box-sizing:border-box; }
 * { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+::selection { background:var(--accent-soft); color:var(--ink); }
 body { margin:0; background:var(--ground); color:var(--ink); font:14px/1.5 var(--sans); }
 h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
 h2 { margin:0; font-size:18px; line-height:24px; font-weight:600; }
 p { margin:0; }
-a { color:var(--accent-ink); }
+a { color:var(--accent-ink); text-underline-offset:2px; }
+kbd { padding:0 5px; border:1px solid var(--line); border-radius:4px; font:inherit; font-size:12px; line-height:18px; color:var(--muted); }
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .muted { color:var(--muted); }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
 
-/* ===== Knöpfe (Haben) ===== */
+/* ===== Knöpfe (Haben, DESIGN.md › Knöpfe) ===== */
 .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px;
   border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500;
   text-decoration:none; cursor:pointer; box-shadow:var(--shadow-xs); transition:background-color var(--fade); white-space:nowrap; }
-.btn:hover { background:var(--hover); }
+.btn:disabled { opacity:.55; cursor:not-allowed; }
 .btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
-.btn-primary:hover { background:var(--accent-hover); }
 .btn-sm { min-height:32px; padding:0 12px; font-size:13px; }
 .btn-ghost { border-color:transparent; background:transparent; box-shadow:none; }
-@media (pointer: coarse) { .btn-sm { min-height:44px; } }
+.btn-icon { width:32px; padding:0; }
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { background:var(--hover); }
+  .btn-primary:hover:not(:disabled) { background:var(--accent-hover); }
+}
+@media (pointer: coarse) { .btn-sm { min-height:44px; } .btn-icon { width:44px; } }
 .link { padding:0; border:0; background:none; color:var(--accent-ink); font:inherit; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
 .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 
@@ -60,98 +68,212 @@ svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stro
 @media (pointer: coarse) { .segment button { min-height:40px; } }
 .app { display:grid; grid-template-columns:56px minmax(0,1fr); min-height:calc(100vh - 44px); }
 .rail { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 0; background:var(--nav); color:var(--nav-ink); }
-.rail .marke { display:grid; place-items:center; width:32px; height:32px; margin-bottom:12px; border-radius:8px; background:var(--brand); color:#fff; font-weight:700; }
-.rail a { position:relative; display:grid; place-items:center; width:40px; height:40px; border-radius:8px; color:var(--nav-ink); }
+.rail .marke { display:grid; place-items:center; width:32px; height:32px; margin-bottom:8px; border-radius:8px; background:var(--accent); color:#fff; font-weight:700; }
+.rail a, .rail button { position:relative; display:grid; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:8px; background:none; color:var(--nav-ink); cursor:pointer; }
 .rail a[aria-current="page"] { background:var(--nav-active); color:#fff; }
-.rail a svg { width:20px; height:20px; }
-.rail .zahl { position:absolute; top:2px; right:0; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--brand); color:#fff; font-size:10px; font-weight:700; line-height:16px; text-align:center; }
+@media (hover: hover) { .rail a:hover, .rail button:hover { background:var(--nav-active); color:#fff; } }
+.rail svg { width:20px; height:20px; }
+.rail .suche-knopf { margin-bottom:8px; }
+.rail .suche-knopf::after { content:""; position:absolute; left:8px; right:8px; bottom:-6px; height:1px; background:var(--nav-active); }
+/* Zahl am Eingang: nur, was jetzt auf dich wartet (Kunde wartet auf Antwort) */
+.rail .zahl { position:absolute; top:1px; right:-1px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#1d5fa8; color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center; font-variant-numeric:tabular-nums; }
+.rail .zahl[hidden] { display:none; }
 .topbar { display:none; }
 .main { min-width:0; max-width:1440px; padding:16px 24px 48px; }
 
-/* ===== Seitenkopf, Chips, Suche ===== */
-.page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; margin-bottom:12px; }
-.werkzeuge { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
-.suche { display:flex; align-items:center; gap:8px; min-height:36px; width:min(320px, 100%); padding:0 12px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--muted); }
-.suche input { flex:1; min-width:0; border:0; background:none; color:var(--ink); font:inherit; outline:none; }
-.suche:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
-.chip { display:inline-flex; align-items:center; min-height:36px; padding:0 14px; border-radius:18px; border:1px solid var(--control-border); background:var(--surface); color:var(--ink-2); font:inherit; font-size:13px; cursor:pointer; }
-.chip:hover { color:var(--ink); }
+/* ===== Seitenkopf und Filterleiste (DESIGN.md › Filter über Listen) ===== */
+.page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; margin-bottom:16px; }
+.filter { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin-bottom:16px; }
+.suche { display:flex; align-items:center; gap:8px; min-height:36px; width:min(360px, 100%); padding:0 6px 0 12px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--muted); }
+.suche input { flex:1; min-width:0; min-height:34px; border:0; background:none; color:var(--ink); font:inherit; outline:none; }
+.suche input::placeholder { color:var(--muted); opacity:1; }
+.suche input::-webkit-search-cancel-button { display:none; }
+.suche:focus-within { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.suche .leeren { width:28px; min-height:28px; padding:0; border-radius:6px; }
+.suche .leeren[hidden] { display:none; }
+.chips { display:flex; gap:8px; flex-wrap:wrap; }
+.chip { display:inline-flex; align-items:center; min-height:36px; padding:0 14px; border-radius:18px; border:1px solid var(--control-border); background:var(--surface); color:var(--ink-2); font:inherit; font-size:13px; cursor:pointer; transition:background-color var(--fade); }
 .chip[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); border-color:var(--accent); }
-@media (pointer: coarse) { .chip, .suche { min-height:44px; } }
+@media (hover: hover) { .chip:hover { color:var(--ink); } }
+.zaehler { margin-left:auto; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+@media (pointer: coarse) { .chip, .suche { min-height:44px; } .suche .leeren { width:36px; min-height:36px; } }
 
-/* ===== Gruppen: eine Karte je Gruppe, Tabelle wie in Haben (.table-row als Link) ===== */
+/* ===== Status (wie Haben components/Status.tsx): Punkt, Wort, Auskunft darunter ===== */
+.status { --status-dot:var(--muted); --status-ink:var(--ink-2); --status-soft:var(--line-soft); display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; max-width:100%; }
+.status-ok { --status-dot:var(--accent); --status-ink:var(--accent-ink); --status-soft:var(--accent-soft); }
+.status-info { --status-dot:var(--info-ink); --status-ink:var(--info-ink); --status-soft:var(--info-soft); }
+.status-warn { --status-dot:var(--warn-dot); --status-ink:var(--warn-ink); --status-soft:var(--warn-soft); }
+.status-label { display:inline-flex; align-items:center; gap:8px; max-width:100%; white-space:nowrap; font-size:13px; line-height:20px; color:var(--ink-2); }
+.status-label::before { content:""; width:8px; height:8px; border-radius:4px; background:var(--status-dot); flex:none; }
+.status-draft .status-label::before { background:transparent; box-shadow:inset 0 0 0 1.5px var(--status-dot); }
+.status-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.status-detail { max-width:100%; padding-left:16px; font-size:12px; line-height:16px; color:var(--muted); font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.status-notice .status-label { color:var(--status-ink); }
+.status-urgent .status-label { margin-left:-6px; padding:2px 8px 2px 6px; line-height:16px; border-radius:6px; background:var(--status-soft); color:var(--status-ink); font-weight:500; }
+.status-urgent .status-detail { color:var(--status-ink); }
+
+/* ===== Gruppen: eine Karte je Gruppe, Zeilen wie Haben-Listen mit Status vor den Knöpfen ===== */
 .gruppen { display:flex; flex-direction:column; gap:16px; }
-.gruppe { display:flex; flex-direction:column; gap:8px; padding:16px 8px 8px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); }
-.gruppe-kopf { display:flex; align-items:baseline; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; padding:0 12px; }
+.gruppe { display:flex; flex-direction:column; gap:4px; padding:16px 8px 8px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); scroll-margin-top:72px; }
+.gruppe-kopf { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; min-height:32px; padding:0 12px; }
 .gruppe-titel { display:flex; align-items:baseline; gap:8px; font-size:16px; }
 .gruppe-anzahl { color:var(--muted); font-size:14px; font-weight:400; font-variant-numeric:tabular-nums; }
 .gruppe-hinweis { color:var(--muted); font-size:13px; }
-.gruppe-leer { padding:8px 12px 10px; color:var(--muted); border-top:1px solid var(--line-soft); }
+.gruppe-kopf .rechts { margin-left:auto; }
+.gruppe-schalter { display:none; }
+.gruppe-leer { padding:10px 12px; color:var(--muted); border-top:1px solid var(--line-soft); }
+.untertitel { display:flex; align-items:baseline; gap:8px; padding:14px 12px 6px; border-top:1px solid var(--line-soft); color:var(--muted); font-size:13px; font-weight:500; }
 .table { display:flex; flex-direction:column; }
-.table-row { display:grid; gap:12px; align-items:center; min-height:52px; padding:6px 12px; border-top:1px solid var(--line-soft); color:var(--ink); text-decoration:none; }
-a.table-row:hover { background:var(--ground); }
-.table-row.head { min-height:32px; padding:0 12px; border-top:0; font-size:13px; color:var(--muted); }
-.cols { grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1.9fr) 104px 96px; }
+.table-row { position:relative; display:grid; gap:12px; align-items:first baseline; padding:8px 12px; border-top:1px solid var(--line-soft); color:var(--ink); transition:background-color var(--fade); }
+.untertitel + .table-row { border-top:0; }
+.table-row.head { align-items:center; min-height:32px; padding-block:0; border-top:0; font-size:13px; color:var(--muted); }
+.table-row.head + .untertitel { border-top:0; padding-top:6px; }
+.cols { grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr) minmax(0,1fr) 112px minmax(0,1.5fr) 196px; }
 .cols > * { min-width:0; overflow-wrap:anywhere; }
-.row-title { font-weight:500; color:var(--accent-ink); }
-.ungelesen .row-title { font-weight:700; }
-.ungelesen .z-ort { font-weight:600; }
-.z-stand { display:flex; flex-direction:column; }
-.stand-text { color:var(--ink); }
-.stand-detail { color:var(--muted); font-size:13px; }
-.warn .stand-text { color:var(--warn-ink); font-weight:500; }
-.warn .stand-text::before { content:""; display:inline-block; width:7px; height:7px; margin-right:7px; border-radius:4px; background:var(--warn-dot); vertical-align:1px; }
-.z-kanal { display:flex; flex-direction:column; color:var(--muted); font-size:13px; }
-.z-datum { color:var(--muted); font-size:13px; text-align:right; font-variant-numeric:tabular-nums; }
-/* Vorschlag zum Zusammenführen: eigene Zeile unter der Anfrage, kein Link (darin liegen Knöpfe) */
-.doppelt { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; margin:0 0 6px; padding:8px 12px; border-radius:8px; background:var(--accent-soft); color:var(--accent-ink); font-size:13px; }
+.cols > .z-stand { margin-left:12px; }
+.z-stand .status { min-height:38px; }
+/* Die ganze Zeile öffnet die Anfrage: Der Link am Namen spannt sich über die Zeile, Knöpfe liegen darüber */
+.row-link { font-weight:500; color:var(--accent-ink); text-decoration:none; }
+.row-link::after { content:""; position:absolute; inset:0; }
+.row-link:focus-visible { outline:none; }
+.table-row:has(.row-link:focus-visible) { outline:2px solid var(--accent); outline-offset:-2px; border-radius:6px; }
+@media (hover: hover) and (pointer: fine) { .table-row:not(.head):hover { background:var(--ground); } }
+.ungelesen .row-link { font-weight:700; }
+.ungelesen .row-link::before { content:""; display:inline-block; width:7px; height:7px; margin:0 7px 1px -14px; border-radius:4px; background:var(--accent); }
+.z-name { padding-left:14px; margin-left:-14px; }
+.z-zuletzt { display:flex; flex-direction:column; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+.z-kanal { font-size:12px; line-height:16px; }
+.z-aktionen { position:relative; z-index:1; display:flex; align-items:center; justify-content:flex-end; gap:4px; align-self:center; }
+.handy-leistung, .handy-anrufen { display:none; }
+/* Zielzeile beim Zusammenführen: zarte Fläche, solange Knopf oder Dialog darauf zeigt */
+.table-row.ziel { background:var(--accent-soft); }
+/* Nach dem Zusammenführen: kurz hervorgehoben, dann ausgeblendet, damit das Auge die gewanderte Zeile findet */
+@keyframes markiert { from { background-color:var(--accent-soft); } to { background-color:transparent; } }
+.table-row.markiert { animation:markiert 1.6s ease 300ms both; }
+.keine-treffer { display:flex; flex-direction:column; gap:4px; padding:16px 20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+
+/* ===== Menü ⋯ ===== */
+.menue { position:fixed; z-index:60; min-width:232px; display:flex; flex-direction:column; padding:4px; border:1px solid var(--line); border-radius:8px; background:var(--surface); box-shadow:0 8px 24px rgb(0 0 0 / .14);
+  transform-origin:var(--ursprung, top right); transition:opacity 120ms var(--ease-out), transform 120ms var(--ease-out); }
+.menue[hidden] { display:none; }
+@starting-style { .menue { opacity:0; transform:scale(.97); } }
+.menue button { display:flex; align-items:center; gap:8px; min-height:36px; padding:0 12px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+.menue button:focus-visible { background:var(--hover); outline:none; }
+@media (hover: hover) { .menue button:hover { background:var(--hover); } }
+.menue .trenn { height:1px; margin:4px 0; background:var(--line); }
+@media (pointer: coarse) { .menue button { min-height:44px; } }
 
 /* ===== Hinweise zum Entwurf ===== */
 .notizen { margin-top:24px; padding:16px 20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 .notizen summary { cursor:pointer; font-weight:600; }
-.notizen ul { margin:12px 0 0; padding-left:20px; display:flex; flex-direction:column; gap:6px; color:var(--ink-2); }
+.notizen ul { max-width:78ch; margin:12px 0 0; padding-left:20px; display:flex; flex-direction:column; gap:6px; color:var(--ink-2); text-wrap:pretty; }
 
-/* ===== Dialog und Meldung ===== */
-dialog { width:min(520px, calc(100vw - 32px)); padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:0 16px 48px rgb(0 0 0 / .2); }
-dialog::backdrop { background:rgb(0 0 0 / .35); }
+/* ===== Dialoge (wie Haben: Mitte am Desktop, Blatt von unten am Handy) ===== */
+dialog { width:min(520px, calc(100vw - 32px)); padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:0 16px 48px rgb(0 0 0 / .2);
+  transition:opacity 200ms var(--ease-out), transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete; }
+dialog:not([open]) { opacity:0; transform:scale(.97); }
+@starting-style { dialog[open] { opacity:0; transform:scale(.97); } }
+dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200ms ease, overlay 200ms allow-discrete, display 200ms allow-discrete; }
+@starting-style { dialog[open]::backdrop { background:rgb(0 0 0 / 0); } }
 .dlg-kopf { padding:16px 20px 0; }
 .dlg-rumpf { display:flex; flex-direction:column; gap:12px; padding:12px 20px; }
 .dlg-fuss { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px 16px; border-top:1px solid var(--line); }
+.kandidaten { display:flex; flex-direction:column; gap:6px; max-height:260px; overflow:auto; overscroll-behavior:contain; }
 .wahl { display:flex; gap:12px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
 .wahl:has(input:checked) { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
 .wahl input { margin-top:3px; accent-color:var(--accent); }
-.dlg-liste { margin:0; padding-left:18px; color:var(--ink-2); }
-.meldung { position:fixed; left:50%; bottom:24px; z-index:50; display:flex; align-items:center; gap:16px; padding:10px 16px; border-radius:8px; background:var(--ink); color:var(--surface); transform:translateX(-50%); box-shadow:0 8px 24px rgb(0 0 0 / .2); }
-.meldung[hidden] { display:none; }
-.meldung .link { color:inherit; }
+.wahl .grund { color:var(--accent-ink); }
 
-/* ===== Handy: wie Haben bis 900 px – Kopfleiste, jede Anfrage als Karte ===== */
+/* ===== Schnellsuche (wie Haben CommandPalette): bis 720 px, fester Abstand oben, Treffer rollen zwischen Kopf und Fuß ===== */
+#schnell { width:min(720px, calc(100vw - 32px)); max-height:min(560px, calc(100vh - 160px)); margin:12vh auto auto; }
+#schnell[open] { display:flex; flex-direction:column; }
+.ss-kopf { display:flex; align-items:center; gap:8px; padding:12px; border-bottom:1px solid var(--line); }
+.ss-kopf .suche { width:auto; flex:1; min-height:44px; }
+.ss-abbrechen { display:none; }
+.ss-treffer { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:4px 8px 8px; }
+.ss-gruppe { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:10px 8px 4px; color:var(--muted); font-size:12px; font-weight:600; }
+.ss-gruppe .link { font-size:12px; font-weight:500; }
+.ss-zeile { display:grid; grid-template-columns:32px minmax(0,1fr) minmax(0,190px) 16px; align-items:center; gap:12px; min-height:48px; padding:6px 8px; border-radius:8px; color:var(--ink); text-decoration:none; cursor:pointer; }
+.ss-zeile[aria-selected="true"] { background:var(--hover); }
+.ss-zeile .kachel { display:grid; place-items:center; width:32px; height:32px; border-radius:8px; background:var(--line-soft); color:var(--ink-2); }
+.ss-zeile .titel { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ss-zeile .kontext { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ss-zeile .pfeil { visibility:hidden; color:var(--muted); }
+.ss-zeile[aria-selected="true"] .pfeil { visibility:visible; }
+.ss-zeile .status { justify-self:end; align-items:flex-end; }
+.ss-zeile .status-detail { padding-left:0; }
+.ss-leer { padding:24px 8px; color:var(--muted); text-align:center; }
+.ss-fuss { display:flex; gap:16px; padding:8px 16px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+
+/* ===== Meldung mit Rückgängig (unten, Sonner-Art: rein in 200 ms, raus schneller) ===== */
+.meldung { position:fixed; left:50%; bottom:24px; z-index:70; display:flex; align-items:center; gap:16px; padding:10px 12px 10px 16px; border-radius:8px; background:var(--ink); color:var(--surface); box-shadow:0 8px 24px rgb(0 0 0 / .2);
+  translate:-50% 0; transition:opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
+@starting-style { .meldung { opacity:0; transform:translateY(8px); } }
+.meldung.weg { opacity:0; transform:translateY(8px); transition-duration:140ms; }
+.meldung[hidden] { display:none; }
+.meldung .link { color:inherit; font-weight:500; min-height:32px; }
+.meldung .link[hidden] { display:none; }
+
+/* ===== Handy (bis 900 px wie Haben): Karten, Status und nächster Schritt im Fuß, Wartet/Angenommen zugeklappt ===== */
 @media (max-width: 899px) {
   .app { display:block; }
   .rail { display:none; }
-  .topbar { display:flex; position:sticky; top:0; z-index:30; align-items:center; gap:8px; height:56px; padding:0 8px; background:var(--nav); color:#fff; font-weight:600; }
+  .topbar { display:flex; position:sticky; top:0; z-index:30; align-items:center; gap:4px; height:56px; padding:0 8px; background:var(--nav); color:#fff; font-weight:600; }
   .topbar .btn { color:#fff; width:44px; min-height:44px; padding:0; }
+  .topbar .marke-text { margin-right:auto; padding-left:4px; }
   .main { padding:12px 16px calc(32px + env(safe-area-inset-bottom)); }
+  .page-head { margin-bottom:12px; }
   .page-head h1 { font-size:22px; }
   .suche { width:100%; }
+  .zaehler { margin-left:0; }
   .gruppe { padding:0; border:0; background:none; box-shadow:none; gap:8px; }
-  .gruppe-kopf { padding:0 2px; }
-  .gruppe-hinweis { width:100%; }
+  .gruppe-kopf { padding:0 2px; min-height:44px; }
+  .gruppe-schalter { display:inline-flex; }
+  .gruppe.zu .table, .gruppe.zu .gruppe-leer, .gruppe.zu .gruppe-hinweis { display:none; }
   .gruppe .table { gap:8px; }
+  .untertitel { padding:8px 2px 0; border:0; }
   .table-row.head { display:none; }
-  .table-row.cols { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name datum" "ort ort" "stand stand";
-    gap:2px 12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); }
+  .table-row.cols { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name zuletzt" "ort ort" "stand stand" "aktionen aktionen";
+    gap:2px 12px; align-items:center; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); }
   .z-name { grid-area:name; }
-  .z-datum { grid-area:datum; }
+  .z-zuletzt { grid-area:zuletzt; flex-direction:row; gap:4px; justify-self:end; }
+  .z-kanal { font-size:13px; line-height:inherit; }
+  .z-kanal::before { content:"· "; }
   .z-ort { grid-area:ort; color:var(--ink-2); }
-  .z-leistungen, .z-kanal { display:none; }
-  .z-stand { grid-area:stand; margin-top:6px; padding-top:6px; border-top:1px solid var(--line-soft); }
-  .z-ort .handy-leistung { color:var(--muted); font-weight:400; }
+  .z-leistungen { display:none; }
+  .handy-leistung { display:inline; color:var(--muted); font-weight:400; }
+  .cols > .z-stand { grid-area:stand; margin:8px 0 0; padding-top:8px; border-top:1px solid var(--line-soft); align-self:stretch; }
+  .z-stand .status { min-height:0; }
+  .z-aktionen { grid-area:aktionen; margin-top:6px; }
+  .z-stand .status-detail { white-space:normal; }
+  .handy-anrufen { display:inline-flex; }
   .gruppe-leer { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-  .doppelt { margin:-4px 0 0; }
-  .meldung { left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); transform:none; justify-content:space-between; }
+  .sprung { display:flex; }
+  .meldung { left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); translate:none; justify-content:space-between; }
+  dialog { width:100%; max-width:none; margin:auto 0 0; border-radius:16px 16px 0 0; padding-bottom:env(safe-area-inset-bottom);
+    transition:transform 300ms var(--sheet-curve), overlay 300ms allow-discrete, display 300ms allow-discrete; }
+  dialog:not([open]) { opacity:1; transform:translateY(100%); }
+  @starting-style { dialog[open] { opacity:1; transform:translateY(100%); } }
+  /* Schnellsuche füllt am Handy den Bildschirm, „Abbrechen“ neben dem Feld, ohne Fuß */
+  #schnell { width:100%; height:100%; max-height:none; margin:0; border:0; border-radius:0; padding-top:env(safe-area-inset-top); }
+  .ss-abbrechen { display:inline-flex; }
+  .ss-fuss { display:none; }
+  .ss-zeile { grid-template-columns:32px minmax(0,1fr) auto; grid-template-areas:"kachel text pfeil" "kachel status status"; row-gap:2px; }
+  .ss-zeile .kachel { grid-area:kachel; align-self:start; }
+  .ss-zeile .text { grid-area:text; }
+  .ss-zeile .status { grid-area:status; justify-self:start; align-items:flex-start; flex-direction:row; gap:6px; }
+  .ss-zeile .pfeil { grid-area:pfeil; }
 }
-@media (min-width: 900px) { .handy-leistung { display:none; } }
+.sprung { display:none; gap:8px; flex-wrap:wrap; margin:-4px 0 16px; }
+.sprung a { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:22px; background:var(--surface); color:var(--ink-2); font-size:13px; text-decoration:none; }
+.sprung b { color:var(--ink); font-variant-numeric:tabular-nums; }
+@media (max-width: 899px) { .sprung { display:flex; } }
+
+/* Bewegung reduzieren: keine Wege und kein Skalieren, Farbe und Deckkraft bleiben (sie helfen beim Verstehen) */
+@media (prefers-reduced-motion: reduce) {
+  dialog, dialog:not([open]), .meldung, .meldung.weg, .menue { transform:none !important; }
+  @starting-style { dialog[open], .meldung, .menue { transform:none !important; } }
+}
 </style>
 </head>
 <body>
@@ -167,85 +289,95 @@ dialog::backdrop { background:rgb(0 0 0 / .35); }
 <div class="app">
   <nav class="rail" aria-label="Hauptnavigation">
     <span class="marke" aria-hidden="true">B</span>
-    <a href="#" aria-current="page" aria-label="Eingang"><svg class="i" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg><span class="zahl" id="rail-zahl"></span></a>
+    <button class="suche-knopf" data-akt="schnellsuche" aria-label="Suche (Strg+K oder /)" aria-keyshortcuts="Control+K /" title="Suche · Strg+K oder /"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+    <a href="#" aria-current="page" id="rail-eingang" aria-label="Eingang"><svg class="i" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg><span class="zahl" id="rail-zahl" aria-hidden="true"></span></a>
     <a href="#" aria-label="Plantafel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></a>
     <a href="#" aria-label="Kunden"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-4-5.5"/></svg></a>
     <a href="#" aria-label="Einstellungen"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></a>
   </nav>
   <div>
     <header class="topbar">
+      <span class="marke-text">Betrieb</span>
+      <button class="btn btn-ghost" data-akt="schnellsuche" aria-label="Suche"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
       <button class="btn btn-ghost" aria-label="Menü (im Entwurf ohne Funktion)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      <span>Eingang</span>
     </header>
     <main class="main">
       <header class="page-head">
         <h1>Eingang</h1>
-        <div class="actions"><a href="#" class="btn btn-primary">Neue Anfrage</a></div>
+        <div class="actions"><a href="#" class="btn btn-primary" data-akt="neu">Neue Anfrage</a></div>
       </header>
-      <div class="werkzeuge">
-        <label class="suche"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-          <span class="sr-only">Suchen</span><input id="suche" type="search" placeholder="Name, Ort, Telefon oder E-Mail" autocomplete="off"></label>
-        <button class="chip" id="archiv" aria-pressed="false">Archiv anzeigen</button>
+      <div class="filter" role="search" aria-label="Anfragen filtern">
+        <label class="suche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <span class="sr-only">Anfragen filtern</span>
+          <input id="suche" type="search" placeholder="Suchen: Name, Ort, Telefon, E-Mail" autocomplete="off">
+          <button class="btn btn-ghost leeren" id="leeren" type="button" aria-label="Suche leeren" hidden><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></label>
+        <div class="chips" id="chips"></div>
+        <span class="zaehler" id="zaehler" role="status"></span>
       </div>
+      <nav class="sprung" id="sprung" aria-label="Springen zu"></nav>
       <div class="gruppen" id="gruppen"></div>
 
       <details class="notizen" open>
         <summary>Was dieser Entwurf zeigt</summary>
         <ul>
-          <li><b>Drei Gruppen nach „Wer ist dran?“</b>: <i>Zu tun</i> (ich), <i>Wartet</i> (Kunde oder Termin), <i>Angenommen, noch einzuplanen</i>. Den genauen Stand zeigt jede Zeile. Oben lässt sich auf die heutigen feinen Gruppen umschalten (11 Stück, wenn alles vorkommt).</li>
-          <li><b>Die Gruppen stehen immer da</b>, auch leer („Nichts zu tun“). So sieht der Eingang auch ohne Daten fertig aus und der Aufbau bleibt gleich. Mit „Leer“ oben ausprobieren.</li>
-          <li><b>Reihenfolge in „Zu tun“</b>: Rückmeldungen von Kunden, dann Neues, dann die am längsten liegenden zuerst. In „Wartet“ und „Angenommen“ die ältesten zuerst.</li>
-          <li><b>Aus einer Anfrage wird ein Auftrag</b>, sobald der Kunde annimmt (Entscheidung vom 10.12.). Eingeplante Aufträge verlassen den Eingang und stehen in der Plantafel. Abgesagte und erledigte kommen ins Archiv.</li>
-          <li><b>Zusammenführen</b>: Bei gleicher Telefonnummer oder E-Mail schlägt Betrieb das von selbst vor (Beispiel Maria Huber). Von Hand geht es auf der Anfrage-Seite über ⋯ › „Zu bestehender Anfrage hinzufügen“.</li>
-          <li>Rückmeldungen („Termin passt nicht“, „Termin fiel aus“) und „Angebot verschickt/abgelaufen“ kommen mit Phase 6, „Mangel gemeldet“ mit Phase 7.</li>
-          <li>Ein Klick auf eine Zeile öffnet die Anfrage. Im Entwurf passiert dabei nichts.</li>
+          <li><b>Drei Gruppen nach „Wer ist dran?“</b>: Zu tun, Wartet, Angenommen. „Zu tun“ teilt sich in <i>Kunde wartet auf Antwort</i> und <i>Als Nächstes</i>. Oben lässt sich auf die heutigen feinen Gruppen umschalten.</li>
+          <li><b>Status wie in Haben</b>: Punkt, kurzes Wort, Auskunft darunter, in der Spalte vor den Knöpfen. Ring = Angebot noch Entwurf. Ruhig ist der Normalfall; farbiges Wort = es fehlt etwas oder ist abgelaufen; Fläche = Frist überschritten oder in höchstens 7 Tagen.</li>
+          <li><b>Der nächste Schritt steht in der Zeile</b> (Anrufen, Link neu schicken, Versenden, Nachfassen, Einplanen), alles Weitere unter ⋯. Am Handy im Kartenfuß, 44 px hoch, Anrufen als Telefon-Knopf.</li>
+          <li><b>Schnellsuche wie in Haben</b>: Lupe oben in der Navigation, <kbd>Strg</kbd>+<kbd>K</kbd> oder <kbd>/</kbd> auf jeder Seite. Sie findet Anfragen und Seiten, später auch Kunden, Objekte und Aufträge. Die Suche über der Liste filtert nur den Eingang.</li>
+          <li><b>Zusammenführen</b>: Bei gleicher Telefonnummer oder E-Mail steht der Vorschlag direkt im Status; „Zusammenführen …“ zeigt die Zielzeile an. Von jeder Anfrage aus über ⋯ › „Zu bestehender Anfrage hinzufügen …“.</li>
+          <li><b>Handy</b>: Sprungleiste oben, „Wartet“ und „Angenommen“ zugeklappt, Kanal neben der Zeit.</li>
+          <li>Rückmeldungen und „Angebot verschickt/läuft ab“ kommen mit Phase 6, „Mangel gemeldet“ mit Phase 7. Klick auf eine Zeile öffnet die Anfrage; im Entwurf zeigt eine Meldung, was passieren würde.</li>
         </ul>
       </details>
     </main>
   </div>
 </div>
 
+<div class="menue" id="menue" role="menu" hidden></div>
+
 <dialog id="zusammen" aria-labelledby="zus-titel">
   <form method="dialog">
     <div class="dlg-kopf"><h2 id="zus-titel">Zu bestehender Anfrage hinzufügen</h2></div>
     <div class="dlg-rumpf">
-      <p>Die WhatsApp-Nachricht von <b>Maria Huber</b> (heute 07:55, 2 Fotos) gehört zu:</p>
-      <label class="wahl"><input type="radio" name="ziel" value="huber" checked>
-        <span><b>Maria Huber, Gmund</b> · Website, 08.12.<br><span class="muted">Fenster · Fotos da (6) · gleiche Telefonnummer</span></span></label>
-      <label class="wahl"><input type="radio" name="ziel" value="andere">
-        <span>Andere Anfrage suchen …<br><span class="muted">Name, Ort, Telefon oder E-Mail</span></span></label>
-      <p class="muted">Danach stehen Nachricht und Fotos bei der Anfrage vom 08.12., ihr Kanal zeigt „Website, WhatsApp“, und die Anfrage ist wieder ungelesen. Die WhatsApp-Anfrage verschwindet; im Verlauf steht, dass sie hinzugefügt wurde.</p>
+      <p id="zus-text"></p>
+      <label class="suche" style="width:100%"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <span class="sr-only">Andere Anfrage suchen</span><input id="zus-suche" type="search" placeholder="Suchen: Name, Ort, Telefon, E-Mail" autocomplete="off"></label>
+      <div class="kandidaten" id="kandidaten" role="radiogroup" aria-label="Ziel"></div>
+      <p class="muted">Nachricht und Fotos kommen zur gewählten Anfrage, ihr Kanal nennt beide Wege und sie ist wieder ungelesen. Die andere Anfrage verschwindet; im Verlauf steht, dass sie hinzugefügt wurde.</p>
     </div>
-    <div class="dlg-fuss"><button class="btn" value="abbrechen">Abbrechen</button><button class="btn btn-primary" value="ok">Hinzufügen</button></div>
+    <div class="dlg-fuss"><button class="btn" value="abbrechen">Abbrechen</button><button class="btn btn-primary" value="ok" id="zus-ok">Hinzufügen</button></div>
   </form>
 </dialog>
-<div class="meldung" id="meldung" role="status" hidden><span id="meldung-text"></span><button class="link" id="rueckgaengig">Rückgängig</button></div>
+
+<dialog id="schnell" aria-label="Schnellsuche">
+  <div class="ss-kopf">
+    <label class="suche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <span class="sr-only">Suchen</span>
+      <input id="ss-feld" type="search" placeholder="Suchen: Anfragen, Kunden, Seiten, Aktionen" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="ss-liste" aria-autocomplete="list"></label>
+    <button class="btn btn-ghost ss-abbrechen" data-akt="ss-zu">Abbrechen</button>
+  </div>
+  <div class="ss-treffer" id="ss-liste" role="listbox" aria-label="Treffer"></div>
+  <div class="ss-fuss" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> wählen</span><span><kbd>Enter</kbd> öffnen</span><span><kbd>Esc</kbd> schließen</span></div>
+</dialog>
+<div class="meldung" id="meldung" role="status" hidden><span id="meldung-text"></span><button class="link" id="rueckgaengig" type="button">Rückgängig</button></div>
 
 <script>
 /* ===== Beispieldaten: heute Do 10.12.2026 ===== */
 const HEUTE = new Date(2026, 11, 10, 11, 0);
 const KANAL = { website:"Website", telefon:"Telefon", whatsapp:"WhatsApp", email:"E-Mail", manuell:"Von Hand" };
-/* Stand: Schlüssel → feine Gruppe, grobe Gruppe, Rang innerhalb „Zu tun“ (kleiner = weiter oben), Warnung */
+/* Stand → feine Gruppe (heute) und grobe Gruppe (Vorschlag). „antwort“ = Kunde wartet auf Antwort */
 const STAND = {
-  rueckmeldung: { fein:"rueckmeldung", grob:"zutun", rang:0, warn:true },
-  mangel:       { fein:"rueckmeldung", grob:"zutun", rang:0, warn:true },
-  neu:          { fein:"neu",          grob:"zutun", rang:1 },
-  link_ab:      { fein:"fotos_wartet", grob:"zutun", rang:2, warn:true },
-  fotos_da:     { fein:"fotos_da",     grob:"zutun", rang:2 },
-  ohne_fotos:   { fein:"ohne_fotos",   grob:"zutun", rang:2 },
-  entwurf:      { fein:"entwurf",      grob:"zutun", rang:2 },
-  fertig:       { fein:"fertig",       grob:"zutun", rang:2 },
-  abgelaufen:   { fein:"abgelaufen",   grob:"zutun", rang:2, warn:true },
-  fotos_wartet: { fein:"fotos_wartet", grob:"wartet" },
-  verschickt:   { fein:"verschickt",   grob:"wartet" },
-  besichtigung: { fein:"besichtigung", grob:"wartet" },
-  angenommen:   { fein:"angenommen",   grob:"angenommen" },
-  ausgefallen:  { fein:"angenommen",   grob:"angenommen", warn:true },
+  rueckmeldung:{ fein:"rueckmeldung", grob:"zutun", antwort:true }, mangel:{ fein:"rueckmeldung", grob:"zutun", antwort:true },
+  neu:{ fein:"neu", grob:"zutun", antwort:true }, link_ab:{ fein:"fotos_wartet", grob:"zutun" }, fotos_da:{ fein:"fotos_da", grob:"zutun" },
+  ohne_fotos:{ fein:"ohne_fotos", grob:"zutun" }, entwurf:{ fein:"entwurf", grob:"zutun" }, fertig:{ fein:"fertig", grob:"zutun" },
+  abgelaufen:{ fein:"abgelaufen", grob:"zutun" }, fotos_wartet:{ fein:"fotos_wartet", grob:"wartet" }, verschickt:{ fein:"verschickt", grob:"wartet" },
+  besichtigung:{ fein:"besichtigung", grob:"wartet" }, angenommen:{ fein:"angenommen", grob:"angenommen" }, ausgefallen:{ fein:"angenommen", grob:"angenommen" },
+  archiv:{ fein:"archiv", grob:"archiv" },
 };
 const GROB = [
   { id:"zutun", titel:"Zu tun", leer:"Nichts zu tun." },
-  { id:"wartet", titel:"Wartet", hinweis:"auf Fotos, Antwort zum Angebot oder Besichtigung", leer:"Nichts offen beim Kunden." },
-  { id:"angenommen", titel:"Angenommen, noch einzuplanen", plantafel:true, leer:"Alle angenommenen Aufträge sind eingeplant." },
+  { id:"wartet", titel:"Wartet", hinweis:"auf Fotos, Antwort zum Angebot oder Besichtigung", leer:"Nichts offen beim Kunden.", handyZu:true },
+  { id:"angenommen", titel:"Angenommen, noch einzuplanen", plantafel:true, leer:"Alle angenommenen Aufträge sind eingeplant.", handyZu:true },
 ];
 const FEIN = [
   ["rueckmeldung","Rückmeldungen von Kunden"], ["neu","Neu"], ["fotos_wartet","Wartet auf Fotos"], ["fotos_da","Bereit zur Kalkulation"],
@@ -254,107 +386,160 @@ const FEIN = [
 ].map(([id, titel]) => ({ id, titel, plantafel: id === "angenommen" }));
 
 const t = (tag, std = 9, min = 0) => new Date(2026, 11, tag, std, min);
+/* status: [Wort, Ton, Stufe, Entwurf?]; aktion: nächster Schritt als Knopf in der Zeile */
 const START = [
-  { id:"bachmair", name:"Familie Bachmair", ort:"Rottach-Egern", leist:"Fenster, Wintergarten", kanal:["website"], am:t(10,8,12), stand:"rueckmeldung", text:"Termin passt nicht", detail:"möchte neue Vorschläge · Angebot AN-2026-011 angenommen", tel:"08022 41123" },
-  { id:"schmid", name:"Georg Schmid", ort:"Hausham", leist:"Fenster", kanal:["telefon"], am:t(9,17,30), stand:"mangel", text:"Mangel gemeldet", detail:"Streifen an den Südfenstern · Einsatz vom 04.12.", tel:"08026 9930" },
-  { id:"gruber", name:"Thomas Gruber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:t(10,9,40), stand:"neu", text:"Neu", detail:"Rückruf erbeten, ca. 24 Module", ungelesen:true, tel:"0171 5520114" },
-  { id:"huber-wa", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["whatsapp"], am:t(10,7,55), stand:"neu", text:"Neu", detail:"2 Fotos per WhatsApp", ungelesen:true, tel:"0160 4471208", doppelt:"huber" },
-  { id:"huber", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,19,2), stand:"fotos_da", text:"Fotos da · kalkulieren", detail:"6 Fotos, alle Schritte erledigt", tel:"0160 4471208" },
-  { id:"lechner", name:"Sebastian Lechner", ort:"Miesbach", leist:"Fenster, Dachrinne", kanal:["website"], am:t(7,14,20), stand:"fotos_da", text:"Fotos da · kalkulieren", detail:"14 Fotos" },
-  { id:"moser", name:"Julia Moser", ort:"Waakirchen", leist:"Fenster", kanal:["website"], am:t(1,10,5), stand:"link_ab", text:"Foto-Link abgelaufen", detail:"neu schicken oder archivieren · 2 von 6 Schritten" },
-  { id:"reiter", name:"Anna Reiter", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(6,11,0), stand:"ohne_fotos", text:"Ohne Fotos", detail:"Foto-Link schicken oder Besichtigung einplanen" },
-  { id:"hofbauer", name:"Hofbauer Ferienwohnungen GmbH", ort:"Tegernsee", leist:"Fenster", kanal:["email"], am:t(5,8,45), stand:"entwurf", text:"Angebot in Arbeit", detail:"Entwurf 1.860 € · 3 Häuser" },
-  { id:"strasser", name:"Peter Strasser", ort:"Bad Wiessee", leist:"Fenster", kanal:["website"], am:t(8,16,10), stand:"fertig", text:"Angebot festgeschrieben · versenden", detail:"AN-2026-014 · 490 €" },
-  { id:"wimmer", name:"Klaus Wimmer", ort:"Fischbachau", leist:"Solaranlage", kanal:["website"], am:t(7,0,5), stand:"abgelaufen", text:"Angebot abgelaufen am 07.12.", detail:"nachfassen oder archivieren · AN-2026-006 · 380 €" },
-  { id:"brandl", name:"Lisa Brandl", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,12,30), stand:"fotos_wartet", text:"Foto-Link offen", detail:"3 von 8 Schritten · gültig bis 22.12." },
-  { id:"obermaier", name:"Franz Obermaier", ort:"Kreuth", leist:"Solaranlage", kanal:["website","telefon"], am:t(8,10,0), stand:"verschickt", text:"Angebot verschickt am 08.12.", detail:"AN-2026-013 · 640 € · gültig bis 22.12." },
-  { id:"kirchberger", name:"Elisabeth Kirchberger", ort:"Tegernsee", leist:"Fenster, Wintergarten", kanal:["email"], am:t(3,9,15), stand:"verschickt", text:"Angebot verschickt am 03.12.", detail:"AN-2026-009 · 1.120 € · gültig bis 17.12." },
-  { id:"weber", name:"Weber Hausverwaltung", ort:"Miesbach", leist:"Fenster", kanal:["email"], am:t(4,13,0), stand:"besichtigung", text:"Besichtigung Mo 14.12., Vormittag", detail:"Mehrfamilienhaus, 4 Eingänge" },
-  { id:"fischer", name:"Christine Fischer", ort:"Rottach-Egern", leist:"Fenster", kanal:["website"], am:t(9,18,40), stand:"angenommen", text:"Angenommen am 09.12.", detail:"3 Std. · ab sofort möglich" },
-  { id:"kainz", name:"Robert Kainz", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(7,8,30), stand:"angenommen", text:"Angenommen am 07.12.", detail:"2 Std. 30 · frühestens 11.01.2027" },
-  { id:"pichler", name:"Familie Pichler", ort:"Hausham", leist:"Fenster, Dachrinne", kanal:["website"], am:t(9,7,0), stand:"ausgefallen", text:"Termin fiel aus (Regen, 09.12.)", detail:"Kunde bekommt neue Vorschläge · 4 Std." },
+  { id:"bachmair", name:"Familie Bachmair", ort:"Rottach-Egern", leist:"Fenster, Wintergarten", kanal:["website"], am:t(10,8,12), stand:"rueckmeldung", status:["Termin passt nicht","warn","notice"], detail:"möchte neue Vorschläge · AN-2026-011", aktion:"Termine vorschlagen", tel:"08022 41123", mail:"bachmair@example.de" },
+  { id:"schmid", name:"Georg Schmid", ort:"Hausham", leist:"Fenster", kanal:["telefon"], am:t(9,17,30), stand:"mangel", status:["Mangel gemeldet","warn","urgent"], detail:"Südfenster · Einsatz 04.12.", aktion:"Anrufen", tel:"08026 9930" },
+  { id:"gruber", name:"Thomas Gruber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:t(10,9,40), stand:"neu", status:["Neu","info"], detail:"Rückruf erbeten · ca. 24 Module", aktion:"Anrufen", ungelesen:true, tel:"0171 5520114" },
+  { id:"huber-wa", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["whatsapp"], am:t(10,7,55), stand:"neu", status:["Neu","info"], detail:"gehört wohl zu Anfrage vom 08.12.", aktion:"Zusammenführen …", ungelesen:true, tel:"0160 4471208", doppelt:"huber", nachricht:"2 Fotos" },
+  { id:"huber", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,19,2), stand:"fotos_da", status:["Fotos da","ok"], detail:"6 Fotos, alle Schritte", aktion:"Kalkulieren", tel:"0160 4471208", mail:"m.huber@example.de" },
+  { id:"lechner", name:"Sebastian Lechner", ort:"Miesbach", leist:"Fenster, Dachrinne", kanal:["website"], am:t(7,14,20), stand:"fotos_da", status:["Fotos da","ok"], detail:"14 Fotos", aktion:"Kalkulieren", mail:"lechner.s@example.de" },
+  { id:"moser", name:"Julia Moser", ort:"Waakirchen", leist:"Fenster", kanal:["website"], am:t(1,10,5), stand:"link_ab", status:["Link abgelaufen","warn","notice"], detail:"Foto-Link · 2 von 6 Schritten", aktion:"Link neu schicken", mail:"julia.moser@example.de" },
+  { id:"reiter", name:"Anna Reiter", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(6,11,0), stand:"ohne_fotos", status:["Ohne Fotos","neutral"], detail:"Foto-Link oder Besichtigung", aktion:"Foto-Link schicken", tel:"08026 47110" },
+  { id:"hofbauer", name:"Hofbauer Ferienwohnungen GmbH", ort:"Tegernsee", leist:"Fenster", kanal:["email"], am:t(5,8,45), stand:"entwurf", status:["Angebot in Arbeit","neutral",null,true], detail:"1.860 € · 3 Häuser", aktion:"Weiterrechnen", mail:"info@hofbauer-fewo.example" },
+  { id:"strasser", name:"Peter Strasser", ort:"Bad Wiessee", leist:"Fenster", kanal:["website"], am:t(8,16,10), stand:"fertig", status:["Festgeschrieben","ok"], detail:"AN-2026-014 · 490 € · nicht versendet", aktion:"Versenden", mail:"p.strasser@example.de" },
+  { id:"wimmer", name:"Klaus Wimmer", ort:"Fischbachau", leist:"Solaranlage", kanal:["website"], am:t(7,0,5), stand:"abgelaufen", status:["Angebot abgelaufen","warn","notice"], detail:"am 07.12. · AN-2026-006 · 380 €", aktion:"Nachfassen", tel:"08028 2231" },
+  { id:"brandl", name:"Lisa Brandl", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,12,30), stand:"fotos_wartet", status:["Foto-Link offen","neutral"], detail:"3 von 8 Schritten · gilt bis 22.12.", mail:"lisa.brandl@example.de" },
+  { id:"obermaier", name:"Franz Obermaier", ort:"Kreuth", leist:"Solaranlage", kanal:["website","telefon"], am:t(8,10,0), stand:"verschickt", status:["Angebot verschickt","neutral"], detail:"AN-2026-013 · 640 € · gilt bis 22.12.", tel:"08029 9911" },
+  { id:"kirchberger", name:"Elisabeth Kirchberger", ort:"Tegernsee", leist:"Fenster, Wintergarten", kanal:["email"], am:t(3,9,15), stand:"verschickt", status:["Läuft bald ab","warn","urgent"], detail:"gilt noch 7 Tage · 1.120 €", aktion:"Nachfassen", tel:"08022 3344", mail:"e.kirchberger@example.de" },
+  { id:"weber", name:"Weber Hausverwaltung", ort:"Miesbach", leist:"Fenster", kanal:["email"], am:t(4,13,0), stand:"besichtigung", status:["Besichtigung","neutral"], detail:"Mo 14.12., Vormittag", mail:"verwaltung@weber.example" },
+  { id:"fischer", name:"Christine Fischer", ort:"Rottach-Egern", leist:"Fenster", kanal:["website"], am:t(9,18,40), stand:"angenommen", status:["Angenommen","ok"], detail:"3 Std. · ab sofort", aktion:"Einplanen", tel:"0151 2203344" },
+  { id:"kainz", name:"Robert Kainz", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(7,8,30), stand:"angenommen", status:["Angenommen","ok"], detail:"2 Std. 30 · ab 11.01.", aktion:"Einplanen", tel:"08026 6123" },
+  { id:"pichler", name:"Familie Pichler", ort:"Hausham", leist:"Fenster, Dachrinne", kanal:["website"], am:t(9,7,0), stand:"ausgefallen", status:["Neue Vorschläge","info"], detail:"09.12. fiel aus (Regen) · an Kunden", tel:"08026 1717" },
 ];
-const ARCHIV = [
-  { id:"a1", name:"Monika Holzer", ort:"Warngau", leist:"Fenster", kanal:["website"], am:new Date(2026,10,20,9,0), stand:"archiv", text:"Abgesagt", detail:"zu weit für den Preis" },
-  { id:"a2", name:"Josef Huber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:new Date(2026,10,26,9,0), stand:"archiv", text:"Erledigt", detail:"Rechnung RE-2026-021 bezahlt" },
+const ARCHIV_START = [
+  { id:"a1", name:"Monika Holzer", ort:"Warngau", leist:"Fenster", kanal:["website"], am:new Date(2026,10,20,9,0), stand:"archiv", status:["Abgesagt","neutral"], detail:"zu weit für den Preis" },
+  { id:"a2", name:"Josef Huber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:new Date(2026,10,26,9,0), stand:"archiv", status:["Erledigt","ok"], detail:"RE-2026-021 bezahlt", tel:"08026 5050" },
 ];
+/* Für die Schnellsuche: Seiten und Aktionen von Betrieb */
+const SEITEN = [["Eingang","Anfragen und Rückmeldungen","eingang"], ["Plantafel","Woche, 2 Wochen, Zeitleiste","plan"], ["Kunden","aus Haben, mit Objekten","kunden"], ["Einstellungen","Leistungen, Preise, Planung","einst"]];
+const AKTIONEN = [["Neue Anfrage","Eingang"], ["Besichtigung einplanen","Plantafel"], ["Abwesenheit eintragen","Plantafel"]];
 
 /* ===== Zustand ===== */
-const S = { gruppen:"grob", daten:"voll", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dunkel" : "hell", archiv:false, suche:"", liste:structuredClone(START), vorher:null };
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+const kopie = (l) => l.map((a) => ({ ...a, am:new Date(a.am) }));
+const S = { gruppen:"grob", daten:"voll", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dunkel" : "hell", ansicht:"offen", suche:"",
+  liste:kopie(START), archiv:kopie(ARCHIV_START), zu:{ wartet:true, angenommen:true }, markiert:null };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+const WT = ["So","Mo","Di","Mi","Do","Fr","Sa"];
 const tage = (d) => Math.round((new Date(HEUTE.getFullYear(), HEUTE.getMonth(), HEUTE.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+const hm = (d) => d.toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" });
+/* Zuletzt: heute/gestern mit Uhrzeit, bis 6 Tage „vor n Tagen“, danach Wochentag und Datum */
 function datumText(d) {
-  const n = tage(d), hm = d.toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" });
-  if (n === 0) return `heute ${hm}`;
-  if (n === 1) return `gestern ${hm}`;
+  const n = tage(d);
+  if (n === 0) return `heute ${hm(d)}`;
+  if (n === 1) return `gestern ${hm(d)}`;
   if (n < 7) return `vor ${n} Tagen`;
-  return d.toLocaleDateString("de-DE", { day:"2-digit", month:"2-digit" });
+  return `${WT[d.getDay()]} ${d.toLocaleDateString("de-DE", { day:"2-digit", month:"2-digit" })}`;
 }
+const ICON = {
+  tel:'<svg class="i" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+  mehr:'<svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
+  pfeil:'<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  rechts:'<svg class="i" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  eingang:'<svg class="i" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg>',
+  plan:'<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  kunden:'<svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/></svg>',
+  einst:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+  plus:'<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  anfrage:'<svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>',
+};
+
+function statusHtml(a) {
+  const [wort, ton, stufe, entwurf] = a.status;
+  const k = ["status", `status-${ton}`, stufe ? `status-${stufe}` : "", entwurf ? "status-draft" : ""].join(" ");
+  return `<span class="${k}"><span class="status-label"><span class="status-text">${esc(wort)}</span></span>${a.detail ? `<span class="status-detail" title="${esc(a.detail)}">${esc(a.detail)}</span>` : ""}</span>`;
+}
+const telLink = (a) => `tel:${esc(a.tel.replace(/\s/g, ""))}`;
 
 function zeile(a) {
-  const st = STAND[a.stand] ?? {};
-  const kanal = a.kanal.map((k) => KANAL[k]).join(", ");
-  const klasse = ["table-row", "cols", a.ungelesen ? "ungelesen" : "", st.warn ? "warn" : ""].join(" ");
-  let h = `<a href="#" class="${klasse}" data-akt="oeffnen">
-    <div class="z-name"><span class="row-title">${esc(a.name)}</span>${a.ungelesen ? '<span class="sr-only"> (ungelesen)</span>' : ""}</div>
+  const k = ["table-row", "cols", a.ungelesen ? "ungelesen" : "", S.markiert === a.id ? "markiert" : ""].join(" ");
+  const anrufen = a.tel && a.aktion !== "Anrufen" && a.stand !== "archiv"
+    ? `<a class="btn btn-sm btn-icon handy-anrufen" href="${telLink(a)}" data-akt="anrufen" data-id="${a.id}" aria-label="${esc(a.name)} anrufen">${ICON.tel}</a>` : "";
+  const aktion = !a.aktion ? "" : a.aktion === "Anrufen"
+    ? `<a class="btn btn-sm" href="${telLink(a)}" data-akt="anrufen" data-id="${a.id}">${ICON.tel}Anrufen</a>`
+    : `<button class="btn btn-sm" data-akt="${a.doppelt ? "zusammen" : "schritt"}" data-id="${a.id}">${esc(a.aktion)}</button>`;
+  return `<div class="${k}" data-zeile="${a.id}">
+    <div class="z-name"><a href="#" class="row-link" data-akt="oeffnen" data-id="${a.id}">${esc(a.name)}${a.ungelesen ? '<span class="sr-only"> (ungelesen)</span>' : ""}</a></div>
     <div class="z-ort">${esc(a.ort)}<span class="handy-leistung"> · ${esc(a.leist)}</span></div>
     <div class="z-leistungen muted">${esc(a.leist)}</div>
-    <div class="z-stand"><span class="stand-text">${esc(a.text)}</span><span class="stand-detail">${esc(a.detail)}</span></div>
-    <div class="z-kanal">${esc(kanal)}</div>
-    <div class="z-datum"><time title="${a.am.toLocaleString("de-DE")}">${datumText(a.am)}</time></div>
-  </a>`;
-  if (a.doppelt) h += `<div class="doppelt"><span>Gleiche Telefonnummer wie die Anfrage von Maria Huber vom 08.12.</span>
-    <span class="actions"><button class="btn btn-sm" data-akt="getrennt">Ist jemand anderes</button><button class="btn btn-sm btn-primary" data-akt="zusammen">Hinzufügen …</button></span></div>`;
-  return h;
+    <div class="z-zuletzt"><time datetime="${a.am.toISOString()}" title="${a.am.toLocaleString("de-DE")}">${datumText(a.am)}</time><span class="z-kanal">${esc(a.kanal.map((x) => KANAL[x]).join(", "))}</span></div>
+    <div class="z-stand">${statusHtml(a)}</div>
+    <div class="z-aktionen">${anrufen}${aktion}<button class="btn btn-ghost btn-sm btn-icon" data-akt="menue" data-id="${a.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(a.name)}">${ICON.mehr}</button></div>
+  </div>`;
+}
+const KOPF = `<div class="table-row head cols"><div>Name</div><div>Ort</div><div>Leistungen</div><div>Zuletzt</div><div class="z-stand">Stand</div><div></div></div>`;
+
+/* Ungelesenes (auch nach dem Zusammenführen) zählt wie „Neu“: der Kunde wartet auf Antwort */
+const kundeWartet = (a) => STAND[a.stand].antwort || a.ungelesen;
+const nachAlter = (x, y) => x.am - y.am;
+function passtZu(a, q) {
+  if (!q) return true;
+  q = q.toLowerCase();
+  const qz = q.replace(/\D/g, "");
+  return [a.name, a.ort, a.leist, a.mail ?? ""].some((f) => f.toLowerCase().includes(q)) || (qz.length >= 3 && (a.tel ?? "").replace(/\D/g, "").includes(qz));
 }
 
-function gruppeHtml(g, liste) {
+function gruppeHtml(g, liste, { leerZeigen = true, unterteilen = false } = {}) {
+  if (!liste.length && !leerZeigen) return "";
+  const zu = g.handyZu && S.zu[g.id] && !S.suche;
+  const schalter = g.handyZu ? `<button class="btn btn-ghost btn-sm btn-icon gruppe-schalter" data-akt="klappen" data-g="${g.id}" aria-expanded="${!zu}" aria-controls="g-${g.id}-inhalt" aria-label="${esc(g.titel)} ${zu ? "aufklappen" : "zuklappen"}"${zu ? "" : ' style="transform:rotate(180deg)"'}>${ICON.pfeil}</button>` : "";
+  const rechts = g.plantafel && liste.length ? `<a href="#" class="btn btn-sm rechts" data-akt="plantafel">Zur Plantafel</a>` : "";
   const kopf = `<div class="gruppe-kopf"><h2 class="gruppe-titel">${esc(g.titel)} <span class="gruppe-anzahl">${liste.length}</span></h2>
-    ${g.hinweis ? `<span class="gruppe-hinweis">${esc(g.hinweis)}</span>` : ""}
-    ${g.plantafel && liste.length ? '<a href="#" class="gruppe-hinweis">In der Plantafel einplanen →</a>' : ""}</div>`;
-  const rumpf = liste.length
-    ? `<div class="table"><div class="table-row head cols"><div>Name</div><div>Ort</div><div>Leistungen</div><div>Stand</div><div>Kanal</div><div style="text-align:right">Zuletzt</div></div>${liste.map(zeile).join("")}</div>`
-    : `<p class="gruppe-leer">${esc(g.leer ?? "Keine Anfragen.")}</p>`;
-  return `<section class="gruppe" aria-label="${esc(g.titel)}">${kopf}${rumpf}</section>`;
-}
-
-function passt(a) {
-  if (!S.suche) return true;
-  const q = S.suche.toLowerCase();
-  return [a.name, a.ort, a.tel ?? "", a.leist].some((f) => f.toLowerCase().includes(q));
+    ${g.hinweis && liste.length ? `<span class="gruppe-hinweis">${esc(g.hinweis)}</span>` : ""}${rechts}${schalter}</div>`;
+  let rumpf;
+  if (!liste.length) rumpf = `<p class="gruppe-leer">${esc(g.leer ?? "Keine Anfragen.")}</p>`;
+  else if (unterteilen) {
+    const a = liste.filter(kundeWartet), b = liste.filter((x) => !kundeWartet(x));
+    rumpf = `<div class="table" id="g-${g.id}-inhalt">${KOPF}`
+      + (a.length ? `<div class="untertitel">Kunde wartet auf Antwort <span class="gruppe-anzahl">${a.length}</span></div>${a.map(zeile).join("")}` : "")
+      + (b.length ? `<div class="untertitel">Als Nächstes <span class="gruppe-anzahl">${b.length}</span></div>${b.map(zeile).join("")}` : "")
+      + `</div>`;
+  } else rumpf = `<div class="table" id="g-${g.id}-inhalt">${KOPF}${liste.map(zeile).join("")}</div>`;
+  return `<section class="gruppe${zu ? " zu" : ""}" id="g-${g.id}" aria-label="${esc(g.titel)}">${kopf}${rumpf}</section>`;
 }
 
 function zeichnen() {
   document.documentElement.dataset.theme = S.theme;
-  const liste = (S.daten === "leer" ? [] : S.liste).filter(passt);
-  const archiv = S.archiv && S.daten !== "leer" ? ARCHIV.filter(passt) : [];
+  const alle = S.daten === "leer" ? [] : (S.ansicht === "archiv" ? S.archiv : S.liste);
+  const liste = alle.filter((a) => passtZu(a, S.suche));
   let html = "";
-  if (S.gruppen === "grob") {
-    for (const g of GROB) {
-      // Ungelesenes (auch nach dem Zusammenführen) zählt in „Zu tun“ wie „Neu“
-      const rang = (a) => (a.ungelesen ? Math.min(1, STAND[a.stand].rang) : STAND[a.stand].rang);
-      const rein = liste.filter((a) => STAND[a.stand].grob === g.id)
-        .sort((x, y) => (g.id === "zutun" ? rang(x) - rang(y) : 0) || (g.id === "zutun" && rang(x) < 2 ? y.am - x.am : x.am - y.am));
-      html += gruppeHtml(g, rein);
-    }
+  if (S.suche && !liste.length && alle.length) {
+    html = `<div class="keine-treffer"><p>Keine ${S.ansicht === "archiv" ? "archivierte " : ""}Anfrage passt zu „${esc(S.suche)}“.</p><p><button class="link" data-akt="zuruecksetzen">Filter zurücksetzen</button></p></div>`;
+  } else if (S.ansicht === "archiv") {
+    html = gruppeHtml({ id:"archiv", titel:"Archiv", leer:"Keine archivierten Anfragen." }, [...liste].sort((x, y) => y.am - x.am));
+  } else if (S.gruppen === "grob") {
+    for (const g of GROB) html += gruppeHtml(g, liste.filter((a) => STAND[a.stand].grob === g.id).sort(nachAlter), { leerZeigen:!S.suche, unterteilen:g.id === "zutun" });
   } else {
-    // Heute: leere Gruppen fehlen ganz
-    for (const g of FEIN) {
-      const rein = liste.filter((a) => STAND[a.stand].fein === g.id).sort((x, y) => y.am - x.am);
-      if (rein.length) html += gruppeHtml(g, rein);
-    }
+    for (const g of FEIN) html += gruppeHtml(g, liste.filter((a) => STAND[a.stand].fein === g.id).sort(nachAlter), { leerZeigen:false });
     if (!html) html = `<section class="gruppe"><p class="gruppe-leer" style="border:0">Keine offenen Anfragen.</p></section>`;
   }
-  if (S.archiv) html += gruppeHtml({ titel:"Archiv", leer:"Keine archivierten Anfragen." }, archiv);
   document.getElementById("gruppen").innerHTML = html;
-  const zutun = S.daten === "leer" ? 0 : S.liste.filter((a) => STAND[a.stand].grob === "zutun").length;
+
+  // Zähler (Statusmeldung wie in Haben)
+  const arch = S.ansicht === "archiv";
+  document.getElementById("zaehler").textContent = !alle.length ? "" : S.suche
+    ? `${liste.length} von ${alle.length} ${arch ? "archivierten " : ""}${alle.length === 1 ? "Anfrage" : "Anfragen"}`
+    : `${alle.length} ${arch ? (alle.length === 1 ? "archivierte Anfrage" : "archivierte Anfragen") : (alle.length === 1 ? "Anfrage" : "Anfragen")}`;
+  document.getElementById("leeren").hidden = !S.suche;
+  document.getElementById("chips").innerHTML = [["offen", "Offen"], ["archiv", "Archiv"]]
+    .map(([v, txt]) => `<button class="chip" data-akt="ansicht" data-v="${v}" aria-pressed="${S.ansicht === v}">${txt}</button>`).join("");
+
+  // Sprungleiste (nur Handy, nur ohne Suche)
+  const offen = S.daten === "leer" ? [] : S.liste;
+  const zahl = (id) => offen.filter((a) => STAND[a.stand].grob === id).length;
+  document.getElementById("sprung").innerHTML = S.gruppen === "grob" && !arch && !S.suche && offen.length
+    ? GROB.map((g) => `<a href="#g-${g.id}" data-akt="springen" data-g="${g.id}">${esc(g.id === "angenommen" ? "Angenommen" : g.titel)} <b>${zahl(g.id)}</b></a>`).join("") : "";
+
+  // Zahl an der Navigation: nur „Kunde wartet auf Antwort“
+  const jetzt = offen.filter((a) => STAND[a.stand].grob === "zutun" && kundeWartet(a)).length;
   const rz = document.getElementById("rail-zahl");
-  rz.textContent = zutun || ""; rz.hidden = !zutun;
-  rz.parentElement.setAttribute("aria-label", zutun ? `Eingang, ${zutun} zu tun` : "Eingang");
+  rz.textContent = jetzt || ""; rz.hidden = !jetzt;
+  document.getElementById("rail-eingang").setAttribute("aria-label", jetzt ? `Eingang, ${jetzt} warten auf Antwort` : "Eingang");
   segmente();
+  S.markiert = null;
 }
 
-function segment(id, wert, optionen, setzen) {
+function segment(id, wert, optionen) {
   document.getElementById(id).innerHTML = optionen.map(([v, txt]) => `<button data-seg="${id}" data-v="${v}" aria-pressed="${wert === v}">${txt}</button>`).join("");
 }
 function segmente() {
@@ -362,52 +547,218 @@ function segmente() {
   segment("seg-daten", S.daten, [["voll", "Beispiele"], ["leer", "Leer"]]);
   segment("seg-theme", S.theme, [["hell", "Hell"], ["dunkel", "Dunkel"]]);
 }
+const finde = (id) => S.liste.find((a) => a.id === id) ?? S.archiv.find((a) => a.id === id);
 
-let meldungTimer;
-function melden(text) {
-  const m = document.getElementById("meldung");
+/* ===== Meldung: 10 s, pausiert bei Zeiger, Fokus und versteckter Seite ===== */
+const M = { rest:0, start:0, timer:null, undo:null };
+const meldungEl = document.getElementById("meldung");
+function melden(text, undo = null) {
   document.getElementById("meldung-text").textContent = text;
-  m.hidden = false;
-  clearTimeout(meldungTimer);
-  meldungTimer = setTimeout(() => (m.hidden = true), 8000);
+  document.getElementById("rueckgaengig").hidden = !undo;
+  M.undo = undo;
+  meldungEl.classList.remove("weg");
+  meldungEl.hidden = false;
+  M.rest = 10000; laufen();
 }
+function laufen() { clearTimeout(M.timer); M.start = Date.now(); M.timer = setTimeout(meldungZu, M.rest); }
+function anhalten() { if (meldungEl.hidden) return; clearTimeout(M.timer); M.rest = Math.max(1500, M.rest - (Date.now() - M.start)); }
+function meldungZu() {
+  meldungEl.classList.add("weg");
+  setTimeout(() => { if (meldungEl.classList.contains("weg")) meldungEl.hidden = true; }, 160);
+}
+meldungEl.addEventListener("pointerenter", anhalten);
+meldungEl.addEventListener("pointerleave", () => { if (!meldungEl.contains(document.activeElement)) laufen(); });
+meldungEl.addEventListener("focusin", anhalten);
+meldungEl.addEventListener("focusout", laufen);
+document.addEventListener("visibilitychange", () => (document.hidden ? anhalten() : !meldungEl.hidden && laufen()));
+document.getElementById("rueckgaengig").addEventListener("click", () => { M.undo?.(); meldungZu(); });
+function merken() { const v = { liste:kopie(S.liste), archiv:kopie(S.archiv) }; return () => { S.liste = v.liste; S.archiv = v.archiv; zeichnen(); }; }
 
-document.addEventListener("click", (e) => {
-  const seg = e.target.closest("[data-seg]");
-  if (seg) {
-    const key = { "seg-gruppen":"gruppen", "seg-daten":"daten", "seg-theme":"theme" }[seg.dataset.seg];
-    S[key] = seg.dataset.v; zeichnen(); return;
-  }
-  const akt = e.target.closest("[data-akt]")?.dataset.akt;
-  if (akt === "oeffnen") { e.preventDefault(); return; }
-  if (akt === "zusammen") { document.getElementById("zusammen").showModal(); return; }
-  if (akt === "getrennt") {
-    S.vorher = structuredClone(S.liste);
-    S.liste.find((a) => a.id === "huber-wa").doppelt = null;
-    zeichnen(); melden("Bleibt eine eigene Anfrage."); return;
-  }
+/* ===== Menü ⋯ ===== */
+const menue = document.getElementById("menue");
+let menueKnopf = null;
+function menueAuf(knopf) {
+  const a = finde(knopf.dataset.id);
+  const punkte = [["oeffnen", "Anfrage öffnen"]];
+  if (a.tel) punkte.push(["anrufen", `Anrufen (${a.tel})`]);
+  if (a.stand !== "archiv") {
+    punkte.push(["zusammen", "Zu bestehender Anfrage hinzufügen …"]);
+    if (a.doppelt) punkte.push(["getrennt", "Ist eine andere Person"]);
+    punkte.push(["-"], ["archivieren", "Archivieren"]);
+  } else punkte.push(["-"], ["zurueckholen", "Wieder öffnen"]);
+  menue.innerHTML = punkte.map(([k, txt]) => k === "-" ? '<div class="trenn" role="separator"></div>' : `<button role="menuitem" data-akt="${k}" data-id="${a.id}">${esc(txt)}</button>`).join("");
+  menue.hidden = false;
+  const r = knopf.getBoundingClientRect(), b = menue.offsetWidth, h = menue.offsetHeight;
+  const unten = r.bottom + 4 + h < innerHeight;
+  menue.style.left = `${Math.max(8, Math.min(innerWidth - b - 8, r.right - b))}px`;
+  menue.style.top = `${unten ? r.bottom + 4 : r.top - 4 - h}px`;
+  menue.style.setProperty("--ursprung", unten ? "top right" : "bottom right");
+  menueKnopf = knopf; knopf.setAttribute("aria-expanded", "true");
+  menue.querySelector("button").focus();
+}
+function menueZu(fokus = true) {
+  if (menue.hidden) return;
+  menue.hidden = true;
+  menueKnopf?.setAttribute("aria-expanded", "false");
+  if (fokus) menueKnopf?.focus();
+  menueKnopf = null;
+}
+menue.addEventListener("keydown", (e) => {
+  const knoepfe = [...menue.querySelectorAll("button")], i = knoepfe.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") { e.preventDefault(); knoepfe[(i + 1) % knoepfe.length].focus(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); knoepfe[(i - 1 + knoepfe.length) % knoepfe.length].focus(); }
+  if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); menueZu(); }
 });
-document.getElementById("zusammen").addEventListener("close", (e) => {
-  const d = e.target;
-  if (d.returnValue !== "ok") return;
-  if (d.querySelector("input:checked").value !== "huber") { melden("Im Entwurf nur das Beispiel Maria Huber."); return; }
-  S.vorher = structuredClone(S.liste);
-  S.liste = S.liste.filter((a) => a.id !== "huber-wa");
-  const z = S.liste.find((a) => a.id === "huber");
-  Object.assign(z, { kanal:["website", "whatsapp"], am:t(10,7,55), ungelesen:true, detail:"8 Fotos (2 neu per WhatsApp)" });
-  zeichnen(); melden("Zur Anfrage vom 08.12. hinzugefügt.");
-});
-document.getElementById("rueckgaengig").addEventListener("click", () => {
-  if (S.vorher) { S.liste = S.vorher.map((a) => ({ ...a, am:new Date(a.am) })); S.vorher = null; }
-  document.getElementById("meldung").hidden = true; zeichnen();
-});
-document.getElementById("archiv").addEventListener("click", (e) => {
-  S.archiv = !S.archiv;
-  e.currentTarget.setAttribute("aria-pressed", S.archiv);
-  e.currentTarget.textContent = S.archiv ? "Archiv ausblenden" : "Archiv anzeigen";
+
+/* ===== Zusammenführen ===== */
+const dlg = document.getElementById("zusammen");
+let quelle = null;
+const gleich = (a, b) => (a.tel && b.tel && a.tel.replace(/\D/g, "") === b.tel.replace(/\D/g, "")) ? "gleiche Telefonnummer" : (a.mail && b.mail && a.mail === b.mail) ? "gleiche E-Mail" : null;
+function kandidatenZeigen() {
+  const q = document.getElementById("zus-suche").value.trim();
+  let k = S.liste.filter((a) => a.id !== quelle.id && passtZu(a, q)).map((a) => ({ a, grund:gleich(quelle, a) }));
+  k.sort((x, y) => (!!y.grund - !!x.grund) || (y.a.am - x.a.am));
+  k = k.slice(0, 6);
+  document.getElementById("kandidaten").innerHTML = k.length ? k.map(({ a, grund }, i) => `<label class="wahl"><input type="radio" name="ziel" value="${a.id}" ${i === 0 ? "checked" : ""}>
+    <span><b>${esc(a.name)}, ${esc(a.ort)}</b> · ${esc(a.kanal.map((x) => KANAL[x]).join(", "))}, ${datumText(a.am)}<br>
+    <span class="muted">${esc(a.status[0])} · ${esc(a.leist)}</span>${grund ? ` · <span class="grund">${grund}</span>` : ""}</span></label>`).join("")
+    : `<p class="muted">Keine offene Anfrage passt.</p>`;
+  document.getElementById("zus-ok").disabled = !k.length;
+  zielZeigen();
+}
+function zielZeigen() {
+  document.querySelectorAll(".table-row.ziel").forEach((z) => z.classList.remove("ziel"));
+  const id = dlg.open ? dlg.querySelector("input[name=ziel]:checked")?.value : null;
+  if (id) document.querySelector(`[data-zeile="${id}"]`)?.classList.add("ziel");
+}
+function zusammenAuf(id) {
+  quelle = finde(id);
+  document.getElementById("zus-text").innerHTML = `Nachricht von <b>${esc(quelle.name)}</b> (${esc(quelle.kanal.map((x) => KANAL[x]).join(", "))}, ${datumText(quelle.am)}${quelle.nachricht ? `, ${esc(quelle.nachricht)}` : ""}) gehört zu:`;
+  document.getElementById("zus-suche").value = "";
+  dlg.showModal();
+  kandidatenZeigen();
+  dlg.querySelector("input[name=ziel]:checked")?.focus();
+}
+document.getElementById("zus-suche").addEventListener("input", kandidatenZeigen);
+dlg.addEventListener("change", zielZeigen);
+dlg.addEventListener("close", () => {
+  const id = dlg.querySelector("input[name=ziel]:checked")?.value;
+  document.querySelectorAll(".table-row.ziel").forEach((z) => z.classList.remove("ziel"));
+  if (dlg.returnValue !== "ok" || !id) return;
+  const undo = merken();
+  const ziel = S.liste.find((a) => a.id === id);
+  S.liste = S.liste.filter((a) => a.id !== quelle.id);
+  ziel.kanal = [...new Set([...ziel.kanal, ...quelle.kanal])];
+  if (quelle.am > ziel.am) ziel.am = quelle.am;
+  ziel.ungelesen = true;
+  if (quelle.nachricht) ziel.detail = `${ziel.detail} · ${quelle.nachricht} neu`;
+  S.markiert = ziel.id;
   zeichnen();
+  melden(`Zur Anfrage von ${ziel.name} hinzugefügt.`, undo);
 });
-document.getElementById("suche").addEventListener("input", (e) => { S.suche = e.target.value.trim(); zeichnen(); });
+
+/* ===== Schnellsuche (Strg+K, / oder Lupe) ===== */
+const ss = document.getElementById("schnell"), ssFeld = document.getElementById("ss-feld"), ssListe = document.getElementById("ss-liste");
+let ssTreffer = [], ssAktiv = 0;
+function ssZeile(tr, i) {
+  return `<a href="#" class="ss-zeile" role="option" id="ss-${i}" data-ss="${i}" aria-selected="${i === ssAktiv}">
+    <span class="kachel" aria-hidden="true">${tr.icon}</span><span class="text"><span class="titel">${esc(tr.titel)}</span><br><span class="kontext">${esc(tr.kontext)}</span></span>
+    ${tr.status ?? "<span></span>"}<span class="pfeil" aria-hidden="true">${ICON.rechts}</span></a>`;
+}
+function ssZeichnen() {
+  const q = ssFeld.value.trim();
+  const ql = q.toLowerCase();
+  const seiten = SEITEN.filter(([n, u]) => !q || (n + u).toLowerCase().includes(ql)).map(([n, u, ic]) => ({ titel:n, kontext:u, icon:ICON[ic], art:"seite" }));
+  const aktionen = AKTIONEN.filter(([n, u]) => !q || (n + u).toLowerCase().includes(ql)).map(([n, u]) => ({ titel:n, kontext:u, icon:ICON.plus, art:"aktion" }));
+  const anfr = (q ? [...S.liste, ...S.archiv].filter((a) => passtZu(a, q)) : [...S.liste].sort((x, y) => y.am - x.am)).slice(0, q ? 8 : 5)
+    .map((a) => ({ titel:a.name, kontext:`${a.ort} · ${a.leist} · ${datumText(a.am)}`, icon:ICON.anfrage, status:statusHtml(a), art:"anfrage", id:a.id }));
+  ssTreffer = []; let html = "";
+  const gruppe = (titel, liste, alle) => {
+    if (!liste.length) return;
+    html += `<div class="ss-gruppe" role="presentation"><span>${titel}</span>${alle ? `<button class="link" data-akt="ss-alle">Alle anzeigen</button>` : ""}</div>`;
+    for (const tr of liste) { html += ssZeile(tr, ssTreffer.length); ssTreffer.push(tr); }
+  };
+  gruppe(q ? "Anfragen" : "Zuletzt", anfr, !!q);
+  gruppe("Seiten", seiten);
+  gruppe("Aktionen", aktionen);
+  if (!q) html += `<div class="ss-gruppe" role="presentation"><span>Später auch: Kunden, Objekte, Aufträge, Angebote</span></div>`;
+  if (!ssTreffer.length) html = `<p class="ss-leer">Nichts gefunden für „${esc(q)}“.</p>`;
+  ssAktiv = Math.min(ssAktiv, Math.max(0, ssTreffer.length - 1));
+  ssListe.innerHTML = html;
+  ssMarkieren();
+}
+function ssMarkieren() {
+  ssListe.querySelectorAll(".ss-zeile").forEach((z) => z.setAttribute("aria-selected", String(+z.dataset.ss === ssAktiv)));
+  const z = document.getElementById(`ss-${ssAktiv}`);
+  ssFeld.setAttribute("aria-activedescendant", z ? z.id : "");
+  z?.scrollIntoView({ block:"nearest" });
+}
+function ssWaehlen(i) {
+  const tr = ssTreffer[i]; if (!tr) return;
+  ss.close();
+  melden(tr.art === "anfrage" ? `Im Entwurf: Anfrage von ${tr.titel} würde sich öffnen.` : tr.art === "seite" ? `Im Entwurf: Seite „${tr.titel}“.` : `Im Entwurf: „${tr.titel}“ öffnet das Formular.`);
+}
+function ssAuf() { if (dlg.open || ss.open) return; menueZu(false); ssFeld.value = ""; ssAktiv = 0; ss.showModal(); ssZeichnen(); ssFeld.focus(); }
+ssFeld.addEventListener("input", () => { ssAktiv = 0; ssZeichnen(); });
+ssFeld.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); ssAktiv = Math.min(ssTreffer.length - 1, ssAktiv + 1); ssMarkieren(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); ssAktiv = Math.max(0, ssAktiv - 1); ssMarkieren(); }
+  if (e.key === "Enter") { e.preventDefault(); ssWaehlen(ssAktiv); }
+});
+ssListe.addEventListener("pointermove", (e) => { const z = e.target.closest(".ss-zeile"); if (z && +z.dataset.ss !== ssAktiv) { ssAktiv = +z.dataset.ss; ssMarkieren(); } });
+ssListe.addEventListener("click", (e) => { const z = e.target.closest(".ss-zeile"); if (z) { e.preventDefault(); ssWaehlen(+z.dataset.ss); } });
+ss.addEventListener("click", (e) => { if (e.target === ss) ss.close(); });
+
+/* ===== Klicks ===== */
+document.addEventListener("click", (e) => {
+  if (!menue.hidden && !e.target.closest("#menue") && !e.target.closest('[data-akt="menue"]')) menueZu(false);
+  const seg = e.target.closest("[data-seg]");
+  if (seg) { S[{ "seg-gruppen":"gruppen", "seg-daten":"daten", "seg-theme":"theme" }[seg.dataset.seg]] = seg.dataset.v; zeichnen(); return; }
+  const el = e.target.closest("[data-akt]");
+  if (!el) return;
+  const akt = el.dataset.akt, a = el.dataset.id ? finde(el.dataset.id) : null;
+  if (el.closest("#menue")) menueZu(akt !== "zusammen");
+  switch (akt) {
+    case "oeffnen": e.preventDefault(); melden(`Im Entwurf: Anfrage von ${a.name} würde sich öffnen.`); break;
+    case "anrufen": e.preventDefault(); melden(`Im Entwurf: Anruf an ${a.name} (${a.tel}).`); break;
+    case "schritt": melden(`Im Entwurf: „${a.aktion}“ für ${a.name}.`); break;
+    case "neu": e.preventDefault(); melden("Im Entwurf: Neue Anfrage würde sich öffnen."); break;
+    case "plantafel": e.preventDefault(); melden("Im Entwurf: Plantafel mit „Noch einzuplanen“."); break;
+    case "menue": menue.hidden || menueKnopf !== el ? menueAuf(el) : menueZu(); break;
+    case "zusammen": zusammenAuf(a.id); break;
+    case "getrennt": { const undo = merken(); Object.assign(a, { doppelt:null, aktion:"Anrufen", detail:"2 Fotos per WhatsApp" }); zeichnen(); melden("Bleibt eine eigene Anfrage.", undo); break; }
+    case "archivieren": { const undo = merken(); S.liste = S.liste.filter((x) => x.id !== a.id);
+      S.archiv.unshift({ ...a, stand:"archiv", status:["Abgesagt","neutral"], detail:"archiviert heute", aktion:null, ungelesen:false, doppelt:null, am:new Date(HEUTE) });
+      zeichnen(); melden(`${a.name} archiviert.`, undo); break; }
+    case "zurueckholen": melden("Im Entwurf: Die Anfrage käme mit ihrem letzten Stand zurück."); break;
+    case "ansicht": S.ansicht = el.dataset.v; zeichnen(); break;
+    case "zuruecksetzen": S.suche = ""; suche.value = ""; zeichnen(); suche.focus(); break;
+    case "klappen": S.zu[el.dataset.g] = !S.zu[el.dataset.g]; zeichnen(); document.querySelector(`[data-akt="klappen"][data-g="${el.dataset.g}"]`)?.focus(); break;
+    case "springen": e.preventDefault(); if (el.dataset.g in S.zu) S.zu[el.dataset.g] = false; zeichnen();
+      document.getElementById(`g-${el.dataset.g}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"start" }); break;
+    case "schnellsuche": ssAuf(); break;
+    case "ss-zu": ss.close(); break;
+    case "ss-alle": S.suche = ssFeld.value.trim(); suche.value = S.suche; ss.close(); zeichnen(); break;
+  }
+});
+/* Zielzeile zeigen, solange der Knopf „Zusammenführen …“ unter dem Zeiger oder im Fokus ist */
+for (const ev of ["pointerover", "focusin"]) document.addEventListener(ev, (e) => {
+  const k = e.target.closest?.('.btn[data-akt="zusammen"]');
+  if (k && !dlg.open) { const z = finde(k.dataset.id)?.doppelt; z && document.querySelector(`[data-zeile="${z}"]`)?.classList.add("ziel"); }
+});
+for (const ev of ["pointerout", "focusout"]) document.addEventListener(ev, (e) => {
+  if (e.target.closest?.('.btn[data-akt="zusammen"]') && !dlg.open) document.querySelectorAll(".table-row.ziel").forEach((z) => z.classList.remove("ziel"));
+});
+const suche = document.getElementById("suche");
+suche.addEventListener("input", () => { S.suche = suche.value.trim(); zeichnen(); });
+suche.addEventListener("keydown", (e) => { if (e.key === "Escape" && suche.value) { e.preventDefault(); suche.value = ""; S.suche = ""; zeichnen(); } });
+document.getElementById("leeren").addEventListener("click", () => { suche.value = ""; S.suche = ""; zeichnen(); suche.focus(); });
+/* Wie Haben: Strg+K / ⌘+K überall, „/“ außerhalb von Eingabefeldern öffnet die Schnellsuche */
+document.addEventListener("keydown", (e) => {
+  const imFeld = e.target.closest("input, textarea, select, [contenteditable]");
+  if ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ssAuf(); }
+  else if (e.key === "/" && !imFeld && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); ssAuf(); }
+});
 zeichnen();
 </script>
 </body>
