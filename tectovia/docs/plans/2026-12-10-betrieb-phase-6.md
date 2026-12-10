@@ -22,6 +22,7 @@
 - Neue Tabellen in `src/server/db/schema-versand.ts` (aus `schema.ts` re-exportiert, in `drizzle.config.ts` eingetragen); `schema.ts` hat 380 Zeilen.
 - Rolle `betrieb_kunde`: nur die in Task 1 genannten Rechte, je Tabelle ein Test in `rechte.test.ts`. Der Kundenteil liest nie `innen`.
 - Server Functions im Innenteil nur mit `inhaberMiddleware` + `fehlerMiddleware`, Zod an der Grenze, deutsche Meldungen (`EingabeFehler`). Kundenteil: Antworten wie `src/server/kunde/foto-antwort.ts` (Ergebnis-Typ, Begrenzung je IP, `kundenFehlerAntwort`).
+- Jede Kundenseite steht im vorhandenen Rahmen `src/components/KundeRahmen.tsx` (ein Kopf, ein Fuß mit Impressum und Datenschutz für alle Seiten); der Fuß sitzt immer am unteren Rand, auch bei kurzem Inhalt (Rahmen als Spalte mit `min-height:100dvh`, Inhalt füllt). Kein eigener Fuß je Seite.
 - Kundenseiten im Stil der Foto-Seite (Spec 10d), „Sie“; Innenteil wie Haben (`DESIGN.md`), „du“, keine Toasts. Prüfen bei 390, 1280 und 1568 px, hell und dunkel.
 - Rechtstexte sind bis zur Prüfung durch den Anwalt Platzhalter und auf jeder Kundenseite als „Entwurf“ gekennzeichnet (Spec 9).
 - Mailtexte stehen wie in Phase 3 fest in `src/server/mail/texte.ts`; änderbare Vorlagen sind nicht Teil dieses Plans.

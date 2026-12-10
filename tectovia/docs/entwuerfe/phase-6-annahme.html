@@ -21,11 +21,11 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde { --ink:#13222e; --ink-2:#2c3e4b; --leise:#4a5d6a; --lake:#1f4e6b; --water:#3d7393; --mist:#dce8ef; --snow:#f7f6f2; --foehn:#d9a05b; --foehn-tief:#c88d45; --line:#c9d6de; --ok:#2f6b4f; --warn:#8a3f05; --warn-soft:#fbebdd;
   --titel:"Bricolage Grotesque","Figtree",system-ui,sans-serif; --sans:"Figtree",system-ui,sans-serif;
   --ease-out:cubic-bezier(.23, 1, .32, 1);
-  background:var(--snow); color:var(--ink); font:1rem/1.6 var(--sans); -webkit-font-smoothing:antialiased; min-height:100vh; accent-color:var(--lake); caret-color:var(--lake); }
+  background:var(--snow); color:var(--ink); font:1rem/1.6 var(--sans); -webkit-font-smoothing:antialiased; min-height:calc(100dvh - var(--leiste, 0px)); display:flex; flex-direction:column; accent-color:var(--lake); caret-color:var(--lake); }
 .kunde ::selection { background:var(--mist); color:var(--ink); }
 .kunde .kopf { background:var(--ink); color:var(--snow); padding:1rem 1.25rem; }
 .kunde .logo { font:700 1.25rem var(--titel); letter-spacing:-.02em; }
-.kunde main { max-width:40rem; margin:0 auto; padding:2rem 1.25rem 3rem; }
+.kunde main { flex:1 0 auto; width:100%; max-width:40rem; margin:0 auto; padding:2rem 1.25rem 3rem; }
 .kunde h1 { font:700 2rem/1.12 var(--titel); letter-spacing:-.02em; margin:0 0 .75rem; text-wrap:balance; }
 .kunde h2 { font:700 1.2rem/1.25 var(--titel); letter-spacing:-.01em; margin:0 0 .5rem; }
 .kunde p { margin:0 0 1rem; text-wrap:pretty; }
@@ -135,7 +135,9 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 
 .kunde .knoepfe { display:grid; gap:.5rem; }
 .kunde .termin-gross { font:700 1.6rem/1.15 var(--titel); letter-spacing:-.02em; margin:0 0 .35rem; text-wrap:balance; }
-.kunde .fuss { display:flex; flex-wrap:wrap; gap:1.5rem; padding:1.5rem 1.25rem; background:var(--mist); font-size:.875rem; }
+/* Ein Fuß für alle Kundenseiten, immer am unteren Rand */
+.kunde .fuss { flex:none; display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; padding:1.25rem; background:var(--mist); font-size:.875rem; }
+.kunde .fuss span { margin-left:auto; color:var(--ink-2); }
 .kunde dialog { border:0; border-radius:1rem; padding:1.5rem; width:min(34rem, calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); color:var(--ink); font:inherit; box-shadow:0 24px 60px -20px rgba(19,34,46,.5);
   transition:opacity 200ms var(--ease-out), transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete; opacity:0; transform:scale(.97); }
 .kunde dialog[open] { opacity:1; transform:none; }
@@ -818,6 +820,7 @@ window.addEventListener("resize", groesse);
 const start = new URLSearchParams(location.search).get("s");
 if (start && wahl.querySelector(`option[value="${start}"]`)) wahl.value = start;
 if (new URLSearchParams(location.search).get("dunkel")) innen.classList.add("dunkel");
+document.documentElement.style.setProperty("--leiste", document.querySelector(".entwurf").offsetHeight + "px");
 zeigen(); summe(); vorschlaege(); groesse();
 </script>
 </body>
