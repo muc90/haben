@@ -7,7 +7,7 @@ import * as schema from "../db/schema.ts";
 import { env } from "../env.ts";
 import { fahrMinutenLuftlinie, luftlinieMeter, UMWEG_FAKTOR } from "../../lib/plan/naehe.ts";
 import type { Fahrt, FahrtZwischen, Ort } from "../../lib/plan/typen.ts";
-import { type Koordinate, type OrsOptionen, orsFahren, orsGeokodieren } from "./ors.ts";
+import { type Koordinate, type OrsOptionen, orsFahren, orsGeokodieren, orsPausiert, orsPauseLeeren } from "./ors.ts";
 
 export type Adresse = { strasse: string; plz: string; ort: string };
 export const FAHRT_GUELTIG_TAGE = 30;
@@ -40,8 +40,16 @@ export function standardOrs(): OrsOptionen {
 const KEIN_TREFFER_SEKUNDEN = 3600;
 const FEHLER_SEKUNDEN = 300;
 const erfolglos = new Map<string, number>();
-/** Nur für Tests */
-export const erfolglosLeeren = () => erfolglos.clear();
+/** Dasselbe je Fahrt-Paar („von\nnach“) */
+const fahrtErfolglos = new Map<string, number>();
+/** Nur für Tests: Merker und die Ausfall-Sicherung leeren */
+export const erfolglosLeeren = () => {
+  erfolglos.clear();
+  fahrtErfolglos.clear();
+  orsPauseLeeren();
+};
+/** Uhr der Ausfall-Sicherung = `jetzt` des Aufrufs */
+const mitUhr = (o: OrsOptionen, jetzt: Date): OrsOptionen => ({ ...o, jetzt: () => jetzt.getTime() });
 
 async function koordinaten(o: OrsOptionen, a: Adresse): Promise<Koordinate | null | undefined> {
   const ortsteil = [a.plz, a.ort]
@@ -56,14 +64,22 @@ async function koordinaten(o: OrsOptionen, a: Adresse): Promise<Koordinate | nul
   return grob && { ...grob, genauigkeit: "ort" as const };
 }
 
+/** Koordinaten zur Adresse nur aus dem Zwischenspeicher (kein Aufruf, nichts geschrieben); null, wenn unbekannt */
+export async function ortGespeichert(db: Db, adresse: Adresse): Promise<Ort> {
+  const schluessel = ortSchluessel(adresse);
+  const [gespeichert] = await db.select().from(schema.ort).where(eq(schema.ort.schluessel, schluessel)).limit(1);
+  return gespeichert ? { schluessel, lat: gespeichert.lat, lon: gespeichert.lon } : null;
+}
+
 /** Koordinaten zur Adresse: Zwischenspeicher, sonst Geokodierung (Adresse, sonst Ort), sonst null */
 export async function ortHolen(db: Db, adresse: Adresse, o: OrsOptionen = standardOrs(), jetzt = new Date()): Promise<Ort> {
   const schluessel = ortSchluessel(adresse);
-  const [gespeichert] = await db.select().from(schema.ort).where(eq(schema.ort.schluessel, schluessel)).limit(1);
-  if (gespeichert) return { schluessel, lat: gespeichert.lat, lon: gespeichert.lon };
-  if (!o.apiKey) return null;
+  const gespeichert = await ortGespeichert(db, adresse);
+  if (gespeichert) return gespeichert;
+  const mit = mitUhr(o, jetzt);
+  if (!o.apiKey || orsPausiert(mit)) return null;
   if ((erfolglos.get(schluessel) ?? 0) > jetzt.getTime()) return null;
-  const k = await koordinaten(o, adresse);
+  const k = await koordinaten(mit, adresse);
   if (!k) {
     erfolglos.set(schluessel, jetzt.getTime() + (k === undefined ? FEHLER_SEKUNDEN : KEIN_TREFFER_SEKUNDEN) * 1000);
     return null;
@@ -72,11 +88,19 @@ export async function ortHolen(db: Db, adresse: Adresse, o: OrsOptionen = standa
   return { schluessel, lat: k.lat, lon: k.lon };
 }
 
-/** Der Startort aus den Einstellungen der Anfahrt (Freitext, z. B. „Hausham“) */
-export async function startortHolen(db: Db, o: OrsOptionen = standardOrs()): Promise<Ort> {
+/** Startort-Text aus den Einstellungen der Anfahrt (Freitext, z. B. „Hausham“); null, wenn keiner eingetragen ist */
+export async function startortText(db: Db): Promise<string | null> {
   const [zeile] = await db.select({ startort: schema.anfahrt.startort }).from(schema.anfahrt).limit(1);
-  const text = zeile?.startort?.trim();
-  return text ? ortHolen(db, { strasse: "", plz: "", ort: text }, o) : null;
+  return zeile?.startort?.trim() || null;
+}
+
+/** Adresse des Startorts: nur der Ort */
+export const startortAdresse = (text: string): Adresse => ({ strasse: "", plz: "", ort: text });
+
+/** Der Startort aus den Einstellungen der Anfahrt; `text` schon gelesen, sonst wird er gelesen */
+export async function startortHolen(db: Db, o: OrsOptionen = standardOrs(), text?: string | null): Promise<Ort> {
+  const t = text === undefined ? await startortText(db) : text;
+  return t ? ortHolen(db, startortAdresse(t), o) : null;
 }
 
 /** Luftlinie × 1,3 bei 50 km/h (Spec §6) */
@@ -85,20 +109,31 @@ export function fahrtGeschaetzt(von: NonNullable<Ort>, nach: NonNullable<Ort>): 
   return { meter: Math.round(luft * UMWEG_FAKTOR), sekunden: Math.round(fahrMinutenLuftlinie(luft) * 60), geschaetzt: true };
 }
 
-/** Fahrt zwischen zwei Orten: Zwischenspeicher (30 Tage), sonst openrouteservice, sonst Schätzung */
-export async function fahrtHolen(db: Db, von: Ort, nach: Ort, o: OrsOptionen = standardOrs(), jetzt = new Date()): Promise<Fahrt> {
-  if (!von || !nach) return { meter: 0, sekunden: 0, geschaetzt: true };
-  if (von.schluessel === nach.schluessel) return { meter: 0, sekunden: 0, geschaetzt: false };
+/** Gültige Fahrt aus dem Zwischenspeicher (ORS, höchstens 30 Tage alt), sonst null */
+async function fahrtGespeichert(db: Db, von: NonNullable<Ort>, nach: NonNullable<Ort>, jetzt: Date): Promise<Fahrt | null> {
   const [z] = await db
     .select()
     .from(schema.fahrt)
     .where(and(eq(schema.fahrt.von, von.schluessel), eq(schema.fahrt.nach, nach.schluessel)))
     .limit(1);
-  if (z && z.quelle === "ors" && jetzt.getTime() - z.geprueftAm.getTime() < FAHRT_GUELTIG_TAGE * 86_400_000) {
-    return { meter: z.meter, sekunden: z.sekunden, geschaetzt: false };
+  const gueltig = z && z.quelle === "ors" && jetzt.getTime() - z.geprueftAm.getTime() < FAHRT_GUELTIG_TAGE * 86_400_000;
+  return gueltig ? { meter: z.meter, sekunden: z.sekunden, geschaetzt: false } : null;
+}
+
+/** Fahrt zwischen zwei Orten: Zwischenspeicher (30 Tage), sonst openrouteservice, sonst Schätzung */
+export async function fahrtHolen(db: Db, von: Ort, nach: Ort, o: OrsOptionen = standardOrs(), jetzt = new Date()): Promise<Fahrt> {
+  if (!von || !nach) return { meter: 0, sekunden: 0, geschaetzt: true };
+  if (von.schluessel === nach.schluessel) return { meter: 0, sekunden: 0, geschaetzt: false };
+  const gespeichert = await fahrtGespeichert(db, von, nach, jetzt);
+  if (gespeichert) return gespeichert;
+  const mit = mitUhr(o, jetzt);
+  const paar = `${von.schluessel}\n${nach.schluessel}`;
+  if (orsPausiert(mit) || (fahrtErfolglos.get(paar) ?? 0) > jetzt.getTime()) return fahrtGeschaetzt(von, nach);
+  const s = await orsFahren(mit, von, nach);
+  if (!s) {
+    if (o.apiKey) fahrtErfolglos.set(paar, jetzt.getTime() + (s === undefined ? FEHLER_SEKUNDEN : KEIN_TREFFER_SEKUNDEN) * 1000);
+    return fahrtGeschaetzt(von, nach);
   }
-  const s = await orsFahren(o, von, nach);
-  if (!s) return fahrtGeschaetzt(von, nach);
   const werte = { meter: s.meter, sekunden: s.sekunden, quelle: "ors" as const, geprueftAm: jetzt };
   await db
     .insert(schema.fahrt)
@@ -135,16 +170,25 @@ async function begrenzt<T>(aufgaben: (() => Promise<T>)[], grenze: number): Prom
 }
 
 /**
- * Holt alle Fahrten der Tage vorab (je Paar einmal, höchstens 4 gleichzeitig, 8 s je Aufruf) und liefert die
+ * Holt alle Fahrten der Tage vorab (je Paar einmal, höchstens 4 gleichzeitig, 3 s je Aufruf; nach einem Ausfall ruht ORS 5 Min.) und liefert die
  * synchrone Funktion für den Kern. Unbekannte Paare (z. B. Vorschau beim Ziehen) werden geschätzt.
  */
 export async function fahrtenFuerTage(db: Db, tage: TagOrte[], o: OrsOptionen = standardOrs()): Promise<FahrtZwischen> {
+  return fahrtenSammeln(tage, (von, nach) => fahrtHolen(db, von, nach, o));
+}
+
+/** Wie `fahrtenFuerTage`, nur aus dem Zwischenspeicher: kein Aufruf, nichts geschrieben; unbekannte Paare geschätzt */
+export async function fahrtenAusSpeicher(db: Db, tage: TagOrte[], jetzt = new Date()): Promise<FahrtZwischen> {
+  return fahrtenSammeln(tage, async (von, nach) => (await fahrtGespeichert(db, von, nach, jetzt)) ?? fahrtGeschaetzt(von, nach));
+}
+
+async function fahrtenSammeln(tage: TagOrte[], holen: (von: NonNullable<Ort>, nach: NonNullable<Ort>) => Promise<Fahrt>): Promise<FahrtZwischen> {
   const paare = new Map<string, [NonNullable<Ort>, NonNullable<Ort>]>();
   for (const tag of tage) for (const p of tagesPaare(tag)) paare.set(`${p[0].schluessel}\n${p[1].schluessel}`, p);
   const ergebnis = new Map<string, Fahrt>();
   await begrenzt(
     [...paare].map(([schluessel, [von, nach]]) => async () => {
-      ergebnis.set(schluessel, await fahrtHolen(db, von, nach, o));
+      ergebnis.set(schluessel, von.schluessel === nach.schluessel ? { meter: 0, sekunden: 0, geschaetzt: false } : await holen(von, nach));
     }),
     PARALLEL,
   );

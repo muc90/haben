@@ -4,8 +4,7 @@ import { caZeit } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Db } from "../db/index.ts";
 import { planeintrag } from "../db/schema-plan.ts";
-import type { OrsOptionen } from "../plan/ors.ts";
-import { planStand } from "../plan/stand.ts";
+import { tagAusSpeicher } from "../plan/stand.ts";
 
 export type BesichtigungTermin = {
   /** Kalendertag „2026-12-16“ (für den Link zur Woche) */
@@ -14,8 +13,12 @@ export type BesichtigungTermin = {
   text: string;
 };
 
-/** null, wenn die Anfrage keine geplante Besichtigung hat; die Uhrzeit rechnet der Planungskern, ohne sie steht der Block */
-export async function besichtigungTermin(db: Db, anfrageId: string, o?: OrsOptionen): Promise<BesichtigungTermin | null> {
+/**
+ * null, wenn die Anfrage keine geplante Besichtigung hat; die Uhrzeit rechnet der Planungskern, ohne sie steht der Block.
+ * Billig und ohne Nebenwirkungen (die Anfrage-Seite wird auch beim Überfahren vorgeladen): nur dieser eine Tag, Orte und
+ * Fahrten nur aus dem Zwischenspeicher, kein Aufruf von openrouteservice.
+ */
+export async function besichtigungTermin(db: Db, anfrageId: string): Promise<BesichtigungTermin | null> {
   const [e] = await db
     .select({ id: planeintrag.id, datum: planeintrag.datum, block: planeintrag.block })
     .from(planeintrag)
@@ -26,8 +29,7 @@ export async function besichtigungTermin(db: Db, anfrageId: string, o?: OrsOptio
   const tag = tagKurz(e.datum);
   const block = e.block === "nachmittag" ? "Nachmittag" : "Vormittag";
   try {
-    const stand = await planStand(db, e.datum, e.datum, o);
-    const s = stand.tage[0]?.segmente.find((x) => x.eintragId === e.id);
+    const s = (await tagAusSpeicher(db, e.datum)).segmente.find((x) => x.eintragId === e.id);
     if (s) return { datum: e.datum, text: `${tag}, ${caZeit(s.start, s.ende)}` };
   } catch {
     // Ohne Zeit zeigen wir den Block

@@ -14,7 +14,19 @@ import { type PlanungEingabe, planungLaden } from "../einstellungen/planung.ts";
 import { type AuftragAnzeige, auftraegeAnzeigen, nochEinzuplanen, type Offen } from "./auftraege.ts";
 import { alsPlanung } from "../../lib/plan/planung.ts";
 import type { OrsOptionen } from "./ors.ts";
-import { type Adresse, fahrtenFuerTage, ortHolen, ortSchluessel, PARALLEL, standardOrs, startortHolen, type TagOrte } from "./orte.ts";
+import {
+  type Adresse,
+  fahrtenAusSpeicher,
+  fahrtenFuerTage,
+  ortGespeichert,
+  ortHolen,
+  ortSchluessel,
+  PARALLEL,
+  standardOrs,
+  startortAdresse,
+  startortHolen,
+  type TagOrte,
+} from "./orte.ts";
 import { type Tageswetter, wetterFuer } from "./wetter.ts";
 
 /** Längster Zeitraum eines Abrufs (Zeitleiste: 6–8 Wochen) */
@@ -187,8 +199,9 @@ export async function planStand(db: Db, von: string, bis: string, o: OrsOptionen
   ]);
   const planung = alsPlanung(p);
   const roh = await rohAnzeigen(db, zeilen, planung.abbauMinuten);
+  const startText = anfahrtZeile?.startort?.trim() || null;
   const [startort, ortVon] = await Promise.all([
-    startortHolen(db, o).catch(() => null),
+    startortHolen(db, o, startText).catch(() => null),
     orteHolen(db, [...roh.flatMap((e) => (e.adresse ? [e.adresse] : [])), ...noch.map((n) => n.adresse), ...kand.map(adresseVon)], o),
   ]);
   const eintraege: EintragAnzeige[] = roh.map(({ adresse, ...e }) => ({ ...e, ort: adresse ? ortVon(adresse) : null }));
@@ -208,7 +221,7 @@ export async function planStand(db: Db, von: string, bis: string, o: OrsOptionen
     bis,
     planung: p,
     startort,
-    startortName: anfahrtZeile?.startort?.trim() || null,
+    startortName: startText,
     tage: tage.map((d) => {
       const tagStatus = statusVon.get(d) ?? TAGSTATUS_LEER;
       const ein = jeTag.get(d) ?? [];
@@ -227,4 +240,30 @@ export async function planStand(db: Db, von: string, bis: string, o: OrsOptionen
       return { anfrageId: k.id, kunde: k.name, ortText: adressText(a), wunschzeitraum: k.wunschzeitraum, ort: ortVon(a) };
     }),
   };
+}
+
+/**
+ * Tagesablauf eines einzelnen Tages nur aus dem Zwischenspeicher: Orte und Fahrten, soweit gespeichert, sonst geschätzt bzw.
+ * ohne Ort. Kein Netz, nichts geschrieben, kein „Noch einzuplanen“: für Seiten, die nur lesen (Anfrage, auch beim Vorladen).
+ */
+export async function tagAusSpeicher(db: Db, datum: string): Promise<TagErgebnis> {
+  const [p, zeilen, [st], [abw], [anfahrtZeile]] = await Promise.all([
+    planungLaden(db),
+    db.select().from(planeintrag).where(eq(planeintrag.datum, datum)),
+    db.select().from(tagstatus).where(eq(tagstatus.datum, datum)),
+    db
+      .select({ von: abwesenheit.von })
+      .from(abwesenheit)
+      .where(and(lte(abwesenheit.von, datum), gte(abwesenheit.bis, datum)))
+      .limit(1),
+    db.select({ startort: anfahrt.startort }).from(anfahrt).limit(1),
+  ]);
+  const planung = alsPlanung(p);
+  const startText = anfahrtZeile?.startort?.trim() || null;
+  const startort = startText ? await ortGespeichert(db, startortAdresse(startText)) : null;
+  const roh = await rohAnzeigen(db, zeilen, planung.abbauMinuten);
+  const ein = await Promise.all(roh.map(async ({ adresse, ...e }) => fuerKern({ ...e, ort: adresse ? await ortGespeichert(db, adresse) : null })));
+  const fahrt = await fahrtenAusSpeicher(db, [tagOrte(ein, startort)]);
+  const tagStatus = st ? { faelltAus: st.faelltAus, vormittag: st.vormittag, nachmittag: st.nachmittag, mittagGeloescht: st.mittagGeloescht } : TAGSTATUS_LEER;
+  return tagesablauf(datum, ein, planung, startort, tagStatus, fahrt, abw ? "abwesenheit" : null);
 }
