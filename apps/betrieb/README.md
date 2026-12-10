@@ -135,6 +135,45 @@ aus dem Browser gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehe
   oder in Haben. Kontakte lassen sich über die API weder archivieren noch löschen; sie archiviert man in Haben von Hand
   (der Testkontakt der Entwicklung heißt „ZZ Test Betrieb (bitte archivieren)“).
 
+## Plantafel
+
+Die Plantafel liegt unter `/plan` (Navigation „Plantafel“). Sie zeigt, wann welcher Einsatz stattfindet, und plant Besichtigungen,
+Blockiert-Zeiten, Abwesenheiten und Ausfälle.
+
+**Ansichten** (in der Adresse: `?ansicht=2wochen|zeitleiste`, `?woche=<Montag>`, am Handy `?tag=`):
+- **Woche** (Standard) und **2 Wochen** mit Zeitachse; die 2 Wochen rollen per Ziehen an der Kopfzeile.
+- **Zeitleiste** (acht Wochen): Raster mit Tageshälften Vormittag/Nachmittag, gefüllt nach Belegung; Klick springt in die Woche, Doppelklick öffnet den Tag im Drawer, Ziehen aus „Noch einzuplanen“ auf eine Hälfte plant ein.
+- **Handy** (< 900 px): Tagesliste mit wischbarem Tagesstreifen. Geplant wird am Computer; am Handy gibt es kein Ziehen.
+
+**Bedienung:** Klick wählt einen Auftrag oder Eintrag, dann zeigt die Tafel „passt“ und „in der Nähe“. Doppelklick, Alt+Enter oder ⋯ › Details
+öffnet den Drawer. Ziehen verschiebt; ohne Ziehen geht es über ⋯ › „Verschieben nach …“. Durch Ziehen über freie Bereiche markiert man
+Zeiten für Blockiert, Abwesenheit (nur ganze Tage) oder „Tag fällt aus“. Ein Auftrag, der länger als einen Tag dauert, lässt sich teilen.
+Von der Seite einer Anfrage mit Status „Besichtigung nötig“ führt „Einplanen“ mit dieser Anfrage als gewähltem Kandidaten auf die Tafel
+(`/plan?besichtigung=<anfrageId>`; eine unbekannte oder schon eingeplante Anfrage wird übergangen).
+
+**Einstellungen › Planung** (`/einstellungen?bereich=planung`): Blockzeiten (Vormittag ab, Nachmittag ab, Länge), Puffer, Abbau je Einsatz,
+Dauer einer Besichtigung, ob die Uhrzeit für Ankunft oder Abfahrt gilt, Mittagspause. Die Zeiten der Leistungen stehen unter Einstellungen › Leistungen.
+Der Startort ist der Text `startort` unter Einstellungen › Anfahrt; er wird geokodiert.
+
+**Dienste von außen** (nur im Innenteil; die Adressen der Kunden gehen dorthin):
+- **openrouteservice** (HeiGIT, `https://api.heigit.org`): Orte, Fahrzeiten und -strecken, km-Vorschlag im Rechner. Schlüssel `ORS_API_KEY`.
+  Ohne Schlüssel oder bei Ausfall schätzt Betrieb aus der Luftlinie (× 1,3 bei 50 km/h, als „geschätzt“ gekennzeichnet; geschätzte Fahrten
+  werden nicht gespeichert, Orte und Fahrten sonst schon). Ohne geokodierten Startort gibt es auch kein Wetter und keinen km-Vorschlag.
+- **Bright Sky** (`https://api.brightsky.dev`, Daten des Deutschen Wetterdienstes): Wetter am Startort, höchstens etwa 10 Tage voraus. Kein Schlüssel nötig.
+  Fällt der Dienst aus, fehlt das Wetter, und die Tafel funktioniert weiter.
+
+**Hintergrundlauf** (Nitro-Plugin `src/server/plugins/hintergrund.ts`, nur im Innenteil, nie unter vitest): jede Minute Benachrichtigungen und
+Foto-Erinnerungen, stündlich der Wetterlauf. Die Plugins müssen in `vite.config.ts` unter `nitro.plugins` stehen (Test `plugins.test.ts`).
+
+**Testdaten** (nur Entwicklung; legt Testkunden mit Angebot, Auftrag und zwei Besichtigungs-Anfragen an, `loeschen` entfernt nur sie):
+
+```sh
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/plan-testdaten.ts anlegen
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/plan-testdaten.ts loeschen
+```
+
+Abweichungen, Aufgaben und offene Punkte: `tectovia/docs/plans/2026-12-09-plantafel-offen.md` (dort auch die Warnung vor dem ersten Start des Hintergrundlaufs in Produktion).
+
 ## Token-Rechte in Haben
 
 Unter Einstellungen › API-Token in Haben ein Token anlegen und in `apps/betrieb/.env` als `HABEN_API_TOKEN` eintragen. Nötige Rechte:

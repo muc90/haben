@@ -179,3 +179,12 @@ Ziehen.
      (`einplanen` mit `ganzerTag`, ein Aufruf unter der Tagsperre). Länger als ein Tag: kein „passt“, an der Karte
      „Länger als ein Tag“ und „Teilen …“: Teil 1 (Vorgabe: was ein Tag fasst, ohne Abbau, auf 5 Min. abgerundet, also 430) über den
      ganzen Tag an einem gewählten Tag, der Rest bleibt als „2/2“ in „Noch einzuplanen“. Überbuchen von Hand bleibt.
+
+## 12. Änderungen nach Abnahme (10.12.2026)
+
+Die Abschnitte oben bleiben als Verlauf stehen. Nach der Abnahme am Bildschirm gilt, wo sie widersprechen:
+- **Wochenende:** Samstag und Sonntag sind für den Inhaber normal planbar (§5, bereits oben vermerkt). Für Kunden (Phase 6, `freieBloecke`) bieten sie nur Blöcke an, die von Hand „offen“ sind.
+- **2 Wochen** (§8): mit Zeitachse wie die Woche (statt „ohne Achse“); die Ansicht rollt per Ziehen an der Kopfzeile.
+- **Zeitleiste** (§8): durchgehendes Raster mit feinen Linien, Tageshälften Vormittag/Nachmittag gefüllt nach Belegung (freie Hälften leer), Orte als Schilder, Monate abwechselnd getönt; Ziehen aus „Noch einzuplanen“ auf eine Hälfte plant ein.
+- **Puffer** (§5): sichtbar in Woche, 2 Wochen und im Tag der Zeitleiste, auch bei Blöcken „voll“; er wird zusätzlich zur Mittagspause abgezogen (Formel wie in §5).
+- Weitere Abweichungen von Entwurf und Spec stehen in `tectovia/docs/plans/2026-12-09-plantafel-offen.md`.

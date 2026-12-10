@@ -3,7 +3,7 @@ import { MO, planTestumgebung } from "../plan/plan-testumgebung.ts";
 import { besichtigungEintragen } from "../plan/tag.ts";
 import { besichtigungTermin } from "./besichtigung.ts";
 
-describe("besichtigungTermin", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("besichtigungTermin", () => {
   const u = planTestumgebung();
 
   async function anfrage(): Promise<string> {
