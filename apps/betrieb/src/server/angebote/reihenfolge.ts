@@ -53,8 +53,10 @@ export async function gruppenLaden(tx: Tx, angebotId: string): Promise<{ eintrae
 }
 
 /**
- * Friert die Gruppen beim Festschreiben ein (`kalkulation.fest_haupt_leistung_id`): so, wie der Abgleich direkt davor sie an Haben
- * geschickt hat. Danach zeigt Betrieb das Angebot mit diesen Gruppen, auch wenn sich die Hauptleistung in den Einstellungen ändert.
+ * Friert die Gruppen beim Festschreiben ein (`kalkulation.fest_haupt_leistung_id`), nach den Hauptleistungen, wie sie jetzt in den
+ * Einstellungen stehen. Das sind die Gruppen, die der letzte Abgleich an Haben geschickt hat, solange danach keine Hauptleistung
+ * geändert wurde: Eine solche Änderung macht den Entwurf geändert (`leistungAendern`), und Festschreiben verlangt dann erst
+ * „Entwurf aktualisieren“. Danach zeigt Betrieb das Angebot mit diesen Gruppen, auch wenn sich die Hauptleistung später ändert.
  */
 export async function gruppenEinfrieren(tx: Tx, angebotId: string): Promise<void> {
   const kalks = await kalkulationenMitHaupt(tx).where(eq(kalkulation.angebotId, angebotId));

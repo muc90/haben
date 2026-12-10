@@ -1,4 +1,4 @@
-import { and, asc, eq, like, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
 import { KUNDEN_LEISTUNGEN } from "../../lib/katalog.ts";
 import { type HabenGrund, habenMeldung } from "../../lib/haben-grund.ts";
 import type { Db } from "../db/index.ts";
@@ -17,6 +17,7 @@ import {
   richtung as richtungEingabe,
   pruefe,
   zuschlagEingabe,
+  zuschlagId,
 } from "./schema.ts";
 
 export type Leistung = typeof schema.leistung.$inferSelect;
@@ -172,7 +173,8 @@ async function reihenfolgeSchreiben(db: Tx, liste: readonly Platz[]): Promise<vo
  */
 export async function leistungAnlegen(db: Db, eingabe: LeistungAnlegenEingabe): Promise<{ schluessel: string; id: string; hinweis: string | null }> {
   const neu = await leistungSpeichern(db, eingabe);
-  // Nach dem Commit: Haben wird nicht unter einer offenen Transaktion gefragt, und die Leistung bleibt, auch wenn Haben scheitert
+  // Haben wird erst nach dem Commit der Leistung gefragt, den Artikel legt habenArtikelAnlegen unter eigener Zeilensperre an; die
+  // Leistung bleibt, auch wenn Haben scheitert
   const artikel = await habenArtikelAnlegen(db, neu.schluessel);
   return { ...neu, hinweis: "id" in artikel ? null : artikelHinweis(artikel.fehler) };
 }
@@ -207,17 +209,39 @@ async function leistungSpeichern(db: Db, eingabe: LeistungAnlegenEingabe): Promi
   });
 }
 
+/**
+ * Entwürfe, deren Gruppen sich mit der Hauptleistung ändern, gelten als geändert (`angebot.geaendert_am`): Festschreiben verlangt dann
+ * erst „Entwurf aktualisieren“, damit die Gruppen in Haben und die beim Festschreiben eingefrorenen (`gruppenEinfrieren`) dieselben sind.
+ * Betroffen ist jeder Entwurf mit einer Kalkulation der Leistung oder ihrer alten oder neuen Hauptleistung.
+ */
+async function entwuerfeMitLeistungGeaendert(tx: Tx, leistungIds: (string | null)[]): Promise<void> {
+  const ids = leistungIds.filter((id): id is string => id !== null);
+  await tx
+    .update(schema.angebot)
+    .set({ geaendertAm: new Date() })
+    .where(
+      and(
+        eq(schema.angebot.status, "entwurf"),
+        inArray(schema.angebot.id, tx.select({ id: schema.kalkulation.angebotId }).from(schema.kalkulation).where(inArray(schema.kalkulation.leistungId, ids))),
+      ),
+    );
+}
+
 /** Ändert die genannten Felder einer Leistung; der Schlüssel bleibt */
 export async function leistungAendern(db: Db, schluessel: string, eingabe: LeistungAendernEingabe): Promise<void> {
   const { habenArtikelId, ...rest } = pruefe(leistungAendernEingabe, eingabe);
-  const leistung = await leistungMitSchluessel(db, schluessel);
-  if (habenArtikelId && habenArtikelId !== leistung.habenArtikelId) await artikelPruefen(habenArtikelId);
+  // Haben (Artikel prüfen) wird vor der Transaktion gefragt; die Leistung liest die Transaktion selbst, mit dem Stand, den sie ändert
+  if (habenArtikelId && habenArtikelId !== (await leistungMitSchluessel(db, schluessel)).habenArtikelId) await artikelPruefen(habenArtikelId);
   await db.transaction(async (tx) => {
+    const leistung = await leistungMitSchluessel(tx, schluessel);
     const hauptNeu = rest.hauptLeistungId !== undefined && rest.hauptLeistungId !== leistung.hauptLeistungId;
     if (hauptNeu && rest.hauptLeistungId) await hauptleistungPruefen(tx, leistung, rest.hauptLeistungId);
     const aenderung = { ...rest, ...(habenArtikelId === undefined ? {} : { habenArtikelId }) };
     if (Object.keys(aenderung).length > 0) await tx.update(schema.leistung).set(aenderung).where(eq(schema.leistung.id, leistung.id));
-    if (hauptNeu) await reihenfolgeSchreiben(tx, await leistungenGeordnet(tx));
+    if (hauptNeu) {
+      await reihenfolgeSchreiben(tx, await leistungenGeordnet(tx));
+      await entwuerfeMitLeistungGeaendert(tx, [leistung.id, leistung.hauptLeistungId, rest.hauptLeistungId ?? null]);
+    }
   });
 }
 
@@ -288,11 +312,13 @@ export async function zuschlagSpeichern(db: Db, leistungSchluessel: string, eing
 }
 
 export async function zuschlagLoeschen(db: Db, id: string): Promise<void> {
+  pruefe(zuschlagId, id);
   await db.delete(schema.zuschlag).where(eq(schema.zuschlag.id, id));
 }
 
 /** Tauscht den Zuschlag mit seinem Nachbarn in derselben Gruppe derselben Leistung */
 export async function zuschlagVerschieben(db: Db, id: string, richtung: "hoch" | "runter"): Promise<void> {
+  pruefe(zuschlagId, id);
   await db.transaction(async (tx) => {
     const [zuschlag] = await tx.select().from(schema.zuschlag).where(eq(schema.zuschlag.id, id));
     if (!zuschlag) throw new EingabeFehler("Den Zuschlag gibt es nicht");

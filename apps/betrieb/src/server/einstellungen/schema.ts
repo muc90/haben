@@ -19,6 +19,8 @@ export const TYP_EINHEITEN = ["stueck", "m2", "meter", "pauschale"] as const;
 
 /** ID einer Art (uuid); eine kaputte ID wird deutsch abgelehnt statt als Datenbankfehler */
 export const artId = z.guid("Die Art gibt es nicht");
+/** ID eines Zuschlags (uuid), ebenso deutsch abgelehnt */
+export const zuschlagId = z.guid("Den Zuschlag gibt es nicht");
 /** Schlüssel einer Leistung, wie `schluesselAus` ihn bildet */
 export const leistungSchluessel = z.string("Die Leistung gibt es nicht").regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Die Leistung gibt es nicht");
 /** Richtung beim Ordnen: −1 nach oben, 1 nach unten */

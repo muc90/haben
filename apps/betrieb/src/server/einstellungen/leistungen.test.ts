@@ -154,6 +154,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, �
     await expect(leistungLoeschen(u.db, "dachrinne")).rejects.toThrow("Diese Leistung können Kunden anfragen. Du kannst sie ausblenden.");
   });
 
+  it("eine neue Hauptleistung macht betroffene Entwürfe geändert, festgeschriebene Angebote nicht", async () => {
+    const geaendertAm = async () => (await u.sql`select geaendert_am from innen.angebot where id = ${u.angebotId}`)[0]?.geaendert_am as Date;
+    const alt = new Date("2020-01-01T00:00:00Z");
+    const plaetze = await u.sql`select id, reihenfolge from innen.leistung`;
+    await u.sql`update innen.angebot set geaendert_am = ${alt} where id = ${u.angebotId}`;
+    // Das Angebot hat Fenster und Solar: Solar unter Fenster ändert seine Gruppen in Haben
+    await leistungAendern(u.db, "solar", { hauptLeistungId: u.fenster });
+    expect((await geaendertAm()).getTime()).toBeGreaterThan(alt.getTime());
+    // Andere Felder ändern die Gruppen nicht
+    await u.sql`update innen.angebot set geaendert_am = ${alt} where id = ${u.angebotId}`;
+    await leistungAendern(u.db, "solar", { aktiv: true, gruppenName: "Reinigung" });
+    expect(await geaendertAm()).toEqual(alt);
+    await u.sql`update innen.angebot set status = 'festgeschrieben' where id = ${u.angebotId}`;
+    await leistungAendern(u.db, "solar", { hauptLeistungId: null });
+    expect(await geaendertAm()).toEqual(alt);
+    // Die Reihenfolge wie vorher, für die folgenden Tests
+    for (const p of plaetze) await u.sql`update innen.leistung set reihenfolge = ${p.reihenfolge} where id = ${p.id}`;
+  });
+
   it("Ausblenden nimmt die Leistung aus den Bausteinen; das Angebot bleibt unverändert", async () => {
     const vorher = await u.sql`select endpreis_cent, regeln from innen.kalkulation where angebot_id = ${u.angebotId} order by reihenfolge`;
     expect(bausteine(await rechnerLeistungen(u.db), []).map((g) => g.leistung)).toContain("solar");

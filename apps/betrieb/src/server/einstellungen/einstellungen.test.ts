@@ -210,6 +210,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     await l.zuschlagLoeschen(db, zwei.id);
   });
 
+  it("eine kaputte Zuschlag-ID wird deutsch abgelehnt, nicht als Datenbankfehler", async () => {
+    await expect(l.zuschlagLoeschen(db, "kaputt")).rejects.toThrow("Den Zuschlag gibt es nicht");
+    await expect(l.zuschlagVerschieben(db, "kaputt", "hoch")).rejects.toThrow("Den Zuschlag gibt es nicht");
+  });
+
   it("eine Leistung lässt sich ausschalten", async () => {
     await l.leistungAendern(db, "stein", { aktiv: false });
     expect((await l.leistungenLaden(db)).find((x) => x.schluessel === "stein")?.aktiv).toBe(false);
