@@ -129,6 +129,11 @@ Software für Fensterputzer und Außendienst (Jobber, Squeegee) und sollen **ein
 2. Betrieb benachrichtigt den Inhaber über jede neue Anfrage.
 3. Hat der Kunde noch keine Fotos geschickt, verschickt Betrieb den **Foto-Link** per E-Mail. Den Link kann der Inhaber
    auch kopieren und selbst per WhatsApp schicken.
+   **Entscheidung vom 10.12.2026:** Nach dem Website-Formular bekommt der Kunde sofort eine Bestätigung mit dem
+   Foto-Link. Formular und Foto-Seite zeigen den Fortschritt (Angaben, Fotos, Festpreis), der Knopf des Formulars heißt
+   „Weiter zu den Fotos“, und die Foto-Seite fragt zuerst „Sind Sie gerade am Haus?“; wer es nicht ist, nutzt den Link
+   aus der Mail später. An fehlende Fotos erinnert Betrieb nach 2 Tagen und noch einmal nach 7 Tagen, danach nicht mehr
+   (die Erinnerung nach 2 Stunden entfällt). Einzelheiten: `docs/plans/2026-12-09-einstieg-website.md`.
 4. Die Foto-Seite führt durch Schritte, die zu den gewählten Leistungen passen. Grundlage ist die Foto-Anleitung, die
    schon auf der Website steht: jede Hausseite einmal, ein Foto je Fensterart mit Anzahl, Verschmutzung aus der Nähe,
    Zugang und Besonderheiten als Text. Bei Solar Anzahl der Module und Dach, bei Stein und Dachrinne Fläche bzw.
@@ -199,6 +204,39 @@ und kann nachfassen.
 **Haben-Status:** Mit der Annahme setzt Betrieb das Angebot in Haben auf „angenommen“ (Fork-Erweiterung) und
 übermittelt die gewählten optionalen Positionen. Schlägt der Aufruf fehl, bleibt die Annahme in Betrieb gültig, und
 Betrieb wiederholt ihn.
+
+**Knopf (Entscheidung vom 10.12.2026):** Für Privatkunden heißt der Knopf „Zahlungspflichtig beauftragen“, der Preis
+steht direkt darüber (§ 312j Abs. 3 BGB). Ob „Verbindlich annehmen“ genügt, klärt der Anwalt (Abschnitt 9).
+
+**Privatkunde oder Firmenkunde (Entscheidung vom 10.12.2026):** Am Angebot steht, ob der Kunde Privatkunde oder
+Firmenkunde ist; ohne Angabe Privatkunde. Bei Firmenkunden entfallen Widerrufsbelehrung, die Wahl „Sofort beginnen“
+und der Widerrufslink, alle freien Termine sind wählbar, und der Knopf heißt „Verbindlich annehmen“.
+
+**Zusage ohne Annahmeseite (Entscheidung vom 10.12.2026):** Sagt der Kunde am Telefon, per E-Mail oder persönlich zu,
+trägt der Inhaber das am festgeschriebenen Angebot ein („Kunde hat zugesagt“): Weg der Zusage, gewählte optionale
+Positionen, Termin. Betrieb legt den Auftrag an, meldet die Annahme an Haben und schickt dem Kunden eine Bestätigung
+mit Angebots-PDF und Widerrufsbelehrung. Ohne E-Mail-Adresse übergibt der Inhaber die Bestätigung auf Papier; bis
+dahin zeigt Betrieb „Bestätigung noch nicht zugestellt“.
+- **Sofort beginnen:** Die Bestätigung enthält den Knopf „Bitte schon vor Ablauf der 14 Tage beginnen“. Solange der
+  Kunde ihn nicht drückt, sind nur Termine nach Ablauf von 14 Tagen ab Versand der Bestätigung möglich. Ohne E-Mail
+  unterschreibt der Kunde das Verlangen vor Beginn am Handy des Inhabers.
+- **Abgelaufenes Angebot:** Die Zusage lässt sich trotzdem eintragen. Betrieb zeigt „Angebot ist seit dem …
+  abgelaufen“ und bietet „Trotzdem zum alten Preis annehmen“ oder „Neues Angebot daraus“.
+
+**Nach der Annahme (Entscheidung vom 10.12.2026):**
+- **Termin passt nicht:** Jede Terminmail enthält den Link „Termin passt nicht“. Die Meldung erscheint im Eingang, der
+  Termin bleibt bestehen. Der Inhaber verschiebt auf der Plantafel oder schickt neue Vorschläge (gleiche Regeln wie
+  oben); der Kunde bekommt den neuen Termin per E-Mail. Selbst umbuchen kann der Kunde nicht.
+- **Widerruf per Link:** Die Annahmebestätigung an Privatkunden enthält den Link „Vertrag widerrufen“, der während der
+  Widerrufsfrist gilt (Richtlinie (EU) 2023/2673, anzuwenden seit 19.06.2026; Umfang der Pflicht klärt der Anwalt). Der
+  Kunde bestätigt mit seinem Namen und bekommt sofort eine Eingangsbestätigung per E-Mail. Der Widerruf steht im Eingang
+  ganz oben; storniert wird erst, wenn der Inhaber es bestätigt.
+- **Auftrag stornieren:** Knopf am Auftrag mit Grund (Widerruf, Absage des Kunden, Absage des Inhabers). Der Termin
+  wird frei, der Kunde bekommt eine Bestätigung per E-Mail, und Betrieb setzt das Angebot in Haben auf „abgelehnt“.
+  Gibt es schon eine Rechnung, weist Betrieb deutlich darauf hin; storniert wird sie nur in Haben, nie von Betrieb.
+- **Schon gearbeitet:** Gibt es beim Stornieren einen begonnenen oder abgeschlossenen Einsatz, bietet Betrieb
+  „Rechnungsentwurf über das Geleistete in Haben anlegen“ an. Den Betrag trägt der Inhaber in Haben ein; Betrieb rechnet
+  keinen Wertersatz.
 
 ### 6.4 Wochenplanung (Plantafel)
 - Wochenansicht mit Tagen, je Tag das Wetter als Hinweis, sofern ein Wetterdienst angebunden ist (siehe Abschnitt 12).
@@ -293,6 +331,19 @@ Betrieb wiederholt ihn.
 - Für eine Erinnerung wird **kein neues Angebot in Haben** angelegt. Die Annahme in Betrieb ist der Vertrag; die
   Rechnung entsteht wie beim Dauerauftrag.
 
+**Neues Angebot für einen bekannten Kunden (Entscheidung vom 10.12.2026):** Von der Kundenseite legt der Inhaber ein
+neues Angebot an, ohne eine Anfrage von Hand anzulegen; eine frühere Kalkulation kann als Vorlage dienen. Die Arbeit
+erscheint im Eingang mit dem Kanal „Stammkunde“. Ein Auftrag kann deshalb ohne Anfrage und, bei einer Erinnerung, ohne
+Angebot in Haben entstehen.
+
+### 6.9 Löschen alter Anfragen (Entscheidung vom 10.12.2026)
+- Anfragen, aus denen kein Auftrag wurde, löscht Betrieb sechs Monate nach der letzten Bewegung: Fotos, Angaben,
+  Kontaktdaten und Kalkulation.
+- Zwei Wochen vorher stehen sie in der Liste „Wird bald gelöscht“; „Behalten“ verschiebt die Frist um sechs Monate.
+- Betrieb löscht nur bei sich. Ein festgeschriebenes Angebot und der Kontakt bleiben in Haben; die Liste zeigt dann
+  „Kontakt in Haben bitte selbst archivieren“.
+- Alles mit Auftrag bleibt gespeichert. Die Aufbewahrungsfristen dafür klären Anwalt und Steuerberater (Abschnitt 9).
+
 ## 7. Bildschirme
 
 **Für den Inhaber (Betrieb)**
@@ -301,7 +352,8 @@ Betrieb wiederholt ihn.
 |---|---|
 | Eingang | Neue und offene Anfragen, wartend auf Fotos, Kalkulation offen, Angebot verschickt, abgelaufen; dazu Rückmeldungen von Kunden (Termin passt nicht, Mangel gerügt, neue Termine gewünscht). Umgebaut nach `docs/entwuerfe/phase-6-eingang.html` mit drei Gruppen nach „Wer ist dran?“: Zu tun, Wartet, Angenommen (noch einzuplanen); Abweichungen und offene Punkte in `docs/plans/2026-12-10-eingang-umbau-offen.md` |
 | Anfrage | Kontaktdaten, Wunschzeitraum, Fotos nach Schritten, Rechner, Knopf „Angebot erstellen“ |
-| Kunde | Daten aus Haben (nur lesend mit Link nach Haben), Objekte, Aufträge, Einsätze mit Berichten, Angebote und Rechnungen mit Status aus Haben |
+| Kunden | Liste mit Suche: Kunden mit mindestens einem Angebot oder Auftrag in Betrieb; die Suche findet zusätzlich alle Kunden aus Haben, um ein erstes Angebot anzulegen |
+| Kunde | „Neues Angebot“ (6.8); Daten aus Haben (nur lesend mit Link nach Haben), Objekte, Aufträge, Einsätze mit Berichten, Angebote und Rechnungen mit Status aus Haben |
 | Objekt | Adresse, Zugang und Hinweise, Fotos, letzte Kalkulation |
 | Plantafel | Woche wie in 6.4 |
 | Tagesliste (mobil) | Wie in 6.5 |
@@ -315,13 +367,17 @@ Betrieb wiederholt ihn.
 |---|---|
 | Fotos | Geführtes Hochladen (6.1) |
 | Angebot annehmen | 6.3, auch für Erinnerung und Dauerauftrag |
+| Vor Fristablauf beginnen | Verlangen nach einer Zusage ohne Annahmeseite (6.3) |
+| Termin passt nicht | Meldung an den Inhaber (6.3) |
+| Vertrag widerrufen | Widerruf mit Eingangsbestätigung (6.3) |
 | Termin wählen | Neue Vorschläge nach Absage oder Ausfall |
 | Nachtrag bestätigen | 6.6 |
 | Abnahme bestätigen | 6.5, mit Bericht und der Möglichkeit, einen Mangel zu melden |
 
 ## 8. Nachrichten an Kunden (E-Mail)
 
-Foto-Link · Angebot mit Link · Annahmebestätigung mit Nachweis · Terminvorschläge nach Ausfall · Ankündigung
+Bestätigung der Anfrage mit Foto-Link · Erinnerung an Fotos · Angebot mit Link · Annahmebestätigung mit Nachweis ·
+Bestätigung einer Zusage ohne Annahmeseite · neuer Termin · Eingang des Widerrufs · Storno · Terminvorschläge nach Ausfall · Ankündigung
 (Dauerauftrag) · Reinigungsbericht mit Abnahme-Link · Nachtrag zur Bestätigung und als Kopie · Wieder fällig.
 Rechnungen verschickt Haben. Alle Texte sind als Vorlagen in den Einstellungen änderbar. Versand über den SMTP-Zugang
 der Firma.
@@ -339,6 +395,12 @@ Stand Phase 3: Die Texte sind fest im Code. Als Vorlagen in den Einstellungen ä
 - Datenschutz: Fotos von Häusern, Unterschrift, IP-Adresse; Aufbewahrungsfristen; Datenschutzhinweise auf den
   Kundenseiten.
 - Ob die elektronische Unterschrift in dieser Form als Nachweis genügt.
+- Beschriftung des Annahme-Knopfs (§ 312j Abs. 3 BGB) und ob die Ausnahme für individuelle Kommunikation greift.
+- Elektronische Widerrufsfunktion (Richtlinie (EU) 2023/2673): ob und in welcher Form sie hier Pflicht ist.
+- Zusage am Telefon: Bestätigung, Beginn der Widerrufsfrist und Nachweis des Verlangens nach sofortigem Beginn.
+- Abgrenzung Privatkunde und Firmenkunde (z. B. Vermieter, Hausverwaltung).
+- Wertersatz nach Widerruf oder Absage, wenn schon gearbeitet wurde.
+- Löschfrist für Anfragen ohne Auftrag (geplant: sechs Monate) und Aufbewahrung bei Aufträgen.
 
 Bis zur Prüfung sind alle Rechtstexte Platzhalter und deutlich als Entwurf gekennzeichnet.
 
@@ -429,6 +491,7 @@ Regeln, damit Updates aus dem Original-Projekt möglich bleiben:
 - **An der Website wird bis zum Go-live von Betrieb nichts geändert.** Betrieb baut den Formular-Endpunkt trotzdem
   (Phase 3), damit er getestet bereitsteht.
 - **Zum Go-live genau eine Änderung an der Website:** Das Anfrageformular schickt an Betrieb statt an die alte App.
+  Seit 10.12.2026 gehören dazu der Knopf „Weiter zu den Fotos“ und die Fortschrittsanzeige am Formular (6.1).
   Alles andere an der Website bleibt bei der alten App, bis der Marketing-Teil (Abschnitt 11) es übernimmt.
 - Kommen vor dem Go-live echte Anfragen über die Website, landen sie wie bisher in der alten App und werden bei Bedarf
   in Betrieb von Hand angelegt.
@@ -475,8 +538,8 @@ Regeln, damit Updates aus dem Original-Projekt möglich bleiben:
 - Konkrete Grundpreise und Zuschläge: Das entscheidet der Inhaber vor dem Start; Betrieb braucht nur die Regeln.
 - Ob und wie die Website Preise zeigt (z. B. „ab … je Einheit“, Mindestauftrag): Die heutige Anzeige ist ein Entwurf
   mit Platzhaltern. Entscheidet der Inhaber vor dem Go-live.
-- Einstieg über die Website (Formular und Foto-Schritt als ein Ablauf in zwei Schritten, Wahl „Sind Sie gerade am
-  Haus?“, früheres Go-live): Vorschlag in `docs/plans/2026-12-09-einstieg-website.md`.
+- ~~Einstieg über die Website~~: entschieden am 10.12.2026 (6.1). Offen bleiben dort der Preisrahmen auf der Website
+  und das Antwortversprechen auf der Danke-Seite.
 - Ob der ganze Preis einer Reinigung als Arbeitskosten nach § 35a gilt oder ein Materialanteil abzuziehen ist (vor
   allem bei Stein mit Imprägnierung): klärt der Inhaber mit dem Steuerberater. Betrieb kann Material als eigene Zeile
   ohne Arbeitskosten führen.

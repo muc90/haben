@@ -1,7 +1,9 @@
-# Einstieg über die Website: Formular und Fotos (Vorschlag)
+# Einstieg über die Website: Formular und Fotos
 
-Stand: 09.12.2026 · **Noch nicht entschieden.** Bis zur Entscheidung gilt die Funktionsbeschreibung
-(`docs/specs/2026-12-08-betrieb-v1-design.md`, 6.1 und 10c).
+Stand: 10.12.2026 · **Entschieden am 10.12.2026:** Punkte 1 bis 4 gelten, dazu sofort eine Bestätigung mit dem
+Foto-Link an jeden Kunden, die Änderung am Formular der Website und das Nachfassen nach 2 und nach 7 Tagen. Offen sind
+der Preisrahmen auf der Website und das Antwortversprechen der Danke-Seite (Punkt 6). Eingetragen in der
+Funktionsbeschreibung (`docs/specs/2026-12-08-betrieb-v1-design.md`, 6.1 und 10c).
 
 ## Anlass
 
@@ -56,11 +58,11 @@ Website einbetten (Website soll kaum angefasst werden, Uploads in eingebetteten 
 
 ## Offene Entscheidungen des Inhabers
 
-- Website-Änderung aus Punkt 1 und 2 freigeben?
+- ~~Website-Änderung aus Punkt 1 und 2 freigeben?~~ Ja.
 - Preisrahmen auf der Website (z. B. „Fenster ab … € pro Stück, Mindestauftrag … €“): senkt die Hürde vor dem
   Foto-Schritt. Die Preise liegen ab Phase 4 in Betrieb (brutto).
 - Welches Antwortversprechen ist haltbar (24 Stunden, 2 Werktage)?
-- Zeitpunkt der Nachfass-Mail.
+- ~~Zeitpunkt der Nachfass-Mail.~~ Nach 2 und nach 7 Tagen.
 
 ## Weitere Punkte aus der Durchsicht
 

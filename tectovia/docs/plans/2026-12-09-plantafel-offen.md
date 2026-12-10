@@ -43,3 +43,4 @@ Hinweis: In der Entwicklung lief der Anfragen-Lauf am 10.12.2026 eine Weile ohne
 - Alte Wetterzeilen werden nie gelöscht (eine Zeile je Tag).
 - In Safari ist das Ende des Ziehens per `pointermove` ungetestet.
 - Phase 6 nutzt `freieBloecke` für die Terminvorschläge an Kunden; bis dahin entstehen Aufträge nur über das Testdaten-Skript.
+- Die Tabelle `auftrag` verlangt heute genau ein Angebot und eine Anfrage und hat einen Status für alle Einsätze. Für Dauerauftrag, Erinnerung und „Neues Angebot“ von der Kundenseite (Spec 6.8) baut Phase 6 sie um: Angebot und Anfrage freiwillig, Stand je Einsatz.
