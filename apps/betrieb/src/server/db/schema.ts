@@ -28,6 +28,7 @@ export const anfrage = kunde.table(
   {
     id: uuid("id").primaryKey(),
     kanal: text("kanal").notNull(),
+    weitereKanaele: text("weitere_kanaele").array().notNull().default(sql`'{}'`), // Weitere Kanäle desselben Kunden (0022, Zusammenführen)
     status: text("status").notNull().default("offen"),
     name: text("name").notNull(),
     email: text("email"),
@@ -110,7 +111,6 @@ export const foto = kunde.table(
 );
 
 // Tabellen für Better Auth (Kern und Passkey), wie in Haben (apps/web/src/server/db/auth-schema.ts), ohne Rollen, Einladungen und SSO
-
 export const user = innen.table(
   "user",
   {

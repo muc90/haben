@@ -133,7 +133,7 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
       name: a.name,
       ort: a.ort,
       leistungen: a.leistungen,
-      kanaele: [a.kanal],
+      kanaele: [a.kanal, ...a.weitereKanaele],
       eingangAm: a.erstelltAm,
       telefon: a.telefon,
       email: a.email,

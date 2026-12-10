@@ -3,6 +3,8 @@ import { z } from "zod";
 import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen/anfragen.ts";
 import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
 import { eingangLaden, eingerichtet, kundeWartetZahl } from "../anfragen/eingang.ts";
+import { anfrageZusammenfuehren, zusammenfuehrenKandidaten } from "../anfragen/zusammenfuehren.ts";
+import { env } from "../env.ts";
 import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
 import { kundeHinweis, kundeVormerken } from "../angebote/kunde.ts";
 import { db } from "../db/index.ts";
@@ -83,3 +85,15 @@ export const kundeVormerkenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(z.object({ id: z.guid(), habenKontaktId: z.guid().nullable() }))
   .handler(async ({ data }) => kundeVormerken(db, data.id, data.habenKontaktId));
+
+/** Führt die Quelle in die Ziel-Anfrage ein (Fotos, Angaben, Mails, Link); die Quelle wird gelöscht */
+export const anfrageZusammenfuehrenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ quelleId: z.guid(), zielId: z.guid() }))
+  .handler(async ({ data }) => anfrageZusammenfuehren(db, env().dateien, data.quelleId, data.zielId));
+
+/** Offene Anfragen, die sich als Ziel eignen; gleiches Telefon oder gleiche E-Mail zuerst */
+export const zusammenfuehrenKandidatenFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ quelleId: z.guid(), suche: z.string().max(100) }))
+  .handler(async ({ data }) => zusammenfuehrenKandidaten(db, data.quelleId, data.suche));

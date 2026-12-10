@@ -134,6 +134,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     expect(z?.eingangAm).toEqual(new Date(jetzt.getTime() - 3 * tag));
   });
 
+  it("hängt die weiteren Kanäle an den Kanal der Anfrage", async () => {
+    const id = await anlegen("Erika", { kanal: "website" });
+    await testDb.sql("eigentuemer")`update kunde.anfrage set weitere_kanaele = ${["whatsapp", "telefon"]} where id = ${id}`;
+    const z = (await eingang.eingangLaden(db, jetzt)).offen.find((x) => x.id === id);
+    expect(z?.kanaele).toEqual(["website", "whatsapp", "telefon"]);
+  });
+
   it("kundeWartetZahl zählt offene Anfragen mit wartendem Kunden", async () => {
     await anlegen("Neu 1", { gelesen: false });
     await anlegen("Neu 2", { gelesen: false });
