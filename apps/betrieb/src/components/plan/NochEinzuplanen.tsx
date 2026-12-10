@@ -8,24 +8,25 @@ import { type KartenBedienung, kartenHandler } from "./Eintrag.tsx";
 import { auftragSchluessel, dauerRund, type Gewaehlt, kandidatSchluessel, ortKurz } from "./plan-daten.ts";
 import { type Bedienung, useBedienKontext } from "./use-bedienung.ts";
 
-/** Ziehbar auf die Tafel (nur mit Bedienung); blass, solange sie gezogen wird */
-function ziehbar(B: Bedienung | null, g: Gewaehlt) {
-  if (!B) return {};
+/** Ziehbar auf die Tafel (nur mit Bedienung, nicht am Handy); blass, solange sie gezogen wird */
+function ziehbar(B: Bedienung | null, g: Gewaehlt, b: KartenBedienung) {
+  if (!B || b.tippen) return {};
   return { draggable: true, onDragStart: (ev: DragEvent<HTMLElement>) => B.ziehen.start(g, ev), onDragEnd: B.ziehen.ende };
 }
 const blass = (B: Bedienung | null, s: string) => (B?.plan.gezogen === s ? " wird-gezogen" : "");
 
 const TITEL = "Klick: wählen/abwählen · Doppelklick: Details · Ziehen: auf einen Block legen";
+const titel = (b: KartenBedienung) => (b.tippen ? undefined : TITEL);
 
-function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: KartenBedienung }) {
+export function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: KartenBedienung }) {
   const { a } = props;
   const s = auftragSchluessel(a);
   const gewaehlt = props.bedienung.gewaehlt === s;
   const name = [a.kunde, ortKurz(a.ortText)].filter(Boolean).join(", ");
   const B = useBedienKontext();
   return (
-    <li className={`karte einsatz${gewaehlt ? " gewaehlt" : ""}${blass(B, s)}`} {...ziehbar(B, { art: "auftrag", schluessel: s, a })}>
-      <button type="button" className="karte-knopf" title={TITEL} {...kartenHandler(s, props.bedienung)}>
+    <li className={`karte einsatz${gewaehlt ? " gewaehlt" : ""}${blass(B, s)}`} {...ziehbar(B, { art: "auftrag", schluessel: s, a }, props.bedienung)}>
+      <button type="button" className="karte-knopf" title={titel(props.bedienung)} {...kartenHandler(s, props.bedienung)}>
         <span className="k-titel">
           <Icon name="home" size={14} />
           <span>
@@ -51,14 +52,14 @@ function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: KartenBedie
   );
 }
 
-function KandidatKarte(props: { k: Kandidat; minuten: number; bedienung: KartenBedienung }) {
+export function KandidatKarte(props: { k: Kandidat; minuten: number; bedienung: KartenBedienung }) {
   const { k } = props;
   const s = kandidatSchluessel(k);
   const gewaehlt = props.bedienung.gewaehlt === s;
   const B = useBedienKontext();
   return (
-    <li className={`karte besichtigung${gewaehlt ? " gewaehlt" : ""}${blass(B, s)}`} {...ziehbar(B, { art: "kandidat", schluessel: s, k })}>
-      <button type="button" className="karte-knopf" title={TITEL} {...kartenHandler(s, props.bedienung)}>
+    <li className={`karte besichtigung${gewaehlt ? " gewaehlt" : ""}${blass(B, s)}`} {...ziehbar(B, { art: "kandidat", schluessel: s, k }, props.bedienung)}>
+      <button type="button" className="karte-knopf" title={titel(props.bedienung)} {...kartenHandler(s, props.bedienung)}>
         <span className="k-art besichtigung">
           <Icon name="eye" size={14} />
           <span>Besichtigung</span>

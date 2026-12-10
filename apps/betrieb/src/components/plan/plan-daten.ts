@@ -1,6 +1,6 @@
 // Daten der Plantafel für die Anzeige: Schlüssel der Auswahl, gewählter Eintrag, Texte (Dauer, Ort, Wetter, Sperre).
 // Rein; die Typen kommen aus dem Lesemodell des Servers (nur Typen, kein Server-Code im Browser).
-import { rund5 } from "../../lib/plan/datum.ts";
+import { dauerText, rund5 } from "../../lib/plan/datum.ts";
 import type { Wahl } from "../../lib/plan/hinweise.ts";
 import { MITTAG_AB_WERK, type Segment } from "../../lib/plan/typen.ts";
 import type { EintragAnzeige, Kandidat, NochEinzuplanen, PlanStand } from "../../server/plan/stand.ts";
@@ -64,13 +64,7 @@ export function zeitVon(tag: PlanTag | undefined, eintragId: string): { start: n
 export const fahrtDavor = (tag: PlanTag | undefined, eintragId: string): Segment | null =>
   tag?.segmente.find((s) => s.art === "fahrt" && s.fahrt?.nachId === eintragId) ?? null;
 
-/** „1 Std. 35 Min.“, „45 Min.“, „2 Std.“ (ganze Minuten) */
-export function dauerText(minuten: number): string {
-  const h = Math.floor(minuten / 60),
-    r = minuten % 60;
-  if (!h) return `${r} Min.`;
-  return r ? `${h} Std. ${r} Min.` : `${h} Std.`;
-}
+export { dauerText };
 
 /** Dauer für die Anzeige, auf 5 Min. gerundet, nie unter 5 Min. */
 export const dauerRund = (minuten: number): string => dauerText(Math.max(5, rund5(minuten)));

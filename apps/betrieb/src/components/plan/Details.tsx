@@ -10,6 +10,7 @@ import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { type Ausfuehren, DetailAktionen } from "./DetailAktionen.tsx";
+import { karteMit } from "./fokus.ts";
 import { dauerRund, dauerText, eintragName, fahrtDavor, type Gewaehlt, zeitVon } from "./plan-daten.ts";
 
 const BLATT = "(max-width: 640px)";
@@ -148,10 +149,7 @@ export function Details(props: {
       <Drawer.Portal>
         <Drawer.Backdrop className="pt-drawer-hinten" />
         <Drawer.Viewport className="pt-drawer-bahn">
-          <Drawer.Popup
-            className="pt-drawer"
-            finalFocus={() => (g ? document.querySelector<HTMLElement>(`[data-schluessel="${CSS.escape(g.schluessel)}"]`) : null) ?? true}
-          >
+          <Drawer.Popup className="pt-drawer" finalFocus={() => (g ? karteMit(g.schluessel) : null) ?? true}>
             {g ? <DetailInhalt {...props} g={g} /> : null}
           </Drawer.Popup>
         </Drawer.Viewport>

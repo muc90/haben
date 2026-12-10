@@ -32,6 +32,17 @@ export function wocheVon(datum: string): string[] {
 /** Anzeige auf 5 Minuten gerundet (Spec §5) */
 export const rund5 = (minuten: number): number => Math.round(minuten / 5) * 5;
 
+/** Freie Zeit auf 5 Minuten abgerundet: nie größer zeigen, als sie ist */
+export const ab5 = (minuten: number): number => Math.floor(minuten / 5) * 5;
+
+/** „1 Std. 35 Min.“, „45 Min.“, „2 Std.“ (ganze Minuten) */
+export function dauerText(minuten: number): string {
+  const h = Math.floor(minuten / 60),
+    r = minuten % 60;
+  if (!h) return `${r} Min.`;
+  return r ? `${h} Std. ${r} Min.` : `${h} Std.`;
+}
+
 /** „8:05“ */
 export function uhrzeit(minuten: number): string {
   const m = ((minuten % 1440) + 1440) % 1440;

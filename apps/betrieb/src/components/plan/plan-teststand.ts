@@ -39,15 +39,16 @@ export const EINTRAEGE = [
   anzeige("bichler", "einsatz", "Bichler", "Seestraße 3, 83727 Schliersee"),
 ];
 
-export function stand(): PlanStand {
-  const tage = Array.from({ length: 7 }, (_, i) => plusTage("2026-12-14", i)).map((d) => {
+/** `n` Tage ab Mo 14.12. (7 = Woche, 14 = 2 Wochen, 56 = Zeitleiste) */
+export function stand(n = 7): PlanStand {
+  const tage = Array.from({ length: n }, (_, i) => plusTage("2026-12-14", i)).map((d) => {
     const ein = d === "2026-12-14" ? MONTAG : [];
     const t = tagesablauf(d, ein, PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrt, d === "2026-12-17" ? "abwesenheit" : null);
     return { ...t, tagStatus: TAGSTATUS_LEER, eintraege: ein, wetter: d === "2026-12-15" ? { symbol: "rain", regenProzent: 80, windKmh: 25 } : null };
   });
   return {
     von: "2026-12-14",
-    bis: "2026-12-20",
+    bis: plusTage("2026-12-14", n - 1),
     planung: {
       vormittagAb: 480,
       nachmittagAb: 780,

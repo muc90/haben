@@ -1,69 +1,28 @@
-// Plantafel, Ansicht „Woche“ (Spec §8, Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html): Kopf mit ‹ Heute › und KW,
-// links „Noch einzuplanen“, in der Mitte die Woche mit Zeitachse, Details im Drawer. Am Desktop rollt die Seite nicht,
-// jede Spalte rollt für sich. Unter 900 px steht vorerst ein Hinweis (die Tagesliste fürs Handy kommt mit Task 7).
-import { Link } from "@tanstack/react-router";
+// Plantafel (Spec §8, Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html): Kopf mit ‹ Heute ›, Zeitraum und Ansicht,
+// links „Noch einzuplanen“, in der Mitte Woche (Zeitachse), 2 Wochen oder Zeitleiste, Details im Drawer. Am Desktop rollt
+// die Seite nicht, jede Spalte rollt für sich. Unter 900 px steht statt dessen die Tagesliste (CSS blendet um).
 import { useMemo, useState } from "react";
-import { plusTage } from "../../lib/plan/datum.ts";
-import { montagVon, tagKurz, tagLang, wochenText } from "../../lib/plan/woche.ts";
+import type { Ansicht } from "../../lib/plan/ansicht.ts";
+import { montagVon, tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import { eintragLoeschenFn, mittagspauseFn } from "../../server/functions/plan.ts";
-import type { PlanStand } from "../../server/plan/stand.ts";
+import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
-import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { Details } from "./Details.tsx";
 import { EintragenDialog } from "./EintragenDialog.tsx";
-import { MenueKnopf, PunktMenue } from "./Menue.tsx";
-import { eintragenPunkte, markierPunkte } from "./menue-punkte.ts";
+import { PunktMenue } from "./Menue.tsx";
+import { markierPunkte } from "./menue-punkte.ts";
 import { BedienKontext, type Bedienung, kopfMenue, useBedienung } from "./use-bedienung.ts";
 import { ZielDialog } from "./ZielDialog.tsx";
 import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
+import type { KartenBedienung } from "./Eintrag.tsx";
 import { eintragName, type Gewaehlt } from "./plan-daten.ts";
 import { usePlan } from "./use-plan.ts";
+import { PlanKopf } from "./PlanKopf.tsx";
+import { TagesListe } from "./TagesListe.tsx";
 import { Zeitachse } from "./Zeitachse.tsx";
-
-function einstellungText(p: PlanStand["planung"], startort: string | null): string {
-  const block = p.blockMinuten % 60 ? `${p.blockMinuten} Min.` : `${p.blockMinuten / 60} Std.`;
-  const bezug = p.zeitGiltFuer === "ankunft" ? "Ankunft beim ersten Kunden" : `Abfahrt ${startort ? `in ${startort}` : "am Startort"}`;
-  return `Block ${block} · Puffer ${p.pufferMinuten} Min. · Abbau ${p.abbauMinuten} Min. · Uhrzeit = ${bezug}`;
-}
-
-function Kopf(props: { montag: string; heute: string; stand: PlanStand; B: Bedienung }) {
-  const heuteMontag = montagVon(props.heute);
-  return (
-    <header className="page-head pt-kopf">
-      <div className="pt-kopf-titel">
-        <h1>Plantafel</h1>
-        <div className="blaettern">
-          <Link to="/plan" search={{ woche: plusTage(props.montag, -7) }} className="btn btn-ghost btn-icon" aria-label="Woche zurück">
-            <Icon name="chevron-left" />
-          </Link>
-          <Link to="/plan" search={heuteMontag === props.montag ? {} : { woche: heuteMontag }} className="btn btn-sm">
-            Heute
-          </Link>
-          <Link to="/plan" search={{ woche: plusTage(props.montag, 7) }} className="btn btn-ghost btn-icon" aria-label="Woche vor">
-            <Icon name="chevron-right" />
-          </Link>
-          <span className="kw" aria-live="polite">
-            {wochenText(props.montag)}
-          </span>
-        </div>
-      </div>
-      <div className="pt-kopf-rechts">
-        <span className="einstellung">{einstellungText(props.stand.planung, props.stand.startortName)}</span>
-        <MenueKnopf
-          label="Eintragen"
-          klasse="btn btn-sm"
-          inhalt={
-            <>
-              Eintragen <Icon name="chevron-down" size={14} />
-            </>
-          }
-          punkte={() => eintragenPunkte(props.B, props.heute >= props.montag && props.heute <= plusTage(props.montag, 6) ? props.heute : props.montag)}
-        />
-      </div>
-    </header>
-  );
-}
+import { Zeitleiste } from "./Zeitleiste.tsx";
+import { ZweiWochen } from "./ZweiWochen.tsx";
 
 /** Rückfrage vor dem Löschen (DESIGN.md, Rückfragen); der Drawer ist dann schon zu */
 function LoeschenFrage(props: { g: Gewaehlt | null; zu: () => void; los: (g: Gewaehlt) => void }) {
@@ -92,12 +51,35 @@ function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
   return <ZielDialog key={`dlg-${nr}`} B={B} dialog={d} heute={heute} zu={zu} />;
 }
 
-export function Plantafel(props: { stand: PlanStand; montag: string; heute: string }) {
+type Props = { stand: PlanStand; montag: string; heute: string; ansicht: Ansicht; tag?: string };
+
+/** Mitte: die gewählte Ansicht */
+function Tafel(props: Props & { plan: ReturnType<typeof usePlan>; eintragVon: Map<string, EintragAnzeige>; bedienung: KartenBedienung }) {
+  const { stand, plan } = props;
+  const name = `Tafel, ${tagLang(stand.von)} bis ${tagLang(stand.bis)}`;
+  const teile = { stand, heute: props.heute, hinweise: plan.hinweise, eintragVon: props.eintragVon, bedienung: props.bedienung };
+  return (
+    <div className={`spalte tafel${props.ansicht === "zeitleiste" ? " tafel-zl" : ""}`} role="region" aria-label={name}>
+      {props.ansicht === "zeitleiste" ? (
+        <Zeitleiste stand={stand} heute={props.heute} heuteMontag={montagVon(props.heute)} />
+      ) : props.ansicht === "2wochen" ? (
+        <ZweiWochen {...teile} />
+      ) : (
+        <Zeitachse {...teile} />
+      )}
+    </div>
+  );
+}
+
+export function Plantafel(props: Props) {
   const plan = usePlan(props.stand);
   const [loeschen, setLoeschen] = useState<Gewaehlt | null>(null);
   const B = useBedienung(plan, setLoeschen);
   const eintragVon = useMemo(() => new Map(props.stand.eintraege.map((e) => [e.id, e])), [props.stand]);
-  const bedienung = { gewaehlt: plan.gewaehltSchluessel, schritt: plan.schritt };
+  const bedienung: KartenBedienung = { gewaehlt: plan.gewaehltSchluessel, schritt: plan.schritt };
+  // Am Handy öffnet ein Tipp gleich die Details (kein Wählen, kein Ziehen)
+  const handy: KartenBedienung = { gewaehlt: null, schritt: plan.schritt, tippen: true };
+  const heuteMontag = montagVon(props.heute);
 
   function loeschenLos(g: Gewaehlt) {
     if (g.art === "mittag") void plan.ausfuehren(() => mittagspauseFn({ data: { datum: g.datum, aktion: "loeschen" } }));
@@ -107,7 +89,7 @@ export function Plantafel(props: { stand: PlanStand; montag: string; heute: stri
   return (
     <BedienKontext.Provider value={B}>
       <div className="pt-seite">
-        <Kopf montag={props.montag} heute={props.heute} stand={props.stand} B={B} />
+        <PlanKopf montag={props.montag} heute={props.heute} heuteMontag={heuteMontag} ansicht={props.ansicht} stand={props.stand} B={B} />
         <MeldungBanner meldung={plan.meldung} />
         <div className="pt-plan">
           <NochEinzuplanen
@@ -117,14 +99,18 @@ export function Plantafel(props: { stand: PlanStand; montag: string; heute: stri
             besichtigungMinuten={props.stand.planung.besichtigungMinuten}
             bedienung={bedienung}
           />
-          <div className="spalte tafel" role="region" aria-label={`Tafel, ${tagLang(props.montag)} bis ${tagLang(plusTage(props.montag, 6))}`}>
-            <Zeitachse stand={props.stand} heute={props.heute} hinweise={plan.hinweise} eintragVon={eintragVon} bedienung={bedienung} />
-          </div>
+          <Tafel {...props} plan={plan} eintragVon={eintragVon} bedienung={bedienung} />
         </div>
-        <section className="card pt-handy" aria-label="Plantafel am Handy">
-          <h2>Plantafel am Handy</h2>
-          <p className="muted">Die Tagesliste fürs Handy kommt bald. Am Computer oder Tablet im Querformat siehst du die ganze Woche.</p>
-        </section>
+        <TagesListe
+          stand={props.stand}
+          heute={props.heute}
+          heuteMontag={heuteMontag}
+          montag={props.montag}
+          ansicht={props.ansicht}
+          tag={props.tag}
+          eintragVon={eintragVon}
+          bedienung={handy}
+        />
         <Details
           g={plan.drawer}
           stand={props.stand}

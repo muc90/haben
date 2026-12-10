@@ -9,9 +9,10 @@ import type { Block } from "../../lib/plan/typen.ts";
 import { ablageListe, aufBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
 import { type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import type { PlanZustand } from "./use-plan.ts";
+import { karteMit, kopfMenue } from "./fokus.ts";
 import { zeigerZug } from "./zeit-ziehen.ts";
 
-export type Vorschau = { art: "tag"; datum: string; block: Block; linieMinute: number } | { art: "links" };
+export type Vorschau = { art: "tag"; datum: string; block: Block; linieMinute: number } | { art: "block"; datum: string; block: Block } | { art: "links" };
 
 export type Dialog =
   | { art: "ziel"; g: Gewaehlt }
@@ -26,14 +27,11 @@ const SCHWELLE = 6;
 /** Wo ein Markieren nicht beginnt: auf Terminen, Fahrten, Mittagspause und Knöpfen außer den freien Kästchen */
 const KEIN_MARKIEREN = ".karte, .mittag-karte, .fahrt-karte, .btn-mini, a, input";
 
-/** Das ⋯ im Kopf eines Tages: Fokus dorthin, wenn ein Menü oder Dialog dieses Tages schließt */
-export const kopfMenue = (datum: string | undefined) =>
-  datum ? document.querySelector<HTMLElement>(`.tag-kopf[data-datum="${CSS.escape(datum)}"] .btn-mini`) : null;
+export { kopfMenue };
 
 /** Wohin der Fokus nach dem Dialog geht: zur Karte, sonst zum Kopf des Tages */
 function fokusFuer(d: Dialog): HTMLElement | null {
-  if (d.art === "ziel")
-    return document.querySelector<HTMLElement>(`[data-schluessel="${CSS.escape(d.g.schluessel)}"]`) ?? (d.g.art === "eintrag" ? kopfMenue(d.g.e.datum) : null);
+  if (d.art === "ziel") return karteMit(d.g.schluessel) ?? (d.g.art === "eintrag" ? kopfMenue(d.g.e.datum) : null);
   return kopfMenue(d.art === "eintragen" ? d.bereich.tage[0] : d.datum);
 }
 
@@ -136,6 +134,22 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
       ev.preventDefault();
       ziehEnde();
       void plan.ausfuehren(() => aufBlock(s.g, tag.datum, s.a.block, s.a.nachEintragId));
+    },
+    /** 2 Wochen: ohne Zeitachse kommt das Gezogene ans Ende des Blocks */
+    ueberBlock(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
+      if (!gezogen.current) return;
+      ev.preventDefault();
+      if (tag.gesperrt) return zeige(null);
+      ev.dataTransfer.dropEffect = "move";
+      zeige({ art: "block", datum: tag.datum, block });
+    },
+    ablegenBlock(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
+      const g = gezogen.current;
+      if (!g) return;
+      ev.preventDefault();
+      ziehEnde();
+      if (tag.gesperrt) return plan.melde(`${tagKurz(tag.datum)}: ${sperrGrund(tag, stand)?.text ?? "gesperrt"} – dort lässt sich nichts einplanen.`);
+      void plan.ausfuehren(() => aufBlock(g, tag.datum, block, undefined));
     },
     ueberLinks(ev: DragEvent<HTMLElement>) {
       if (!zurueckbar(gezogen.current)) return;

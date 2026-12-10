@@ -21,7 +21,7 @@ import { eintragName, type PlanTag, segmentSchluessel, sperrGrund, wetterInfo, z
 
 const BLOCK_WORT: Record<Block, string> = { vormittag: "vormittags", nachmittag: "nachmittags" };
 
-function Wetter({ w }: { w: NonNullable<PlanTag["wetter"]> }) {
+export function Wetter({ w }: { w: NonNullable<PlanTag["wetter"]> }) {
   const info = wetterInfo(w);
   return (
     <span className={`wetter${info.nass ? " nass" : ""}`} title={`${info.text}. Quelle: Deutscher Wetterdienst (Bright Sky)`}>

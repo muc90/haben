@@ -15,10 +15,17 @@ import { dauerRund, eintragName } from "./plan-daten.ts";
 import { useBedienKontext } from "./use-bedienung.ts";
 import { useZeitZiehen } from "./zeit-ziehen.ts";
 
-export type KartenBedienung = { gewaehlt: string | null; schritt: (e: AuswahlEreignis) => void };
+/** `tippen`: am Handy öffnet ein Tipp gleich das Blatt mit den Details (kein Wählen, kein Ziehen) */
+export type KartenBedienung = { gewaehlt: string | null; schritt: (e: AuswahlEreignis) => void; tippen?: boolean };
 
 /** Klick, Doppelklick und Alt+Enter einer wählbaren Karte (auch in „Noch einzuplanen“) */
 export function kartenHandler(schluessel: string, b: KartenBedienung) {
+  if (b.tippen)
+    return {
+      "data-schluessel": schluessel,
+      "aria-haspopup": "dialog" as const,
+      onClick: () => b.schritt({ typ: "details", id: schluessel }),
+    };
   return {
     "data-schluessel": schluessel,
     "aria-pressed": b.gewaehlt === schluessel,

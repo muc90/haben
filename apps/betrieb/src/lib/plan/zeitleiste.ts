@@ -1,0 +1,56 @@
+// Zeitleiste (Spec §8): acht Wochen als Zeilen, je Tag zwei Zellen (Vormittag, Nachmittag) mit Auslastung und den Einträgen
+// als kleine Marken. Rein; die Restzeit kommt aus dem Planungskern (`TagErgebnis.frei`).
+import { kalenderwoche, montagVon } from "./woche.ts";
+import type { Block, Eintrag, Planung, TagErgebnis } from "./typen.ts";
+
+type Bloecke = Pick<Planung, "vormittagAb" | "nachmittagAb" | "blockMinuten">;
+export type BlockEintrag = Pick<Eintrag, "art" | "block" | "startMinuten" | "dauerMinuten" | "ganzerTag">;
+
+const fenster = (p: Bloecke, b: Block) => {
+  const start = b === "vormittag" ? p.vormittagAb : p.nachmittagAb;
+  return { start, ende: start + p.blockMinuten };
+};
+
+/**
+ * Gehört der Eintrag zum Block? Einsatz und Besichtigung nach ihrem Block (über den ganzen Tag: beide), Blockiert nach
+ * seiner Uhrzeit (ganzer Tag oder ohne Start: beide). Die Mittagspause zählt nicht als Eintrag.
+ */
+export function imBlock(e: BlockEintrag, p: Bloecke, b: Block): boolean {
+  if (e.art === "mittagspause") return false;
+  if (e.art === "blockiert") {
+    if (e.ganzerTag || e.startMinuten === null) return true;
+    const w = fenster(p, b);
+    return e.startMinuten < w.ende && e.startMinuten + e.dauerMinuten > w.start;
+  }
+  return e.ganzerTag || e.block === b;
+}
+
+export type Auslastung = { prozent: number; ueber: boolean; leer: boolean };
+
+/**
+ * Belegter Anteil des Blocks: (Blocklänge − Puffer − Restzeit) / (Blocklänge − Puffer), für den Balken auf 0–100 %.
+ * Ohne Einträge oder an einem gesperrten Tag: leer.
+ */
+export function auslastung(
+  tag: Pick<TagErgebnis, "frei" | "gesperrt">,
+  eintraege: readonly BlockEintrag[],
+  p: Bloecke & Pick<Planung, "pufferMinuten">,
+  b: Block,
+): Auslastung {
+  if (tag.gesperrt || !eintraege.some((e) => imBlock(e, p, b))) return { prozent: 0, ueber: false, leer: true };
+  const platz = p.blockMinuten - p.pufferMinuten > 0 ? p.blockMinuten - p.pufferMinuten : p.blockMinuten;
+  const anteil = Math.round(((platz - tag.frei[b]) / platz) * 100);
+  return { prozent: Math.max(0, Math.min(100, anteil)), ueber: tag.frei[b] < 0, leer: false };
+}
+
+/** Tage als Wochen ab Montag, mit Kalenderwoche */
+export function wochenZeilen<T extends { datum: string }>(tage: readonly T[]): { montag: string; kw: number; tage: T[] }[] {
+  const zeilen: { montag: string; kw: number; tage: T[] }[] = [];
+  for (const t of tage) {
+    const montag = montagVon(t.datum);
+    const z = zeilen.at(-1);
+    if (z?.montag === montag) z.tage.push(t);
+    else zeilen.push({ montag, kw: kalenderwoche(montag), tage: [t] });
+  }
+  return zeilen;
+}

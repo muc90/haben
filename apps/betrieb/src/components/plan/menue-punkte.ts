@@ -144,6 +144,44 @@ export function tagPunkte(B: Bedienung, tag: PlanTag): MenuePunkt[] {
   return punkte;
 }
 
+/** Ein Block als Bereich (⋯ am Block der Tagesliste): seine Zeit an diesem Tag */
+export function blockBereich(B: Bedienung, datum: string, b: Block): Bereich {
+  const p = B.stand.planung;
+  const ab = b === "vormittag" ? p.vormittagAb : p.nachmittagAb;
+  return { tage: [datum], startMinuten: ab, endeMinuten: ab + p.blockMinuten, block: b, einTag: true };
+}
+
+/**
+ * ⋯ am Block (Tagesliste am Handy; Entwurf blockPunkte): einplanen, blockieren, für Kunden automatisch/voll/offen.
+ * „Auftrag einplanen …“ zielt auf das größte freie Kästchen des Blocks (die Liste zeigt dort „passt“).
+ */
+export function blockPunkte(B: Bedienung, tag: PlanTag, b: Block): MenuePunkt[] {
+  const A = B.plan.ausfuehren;
+  const d = tag.datum;
+  const kaesten = tag.segmente.filter((s) => s.art === "frei" && s.block === b).sort((x, y) => y.ende - y.start - (x.ende - x.start));
+  const offen = B.stand.nochEinzuplanen.length + B.stand.besichtigungKandidaten.length;
+  const zu = tag.gesperrt !== null;
+  const kasten = kaesten[0];
+  const punkte: MenuePunkt[] = [
+    titel(`${BLOCK_NAME[b]}, ${tagLang(d)}`),
+    punkt("Auftrag einplanen …", () => kasten && B.setDialog({ art: "kasten", datum: d, block: b, start: kasten.start }), { aus: zu || !kasten || !offen }),
+    punkt("Blockiert …", () => B.setDialog({ art: "eintragen", was: "blockiert", bereich: blockBereich(B, d, b) }), { aus: zu }),
+  ];
+  if (zu) return punkte;
+  punkte.push(TRENN, {
+    art: "wahl",
+    titel: "Für Kunden",
+    wert: tag.tagStatus[b],
+    optionen: [
+      { wert: "auto", text: "Automatisch nach Restzeit" },
+      { wert: "voll", text: "Als voll markieren" },
+      { wert: "offen", text: "Offen halten" },
+    ],
+    onWahl: (w) => void A(() => blockStatusFn({ data: { datum: d, block: b, wahl: w as "auto" | "voll" | "offen" } })),
+  });
+  return punkte;
+}
+
 /** Nach dem Markieren */
 export function markierPunkte(B: Bedienung, b: Bereich): MenuePunkt[] {
   const oeffne = (was: "blockiert" | "abwesenheit" | "ausfall") => () => B.setDialog({ art: "eintragen", was, bereich: b });

@@ -2,13 +2,14 @@
 // mit Haken („passt“); liegt im Block schon ein Ort in der Nähe: Stecknadel. Inhalt nach Höhe, nie überlaufend.
 // Klick auf das Kästchen: Gewähltes gleich dorthin, sonst die Liste der passenden Aufträge (ohne Bedienung nur Anzeige).
 import type { Rechteck } from "../../lib/plan/achse.ts";
+import { ab5 } from "../../lib/plan/datum.ts";
 import { Icon } from "../Icon.tsx";
 import { dauerText } from "./plan-daten.ts";
 
 export function FreiKasten(props: { r: Rechteck; passt: boolean; nah: boolean; blockName: string; onKlick?: () => void }) {
   const { r, passt, nah } = props;
   // Auf 5 Min. abgerundet: freie Zeit nie größer zeigen, als sie ist
-  const dauer = dauerText(Math.floor((r.segment.ende - r.segment.start) / 5) * 5);
+  const dauer = dauerText(ab5(r.segment.ende - r.segment.start));
   const voll = `${props.blockName}: frei ${dauer}${passt ? ", passt" : ""}${nah ? ", in der Nähe" : ""}`;
   const haken = passt ? (
     <span className="hinweis-passt">
