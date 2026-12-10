@@ -14,8 +14,6 @@ Testanfrage „Prüfung Plan 2“ mit Steinreinigung 40 m², Fugen füllen (Poly
 
 ## Offen
 
-- **Seite „Angebot in Haben“ zeigt die Zeilen flach** (1–6) ohne Gruppenüberschrift und Zwischensumme. Das PDF darunter stimmt. Nachziehen,
-  wenn die Seite ohnehin angefasst wird (Phase 6 baut dort weiter).
 - **Anfahrt unter 20 km:** In den Einstellungen sind 20 km frei. Unter 20 km kommt keine Anfahrt ins Angebot, auch nicht die 45 €-Pauschale.
   Das stammt aus Plan 1. Mit dem Inhaber klären, ob die 45 € immer gelten sollen.
 - **Anzeigetexte festgeschriebener Angebote:** Die Gruppe ist eingefroren, Namen und Gruppenüberschrift kommen aber aus den heutigen
@@ -23,7 +21,7 @@ Testanfrage „Prüfung Plan 2“ mit Steinreinigung 40 m², Fugen füllen (Poly
 - **Browser nicht geprüft:** Handy-Ansicht der Stammdaten und der Gruppenzeilen, dunkles Design, 1280 px.
 - **Kleinkram aus den Reviews:** Schlüssel-Kollision beim gleichzeitigen Anlegen zweier gleichnamiger Leistungen (23505 statt deutscher
   Meldung); Haben-Abfragen unter offener Zeilensperre bei L-MAT (wartet bei langsamem Haben); Kürzel-Prüfung nur gegen aktive Artikel;
-  beim ersten Abgleich mit Gruppe ein überflüssiges PATCH; 404 fehlt in der OpenAPI-Fehlerliste von `/gliederung`.
+  beim ersten Abgleich mit Gruppe ein überflüssiges PATCH.
 - **Test `anfragen/eingang.test.ts`** läuft auch allein rot („too many clients“, Zeitüberschreitung im Setup). War schon vor Plan 2 so.
 
 ## Entscheidungen beim Bauen
@@ -38,6 +36,10 @@ Testanfrage „Prüfung Plan 2“ mit Steinreinigung 40 m², Fugen füllen (Poly
   dazu, ohne Gruppe.
 - **Die fünf festen Leistungen** lassen sich ausblenden, aber nicht löschen (Formular und Fotoseite brauchen sie). Sie behalten ihre
   Bereichsvorschläge.
+- **Arten aus der Migration 0024 heißen „Fläche“ (Stein) und „Solarmodul“.** Die internen Umfang-Texte in Betrieb lauten darum
+  „50 m² Fläche“ statt „50 m² Steinfläche“; die Zeilen an Haben bleiben unverändert.
+- **Seite „Angebot in Haben“ nummeriert wie das PDF:** gegliedert mit Gruppenkopf „1.“, 1.1 … und Zwischensumme. Die Antwort `Quote` der
+  API nennt `groupedNumbering` nicht; Betrieb leitet „gegliedert“ wie beim Abgleich aus den Überschriften ab (`istGegliedert`).
 - **Material Harz 12 € statt 10 € je m²** nach Händlerpreisen (siehe `tectovia/docs/katalog-2026-12.md`).
 
 ## Für Phase 6

@@ -49,3 +49,15 @@
   .haben-pdf-knopf { justify-content: center; min-height: 44px; }
 }
 .haben-hinweise { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+/* Gruppe wie im PDF von Haben und im Angebotsblatt: Kopf „1.“ mit Titel ohne Betrag, danach 1.1, 1.2 …, dann „Zwischensumme“
+   gedämpft mit dem Betrag der Gruppe kräftig */
+.haben-tabelle tr.haben-gruppe-kopf td { padding-bottom: 0; border-bottom: 0; }
+.haben-tabelle tr.haben-zwischensumme td { padding-top: 6px; padding-bottom: 6px; color: var(--ink-2); font-size: 13px; }
+.haben-tabelle tr.haben-zwischensumme td.haben-betrag { color: var(--ink); font-weight: 600; }
+.haben-eintrag-pos { flex: 0 0 auto; min-width: 28px; color: var(--muted); }
+.haben-eintrag-text { flex: 1 1 auto; }
+.haben-liste > li.haben-gruppe-kopf { padding-bottom: 4px; }
+.haben-liste > li.haben-gruppe-kopf + li { border-top: 0; }
+.haben-liste > li.haben-zwischensumme { padding-top: 8px; padding-bottom: 8px; color: var(--ink-2); font-size: 13px; }
+.haben-liste > li.haben-zwischensumme .num { color: var(--ink); font-weight: 600; white-space: nowrap; }
