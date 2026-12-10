@@ -48,7 +48,22 @@
 
 ---
 
-### Task 0: Entwurf zum Anschauen (Abnahme durch den Inhaber)
+### Task 0: Entwurf zum Anschauen (erledigt, vom Inhaber am 10.12.2026 angesehen)
+
+Stand: `tectovia/docs/entwuerfe/phase-6-annahme.html` ist die Vorlage für Aussehen, Texte und Verhalten der Kundenseiten und der Innenseiten „Versenden“, „Verschickt“, „Auftrag“. Drei unabhängige Design-Kritiken (rechte Spalte, Handy, Innenseiten) sind eingearbeitet. Verbindlich daraus, auch wo die Tasks unten knapper sind:
+
+- **Annahmeseite:** Desktop zweispaltig (links das Angebot als Blatt mit ankreuzbaren optionalen Positionen und mitrechnendem Festpreis, Umschalter zur Aufstellung der Mengen, Link „Original als PDF“; rechts ein „Auftragsschein“: Termin, Haken „Sofort beginnen“ mit vollem Wortlaut, Unterschrift, Name, Zusammenfassung mit Preis direkt über dem Knopf). Handy einspaltig, Termine als volle Zeilen.
+- **Gesperrte Termine** bleiben erreichbar (`aria-disabled`), tragen „nur mit ‚Sofort beginnen‘“; Antippen zeigt eine bleibende Erklärung und merkt den Termin, der nach dem Haken gewählt wird. Nimmt der Kunde den Haken weg, sagt die Seite, welcher Termin entfällt.
+- **Knopf** bleibt aktiv; fehlt etwas (Termin, Unterschrift, Name), springt die Seite dorthin und nennt es. Während des Sendens ist er gesperrt.
+- **Rechtstexte** öffnen als Lesefenster mit „Schließen“ immer sichtbar (am Handy als Blatt von unten); die Links stehen als eigene Zeile mit 44 px Höhe unter der Bestätigung, nicht direkt am Knopf.
+- **Unterschriftsfeld:** am Desktop von Anfang an groß; am Handy wächst es beim ersten Antippen und lässt geschlossen die Seite scrollen. Striche überstehen eine Größenänderung.
+- **Tippziele** mindestens 44 px, Hinweise am Handy mindestens 15 px, kein seitliches Überlaufen bei 360 px.
+- **„Versenden“:** links breit die Terminwahl als Wochenausschnitt (zwei Wochen, je Tag vormittags und nachmittags; frei, vorgeschlagen mit Nummer, belegt mit Ort des anderen Einsatzes, „passt zum Wunsch“ getönt), rechts fest „Das geht raus“ (An, Betreff, Mailtext nur zum Lesen, Anhänge) mit „Kunde hat zugesagt …“ und „Angebot senden“ als letztem Knopf. Bei Privatkunden steht unter der Auswahl, wie viele Vorschläge in der Widerrufsfrist liegen. Ein vierter Vorschlag wird mit Hinweis abgelehnt, nicht stumm gesperrt.
+- **„Auftrag“ mit Widerruf:** Status „Widerrufen, noch nicht storniert“, genau eine Aktion; das Storno-Fenster ist eine Rückfrage mit Kunde, Nummer, Betrag, Termin und einem Folgentext je Grund.
+
+Noch nicht gezeichnet und beim Bau wie im Text der Tasks zu lösen: kein freier Termin, Kunde ohne E-Mail-Adresse, Versand gescheitert, Haben nicht erreichbar.
+
+Die alten Schritte dieses Tasks (zur Nachvollziehbarkeit):
 
 **Files:**
 - Create: `tectovia/docs/entwuerfe/phase-6-annahme.html`
@@ -158,7 +173,7 @@ Die Aufstellung je Leistung und Bereich ohne Preise, mit Maßen und Notizen (Spe
 ### Task 3: Versand im Innenteil
 
 **Files:**
-- Create: `src/server/versand/schnappschuss.ts` + Test, `src/server/versand/vorschlaege.ts` + Test, `src/server/versand/versenden.ts` + Test, `src/server/functions/versand.ts`, `src/components/angebot/VersendenKarte.tsx`, `src/components/angebot/TerminWahl.tsx`
+- Create: `src/server/versand/schnappschuss.ts` + Test, `src/server/versand/vorschlaege.ts` + Test, `src/server/versand/versenden.ts` + Test, `src/server/functions/versand.ts`, `src/components/angebot/VersendenKarte.tsx`, `src/components/angebot/TerminWahl.tsx` (Wochenausschnitt) + Test, `src/lib/termin-auswahl.ts` + Test (höchstens drei, Reihenfolge, Zahl in der Frist)
 - Modify: `src/server/mail/versand.ts` (Anhänge), `src/server/mail/texte.ts`, `src/routes/_innen/anfragen/$id_.angebot_.haben.tsx`, `src/server/angebote/festschreiben.ts` (`neuesAngebotDaraus` setzt `versand.beendet = 'ersetzt'`)
 
 **Interfaces:**
@@ -167,6 +182,7 @@ Die Aufstellung je Leistung und Bereich ohne Preise, mit Maßen und Notizen (Spe
   - `mailSenden` nimmt zusätzlich `anhaenge?: { name: string; inhalt: Uint8Array; typ: "application/pdf" }[]`; `MailArt` um die Arten aus Task 1 erweitert.
   - `schnappschuss(db, angebotId): Promise<VersandInhalt>`: Zeilen aus dem Angebot in Haben (`habenClient().angebote.lesen`), `nr` ist die Positionsnummer in Haben, `optional` aus `kind === "optional"`; `summeCent` ist `angebot.haben_brutto_cent`.
   - `freieTermine(db, angebotId, von: string, bis: string): Promise<Termin[]>`: freie Blöcke für die Dauer des Angebots plus Abbau am Einsatzort, höchstens 60 Tage voraus.
+  - `terminAusschnitt(db, angebotId, montag: string): Promise<{ tage: { datum: string; gesperrt: string | null; bloecke: Record<"vormittag" | "nachmittag", { frei: boolean; ort: string | null; wunsch: boolean; inFrist: boolean }> }[] }>`: zwei Wochen ab `montag` (Mo bis Fr, Sa und So nur bei Block „offen“) für den Wochenausschnitt: `frei` wie `freieTermine`, `ort` ist der Ort eines Einsatzes im selben Block oder Tag („in der Nähe“), `wunsch` nach dem erkannten Wunschzeitraum der Anfrage (`src/lib/plan/wunsch.ts`), `inFrist` für Tage vor `fruehesterTermin(heute)`.
   - `angebotVersenden(db, e: { angebotId: string; kundenart: Kundenart; termine: Termin[]; termineSpaeter: boolean; wunsch: "beruecksichtigt" | "nicht_moeglich" | null }, transport?): Promise<{ ok: true } | { ok: false; grund: string }>`.
   - `vorschlaegeAbgleichen(db): Promise<number>`: löscht Vorschläge offener Versände, deren Block nicht mehr frei ist; gibt die Zahl zurück.
   - Server Functions `versandSeiteFn`, `freieTermineFn`, `angebotVersendenFn`.
