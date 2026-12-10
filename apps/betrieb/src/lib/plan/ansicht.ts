@@ -21,7 +21,7 @@ export const zeitraum = (ansicht: Ansicht, montag: string): { von: string; bis: 
   bis: plusTage(montag, TAGE_JE_ANSICHT[ansicht] - 1),
 });
 
-export type PlanSuche = { woche?: string; ansicht?: Exclude<Ansicht, "woche">; tag?: string };
+export type PlanSuche = { woche?: string; ansicht?: Exclude<Ansicht, "woche">; tag?: string; besichtigung?: string };
 
 /** Suchparameter für `/plan`: nur, was vom Standard (Woche von heute, Ansicht Woche) abweicht */
 export function planSuche(o: { montag: string; heuteMontag: string; ansicht: Ansicht; tag?: string }): PlanSuche {

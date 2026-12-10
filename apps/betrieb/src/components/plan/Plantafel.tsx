@@ -37,7 +37,7 @@ function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
   return <ZielDialog key={`dlg-${nr}`} B={B} dialog={d} heute={heute} zu={zu} />;
 }
 
-type Props = { stand: PlanStand; montag: string; heute: string; ansicht: Ansicht; tag?: string };
+type Props = { stand: PlanStand; montag: string; heute: string; ansicht: Ansicht; tag?: string; vorwahl?: string };
 
 /** Mitte: die gewählte Ansicht */
 function Tafel(
@@ -68,7 +68,7 @@ function useTagAnsicht(ansicht: Ansicht) {
 }
 
 export function Plantafel(props: Props) {
-  const plan = usePlan(props.stand);
+  const plan = usePlan(props.stand, props.vorwahl);
   const [loeschen, setLoeschen] = useState<Gewaehlt | null>(null);
   const [tagAnsicht, setTagAnsicht] = useTagAnsicht(props.ansicht);
   const B = useBedienung(plan, setLoeschen);

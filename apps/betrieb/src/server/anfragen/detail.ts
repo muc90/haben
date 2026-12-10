@@ -8,6 +8,7 @@ import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { massgeblicheSumme } from "../../lib/festschreiben.ts";
 import { angebotStandVon } from "../angebote/stand.ts";
+import { type BesichtigungTermin, besichtigungTermin } from "./besichtigung.ts";
 import { type LinkStand, linkStandAus } from "./eingang.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,6 +64,8 @@ export type AnfrageDetail = {
   mails: MailZeile[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
   angebot: { status: string; nummer: string | null; summeCent: number; warnung: string | null } | null;
+  /** Der geplante Besichtigungstermin auf der Plantafel; null, solange keiner eingeplant ist */
+  besichtigung: BesichtigungTermin | null;
 };
 
 /**
@@ -157,6 +160,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
       : null,
     mails,
     angebot: ang ? await angebotKurz(db, ang) : null,
+    besichtigung: await besichtigungTermin(db, id),
   };
 }
 

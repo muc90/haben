@@ -6,6 +6,7 @@ import { ABWAHL_MS, AUSWAHL_LEER, type AuswahlEreignis, auswahlSchritt, type Aus
 import { blockVorbei } from "../../lib/plan/bedienung.ts";
 import { jetztHier } from "../../lib/plan/datum.ts";
 import { hinweiseFuer, type TagHinweise } from "../../lib/plan/hinweise.ts";
+import { vorwahlSchluessel } from "../../lib/plan/vorwahl.ts";
 import { type Wunsch, wunschZeitraum } from "../../lib/plan/wunsch.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
@@ -16,7 +17,7 @@ export type PlanZustand = ReturnType<typeof usePlan>;
 /** Erkannter Wunsch des Gewählten mit dem Text der Anfrage und dem Kunden (für den Hinweis über der Tafel) */
 export type WunschWahl = Wunsch & { text: string; kunde: string };
 
-export function usePlan(stand: PlanStand) {
+export function usePlan(stand: PlanStand, vorwahl?: string) {
   const router = useRouter();
   const aktion = useAktion();
   const [auswahl, setAuswahl] = useState<AuswahlZustand>(AUSWAHL_LEER);
@@ -58,6 +59,15 @@ export function usePlan(stand: PlanStand) {
   useEffect(() => {
     if (aktuell.current.gewaehlt && !gewaehlt) schritt({ typ: "aufheben" });
   }, [gewaehlt, schritt]);
+
+  // `?besichtigung=`: den Kandidaten einmal wählen; eine unbekannte oder schon eingeplante Anfrage wird übergangen
+  const vorgewaehlt = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!vorwahl || vorgewaehlt.current === vorwahl) return;
+    vorgewaehlt.current = vorwahl;
+    const s = vorwahlSchluessel(stand.besichtigungKandidaten, vorwahl);
+    if (s) schritt({ typ: "klick", id: s, anzahl: 1 });
+  }, [vorwahl, stand, schritt]);
 
   const hinweise = useMemo(() => {
     const wahl = wahlFuer(stand, finde(stand, gezogen) ?? gewaehlt);

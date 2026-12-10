@@ -106,3 +106,12 @@
   .bildansicht-fuss { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .bildansicht-fuss .btn { flex: 1 1 0; }
 }
+
+/* Besichtigung: Termin oder „Einplanen“; am Handy plant man nicht (die Plantafel zeigt dort nur die Tagesliste) */
+.besichtigung-termin { margin: 0; font-weight: 600; }
+.besichtigung-einplanen { align-self: flex-start; }
+.besichtigung-handy { display: none; margin: 0; }
+@media (max-width: 899px) {
+  .besichtigung-einplanen { display: none; }
+  .besichtigung-handy { display: block; }
+}

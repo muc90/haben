@@ -2,6 +2,7 @@ import { ActionBar } from "../../../components/ActionBar.tsx";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AngebotKarte } from "../../../components/anfragen/AngebotKarte.tsx";
+import { BesichtigungKarte } from "../../../components/anfragen/BesichtigungKarte.tsx";
 import { Angaben } from "../../../components/anfragen/Angaben.tsx";
 import { FotoGalerie, type UploadErgebnis } from "../../../components/anfragen/FotoGalerie.tsx";
 import { FotoLinkKarte, type NeuerLink } from "../../../components/anfragen/FotoLinkKarte.tsx";
@@ -192,6 +193,7 @@ function AnfrageSeite() {
               </dl>
             </section>
           ) : null}
+          <BesichtigungKarte anfrage={a} />
           <FotoLinkKarte anfrage={a} neu={neu} busy={busy} onSenden={linkSenden} onSperren={sperren} />
           <Notiz notiz={a.notiz} busy={busy} onSpeichern={notizSpeichern} />
           {a.angebot ? <AngebotKarte anfrageId={a.id} angebot={a.angebot} /> : null}
