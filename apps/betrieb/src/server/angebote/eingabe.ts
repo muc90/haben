@@ -55,6 +55,8 @@ export const bereichNeuEingabe = z
     art: z.enum(["geschoss", "dach", "aussen", "wintergarten"], { error: "Die Art des Bereichs ist ungültig" }),
     name: bereichName,
     ebene: ebene.nullable(),
+    /** Schlüssel der Leistung, zu der der Bereich gehört */
+    leistung: z.string({ error: "Die Leistung fehlt" }).trim().min(1, "Die Leistung fehlt").max(60, "Die Leistung ist ungültig"),
   })
   .refine((d) => d.art !== "geschoss" || d.ebene !== null, "Ein Geschoss braucht eine Ebene")
   .transform((d) => ({ ...d, ebene: d.art === "geschoss" ? d.ebene : null }));

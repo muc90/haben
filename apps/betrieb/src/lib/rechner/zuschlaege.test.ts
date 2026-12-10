@@ -20,10 +20,12 @@ const STEIN = regeln([{ id: "z5", gruppe: "erstreinigung", name: "Erstreinigung"
 
 const bereich = (extra: Partial<Bereich> = {}): Bereich => ({
   id: "b1",
+  leistung: "fenster",
   art: "geschoss",
   name: "Erdgeschoss",
   ebene: "eg",
   zuschlaege: [],
+  notiz: null,
   reihenfolge: 0,
   ...extra,
 });
@@ -33,6 +35,7 @@ const position = (extra: Partial<Position> = {}): Position => ({
   leistung: "fenster",
   art: "normal",
   mengeZehntel: 40,
+  mass: null,
   handPreisCent: null,
   zuschlaege: [],
   hoeheHand: false,

@@ -60,7 +60,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       .from(kalkulation)
       .innerJoin(leistung, eq(leistung.id, kalkulation.leistungId))
       .where(eq(kalkulation.angebotId, kopf.id))
-      .orderBy(asc(leistung.reihenfolge)),
+      .orderBy(asc(kalkulation.reihenfolge), asc(leistung.reihenfolge)),
     db.select().from(angebotZeile).where(eq(angebotZeile.angebotId, kopf.id)).orderBy(asc(angebotZeile.reihenfolge), asc(angebotZeile.id)),
     rechnerDatenLaden(db as unknown as Tx, kopf.id),
     leistungenLaden(db),
@@ -77,6 +77,10 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       leistungId: k.leistungId,
       leistungSchluessel: schluessel,
       leistungName: name,
+      /** Stelle im Angebot, eine Zählung mit den freien Zeilen (die Anfahrt steht immer zuletzt) */
+      reihenfolge: k.reihenfolge,
+      /** Text unter der Position; null = Detail des Haben-Artikels */
+      text: k.text,
       /** Nur Kalkulationen im alten Format (Phase 4); neue rechnen aus Bereichen und Positionen */
       eingabe: k.eingabe as Eingabe | null,
       ergebnis: alsErgebnis(gespeichert),

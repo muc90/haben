@@ -162,6 +162,13 @@
       "when": 1796907539577,
       "tag": "0022_anfrage_kanaele",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796922062574,
+      "tag": "0023_angebotsblatt",
+      "breakpoints": true
     }
   ]
 }

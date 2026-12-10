@@ -84,7 +84,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
 
   it("positionVerschieben: ein Teil wandert ins 1. OG und bekommt dessen Höhe; ganze Position vor eine andere; aus wird geleert", async () => {
     const { bausteinEinfuegen, positionAendern, positionVerschieben, positionAus } = await p();
-    const og = (await (await b()).bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "1. Obergeschoss", ebene: "og1" })).id;
+    const og = (await (await b()).bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "1. Obergeschoss", ebene: "og1", leistung: "fenster" })).id;
     const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
     await positionAendern(u.db, positionId, { mengeZehntel: 60 });
     await positionAus(u.db, positionId, "hoehe", true);
@@ -210,7 +210,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     const { festpreisSetzen, angebotNeuRechnen } = await import("./neuberechnung.ts");
     await u.sql`update innen.angebot set status = 'festgeschrieben' where id = ${u.angebotId}`;
     const versuche = [
-      () => bb.bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "1. OG", ebene: "og1" }),
+      () => bb.bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "1. OG", ebene: "og1", leistung: "fenster" }),
       () => bb.bereichAendern(u.db, u.eg, { name: "Haupthaus" }),
       () => bb.bereichVerschieben(u.db, u.eg, 1),
       () => bb.bereichKopieren(u.db, u.eg),

@@ -59,12 +59,12 @@ export function rechnerTestumgebung(leistungen: string[] = ["fenster", "solar"])
   return u;
 }
 
-/** Positionen des Angebots, nach Bereich und Reihenfolge */
+/** Positionen des Angebots, nach Leistung (Reihenfolge der Einstellungen), Bereich und Reihenfolge */
 export async function positionenVon(u: Umgebung) {
   return u.sql`
     select p.id, p.bereich_id, l.schluessel as leistung, p.art, p.menge_zehntel, p.hand_preis_cent, p.zuschlaege, p.aus, p.hoehe_hand, p.reihenfolge
     from innen.angebot_position p join innen.angebot_bereich b on b.id = p.bereich_id join innen.leistung l on l.id = p.leistung_id
-    where b.angebot_id = ${u.angebotId} order by b.reihenfolge, p.reihenfolge`;
+    where b.angebot_id = ${u.angebotId} order by l.reihenfolge, b.reihenfolge, b.id, p.reihenfolge`;
 }
 
 /** Endpreis je Leistungsschlüssel aus den gespeicherten Kalkulationen */

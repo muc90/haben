@@ -15,7 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-export * from "./schema-rechner.ts"; // Tabellen des Rechners und der Plantafel (schema.ts ist voll)
+export * from "./schema-rechner.ts"; // Rechner, freie Zeilen des Angebots und Plantafel (schema.ts ist voll)
 export * from "./schema-plan.ts";
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
@@ -342,6 +342,9 @@ export const angebot = innen.table(
     festgeschriebenAm: timestamp("festgeschrieben_am", { withTimezone: true }),
     /** Brutto in Cent, mit dem Haben festgeschrieben hat (maßgeblich, auch wenn Betrieb anders rechnet) */
     habenBruttoCent: integer("haben_brutto_cent"),
+    /** Texte des Angebots (an Haben als intro/note); null = Vorgabe aus lib/angebot-texte.ts */
+    einleitung: text("einleitung"),
+    schluss: text("schluss"),
   },
   (t) => [
     check("angebot_status", sql`${t.status} in ('entwurf', 'festgeschrieben', 'ersetzt')`),
@@ -368,33 +371,10 @@ export const kalkulation = innen.table(
     /** Berechneter Endpreis in dem Moment, in dem von Hand überschrieben wurde (zusammen mit dem Überschreiben gelöscht) */
     ueberschriebenVonCent: integer("ueberschrieben_von_cent"),
     ueberschriebenAm: timestamp("ueberschrieben_am", { withTimezone: true }),
+    /** Stelle im Angebot; eine Zählung mit angebot_zeile.reihenfolge (die Anfahrt steht immer zuletzt) */
+    reihenfolge: integer("reihenfolge").notNull().default(0),
+    /** Text unter der Position; null = Detail des Haben-Artikels */
+    text: text("text"),
   },
   (t) => [unique("kalkulation_angebot_leistung").on(t.angebotId, t.leistungId)],
-);
-
-/** Zusatzzeilen und optionale Positionen eines Angebots */
-export const angebotZeile = innen.table(
-  "angebot_zeile",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    angebotId: uuid("angebot_id")
-      .notNull()
-      .references(() => angebot.id, { onDelete: "cascade" }),
-    art: text("art").notNull(),
-    bezeichnung: text("bezeichnung").notNull(),
-    detail: text("detail"),
-    mengeZehntel: integer("menge_zehntel").notNull().default(10),
-    einheit: text("einheit").notNull().default("Psch."),
-    /** Einzelpreis brutto, in Cent */
-    preisCent: integer("preis_cent").notNull(),
-    /** 1900, 700 oder 0 */
-    steuersatz: integer("steuersatz"),
-    arbeitskosten: boolean("arbeitskosten").notNull(),
-    reihenfolge: integer("reihenfolge"),
-  },
-  (t) => [
-    index("angebot_zeile_angebot_idx").on(t.angebotId),
-    check("angebot_zeile_art", sql`${t.art} in ('zusatz', 'optional')`),
-    check("angebot_zeile_steuersatz", sql`${t.steuersatz} in (1900, 700, 0)`),
-  ],
 );

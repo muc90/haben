@@ -3,7 +3,7 @@ import { and, asc, count, eq, gte, sql } from "drizzle-orm";
 import { EBENEN, type Ebene } from "../../lib/katalog.ts";
 import type { ZuschlagRef } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
-import { angebotBereich, angebotPosition } from "../db/schema.ts";
+import { angebotBereich, angebotPosition, leistung } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { zuschlagBekannt } from "./bereinigen.ts";
 import { bereichAenderungEingabe, bereichNeuEingabe, richtungEingabe, stelleEingabe, uuid, zuschlagRefEingabe } from "./eingabe.ts";
@@ -32,30 +32,38 @@ export async function bereichLesen(tx: Tx, bereichId: string, angebotId: string)
   return b;
 }
 
-/** Rückt alle Bereiche ab `stelle` um eins nach hinten */
-async function platzMachen(tx: Tx, angebotId: string, stelle: number): Promise<void> {
+/** Bereiche derselben Leistung im Angebot (die Reihenfolge zählt je Leistung) */
+const derLeistung = (angebotId: string, leistungId: string) => and(eq(angebotBereich.angebotId, angebotId), eq(angebotBereich.leistungId, leistungId));
+
+/** Rückt alle Bereiche der Leistung ab `stelle` um eins nach hinten */
+async function platzMachen(tx: Tx, angebotId: string, leistungId: string, stelle: number): Promise<void> {
   await tx
     .update(angebotBereich)
     .set({ reihenfolge: sql`${angebotBereich.reihenfolge} + 1` })
-    .where(and(eq(angebotBereich.angebotId, angebotId), gte(angebotBereich.reihenfolge, stelle)));
+    .where(and(derLeistung(angebotId, leistungId), gte(angebotBereich.reihenfolge, stelle)));
 }
 
-/** Hinten anfügen oder, mit `stelle`, an dieser Stelle (0 = vorn; hinter dem Ende = hinten), etwa „+ Geschoss“ hinter dem letzten Geschoss */
+/**
+ * Bereich der Leistung hinten anfügen oder, mit `stelle`, an dieser Stelle unter den Bereichen der Leistung (0 = vorn; hinter dem Ende =
+ * hinten), etwa „+ Geschoss“ hinter dem letzten Geschoss
+ */
 export async function bereichAnlegen(
   db: Db,
   angebotId: string,
-  daten: { art: string; name: string; ebene: Ebene | null },
+  daten: { art: string; name: string; ebene: Ebene | null; leistung: string },
   stelle?: number,
 ): Promise<{ id: string }> {
   pruefe(uuid("Die Angebots-ID ist ungültig"), angebotId);
-  const werte = pruefe(bereichNeuEingabe, daten);
+  const { leistung: schluessel, ...werte } = pruefe(bereichNeuEingabe, daten);
   const s = stelle === undefined ? undefined : pruefe(stelleEingabe, stelle);
   return imEntwurf(db, angebotId, async (tx) => {
-    const ende = sql<number>`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_bereich where angebot_id = ${angebotId})`;
-    if (s !== undefined) await platzMachen(tx, angebotId, s);
+    const [l] = await tx.select({ id: leistung.id }).from(leistung).where(eq(leistung.schluessel, schluessel));
+    if (!l) throw new EingabeFehler(`Die Leistung „${schluessel}“ gibt es nicht`);
+    const ende = sql<number>`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_bereich where angebot_id = ${angebotId} and leistung_id = ${l.id})`;
+    if (s !== undefined) await platzMachen(tx, angebotId, l.id, s);
     const [neu] = await tx
       .insert(angebotBereich)
-      .values({ ...werte, angebotId, reihenfolge: s === undefined ? ende : sql<number>`least(${s}, ${ende})` })
+      .values({ ...werte, angebotId, leistungId: l.id, reihenfolge: s === undefined ? ende : sql<number>`least(${s}, ${ende})` })
       .returning({ id: angebotBereich.id });
     if (!neu) throw new Error("Der Bereich wurde nicht angelegt");
     return { wert: { id: neu.id }, leistungen: [] };
@@ -75,16 +83,16 @@ export async function bereichAendern(db: Db, bereichId: string, daten: { name?: 
   });
 }
 
-/** Um eine Stelle nach oben (-1) oder unten (1); am Rand ändert sich nichts */
+/** Um eine Stelle nach oben (-1) oder unten (1) unter den Bereichen derselben Leistung; am Rand ändert sich nichts */
 export async function bereichVerschieben(db: Db, bereichId: string, richtung: -1 | 1): Promise<void> {
   const r = pruefe(richtungEingabe, richtung);
   const angebotId = await angebotVon(db, bereichId);
   await imEntwurf(db, angebotId, async (tx) => {
-    await bereichLesen(tx, bereichId, angebotId);
+    const b = await bereichLesen(tx, bereichId, angebotId);
     const alle = await tx
       .select({ id: angebotBereich.id })
       .from(angebotBereich)
-      .where(eq(angebotBereich.angebotId, angebotId))
+      .where(derLeistung(angebotId, b.leistungId))
       .orderBy(asc(angebotBereich.reihenfolge), asc(angebotBereich.id));
     const i = alle.findIndex((b) => b.id === bereichId);
     const nachbar = alle[i + r];
@@ -112,10 +120,10 @@ export async function bereichKopieren(db: Db, bereichId: string): Promise<{ id: 
     const b = await bereichLesen(tx, bereichId, angebotId);
     const ebene = b.art === "geschoss" ? naechsteEbene(b.ebene) : null;
     const name = ebene ? (EBENEN.find((e) => e.schluessel === ebene)?.name ?? b.name) : b.name;
-    await platzMachen(tx, angebotId, b.reihenfolge + 1);
+    await platzMachen(tx, angebotId, b.leistungId, b.reihenfolge + 1);
     const [neu] = await tx
       .insert(angebotBereich)
-      .values({ angebotId, art: b.art, name, ebene, zuschlaege: b.zuschlaege, reihenfolge: b.reihenfolge + 1 })
+      .values({ angebotId, leistungId: b.leistungId, art: b.art, name, ebene, zuschlaege: b.zuschlaege, notiz: b.notiz, reihenfolge: b.reihenfolge + 1 })
       .returning({ id: angebotBereich.id });
     if (!neu) throw new Error("Der Bereich wurde nicht kopiert");
     const positionen = await tx.select().from(angebotPosition).where(eq(angebotPosition.bereichId, bereichId));

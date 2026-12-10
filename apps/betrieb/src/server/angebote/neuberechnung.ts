@@ -14,17 +14,22 @@ import { type Tx, entwurfSperren } from "./sperre.ts";
 /** Bereiche und Positionen eines Angebots in ihrer Reihenfolge */
 export async function rechnerDatenLaden(tx: Tx, angebotId: string): Promise<RechnerDaten> {
   const [bereiche, positionen] = await Promise.all([
-    tx.select().from(angebotBereich).where(eq(angebotBereich.angebotId, angebotId)).orderBy(asc(angebotBereich.reihenfolge), asc(angebotBereich.id)),
+    tx
+      .select({ b: angebotBereich, schluessel: leistung.schluessel })
+      .from(angebotBereich)
+      .innerJoin(leistung, eq(leistung.id, angebotBereich.leistungId))
+      .where(eq(angebotBereich.angebotId, angebotId))
+      .orderBy(asc(leistung.reihenfolge), asc(angebotBereich.reihenfolge), asc(angebotBereich.id)),
     tx
       .select({ p: angebotPosition, schluessel: leistung.schluessel })
       .from(angebotPosition)
       .innerJoin(angebotBereich, eq(angebotBereich.id, angebotPosition.bereichId))
       .innerJoin(leistung, eq(leistung.id, angebotPosition.leistungId))
       .where(eq(angebotBereich.angebotId, angebotId))
-      .orderBy(asc(angebotBereich.reihenfolge), asc(angebotPosition.reihenfolge), asc(angebotPosition.id)),
+      .orderBy(asc(angebotBereich.reihenfolge), asc(angebotBereich.id), asc(angebotPosition.reihenfolge), asc(angebotPosition.id)),
   ]);
   return {
-    bereiche: bereiche.map(({ angebotId: _a, ...b }) => b),
+    bereiche: bereiche.map(({ b: { angebotId: _a, ...b }, schluessel }) => ({ ...b, leistung: schluessel as LeistungSchluessel })),
     positionen: positionen.map(({ p, schluessel }) => ({ ...p, leistung: schluessel as LeistungSchluessel })),
   };
 }

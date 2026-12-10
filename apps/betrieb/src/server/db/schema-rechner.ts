@@ -27,7 +27,10 @@ export const bausteinFavorit = innen.table("baustein_favorit", {
   reihenfolge: integer("reihenfolge"),
 });
 
-/** Bereich eines Angebots im Rechner: Geschoss, Dach, Außenbereich oder Wintergarten; `zuschlaege` gelten für alle Positionen darin */
+/**
+ * Bereich eines Angebots im Rechner: Geschoss, Dach, Außenbereich oder Wintergarten einer Leistung; `zuschlaege` gelten für alle Positionen
+ * darin. `reihenfolge` zählt innerhalb der Leistung.
+ */
 export const angebotBereich = innen.table(
   "angebot_bereich",
   {
@@ -35,10 +38,15 @@ export const angebotBereich = innen.table(
     angebotId: uuid("angebot_id")
       .notNull()
       .references(() => angebot.id, { onDelete: "cascade" }),
+    leistungId: uuid("leistung_id")
+      .notNull()
+      .references(() => leistung.id),
     art: text("art").$type<BereichArt>().notNull(),
     name: text("name").notNull(),
     ebene: text("ebene").$type<Ebene>(),
     zuschlaege: jsonb("zuschlaege").$type<ZuschlagRef[]>().notNull().default([]),
+    /** Notiz für die Anlage („Terrasse hinten, Gefälle“) */
+    notiz: text("notiz"),
     reihenfolge: integer("reihenfolge").notNull(),
   },
   (t) => [
@@ -62,6 +70,8 @@ export const angebotPosition = innen.table(
     /** Typschlüssel oder „menge“ */
     art: text("art").notNull(),
     mengeZehntel: integer("menge_zehntel").notNull(),
+    /** Maß wie getippt, normiert („10 × 5 + 3 × 2 m“); null ohne Maß */
+    mass: text("mass"),
     handPreisCent: integer("hand_preis_cent"),
     zuschlaege: jsonb("zuschlaege").$type<ZuschlagRef[]>().notNull().default([]),
     aus: jsonb("aus").$type<("hoehe" | ZuschlagGruppe)[]>().notNull().default([]),
@@ -72,5 +82,32 @@ export const angebotPosition = innen.table(
     index("angebot_position_bereich_idx").on(t.bereichId),
     check("angebot_position_menge", sql`${t.mengeZehntel} >= 0`),
     check("angebot_position_hand_preis", sql`${t.handPreisCent} is null or ${t.handPreisCent} >= 0`),
+  ],
+);
+
+/** Zusatzzeilen und optionale Positionen eines Angebots; `reihenfolge` zählt mit kalkulation.reihenfolge zusammen */
+export const angebotZeile = innen.table(
+  "angebot_zeile",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    angebotId: uuid("angebot_id")
+      .notNull()
+      .references(() => angebot.id, { onDelete: "cascade" }),
+    art: text("art").notNull(),
+    bezeichnung: text("bezeichnung").notNull(),
+    detail: text("detail"),
+    mengeZehntel: integer("menge_zehntel").notNull().default(10),
+    einheit: text("einheit").notNull().default("Psch."),
+    /** Einzelpreis brutto, in Cent */
+    preisCent: integer("preis_cent").notNull(),
+    /** 1900, 700 oder 0 */
+    steuersatz: integer("steuersatz"),
+    arbeitskosten: boolean("arbeitskosten").notNull(),
+    reihenfolge: integer("reihenfolge"),
+  },
+  (t) => [
+    index("angebot_zeile_angebot_idx").on(t.angebotId),
+    check("angebot_zeile_art", sql`${t.art} in ('zusatz', 'optional')`),
+    check("angebot_zeile_steuersatz", sql`${t.steuersatz} in (1900, 700, 0)`),
   ],
 );

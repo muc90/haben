@@ -122,14 +122,15 @@ function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
   const { stand } = r;
   return {
     bereichNeu(n: NeuerBereich) {
-      void r.ausfuehren(
-        () => bereichAnlegenFn({ data: { angebotId: stand.angebot.id, bereich: { art: n.art, name: n.name, ebene: n.ebene }, stelle: n.stelle } }),
-        {
-          danach: (w) => setZiel(w.id),
-          ansage: `${n.name} angelegt${n.art === "geschoss" && n.ebene ? hoeheAnsage(stand, { ...n, id: "", zuschlaege: [], reihenfolge: 0 }) : ""}, ist jetzt Ziel`,
-          fokus: (w) => `ziel-${w.id}`,
-        },
-      );
+      // Bis zum Angebotsblatt (Task 5) gehört ein neuer Bereich zur Leistung des ersten Bereichs bzw. des ersten Bausteins
+      const leistung = stand.bereiche[0]?.leistung ?? alleKacheln(stand)[0]?.leistung;
+      if (!leistung) return;
+      const bereich = { art: n.art, name: n.name, ebene: n.ebene, leistung };
+      void r.ausfuehren(() => bereichAnlegenFn({ data: { angebotId: stand.angebot.id, bereich, stelle: n.stelle } }), {
+        danach: (w) => setZiel(w.id),
+        ansage: `${n.name} angelegt${n.art === "geschoss" && n.ebene ? hoeheAnsage(stand, { ...bereich, id: "", zuschlaege: [], notiz: null, reihenfolge: 0 }) : ""}, ist jetzt Ziel`,
+        fokus: (w) => `ziel-${w.id}`,
+      });
     },
     umbenennen(b: StandBereich, neu: string) {
       if (neu.trim() === "" || neu.trim() === b.name) return;

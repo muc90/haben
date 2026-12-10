@@ -9,8 +9,13 @@ const ZWEITE = "44444444-4444-4444-8444-4444444444bb";
 describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alter Entwürfe", () => {
   const u = rechnerTestumgebung();
   const k = () => import("./kalkulation.ts");
-  const bereiche = (angebotId = u.angebotId) =>
-    u.sql`select id, art, name, ebene, reihenfolge from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge`;
+  /** Bereiche je Leistung (Reihenfolge der Einstellungen), darin nach Reihenfolge */
+  const bereiche = (angebotId = u.angebotId) => u.sql`
+    select b.id, l.schluessel as leistung, b.art, b.name, b.ebene, b.reihenfolge
+    from innen.angebot_bereich b join innen.leistung l on l.id = b.leistung_id
+    where b.angebot_id = ${angebotId} order by l.reihenfolge, b.reihenfolge`;
+  /** Bereiche, in denen eine Position einer anderen Leistung steht */
+  const fremde = () => u.sql`select 1 from innen.angebot_position p join innen.angebot_bereich b on b.id = p.bereich_id where p.leistung_id <> b.leistung_id`;
 
   /** Ergebnis im alten Format (Phase 4), wie es der alte Rechenkern gespeichert hat */
   const altesErgebnis = (schritte: Ergebnis["schritte"], grundCent: number, umfangText: string): Ergebnis => {
@@ -75,7 +80,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
     );
   }
 
-  it("neuer Entwurf: Erdgeschoss mit allen Angaben des Kunden, dazu Dach, Außenflächen und Wintergarten, wenn angefragt", async () => {
+  it("neuer Entwurf: je angefragter Leistung ihr Startbereich mit ihren Angaben; Leistungen in der Reihenfolge der Einstellungen", async () => {
     await u.sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ZWEITE}, 'website', 'Max', 'Miesbach', ${["fenster", "solar", "stein", "wintergarten"]})`;
     for (const [schluessel, menge] of [
       ["fenster.normal", 9],
@@ -86,11 +91,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
       await u.sql`insert into kunde.angabe (anfrage_id, schluessel, menge) values (${ZWEITE}, ${schluessel}, ${menge})`;
     }
     const { angebotId } = await (await k()).angebotEntwurfHolen(u.db, ZWEITE);
-    expect((await bereiche(angebotId)).map((x) => [x.art, x.name, x.ebene])).toEqual([
-      ["geschoss", "Erdgeschoss", "eg"],
-      ["dach", "Dach", null],
-      ["aussen", "Außenflächen", null],
-      ["wintergarten", "Wintergarten", null],
+    expect((await bereiche(angebotId)).map((x) => [x.leistung, x.art, x.name, x.ebene, x.reihenfolge])).toEqual([
+      ["fenster", "geschoss", "Erdgeschoss", "eg", 0],
+      ["wintergarten", "wintergarten", "Wintergarten", null, 0],
+      ["solar", "dach", "Dach", null, 0],
+      ["stein", "aussen", "Außenbereich", null, 0],
     ]);
     const pos = await positionenVon({ ...u, angebotId });
     expect(pos.map((x) => [x.leistung, x.art, x.menge_zehntel])).toEqual([
@@ -99,18 +104,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
       ["solar", "menge", 180],
       ["stein", "menge", 405],
     ]);
-    expect(new Set(pos.map((x) => x.bereich_id)).size).toBe(1);
-    expect(await endpreise({ ...u, angebotId })).toEqual({ fenster: 9 * 800 + 2 * 1200, solar: 9000, stein: 12_150 });
+    // Jeder Bereich hat genau eine Leistung: Fenster, Solar und Stein stehen je in ihrem eigenen Bereich
+    expect(new Set(pos.map((x) => x.bereich_id)).size).toBe(3);
+    expect(await fremde()).toHaveLength(0);
+    // Solar steht auf dem Dach: 18 Module à 5 € + Höhe Dach 30 %
+    expect(await endpreise({ ...u, angebotId })).toEqual({ fenster: 9 * 800 + 2 * 1200, solar: 11_700, stein: 12_150 });
+    const kalks =
+      await u.sql`select l.schluessel, k.reihenfolge from innen.kalkulation k join innen.leistung l on l.id = k.leistung_id where k.angebot_id = ${angebotId} order by k.reihenfolge`;
+    expect(kalks.map((x) => [x.schluessel, x.reihenfolge])).toEqual([
+      ["fenster", 0],
+      ["solar", 1],
+      ["stein", 2],
+    ]);
     // Anlegen gilt nicht als Änderung (Hinweis „Vom Kunden …“ nur bei unverändertem Stand)
     const [a] = await u.sql`select erstellt_am, geaendert_am from innen.angebot where id = ${angebotId}`;
     expect(a?.geaendert_am.getTime()).toBe(a?.erstellt_am.getTime());
   });
 
-  it("alter Entwurf: ein Erdgeschoss, je Menge eine Position, Zuschläge auf ganze Mengen übernommen, Teilmengen mit Hinweis", async () => {
+  it("alter Entwurf: je Leistung ein Erdgeschoss, je Menge eine Position, Zuschläge auf ganze Mengen übernommen, Teilmengen mit Hinweis", async () => {
     await alterEntwurf();
     const holen = await (await k()).angebotEntwurfHolen(u.db, ANFRAGE);
     expect(holen).toEqual({ angebotId: u.angebotId, hinweise: ["Zuschläge auf Teilmengen wurden nicht übernommen."] });
-    expect((await bereiche()).map((x) => [x.art, x.name, x.ebene])).toEqual([["geschoss", "Erdgeschoss", "eg"]]);
+    expect((await bereiche()).map((x) => [x.leistung, x.art, x.name, x.ebene])).toEqual([
+      ["fenster", "geschoss", "Erdgeschoss", "eg"],
+      ["solar", "geschoss", "Erdgeschoss", "eg"],
+    ]);
+    expect(await fremde()).toHaveLength(0);
     const v = { gruppe: "verschmutzung", name: "Starke Verschmutzung" };
     expect((await positionenVon(u)).map((x) => [x.leistung, x.art, x.menge_zehntel, x.zuschlaege, x.hoehe_hand])).toEqual([
       ["fenster", "normal", 60, [v], false],
