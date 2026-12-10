@@ -4,13 +4,13 @@ import { ab5, dauerText, rund5 } from "./datum.ts";
 import { type Block, FREI_AB_MINUTEN, type Planung, type Segment } from "./typen.ts";
 
 /**
- * Segmente je Block, ohne „frei“. Mittagspause und Blockiert zwischen den Blöcken (ohne `block`) zählen nach ihrer Uhrzeit:
+ * Segmente je Block, ohne „frei“ und „puffer“ (die Restzeit steht als Text). Mittagspause und Blockiert zwischen den Blöcken (ohne `block`) zählen nach ihrer Uhrzeit:
  * vor Beginn des Nachmittags zum Vormittag (ans Ende), sonst zum Nachmittag.
  */
 export function blockFolge(segmente: readonly Segment[], p: Pick<Planung, "nachmittagAb">): Record<Block, Segment[]> {
   const folge: Record<Block, Segment[]> = { vormittag: [], nachmittag: [] };
   for (const s of segmente) {
-    if (s.art === "frei") continue;
+    if (s.art === "frei" || s.art === "puffer") continue;
     const b: Block = s.block ?? (s.start < p.nachmittagAb ? "vormittag" : "nachmittag");
     folge[b].push(s);
   }

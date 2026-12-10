@@ -46,7 +46,10 @@ function blockVon(p: Planung, minute: number): Block | null {
   return BLOECKE.find((b) => minute >= fenster(p, b).start && minute < fenster(p, b).ende) ?? null;
 }
 
-type BlockRechnung = { frei: number; ueber: number; kaesten: Spanne[] };
+type BlockRechnung = { frei: number; ueber: number; kaesten: Spanne[]; puffer: Spanne[] };
+
+/** Puffer erscheint erst ab dieser Länge als eigenes Stück */
+const PUFFER_AB_MINUTEN = 5;
 
 /**
  * Restzeit = Lücken im Block − Puffer − Überlauf (Spec §5). Lücken = Blockfenster ohne Einträge, gezählte Fahrten,
@@ -63,7 +66,10 @@ function blockRechnen(b: Block, p: Planung, tour: TourErgebnis, feste: Fest[], a
   const kaesten = hintenKuerzen(luecken, puffer + ueber)
     .flatMap((k) => abziehen(k, alle))
     .filter((k) => laenge(k) >= FREI_AB_MINUTEN);
-  return { frei, ueber, kaesten };
+  // Was der Puffer vom Ende der freien Zeit nimmt (nur ohne Überlauf; eine nicht gezählte Fahrt darf darüber liegen)
+  const ohnePuffer = hintenKuerzen(luecken, puffer);
+  const pufferTeile = ueber > 0 ? [] : luecken.flatMap((l) => abziehen(l, ohnePuffer)).filter((k) => laenge(k) >= PUFFER_AB_MINUTEN);
+  return { frei, ueber, kaesten, puffer: pufferTeile };
 }
 
 function blockStatus(b: Block, r: BlockRechnung, status: TagStatus, ganzerTag: boolean): TagErgebnis["status"][Block] {
@@ -105,8 +111,10 @@ export function tagesablauf(
   }
   const ganzerTag = eintraege.some((e) => e.art === "einsatz" && e.ganzerTag);
   const r = { vormittag: blockRechnen("vormittag", planung, tour, feste, segmente), nachmittag: blockRechnen("nachmittag", planung, tour, feste, segmente) };
-  for (const b of BLOECKE)
+  for (const b of BLOECKE) {
     for (const k of r[b].kaesten) segmente.push({ art: "frei", start: k.start, ende: k.ende, block: b, vonOrt: vonOrtFuer(tour, k.start, startort) });
+    for (const k of r[b].puffer) segmente.push({ art: "puffer", start: k.start, ende: k.ende, block: b });
+  }
   return {
     datum,
     ...sperre,

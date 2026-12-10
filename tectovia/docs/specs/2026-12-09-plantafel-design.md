@@ -59,6 +59,10 @@ eine Uhrzeit, die Betrieb nicht erklären kann.
   Ende (inkl. Abbau) + Fahrt. Der erste Nachmittagseintrag beginnt frühestens zum Nachmittagsstart.
 - Restzeit = Blocklänge − Σ Dauer − Σ Fahrten im Block − Puffer − Mittagspause/Blockiert im Block. Anzeige nur über
   freie Kästchen; ein überlaufender Eintrag bekommt einen Warnrahmen und „über …“.
+- **Puffer sichtbar (Entscheidung des Inhabers, 10.12.2026):** Der noch freie Teil des Puffers am Ende der freien Zeit
+  eines Blocks erscheint in Woche, 2 Wochen und im Tag der Zeitleiste als leise schraffierte Fläche „Puffer · 30 Min.“
+  (schmal nur „Puffer“), kein Ziel für Klick oder Ablage. Läuft der Block über oder bleiben unter 5 Min., fehlt sie;
+  Restzeit und Status ändern sich nicht. Zeitleiste und Tagesliste am Handy zeigen keinen Puffer.
 - **Für Kunden (Phase 6):** Ein Block wird für einen Auftrag mit Dauer D angeboten, wenn er nicht von Hand „voll“ ist,
   kein Feiertag/Abwesenheit/Ausfall ist und eine Lücke ≥ D + Fahrt (geschätzt) frei ist, oder wenn er von Hand
   „offen“ ist. Samstage und Sonntage nur, wenn von Hand „offen“. Phase 5 baut diese Funktion und testet sie; Phase 6 nutzt sie.

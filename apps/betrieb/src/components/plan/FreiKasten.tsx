@@ -59,3 +59,18 @@ export function FreiKasten(props: {
     </Tag>
   );
 }
+
+/**
+ * Puffer am Blockende (Einstellungen › Planung): leise schraffierte Fläche, kein Ziel für Klick oder Ablage (Gezogenes
+ * fällt durch auf den Block). Text nach Höhe: „Puffer · 30 Min.“, schmal oder niedrig nur „Puffer“, sehr kurz ohne Text.
+ */
+export function PufferKasten(props: { r: Rechteck; kurz?: boolean }) {
+  const { r } = props;
+  const minuten = r.segment.ende - r.segment.start;
+  const text = r.zeilen === 0 ? null : r.zeilen === 2 && !props.kurz ? `Puffer · ${dauerText(minuten)}` : "Puffer";
+  return (
+    <div className="puffer" style={{ top: r.top, height: r.hoehe }} title="Reserve am Blockende (Einstellungen › Planung)">
+      {text ? <span className="puffer-text">{text}</span> : <span className="visually-hidden">Puffer</span>}
+    </div>
+  );
+}

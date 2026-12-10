@@ -15,8 +15,9 @@ const plan = (eintraege: Eintrag[], o: { planung?: Partial<Planung>; status?: Pa
     o.gesperrt ?? null,
   );
 
-/** Zeitachse als lesbare Zeilen, z. B. „einsatz hofer 8:00–9:35“ */
-const achse = (t: TagErgebnis) => t.segmente.map((s) => `${s.art}${s.eintragId ? ` ${s.eintragId}` : ""} ${uhrzeit(s.start)}–${uhrzeit(s.ende)}`);
+/** Zeitachse als lesbare Zeilen, z. B. „einsatz hofer 8:00–9:35“ (ohne Puffer, den prüft puffer.test.ts) */
+const achse = (t: TagErgebnis) =>
+  t.segmente.filter((s) => s.art !== "puffer").map((s) => `${s.art}${s.eintragId ? ` ${s.eintragId}` : ""} ${uhrzeit(s.start)}–${uhrzeit(s.ende)}`);
 
 describe("Mo 14.12. aus dem Entwurf", () => {
   it("Modus Ankunft: erster Termin zum Blockstart, Fahrt davor zählt nicht", () => {

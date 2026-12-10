@@ -17,7 +17,7 @@ import { MenueKnopf } from "./Menue.tsx";
 import { tagPunkte } from "./menue-punkte.ts";
 import { type Bedienung, useBedienKontext } from "./use-bedienung.ts";
 import { FahrtKasten } from "./FahrtKasten.tsx";
-import { FreiKasten } from "./FreiKasten.tsx";
+import { FreiKasten, PufferKasten } from "./FreiKasten.tsx";
 import { eintragName, type PlanTag, segmentSchluessel, sperrGrund, wetterInfo, zeitVon } from "./plan-daten.ts";
 
 const BLOCK_WORT: Record<Block, string> = { vormittag: "vormittags", nachmittag: "nachmittags" };
@@ -118,7 +118,7 @@ function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
         />,
       ];
     }
-    if (s.art === "frei") return [];
+    if (s.art === "frei" || s.art === "puffer") return [];
     if (s.art === "mittagspause") return [<MittagKarte key={`${k}-${s.start}`} r={x} datum={p.tag.datum} schluessel={k} bedienung={p.bedienung} />];
     const e = s.eintragId ? p.eintragVon.get(s.eintragId) : undefined;
     const zeit = s.eintragId ? zeitVon(p.tag, s.eintragId) : null;
@@ -143,8 +143,13 @@ function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
         />
       );
     });
+  // Puffer neben den Kästchen, nicht in der Liste der Termine (kein Listeneintrag)
+  const puffer = r
+    .filter((x) => x.segment.art === "puffer")
+    .map((x) => <PufferKasten key={`p-${x.segment.block ?? "zw"}-${x.segment.start}`} r={x} kurz={p.schmal === true} />);
   return (
     <>
+      {puffer}
       {frei}
       {karten.length ? (
         <ol className="karten" aria-label={`Ablauf ${tagLang(p.tag.datum)}`}>

@@ -98,3 +98,17 @@ describe("Segmente als Rechtecke", () => {
     expect(gezeichnet(10)).toBe(7);
   });
 });
+
+describe("Puffer auf der Zeitachse", () => {
+  it("liegt nach Uhrzeit unter den anderen Rechtecken und verschiebt nichts (eine kurze Fahrt darf darüber liegen)", () => {
+    const fahrt = seg("fahrt", 701, 720, { fahrt: { meter: 9000, sekunden: 1140, geschaetzt: false, vonId: "a", nachId: "b" } });
+    const ohne = rechtecke(ACHSE_STANDARD, [seg("einsatz", 480, 690, { eintragId: "a" }), fahrt]);
+    const mit = rechtecke(ACHSE_STANDARD, [seg("einsatz", 480, 690, { eintragId: "a" }), seg("puffer", 690, 720), fahrt]);
+    expect(mit.filter((x) => x.segment.art !== "puffer")).toEqual(ohne);
+    const p = mit.find((x) => x.segment.art === "puffer");
+    expect(p && [p.top, p.hoehe, p.zeilen]).toEqual([324, 33, 2]);
+    // Text nach Höhe: 30 Min. „Puffer · 30 Min.“, 15 Min. nur „Puffer“, 8 Min. nichts
+    expect(rechtecke(ACHSE_STANDARD, [seg("puffer", 705, 720)])[0]?.zeilen).toBe(1);
+    expect(rechtecke(ACHSE_STANDARD, [seg("puffer", 712, 720)])[0]?.zeilen).toBe(0);
+  });
+});

@@ -50,7 +50,8 @@ export type FahrtZwischen = (von: Ort, nach: Ort) => Fahrt;
  * `vonOrt` (nur bei „frei“): von wo man in diese Lücke fahren würde (letzter Ort davor, sonst Startort).
  */
 export type Segment = {
-  art: Eintrag["art"] | "fahrt" | "frei";
+  /** „puffer“: die Reserve am Blockende (Einstellungen › Planung), soweit sie frei ist; nur zur Anzeige */
+  art: Eintrag["art"] | "fahrt" | "frei" | "puffer";
   eintragId?: string;
   start: number;
   ende: number;

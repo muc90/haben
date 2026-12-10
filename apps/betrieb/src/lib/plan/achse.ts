@@ -62,17 +62,26 @@ export type Rechteck = {
   erstes: boolean;
 };
 
-const istTermin = (s: Segment) => s.art !== "fahrt" && s.art !== "frei";
+const istTermin = (s: Segment) => s.art !== "fahrt" && s.art !== "frei" && s.art !== "puffer";
 
 function zeilenFuer(s: Segment, h: number): Rechteck["zeilen"] {
   if (s.art === "fahrt") return h >= 30 ? 2 : h >= FAHRT_MIN ? 1 : 0;
   if (s.art === "frei") return h >= 58 ? 3 : h >= 30 ? 2 : 1;
+  // Puffer: 2 = „Puffer · 30 Min.“, 1 = „Puffer“, 0 = ohne Text
+  if (s.art === "puffer") return h >= 30 ? 2 : h >= 14 ? 1 : 0;
   return 1;
 }
 
-/** Rechtecke eines Tages nach Uhrzeit */
+/** Puffer liegt unter allem und verschiebt nichts: genau nach Uhrzeit, ohne Mindesthöhe */
+function pufferRechteck(a: Achse, s: Segment): Rechteck {
+  const h = (s.ende - s.start) * PPM;
+  return { segment: s, top: Math.round(py(a, s.start)), hoehe: Math.round(gezeichnet(h)), groesse: "kurz", zeilen: zeilenFuer(s, h), erstes: true };
+}
+
+/** Rechtecke eines Tages nach Uhrzeit (Puffer zuerst, sie liegen unter den anderen) */
 export function rechtecke(a: Achse, segmente: readonly Segment[]): Rechteck[] {
-  const liste = [...segmente].sort((x, y) => x.start - y.start);
+  const puffer = segmente.filter((s) => s.art === "puffer").map((s) => pufferRechteck(a, s));
+  const liste = segmente.filter((s) => s.art !== "puffer").sort((x, y) => x.start - y.start);
   const gesehen = new Set<string>();
   const ergebnis: Rechteck[] = [];
   let untenDavor = Number.NEGATIVE_INFINITY;
@@ -102,5 +111,5 @@ export function rechtecke(a: Achse, segmente: readonly Segment[]): Rechteck[] {
     });
     untenDavor = top + h;
   });
-  return ergebnis;
+  return [...puffer, ...ergebnis];
 }
