@@ -254,17 +254,53 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
   --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113; --info-ink:#a3c4ee; --info-soft:#1a2536;
   --danger:#f97066; --danger-ink:#f2a8a8; --danger-soft:#371d1e; --warn-ink:#f0bd8c; --warn-soft:#30241a; --ok-ink:#8fd3ae; --ok-soft:#17291f; color-scheme:dark; }
 @media (pointer:coarse) { .innen { --control-h:44px; } }
-.innen .seite { max-width:760px; margin:0 auto; display:grid; gap:16px; }
+.innen .seite { max-width:1400px; margin:0 auto; }
+.innen .stapel-i { display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; align-content:start; }
+.innen .stapel-i.schmal { max-width:860px; margin:0 auto; }
+.innen .zurueck { display:inline-block; color:var(--muted); text-decoration:none; margin-bottom:4px; }
+.innen .status { display:inline-flex; align-items:center; gap:6px; font-weight:500; white-space:nowrap; }
+.innen .status::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--muted); }
+.innen .status.ok::before { background:var(--ok-ink); } .innen .status.info::before { background:var(--accent); } .innen .status.danger::before { background:var(--danger); }
+.innen .v-raster { display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; align-items:start; }
+@media (min-width:1100px) { .innen .v-raster { grid-template-columns:minmax(0, 1fr) 400px; gap:24px; } .innen .v-raster aside { position:sticky; top:68px; } }
+.innen .actions.ende { justify-content:flex-end; }
+.innen .label { font-weight:600; }
+.innen .zeile-wahl { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.innen .wunsch { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 16px; padding:12px; border-radius:8px; background:var(--line-soft); }
+.innen .wunsch p { margin-top:2px; }
+.innen .kal-kopf { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+.innen .wochen { display:grid; gap:16px; }
+@media (min-width:1300px) { .innen .wochen { grid-template-columns:1fr 1fr; gap:24px; } }
+.innen .woche { display:grid; grid-template-columns:52px repeat(5, minmax(0, 1fr)); gap:4px; align-items:stretch; }
+.innen .tagkopf { font-size:12px; font-weight:600; color:var(--ink-2); text-align:center; padding-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.innen .zeit { font-size:12px; color:var(--muted); align-self:center; }
+.innen .zelle { min-height:48px; border-radius:8px; display:flex; align-items:center; justify-content:center; font:inherit; font-size:12px; text-align:center; padding:2px 4px; overflow:hidden; }
+.innen .zelle.frei { border:1px solid var(--control-border); background:var(--surface); color:var(--ink); cursor:pointer; }
+.innen .zelle.frei.wunsch-passt { background:color-mix(in srgb, var(--ok-soft) 70%, var(--surface)); }
+.innen .zelle.frei.gew { border-color:var(--accent); background:var(--accent); color:var(--accent-fg); font-weight:700; font-size:14px; }
+.innen .zelle.belegt { background:var(--line-soft); color:var(--muted); }
+.innen .zelle.zu { background:transparent; color:var(--muted); border:1px dashed var(--line-strong); }
+@media (hover:hover) and (pointer:fine) { .innen .zelle.frei:not(.gew):hover { border-color:var(--accent); } }
+.innen .legende { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; font-size:12px; margin-top:8px; }
+.innen .punkt { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; border:1px solid var(--control-border); background:var(--surface); }
+.innen .punkt.gew { background:var(--accent); border-color:var(--accent); } .innen .punkt.bel { background:var(--line-soft); border-color:var(--line-soft); } .innen .punkt.wun { background:var(--ok-soft); }
+.innen .gewaehlt { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.innen .chip-x { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 4px 0 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); }
+.innen .chip-x button { width:28px; height:28px; border:0; border-radius:6px; background:none; color:var(--muted); font:inherit; font-size:16px; line-height:1; cursor:pointer; }
+.innen .mailtext { white-space:pre-line; padding:12px 0; border-top:1px solid var(--line-soft); border-bottom:1px solid var(--line-soft); }
+.innen .btn-gefahr { background:var(--danger); border-color:var(--danger); color:#fff; }
+.innen.dunkel .btn-gefahr { color:#111113; }
+@media (max-width:700px) { .innen .woche { grid-template-columns:40px repeat(5, minmax(0, 1fr)); } .innen .tagkopf { white-space:normal; line-height:1.2; } .innen .zelle { font-size:11px; line-height:1.15; overflow-wrap:anywhere; } }
+@media (pointer:coarse) { .innen .chip-x button { width:40px; height:40px; } .innen .haken { min-height:44px; } }
 .innen h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
 .innen h2 { margin:0; font-size:16px; line-height:24px; font-weight:600; }
 .innen p { margin:0; }
 .innen .muted { color:var(--muted); }
 .innen a { color:var(--accent-ink); text-underline-offset:2px; }
-.innen .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px; display:grid; gap:12px; }
+.innen .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:20px; display:grid; gap:14px; }
 .innen .kopfzeile { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
 .innen .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500; cursor:pointer; white-space:nowrap; }
 .innen .btn { transition:transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 140ms ease; }
-.innen .btn:active { transform:scale(.97); }
 .innen .btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
 @media (hover:hover) and (pointer:fine) { .innen .btn:hover { background:var(--line-soft); } .innen .btn-primary:hover { background:var(--accent-hover); } }
 .innen ::selection { background:var(--accent-soft); color:var(--ink); }
@@ -585,102 +621,126 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 <div class="innen" id="innen" hidden>
   <div class="seite">
 
-    <!-- Versenden -->
-    <div data-seite="i-versenden" class="seite">
-      <div class="kopfzeile"><h1>Angebot AN-2026-0147</h1><span class="badge ok">Festgeschrieben</span></div>
-      <p class="muted">Maria Huber · Seestraße 12, Starnberg · 321,00 € · gültig bis 09.01.2027</p>
+    <!-- Versenden: Karte auf der Seite „Angebot in Haben“, nach dem Festschreiben -->
+    <div data-seite="i-versenden" class="stapel-i">
+      <div>
+        <a class="zurueck" href="#">‹ Maria Huber</a>
+        <div class="kopfzeile"><h1>Angebot AN-2026-0147</h1><span class="status ok">Festgeschrieben</span></div>
+        <p class="muted">Maria Huber · Seestraße 12, Starnberg · 321,00 € · gültig bis 09.01.2027 · <a href="#">Angebot (PDF)</a> · <a href="#">Anlage (PDF)</a></p>
+      </div>
 
-      <section class="card" aria-labelledby="iv-h">
-        <div class="kopfzeile"><h2 id="iv-h">Versenden</h2><button type="button" class="btn btn-sm" data-dialog="d-zusage">Kunde hat zugesagt …</button></div>
+      <div class="v-raster">
+        <section class="card" aria-labelledby="iv-h">
+          <h2 id="iv-h">Terminvorschläge wählen</h2>
 
-        <fieldset><legend>Kunde ist</legend>
-          <div><span class="seg"><label><input type="radio" name="art" checked>Privatkunde</label><label><input type="radio" name="art">Firmenkunde</label></span></div>
-          <p class="muted">Privatkunden bekommen Widerrufsbelehrung und die Wahl „Sofort beginnen“. Im Zweifel Privatkunde.</p>
-        </fieldset>
-
-        <div class="zweispaltig">
-          <fieldset><legend>Terminvorschläge (bis zu drei)</legend>
-            <p class="muted">Freie Blöcke für etwa 3 Std. plus Anfahrt. <span id="zahl">3 gewählt</span></p>
-            <div class="termine">
-              <label class="termin"><input type="checkbox" class="tv" checked><span>Mi 16.12.<small>vormittags</small></span></label>
-              <label class="termin"><input type="checkbox" class="tv"><span>Do 17.12.<small>vormittags · in der Nähe: Pöcking</small></span></label>
-              <label class="termin"><input type="checkbox" class="tv" checked><span>Fr 18.12.<small>nachmittags</small></span></label>
-              <label class="termin"><input type="checkbox" class="tv"><span>Mo 21.12.<small>vormittags</small></span></label>
-              <label class="termin"><input type="checkbox" class="tv"><span>Mo 11.01.<small>nachmittags</small></span></label>
-              <label class="termin"><input type="checkbox" class="tv" checked><span>Di 12.01.<small>vormittags</small></span></label>
-            </div>
-            <p><button type="button" class="btn btn-sm">Weitere Tage zeigen</button></p>
-            <label class="haken"><input type="checkbox" id="spaeter">Termine erst nach der Annahme schicken</label>
-          </fieldset>
-          <div class="seitenkasten">
-            <p class="label">Wunsch des Kunden</p>
-            <p>„Wenn möglich noch vor Weihnachten, am liebsten vormittags.“</p>
-            <span class="seg" style="width:max-content;max-width:100%"><label style="padding:0 10px"><input type="radio" name="wunsch" checked>berücksichtigt</label><label style="padding:0 10px"><input type="radio" name="wunsch">nicht möglich</label></span>
+          <div class="zeile-wahl">
+            <span class="label">Kunde ist</span>
+            <span class="seg"><label><input type="radio" name="art" value="privat" checked>Privatkunde</label><label><input type="radio" name="art" value="firma">Firmenkunde</label></span>
+            <span class="muted">Privatkunden bekommen die Widerrufsbelehrung. Im Zweifel Privatkunde.</span>
           </div>
-        </div>
 
-        <div>
-          <p class="label">Mail an maria.huber@example.org</p>
-          <div class="mail">Betreff: Ihr Angebot AN-2026-0147 von Tectovia
+          <div class="wunsch">
+            <div><span class="label">Wunsch des Kunden</span><p>„Wenn möglich noch vor Weihnachten, am liebsten vormittags.“</p></div>
+            <span class="seg"><label><input type="radio" name="wunsch">berücksichtigt</label><label><input type="radio" name="wunsch">nicht möglich</label></span>
+          </div>
 
-Guten Tag Frau Huber,
+          <div>
+            <div class="kal-kopf">
+              <span class="label">Freie Blöcke für etwa 3 Std. plus Anfahrt</span>
+              <span class="actions"><button type="button" class="btn btn-sm" aria-label="Frühere Wochen">‹</button><span>14. bis 25. Dezember</span><button type="button" class="btn btn-sm" aria-label="Spätere Wochen">›</button></span>
+            </div>
+            <div class="wochen">
+            <div class="woche" role="group" aria-label="Woche vom 14. Dezember">
+              <span class="zeit"></span><span class="tagkopf">Mo 14.12.</span><span class="tagkopf">Di 15.12.</span><span class="tagkopf">Mi 16.12.</span><span class="tagkopf">Do 17.12.</span><span class="tagkopf">Fr 18.12.</span>
+              <span class="zeit">vorm.</span><span class="zelle belegt" title="belegt: Tutzing">Tutzing</span><button type="button" class="zelle frei" data-label="Di 15.12. vorm."><span class="sr-only">Di 15.12. vorm., frei</span></button><button type="button" class="zelle frei" data-label="Mi 16.12. vorm."><span class="sr-only">Mi 16.12. vorm., frei</span></button><button type="button" class="zelle frei" data-label="Do 17.12. vorm."><span class="sr-only">Do 17.12. vorm., frei</span></button><span class="zelle belegt" title="belegt: Starnberg">Starnberg</span>
+              <span class="zeit">nachm.</span><button type="button" class="zelle frei" data-label="Mo 14.12. nachm."><span class="sr-only">Mo 14.12. nachm., frei</span></button><span class="zelle belegt" title="belegt: Feldafing">Feldafing</span><button type="button" class="zelle frei" data-label="Mi 16.12. nachm."><span class="sr-only">Mi 16.12. nachm., frei</span></button><span class="zelle belegt" title="belegt: Pöcking">Pöcking</span><button type="button" class="zelle frei" data-label="Fr 18.12. nachm."><span class="sr-only">Fr 18.12. nachm., frei</span></button>
+            </div>
+            <div class="woche" role="group" aria-label="Woche vom 21. Dezember">
+              <span class="zeit"></span><span class="tagkopf">Mo 21.12.</span><span class="tagkopf">Di 22.12.</span><span class="tagkopf">Mi 23.12.</span><span class="tagkopf">Do 24.12.</span><span class="tagkopf">Fr 25.12.</span>
+              <span class="zeit">vorm.</span><button type="button" class="zelle frei" data-label="Mo 21.12. vorm."><span class="sr-only">Mo 21.12. vorm., frei</span></button><button type="button" class="zelle frei" data-label="Di 22.12. vorm."><span class="sr-only">Di 22.12. vorm., frei</span></button><span class="zelle belegt" title="belegt: Berg">Berg</span><span class="zelle zu">Hl. Abend</span><span class="zelle zu">Feiertag</span>
+              <span class="zeit">nachm.</span><button type="button" class="zelle frei" data-label="Mo 21.12. nachm."><span class="sr-only">Mo 21.12. nachm., frei</span></button><span class="zelle belegt" title="belegt: Starnberg">Starnberg</span><button type="button" class="zelle frei" data-label="Mi 23.12. nachm."><span class="sr-only">Mi 23.12. nachm., frei</span></button><span class="zelle zu"></span><span class="zelle zu"></span>
+            </div>
+            </div>
+            <p class="legende muted"><span><span class="punkt frei"></span>frei, zum Wählen anklicken</span><span><span class="punkt gew"></span>vorgeschlagen</span><span><span class="punkt bel"></span>belegt, mit Ort des Einsatzes</span><span><span class="punkt wun"></span>passt zum Wunsch</span></p>
+          </div>
+
+          <div class="gewaehlt">
+            <span class="label">Vorgeschlagen (<span id="zahl">3</span> von 3)</span>
+            <span id="gewaehlt-liste" class="actions"></span>
+          </div>
+          <p class="banner" id="frist-hinweis"></p>
+          <p class="banner warn" id="max-hinweis" role="status" hidden>Höchstens drei Vorschläge. Nimm erst einen heraus.</p>
+          <label class="haken"><input type="checkbox" id="spaeter">Termine erst nach der Annahme schicken</label>
+        </section>
+
+        <aside class="stapel-i">
+          <section class="card" aria-labelledby="mail-h">
+            <h2 id="mail-h">Das geht raus</h2>
+            <dl>
+              <dt>An</dt><dd>maria.huber@example.org</dd>
+              <dt>Betreff</dt><dd>Ihr Angebot AN-2026-0147 von Tectovia</dd>
+            </dl>
+            <p class="mailtext">Guten Tag Frau Huber,
 
 anbei erhalten Sie Ihr Angebot über 321,00 € als PDF, dazu die Aufstellung der Mengen.
 
-Annehmen und Termin wählen können Sie hier:
-https://kunde.tectovia.de/k/a/…
+Annehmen und Ihren Termin wählen können Sie hier:
+<span class="muted">kunde.tectovia.de/k/a/…</span>
 
-Das Angebot gilt bis zum 9. Januar 2027.
-
-Anhänge: Angebot AN-2026-0147.pdf, Aufstellung.pdf</div>
-        </div>
-        <div class="actions"><button type="button" class="btn btn-primary">Angebot senden</button><a href="#">Anlage ansehen</a></div>
-      </section>
+Das Angebot gilt bis zum 9. Januar 2027.</p>
+            <dl>
+              <dt>Anhänge</dt><dd><a href="#">Angebot AN-2026-0147.pdf</a><br><a href="#">Aufstellung der Mengen.pdf</a></dd>
+            </dl>
+            <div class="actions ende"><button type="button" class="btn" data-dialog="d-zusage">Kunde hat zugesagt …</button><button type="button" class="btn btn-primary">Angebot senden</button></div>
+          </section>
+        </aside>
+      </div>
     </div>
 
     <!-- Verschickt -->
-    <div data-seite="i-verschickt" class="seite">
-      <div class="kopfzeile"><h1>Angebot AN-2026-0147</h1><span class="badge info">Verschickt</span></div>
-      <p class="muted">Maria Huber · Seestraße 12, Starnberg · 321,00 € · gültig bis 09.01.2027</p>
+    <div data-seite="i-verschickt" class="stapel-i schmal">
+      <div>
+        <a class="zurueck" href="#">‹ Maria Huber</a>
+        <div class="kopfzeile"><h1>Angebot AN-2026-0147</h1><span class="status info">Verschickt</span></div>
+        <p class="muted">Maria Huber · Seestraße 12, Starnberg · 321,00 € · gültig bis 09.01.2027</p>
+      </div>
       <section class="card">
-        <div class="kopfzeile"><h2>Versand</h2><button type="button" class="btn btn-sm" data-dialog="d-zusage">Kunde hat zugesagt …</button></div>
+        <h2>Versand</h2>
         <dl>
           <dt>Verschickt</dt><dd>10.12.2026, 14:32 an maria.huber@example.org</dd>
           <dt>Kunde</dt><dd>Privatkunde</dd>
-          <dt>Vorschläge</dt><dd>Mi 16.12. vormittags · <s>Fr 18.12. nachmittags</s> <span class="muted">(inzwischen belegt)</span> · Di 12.01. vormittags</dd>
+          <dt>Vorschläge</dt><dd>Mi 16.12. vorm. · <s>Fr 18.12. nachm.</s> <span class="muted">(inzwischen belegt)</span> · Di 12.01. vorm.</dd>
           <dt>Gültig bis</dt><dd>09.01.2027</dd>
+          <dt>Anhänge</dt><dd><a href="#">Angebot (PDF)</a> · <a href="#">Anlage (PDF)</a></dd>
         </dl>
-        <div class="actions"><button type="button" class="btn">Erneut senden</button><button type="button" class="btn">Link kopieren</button><a href="#">Angebot (PDF)</a><a href="#">Anlage (PDF)</a></div>
-        <p class="muted">Erneut senden macht den alten Link ungültig.</p>
+        <p class="muted">„Erneut senden“ macht den alten Link ungültig und fragt vorher nach.</p>
+        <div class="actions ende"><button type="button" class="btn">Link kopieren</button><button type="button" class="btn">Erneut senden …</button><button type="button" class="btn btn-primary" data-dialog="d-zusage">Kunde hat zugesagt …</button></div>
       </section>
     </div>
 
     <!-- Auftrag -->
-    <div data-seite="i-auftrag" class="seite">
-      <div class="kopfzeile"><h1>Maria Huber</h1><span class="badge ok">Angenommen</span></div>
-      <p class="muted">Seestraße 12, Starnberg · Angebot AN-2026-0147 · 349,00 €</p>
+    <div data-seite="i-auftrag" class="stapel-i schmal">
+      <div>
+        <a class="zurueck" href="#">‹ Eingang</a>
+        <div class="kopfzeile"><h1>Maria Huber</h1><span class="status danger">Widerrufen, noch nicht storniert</span></div>
+        <p class="muted">Seestraße 12, Starnberg · Angebot AN-2026-0147 · 349,00 €</p>
+      </div>
 
       <section class="card" aria-labelledby="ia-h">
         <h2 id="ia-h">Auftrag</h2>
         <div class="meldung dringend">
           <strong>Widerruf eingegangen am 12.12.2026, 19:04</strong>
-          <span>Maria Huber hat den Vertrag online widerrufen. Sie hat eine Eingangsbestätigung bekommen. Der Termin steht noch auf der Plantafel.</span>
-          <div class="actions"><button type="button" class="btn btn-sm btn-danger" data-dialog="d-storno">Auftrag stornieren …</button><button type="button" class="btn btn-sm">Anrufen</button></div>
+          <span>Maria Huber hat den Vertrag online widerrufen und eine Eingangsbestätigung bekommen. Der Termin am Mi 16.12. steht noch auf der Plantafel.</span>
+          <div class="actions ende"><a class="btn btn-sm" href="tel:+498151987654">08151 987654 anrufen</a><button type="button" class="btn btn-sm btn-gefahr" data-dialog="d-storno">Widerruf bestätigen und Termin freigeben …</button></div>
         </div>
-        <div class="meldung">
-          <strong>Termin passt nicht · 11.12.2026</strong>
-          <span>„Am 16. bin ich doch nicht da, ginge es nachmittags am 17. oder 18.?“</span>
-          <div class="actions"><button type="button" class="btn btn-sm">Neue Terminvorschläge schicken …</button><button type="button" class="btn btn-sm">Auf der Plantafel verschieben</button><button type="button" class="btn btn-sm">Erledigt</button></div>
-        </div>
+        <p class="muted">Überholt durch den Widerruf: „Termin passt nicht“ vom 11.12. („Am 16. bin ich doch nicht da, ginge es nachmittags am 17. oder 18.?“)</p>
         <dl>
           <dt>Angenommen</dt><dd>10.12.2026, 16:10, online · <a href="#">Nachweis (PDF)</a></dd>
           <dt>Beginn</dt><dd>Sofort beginnen verlangt</dd>
           <dt>Dazu gewählt</dt><dd>Dachrinne am Wintergarten leeren (+ 28,00 €)</dd>
-          <dt>Termin</dt><dd>Mi 16.12., vormittags, ca. 8:30–11:30 · <a href="#">Plantafel</a></dd>
-          <dt>Haben</dt><dd>Angebot steht auf „angenommen“</dd>
+          <dt>Termin</dt><dd>Mi 16.12., 8–12 Uhr · <a href="#">Plantafel</a></dd>
           <dt>Bestätigung</dt><dd>verschickt am 10.12.2026, 16:11</dd>
         </dl>
-        <div class="actions"><button type="button" class="btn">Neue Terminvorschläge schicken …</button><button type="button" class="btn btn-danger" data-dialog="d-storno">Auftrag stornieren …</button></div>
       </section>
     </div>
   </div>
@@ -688,36 +748,33 @@ Anhänge: Angebot AN-2026-0147.pdf, Aufstellung.pdf</div>
   <dialog id="d-zusage" aria-labelledby="t-zusage">
     <form method="dialog">
       <h2 id="t-zusage">Kunde hat zugesagt</h2>
-      <div class="banner warn" id="abgelaufen-hinweis" hidden>Das Angebot ist seit dem 09.01.2027 abgelaufen. Du kannst es trotzdem zum alten Preis annehmen oder ein neues daraus machen.</div>
       <fieldset><legend>Wie hat der Kunde zugesagt?</legend>
         <div><span class="seg"><label><input type="radio" name="weg" checked>Telefon</label><label><input type="radio" name="weg">E-Mail</label><label><input type="radio" name="weg">Persönlich</label></span></div>
-      </fieldset>
-      <fieldset><legend>Kunde ist</legend>
-        <div><span class="seg"><label><input type="radio" name="zart" checked>Privatkunde</label><label><input type="radio" name="zart">Firmenkunde</label></span></div>
       </fieldset>
       <fieldset><legend>Dazu gewählt</legend>
         <label class="haken"><input type="checkbox">Laufschienen der Schiebetüren reinigen (+ 35,00 €)</label>
         <label class="haken"><input type="checkbox">Dachrinne am Wintergarten leeren (+ 28,00 €)</label>
       </fieldset>
       <fieldset><legend>Termin</legend>
-        <select aria-label="Termin"><option>Termin später festlegen</option><option>Di 12.01., vormittags</option><option>Mi 13.01., nachmittags</option></select>
+        <select><option>Termin später festlegen</option><option>Di 12.01., 8–12 Uhr</option><option>Mi 13.01., 13–17 Uhr</option></select>
         <p class="muted">Privatkunde: frühestens am 25.12. Früher geht es, sobald der Kunde in der Bestätigung „Bitte schon vor Ablauf der 14 Tage beginnen“ drückt.</p>
       </fieldset>
-      <div class="banner">Maria Huber bekommt eine Bestätigung per E-Mail mit Angebot und Widerrufsbelehrung.</div>
-      <div class="actions"><button class="btn btn-primary">Zusage eintragen</button><button class="btn">Abbrechen</button></div>
+      <div class="banner">Maria Huber (Privatkunde) bekommt eine Bestätigung per E-Mail mit Angebot und Widerrufsbelehrung.</div>
+      <div class="actions ende"><button class="btn">Abbrechen</button><button class="btn btn-primary">Zusage eintragen</button></div>
     </form>
   </dialog>
 
   <dialog id="d-storno" aria-labelledby="t-storno">
     <form method="dialog">
-      <h2 id="t-storno">Auftrag stornieren</h2>
+      <h2 id="t-storno">Auftrag von Maria Huber stornieren?</h2>
+      <p class="muted">AN-2026-0147 · 349,00 € · Mi 16.12., 8–12 Uhr</p>
       <fieldset><legend>Grund</legend>
-        <label class="haken"><input type="radio" name="grund" checked>Widerruf des Kunden</label>
-        <label class="haken"><input type="radio" name="grund">Absage des Kunden</label>
-        <label class="haken"><input type="radio" name="grund">Absage von mir</label>
+        <label class="haken"><input type="radio" name="grund" value="widerruf" checked>Widerruf des Kunden</label>
+        <label class="haken"><input type="radio" name="grund" value="kunde">Absage des Kunden</label>
+        <label class="haken"><input type="radio" name="grund" value="ich">Absage von mir</label>
       </fieldset>
-      <div class="banner warn">Der Termin am Mi 16.12. vormittags wird frei. Maria Huber bekommt eine Bestätigung per E-Mail. In Haben wird das Angebot als abgelehnt markiert.</div>
-      <div class="actions"><button class="btn btn-danger">Auftrag stornieren</button><button class="btn">Abbrechen</button></div>
+      <div class="banner warn" id="storno-folge"></div>
+      <div class="actions ende"><button class="btn">Abbrechen</button><button class="btn btn-gefahr">Auftrag stornieren</button></div>
     </form>
   </dialog>
 </div>
@@ -847,14 +904,35 @@ function senden(knopf) {
   setTimeout(() => { knopf.textContent = text; knopf.disabled = false; wahl.value = "k-auftrag"; zeigen(); }, 900);
 }
 
-// Innen: höchstens drei Vorschläge
+// Innen: Terminvorschläge im Wochenausschnitt, höchstens drei
+let vorschl = ["Mi 16.12. vorm.", "Fr 18.12. nachm.", "Di 12.01. vorm."];
+const WUNSCH = (label) => label.endsWith("vorm.") && label.includes(".12.");   // „vor Weihnachten, vormittags“
+const FRUEH = (label) => label.includes(".12.");                                // vor dem 25.12., in der Widerrufsfrist
 function vorschlaege() {
   const spaeter = document.getElementById("spaeter").checked;
-  const alle = [...document.querySelectorAll(".tv")];
-  const n = alle.filter((t) => t.checked).length;
-  for (const t of alle) t.disabled = spaeter || (!t.checked && n >= 3);
-  document.getElementById("zahl").textContent = spaeter ? "Kunde wählt später" : `${n} gewählt`;
+  const privat = document.querySelector('input[name="art"][value="privat"]').checked;
+  for (const z of document.querySelectorAll(".zelle.frei")) {
+    const nr = vorschl.indexOf(z.dataset.label);
+    z.classList.toggle("gew", nr >= 0 && !spaeter);
+    z.classList.toggle("wunsch-passt", WUNSCH(z.dataset.label));
+    z.firstChild.nodeValue = "";
+    z.querySelector(".nr")?.remove();
+    if (nr >= 0 && !spaeter) z.insertAdjacentHTML("beforeend", `<span class="nr" aria-hidden="true">${nr + 1}</span>`);
+    z.disabled = spaeter;
+  }
+  document.getElementById("zahl").textContent = spaeter ? 0 : vorschl.length;
+  document.getElementById("gewaehlt-liste").innerHTML = spaeter ? '<span class="muted">Der Kunde nimmt erst an, die Termine schickst du danach.</span>'
+    : vorschl.map((v, i) => `<span class="chip-x">${i + 1} · ${v}<button type="button" data-raus="${v}" aria-label="${v} herausnehmen">×</button></span>`).join("") || '<span class="muted">Noch keiner. Klick auf einen freien Block.</span>';
+  const frueh = vorschl.filter(FRUEH).length, hinweis = document.getElementById("frist-hinweis");
+  hinweis.hidden = !privat || spaeter || frueh === 0;
+  hinweis.textContent = `${frueh} von ${vorschl.length} Vorschlägen liegen vor dem 25.12. und gehen nur, wenn die Kundin „Sofort beginnen“ ankreuzt.`;
 }
+const STORNO_FOLGE = {
+  widerruf: "Der Termin am Mi 16.12. wird frei. Maria Huber bekommt die Bestätigung ihres Widerrufs per E-Mail. In Haben wird das Angebot als abgelehnt markiert.",
+  kunde: "Der Termin am Mi 16.12. wird frei. Maria Huber bekommt eine Bestätigung der Absage per E-Mail. In Haben wird das Angebot als abgelehnt markiert.",
+  ich: "Der Termin am Mi 16.12. wird frei. Maria Huber bekommt eine E-Mail, dass du den Auftrag absagst. In Haben wird das Angebot als abgelehnt markiert.",
+};
+const stornoFolge = () => { document.getElementById("storno-folge").textContent = STORNO_FOLGE[document.querySelector('input[name="grund"]:checked').value]; };
 
 document.getElementById("name").addEventListener("input", () => fehler("name"));
 document.addEventListener("change", (e) => {
@@ -865,7 +943,8 @@ document.addEventListener("change", (e) => {
   }
   if (e.target.name === "beginn") { fehler("termin"); fruehRegel(true); }
   if (e.target.name === "termin") { fehler("termin"); terminText(); }
-  if (e.target.classList.contains("tv") || e.target.id === "spaeter") vorschlaege();
+  if (e.target.id === "spaeter" || e.target.name === "art") vorschlaege();
+  if (e.target.name === "grund") stornoFolge();
 });
 document.addEventListener("click", (e) => {
   // Gesperrter Termin: nicht wählen, stattdessen den Haken zeigen, der ihn freischaltet
@@ -878,6 +957,16 @@ document.addEventListener("click", (e) => {
     kasten.classList.add("zeig");
     kasten.scrollIntoView({ behavior: "smooth", block: "nearest" });
     setTimeout(() => kasten.classList.remove("zeig"), 900);
+    return;
+  }
+  const frei = e.target.closest(".zelle.frei"), raus = e.target.closest("[data-raus]");
+  if (frei || raus) {
+    const label = (frei ?? raus).dataset.label ?? raus.dataset.raus, max = document.getElementById("max-hinweis");
+    max.hidden = true;
+    if (vorschl.includes(label)) vorschl = vorschl.filter((v) => v !== label);
+    else if (vorschl.length >= 3) max.hidden = false;
+    else vorschl.push(label);
+    vorschlaege();
     return;
   }
   const knopf = e.target.closest("[data-senden]");
@@ -899,7 +988,7 @@ const start = new URLSearchParams(location.search).get("s");
 if (start && wahl.querySelector(`option[value="${start}"]`)) wahl.value = start;
 if (new URLSearchParams(location.search).get("dunkel")) innen.classList.add("dunkel");
 document.documentElement.style.setProperty("--leiste", document.querySelector(".entwurf").offsetHeight + "px");
-zeigen(); summe(); vorschlaege(); groesse();
+zeigen(); summe(); vorschlaege(); stornoFolge(); groesse();
 </script>
 </body>
 </html>
