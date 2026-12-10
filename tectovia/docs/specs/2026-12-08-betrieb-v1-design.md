@@ -333,8 +333,7 @@ dahin zeigt Betrieb „Bestätigung noch nicht zugestellt“.
 
 **Neues Angebot für einen bekannten Kunden (Entscheidung vom 10.12.2026):** Von der Kundenseite legt der Inhaber ein
 neues Angebot an, ohne eine Anfrage von Hand anzulegen; eine frühere Kalkulation kann als Vorlage dienen. Die Arbeit
-erscheint im Eingang mit dem Kanal „Stammkunde“. Ein Auftrag kann deshalb ohne Anfrage und, bei einer Erinnerung, ohne
-Angebot in Haben entstehen.
+erscheint im Eingang mit dem Kanal „Stammkunde“.
 
 ### 6.9 Löschen alter Anfragen (Entscheidung vom 10.12.2026)
 - Anfragen, aus denen kein Auftrag wurde, löscht Betrieb sechs Monate nach der letzten Bewegung: Fotos, Angaben,
