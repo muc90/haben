@@ -146,6 +146,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     expect(await endpreise(u)).toEqual({ fenster: 4800 + 960 });
     await expect(positionVerschieben(u.db, positionId, { bereichId: crypto.randomUUID() })).rejects.toThrow("Den Bereich gibt es nicht");
     await expect(positionVerschieben(u.db, positionId, { bereichId: u.dach })).rejects.toThrow("Diese Position gehört zu Fensterreinigung.");
+    // Ganz verschieben behält das Maß, ein Teil verschieben löscht es an beiden Teilen
+    await positionAendern(u.db, positionId, { mengeZehntel: 60, mass: "2 × 3" });
+    await positionVerschieben(u.db, positionId, { bereichId: u.eg });
+    expect((await positionenVon(u)).find((x) => x.id === positionId)?.mass).toBe("2 × 3");
+    const rest = await positionVerschieben(u.db, positionId, { bereichId: og, mengeZehntel: 20 });
+    pos = await positionenVon(u);
+    expect([positionId, rest.id].map((id) => [pos.find((x) => x.id === id)?.menge_zehntel, pos.find((x) => x.id === id)?.mass])).toEqual([
+      [40, null],
+      [20, null],
+    ]);
   });
 
   it("positionKopieren und positionEntfernen; ohne Position verschwindet die Kalkulation der Leistung", async () => {

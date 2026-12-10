@@ -184,12 +184,13 @@ export async function positionVerschieben(
     if (z.mengeZehntel !== undefined && z.mengeZehntel < p.mengeZehntel) {
       await tx
         .update(angebotPosition)
-        .set({ mengeZehntel: p.mengeZehntel - z.mengeZehntel })
+        // Geteilt ergibt das Maß keine der beiden Mengen mehr
+        .set({ mengeZehntel: p.mengeZehntel - z.mengeZehntel, mass: null })
         .where(eq(angebotPosition.id, p.id));
       const { id: _id, ...rest } = p;
       const [neu] = await tx
         .insert(angebotPosition)
-        .values({ ...rest, bereichId: z.bereichId, mengeZehntel: z.mengeZehntel, aus })
+        .values({ ...rest, bereichId: z.bereichId, mengeZehntel: z.mengeZehntel, mass: null, aus })
         .returning({ id: angebotPosition.id });
       if (!neu) throw new Error("Die Position wurde nicht verschoben");
       id = neu.id;
