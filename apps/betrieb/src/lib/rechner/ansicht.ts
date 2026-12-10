@@ -204,3 +204,25 @@ export function vorbelegungHinweis(
 export function hatMenge(positionen: readonly Pick<Position, "id" | "mengeZehntel">[], mengen: ReadonlyMap<string, number>): boolean {
   return positionen.some((p) => (mengen.get(p.id) ?? p.mengeZehntel) > 0);
 }
+
+/** Vorschläge für den Namen eines neuen Bereichs je Leistung (Entwurf Phase 6) */
+const VORSCHLAEGE: Record<LeistungSchluessel, readonly string[]> = {
+  fenster: [...EBENEN.filter((e) => e.schluessel !== "ug").map((e) => e.name), "Keller", "Garage", "Wintergarten"],
+  solar: ["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"],
+  dachrinne: ["Nordseite", "Südseite", "Ostseite", "Westseite", "Garage"],
+  wintergarten: ["Wintergarten", "Terrassendach", "Vordach"],
+  stein: ["Hof", "Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"],
+};
+
+/** Namensvorschläge für „+ Bereich“ einer Leistung ohne die schon vergebenen Namen */
+export function bereichVorschlaege(leistung: LeistungSchluessel, vorhanden: string[]): string[] {
+  return (VORSCHLAEGE[leistung] ?? []).filter((n) => !vorhanden.includes(n));
+}
+
+/** Auswahl der Bereiche in „+ Bereich“ am Angebotsblatt: Geschosse, Dach, Boden, Wintergarten */
+export const EBENEN_WAHL: { schluessel: string; kurz: string; art: BereichArt; ebene: Ebene | null }[] = [
+  ...EBENEN.map((e) => ({ schluessel: e.schluessel, kurz: e.kurz, art: "geschoss" as const, ebene: e.schluessel })),
+  { schluessel: "dach", kurz: "Dach", art: "dach", ebene: null },
+  { schluessel: "boden", kurz: "Boden", art: "aussen", ebene: null },
+  { schluessel: "wintergarten", kurz: "Wintergarten", art: "wintergarten", ebene: null },
+];

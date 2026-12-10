@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ablage,
+  bereichVorschlaege,
+  EBENEN_WAHL,
   einheitKurz,
   euroKurz,
   hatMenge,
@@ -191,5 +193,28 @@ describe("Hinweis „Vom Kunden“", () => {
     expect(hatMenge([a, b2], new Map([["b", 10]]))).toBe(true);
     expect(hatMenge([a, { ...b2, mengeZehntel: 10 }], new Map([["b", 0]]))).toBe(false);
     expect(hatMenge([{ ...a, mengeZehntel: 5 }], new Map())).toBe(true);
+  });
+});
+
+describe("bereichVorschlaege und EBENEN_WAHL", () => {
+  it("Vorschläge ohne vorhandene Namen", () => {
+    expect(bereichVorschlaege("stein", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
+    expect(bereichVorschlaege("solar", [])).toContain("Süddach");
+  });
+  it("Fenster nennt die Geschosse, Keller, Garage und Wintergarten", () => {
+    expect(bereichVorschlaege("fenster", ["Erdgeschoss"])).toEqual([
+      "1. Obergeschoss",
+      "2. Obergeschoss",
+      "3. Obergeschoss",
+      "Dachgeschoss",
+      "Keller",
+      "Garage",
+      "Wintergarten",
+    ]);
+  });
+  it("Ebenenwahl: Geschosse, Dach, Boden, Wintergarten", () => {
+    expect(EBENEN_WAHL.map((e) => e.kurz)).toEqual(["UG", "EG", "1. OG", "2. OG", "3. OG", "DG", "Dach", "Boden", "Wintergarten"]);
+    expect(EBENEN_WAHL[1]).toEqual({ schluessel: "eg", kurz: "EG", art: "geschoss", ebene: "eg" });
+    expect(EBENEN_WAHL.find((e) => e.kurz === "Boden")).toMatchObject({ art: "aussen", ebene: null });
   });
 });
