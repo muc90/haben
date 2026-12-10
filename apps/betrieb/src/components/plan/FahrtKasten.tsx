@@ -31,7 +31,9 @@ export function FahrtKasten(props: {
         <span aria-hidden="true" className="fk-text">
           <Icon name="car" size={12} />
           <span>
-            {los}Fahrt {ca}
+            <span className="fk-los">{los}</span>
+            <span className="fk-wort">Fahrt </span>
+            {ca}
             {minuten}
             <span className="wort"> · {km} km</span>
           </span>

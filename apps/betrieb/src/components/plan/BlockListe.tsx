@@ -1,21 +1,17 @@
-// Ein Block ohne Zeitachse (2 Wochen, Tagesliste am Handy; Entwurf blockHtml): Restzeit als Text („noch … frei“), von Hand
-// gesetztes voll/offen, Hinweise beim Wählen, darunter Fahrten, Termine und Mittagspause nach Uhrzeit. Am Handy mit kleiner
-// Überschrift „Vormittag 8:00–12:00“ und ⋯; in 2 Wochen nimmt der Block gezogene Termine an (sie kommen ans Ende).
-import type { DragEvent } from "react";
+// Ein Block der Tagesliste am Handy (Entwurf blockHtml): kleine Überschrift „Vormittag 8:00–12:00“ mit ⋯, Restzeit als
+// Text („noch … frei“), von Hand gesetztes voll/offen, darunter Fahrten, Termine und Mittagspause nach Uhrzeit.
 import { uhrzeit } from "../../lib/plan/datum.ts";
-import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import { blockFolge, restText } from "../../lib/plan/liste.ts";
 import type { Block, Segment } from "../../lib/plan/typen.ts";
 import { tagLang } from "../../lib/plan/woche.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
-import { aufBlock, planbar } from "./aktionen.ts";
 import type { KartenBedienung } from "./Eintrag.tsx";
 import { FahrtZeile, ListenKarte, MittagZeile } from "./ListenTeile.tsx";
 import { MenueKnopf } from "./Menue.tsx";
 import { blockPunkte } from "./menue-punkte.ts";
 import { eintragName, type PlanTag, segmentSchluessel, sperrGrund, zeitVon } from "./plan-daten.ts";
-import { type Bedienung, useBedienKontext } from "./use-bedienung.ts";
+import { useBedienKontext } from "./use-bedienung.ts";
 
 export const BLOCK_NAME: Record<Block, string> = { vormittag: "Vormittag", nachmittag: "Nachmittag" };
 
@@ -25,7 +21,6 @@ type Props = {
   stand: PlanStand;
   eintragVon: Map<string, EintragAnzeige>;
   bedienung: KartenBedienung;
-  hinweise: TagHinweise | undefined;
 };
 
 function tourName(id: string, p: Props): string {
@@ -86,71 +81,27 @@ function Status(p: Props & { belegt: boolean }) {
   );
 }
 
-/** „passt“ und „in der Nähe“ für das Gewählte; dazu ein Knopf, der es ans Ende des Blocks legt */
-function Hinweise(p: Props & { B: Bedienung | null; passt: boolean; nah: boolean; belegt: boolean }) {
-  const { tag, block: b, B, passt, nah } = p;
-  const g = B?.plan.gewaehlt ?? null;
-  const eigen = g?.art === "eintrag" && g.e.datum === tag.datum && (g.e.ganzerTag || g.e.block === b);
-  // Nur, wo es passt oder der Block leer ist; sonst bleiben Ziehen und „Verschieben nach …“
-  const hier = B && g && planbar(g) && !tag.gesperrt && !eigen && !p.bedienung.tippen && (passt || !p.belegt);
-  if (!passt && !nah && !hier) return null;
-  return (
-    <div className="hinweise">
-      {passt ? (
-        <span className="hinweis-passt">
-          <Icon name="check" size={14} /> passt
-        </span>
-      ) : null}
-      {nah ? (
-        <span className="hinweis-nah">
-          <Icon name="pin" size={14} /> in der Nähe
-        </span>
-      ) : null}
-      {hier ? (
-        <button type="button" className="btn btn-sm block-hier" onClick={() => void B.plan.ausfuehren(() => aufBlock(g, tag.datum, b))}>
-          Hier einplanen
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 export function BlockListe(p: Props) {
   const { tag, block: b, stand } = p;
   const B = useBedienKontext();
-  const handy = p.bedienung.tippen === true;
   const liste = blockFolge(tag.segmente, stand.planung)[b];
   const belegt = liste.some((s) => s.art !== "fahrt" && s.art !== "mittagspause");
   const ab = b === "vormittag" ? stand.planung.vormittagAb : stand.planung.nachmittagAb;
   const name = `${BLOCK_NAME[b]}, ${tagLang(tag.datum)}`;
-  const ablage =
-    B && !handy
-      ? {
-          onDragOver: (ev: DragEvent<HTMLElement>) => B.ziehen.ueberBlock(tag, b, ev),
-          onDrop: (ev: DragEvent<HTMLElement>) => B.ziehen.ablegenBlock(tag, b, ev),
-          onDragLeave: B.ziehen.verlassen,
-        }
-      : {};
-  const hierHin = B?.vorschau?.art === "block" && B.vorschau.datum === tag.datum && B.vorschau.block === b;
-  const passt = tag.segmente.some((s) => s.art === "frei" && s.block === b && p.hinweise?.passt.includes(s.start));
-  const nah = p.hinweise?.nah.includes(b) ?? false;
-  const klassen = ["block", tag.gesperrt ? "gesperrt" : "", passt ? "passt" : "", nah ? "nah" : "", hierHin ? "drop-hier" : ""].filter(Boolean).join(" ");
+  const klassen = tag.gesperrt ? "block gesperrt" : "block";
   const teile = teileVon({ ...p, liste });
   return (
-    <section className={klassen} aria-label={name} {...ablage}>
-      {handy ? (
-        <div className="block-kopf">
-          <h3 className="block-name">
-            <b>{BLOCK_NAME[b]}</b>{" "}
-            <span className="uhr">
-              {uhrzeit(ab)}–{uhrzeit(ab + stand.planung.blockMinuten)}
-            </span>
-          </h3>
-          {B ? <MenueKnopf label={`Aktionen für ${name}`} klasse="btn-mini h-blockmenue" punkte={() => blockPunkte(B, tag, b)} /> : null}
-        </div>
-      ) : null}
+    <section className={klassen} aria-label={name} data-block={b}>
+      <div className="block-kopf">
+        <h3 className="block-name">
+          <b>{BLOCK_NAME[b]}</b>{" "}
+          <span className="uhr">
+            {uhrzeit(ab)}–{uhrzeit(ab + stand.planung.blockMinuten)}
+          </span>
+        </h3>
+        {B ? <MenueKnopf label={`Aktionen für ${name}`} klasse="btn-mini h-blockmenue" punkte={() => blockPunkte(B, tag, b)} /> : null}
+      </div>
       <Status {...p} belegt={belegt} />
-      <Hinweise {...p} B={B} passt={passt} nah={nah} belegt={belegt} />
       {teile.length ? (
         <ol className="karten" aria-label={`Ablauf ${name}`}>
           {teile}

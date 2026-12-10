@@ -93,6 +93,8 @@ export function usePlan(stand: PlanStand) {
     drawerZu: () => setDrawer(null),
     ausfuehren,
     busy: aktion.busy,
+    /** Läuft gerade eine Änderung samt Neuladen? Dann nimmt ausfuehren nichts an */
+    laeuftGerade: () => laeuft.current,
     meldung: aktion.meldung,
     meldungWeg: () => aktion.setMeldung(null),
     /** Hinweis ohne Serveraufruf (z. B. Ablegen auf einem gesperrten Tag) als Meldung über der Tafel */

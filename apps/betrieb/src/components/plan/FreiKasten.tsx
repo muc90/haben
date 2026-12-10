@@ -6,10 +6,11 @@ import { ab5 } from "../../lib/plan/datum.ts";
 import { Icon } from "../Icon.tsx";
 import { dauerText } from "./plan-daten.ts";
 
-export function FreiKasten(props: { r: Rechteck; passt: boolean; nah: boolean; blockName: string; onKlick?: () => void }) {
+export function FreiKasten(props: { r: Rechteck; passt: boolean; nah: boolean; blockName: string; onKlick?: () => void; kurz?: boolean }) {
   const { r, passt, nah } = props;
-  // Auf 5 Min. abgerundet: freie Zeit nie größer zeigen, als sie ist
-  const dauer = dauerText(ab5(r.segment.ende - r.segment.start));
+  // Auf 5 Min. abgerundet: freie Zeit nie größer zeigen, als sie ist; schmal als „1:10“ (Stunden:Minuten)
+  const frei = ab5(r.segment.ende - r.segment.start);
+  const dauer = props.kurz ? `${Math.floor(frei / 60)}:${String(frei % 60).padStart(2, "0")}` : dauerText(frei);
   const voll = `${props.blockName}: frei ${dauer}${passt ? ", passt" : ""}${nah ? ", in der Nähe" : ""}`;
   const haken = passt ? (
     <span className="hinweis-passt">

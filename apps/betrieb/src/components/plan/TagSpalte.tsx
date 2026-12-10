@@ -83,6 +83,8 @@ type LeibProps = {
   hinweise: TagHinweise | undefined;
   eintragVon: Map<string, EintragAnzeige>;
   bedienung: KartenBedienung;
+  /** 2 Wochen: freie Zeit kurz („frei 1:10“) */
+  schmal?: boolean;
 };
 
 /** Name eines Orts in der Tour: Startort aus den Einstellungen, sonst der Eintrag */
@@ -138,6 +140,7 @@ function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
           passt={p.hinweise?.passt.includes(x.segment.start) ?? false}
           nah={b !== null && (p.hinweise?.nah.includes(b) ?? false)}
           blockName={name(b)}
+          kurz={p.schmal === true}
           onKlick={B && b && !p.tag.gesperrt ? () => freiKlick(B, p.tag, b, x.segment.start) : undefined}
         />
       );

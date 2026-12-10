@@ -1,5 +1,7 @@
 // Woche mit Zeitachse (Entwurf: .raster.zeit): links die Uhrzeiten (bleiben beim waagrechten Rollen stehen), oben das
 // Kopfband (bleibt beim senkrechten Rollen stehen), je Tag eine Spalte. Unter etwa 1440 px rollt die Woche waagrecht.
+// Dieselbe Tafel zeigt auch „2 Wochen“ (14 Tage, schmalere Spalten).
+import type { PointerEvent, RefObject } from "react";
 import { achseFuer, achsenHoehe, py, stunden } from "../../lib/plan/achse.ts";
 import { uhrzeit } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
@@ -13,6 +15,10 @@ export function Zeitachse(props: {
   hinweise: Map<string, TagHinweise>;
   eintragVon: Map<string, EintragAnzeige>;
   bedienung: KartenBedienung;
+  /** 2 Wochen: schmalere Spalten, Karten knapper beschriftet */
+  schmal?: boolean;
+  /** 2 Wochen: Greifen und Ziehen am Kopfband und an der Achse rollt waagrecht */
+  greifen?: { raster: RefObject<HTMLDivElement | null>; rollt: boolean; start: (ev: PointerEvent<HTMLDivElement>) => void };
 }) {
   const { stand } = props;
   const achse = achseFuer(
@@ -21,7 +27,12 @@ export function Zeitachse(props: {
   );
   const hoehe = achsenHoehe(achse);
   return (
-    <div className="raster zeit" style={{ gridTemplateColumns: `48px repeat(${stand.tage.length}, minmax(148px, 1fr))` }}>
+    <div
+      ref={props.greifen?.raster}
+      className={`raster zeit${props.schmal ? " schmal" : ""}${props.greifen?.rollt ? " rollt" : ""}`}
+      style={{ gridTemplateColumns: `48px repeat(${stand.tage.length}, minmax(${props.schmal ? 112 : 148}px, 1fr))` }}
+      onPointerDown={props.greifen?.start}
+    >
       <div className="achse-ecke" />
       {stand.tage.map((t) => (
         <TagKopf key={`kopf-${t.datum}`} tag={t} stand={stand} heute={props.heute} />
@@ -45,6 +56,7 @@ export function Zeitachse(props: {
           hinweise={props.hinweise.get(t.datum)}
           eintragVon={props.eintragVon}
           bedienung={props.bedienung}
+          schmal={props.schmal === true}
         />
       ))}
     </div>

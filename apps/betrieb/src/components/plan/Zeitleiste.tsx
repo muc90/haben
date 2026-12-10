@@ -77,7 +77,10 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand
     <Link
       to="/plan"
       search={planSuche({ montag: montagVon(tag.datum), heuteMontag, ansicht: "woche", tag: tag.datum })}
-      onClick={() => merkeFokusTag(tag.datum)}
+      onClick={(ev) => {
+        // Nur ein einfacher Klick wechselt hier die Seite (Strg/Cmd öffnet einen neuen Tab)
+        if (ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) merkeFokusTag(tag.datum);
+      }}
       className={klassen}
       title={`${tagLang(tag.datum)}: in der Woche öffnen`}
     >

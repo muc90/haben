@@ -1,6 +1,6 @@
 // Was eine Bedienung auf dem Server auslöst: einplanen bzw. verschieben an eine Stelle, zurück nach links, Reihenfolge.
 // Die Aufrufe laufen immer über `ausfuehren` (Fehler als Meldung, danach lädt die Tafel den Stand des Servers).
-import type { AblageEintrag } from "../../lib/plan/bedienung.ts";
+import { type AblageEintrag, blockVorbei, type Jetzt } from "../../lib/plan/bedienung.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { besichtigungEintragenFn, einplanenFn, verschiebenFn, zurueckFn } from "../../server/functions/plan.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
@@ -30,6 +30,22 @@ export function aufBlock(g: Gewaehlt, datum: string, block: Block, nach?: string
 export function imEigenenBlock(g: Gewaehlt | null, datum: string, block: Block): boolean {
   if (g?.art !== "eintrag" || g.e.datum !== datum) return false;
   return g.e.ganzerTag || (g.e.block ?? "vormittag") === block;
+}
+
+/** Was ein Block mit dem Gezogenen tut: nichts (kein Zug), eigen (dort liegt es schon), gesperrt, vorbei oder ablegen */
+export type Annahme = "nichts" | "eigen" | "gesperrt" | "vorbei" | "ablegen";
+
+export function ablageAnnahme(
+  g: Gewaehlt | null,
+  tag: { datum: string; gesperrt: unknown },
+  block: Block,
+  p: { vormittagAb: number; nachmittagAb: number; blockMinuten: number },
+  jetzt: Jetzt,
+): Annahme {
+  if (!g) return "nichts";
+  if (imEigenenBlock(g, tag.datum, block)) return "eigen";
+  if (tag.gesperrt) return "gesperrt";
+  return blockVorbei(tag.datum, block, p, jetzt) ? "vorbei" : "ablegen";
 }
 
 export const zurueckNachLinks = (g: Extract<Gewaehlt, { art: "eintrag" }>) => zurueckFn({ data: { eintragId: g.e.id } });

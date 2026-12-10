@@ -1,5 +1,5 @@
 /* Plantafel: Kopf in einer Zeile, Schalter der Ansicht, „2 Wochen“, „Zeitleiste“ und die Tagesliste am Handy (Spec §8).
-   Maße und Farben aus dem Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html (.dicht, .block, .zl, .h-*). */
+   Maße und Farben aus dem Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html (.raster.zeit, .block, .zl, .h-*). */
 
 /* Kopf am Desktop in einer Zeile: Schalter und „Eintragen“ bleiben immer ganz sichtbar, die Einstellungszeile kürzt sich
    (ganzer Text im Tooltip). So bleibt der Tafel die Höhe. */
@@ -17,29 +17,15 @@
 .pt-ansicht .btn[aria-current="page"] { position: relative; z-index: 1; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 @media (pointer: coarse) { .pt-ansicht .btn { min-height: 44px; } }
 
-/* ===== 2 Wochen: dichter, ohne Achse; Unterraster hält Vormittag und Nachmittag über alle Tage auf einer Höhe ===== */
-.pt-seite .raster.dicht { display: grid; grid-template-rows: auto auto auto; min-width: min-content; }
-.dicht .tag { grid-row: span 3; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); min-width: 0; border-left: 1px solid var(--line); padding-bottom: 8px; }
-.dicht .tag:first-child { border-left: 0; }
-.dicht .tag.we { background: var(--t-we); }
-.dicht .tag.heute { background: color-mix(in srgb, var(--accent) 3%, var(--surface)); }
-.dicht .tag-kopf.trenn { border-left: 0; }
-.dicht .tag-kopf { padding: 8px 4px 8px 8px; }
-.dicht .tag-name { font-size: 14px; }
 
 /* Block ohne Achse (2 Wochen, Handy): Bereich ohne Rahmen, Restzeit als Text, Karten untereinander */
 .pt-seite .block { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 100px; padding: 4px; }
 .pt-seite .block + .block { border-top: 1px solid var(--line-soft); }
 .block.gesperrt { background: var(--schraffur); }
-.block.nah { background: color-mix(in srgb, var(--info-soft) 70%, transparent); }
-.block.passt { background: color-mix(in srgb, var(--ok-soft) 80%, transparent); }
-.block.drop-hier { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
 .status-zeile { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; min-height: 18px; }
 .block .kap-text { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .block .zustand-marke { position: static; }
 .block .hinweise { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.block-hier { min-height: 28px; padding: 0 8px; font-size: 12px; }
-@media (pointer: coarse) { .block-hier { min-height: 44px; } }
 
 /* Termine im Block: Farben wie auf der Zeitachse (--t-*), „Noch einzuplanen“ bleibt weiß */
 .block .karte { box-shadow: none; }
@@ -56,19 +42,10 @@
 .block .karte.einsatz.gewaehlt { background: color-mix(in srgb, var(--accent) 26%, var(--surface)); }
 .block .karte.besichtigung.gewaehlt { background: color-mix(in srgb, var(--t-besicht-zeichen) 22%, var(--surface)); }
 .block .karte > .btn-mini { margin: 4px 2px 0 0; color: inherit; }
-.dicht .karten { gap: 4px; }
-.dicht .karte-knopf { padding: 6px; font-size: 12px; }
-.dicht .k-leist, .dicht .k-art span { display: none; }
-/* Name höchstens zwei Zeilen, ganz im Tooltip (Entwurf) */
-.dicht .k-titel { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dicht .k-titel svg { vertical-align: -2px; margin-right: 3px; }
-.dicht .karte > .btn-mini { width: 20px; }
 
 /* Fahrt zwischen den Karten: leiser Text, mittig, ohne Rahmen */
 .block .fahrt { display: block; margin: -2px 0; list-style: none; font-size: 12px; line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
 .fahrt-text { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; }
-.dicht .fahrt { font-size: 11px; }
-.dicht .fahrt .wort { display: none; }
 
 /* Mittagspause als Zeile */
 .mittag-zeile { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; min-height: 28px; list-style: none; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); }
@@ -77,19 +54,15 @@
 .mittag-zeile .mk-text { flex-direction: row; gap: 4px; overflow: hidden; text-overflow: ellipsis; }
 .mittag-zeile .btn-mini { color: var(--muted); }
 .mk-kurz { display: none; }
-.dicht .mk-lang { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.dicht .mk-kurz { display: inline; }
-/* Uhrzeit der Pause passt in 2 Wochen nicht: nur im Tooltip und für Hilfstechnik */
-.dicht .mittag-zeile .num { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ===== Zeitleiste: Wochen als Zeilen; jede Tageszelle gleich hoch (Datum, Hinweis, zwei Blockzeilen) ===== */
 .pt-seite .tafel-zl { padding: 0 8px 8px; }
-.zl { display: grid; grid-template-columns: 56px repeat(7, minmax(96px, 1fr)); gap: 4px; min-width: min-content; }
+.zl { display: grid; grid-template-columns: 56px repeat(7, minmax(96px, 1fr)); gap: 8px 6px; min-width: min-content; }
 .zl-kopf { position: sticky; top: 0; z-index: 2; padding: 8px 4px 4px; background: var(--surface); font-size: 12px; font-weight: 600; color: var(--muted); }
 .zl-kw { padding: 8px 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Tageszelle: Kopfzeile 18 px, darunter zwei gleich hohe Hälften (oben Vormittag, unten Nachmittag); feste Höhe */
-.zl-tag { display: grid; grid-template-rows: 18px 1fr 1fr; gap: 2px; height: 104px; box-sizing: border-box; min-width: 0; padding: 3px 4px 4px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-decoration: none; }
-.zl-tag:hover { border-color: var(--line-strong); background: var(--hover); }
+.zl-tag { display: grid; grid-template-rows: 18px 1fr 1fr; gap: 0; height: 104px; box-sizing: border-box; min-width: 0; padding: 3px 4px 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.zl-tag:hover { border-color: var(--line-strong); }
 .zl-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .zl-tag.we { background: var(--t-we); }
 .zl-tag.heute { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -101,20 +74,21 @@
 .zl-wetter.nass { color: var(--info-ink); font-weight: 500; }
 .zl-gesperrt { display: flex; align-items: flex-start; padding: 2px; min-width: 0; }
 .zl-sperre { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 6px; border-radius: 4px; background: var(--surface); color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 16px; box-shadow: 0 0 0 1px var(--line-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Hälfte: feine Kontur, Tönung von links so breit wie der belegte Anteil (Text bleibt darüber, ≥ 4,5 : 1) */
-.zl-haelfte { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; min-height: 0; padding: 1px 4px; overflow: hidden; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-soft); }
-.zl-fuellung { position: absolute; top: 0; bottom: 0; left: 0; background: color-mix(in srgb, var(--accent) 16%, transparent); pointer-events: none; }
-.zl-haelfte.voll .zl-fuellung { background: color-mix(in srgb, var(--accent) 24%, transparent); }
-.zl-haelfte.ueber { box-shadow: inset 0 0 0 1px var(--warn-dot); }
+/* Hälften sind keine eigenen Kästen: der Tag ist eine Karte, eine feine Linie trennt Vormittag (oben) und Nachmittag.
+   Frei = Fläche der Karte; belegter Anteil als ruhige Tönung von links, überbucht in Warnfarbe */
+.zl-haelfte { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; min-height: 0; margin: 0 -4px; padding: 1px 6px; overflow: hidden; }
+.zl-haelfte + .zl-haelfte { border-top: 1px solid var(--line-soft); }
+.zl-fuellung { position: absolute; top: 0; bottom: 0; left: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
+.zl-haelfte.voll .zl-fuellung { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .zl-haelfte.ueber .zl-fuellung { background: color-mix(in srgb, var(--warn-dot) 22%, transparent); }
 .zl-zeile, .zl-marken { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .zl-frei { font-size: 11px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .zl-haelfte.ueber .zl-frei { color: var(--warn-ink); }
 .zl-vonhand { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 0 3px; border: 1px solid var(--control-border); border-radius: 3px; background: var(--surface); color: var(--ink-2); font-size: 10px; font-weight: 600; line-height: 12px; }
 .zl-marken { font-size: 10px; }
-.zl-marke-e { flex: none; padding: 0 3px; border-radius: 3px; line-height: 13px; background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--t-einsatz-rand); }
-.zl-marke-e.besichtigung { box-shadow: inset 0 0 0 1px var(--t-besicht-rand); color: var(--t-besicht-unter); }
-.zl-marke-e.blockiert { background: var(--schraffur), var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-2); }
+.zl-marke-e { flex: none; padding: 0 3px; border-radius: 3px; line-height: 13px; background: var(--t-einsatz); color: var(--ink); }
+.zl-marke-e.besichtigung { background: var(--t-besicht); color: var(--ink); }
+.zl-marke-e.blockiert { background: var(--t-block); color: var(--ink-2); }
 
 /* ===== Handy (< 900 px): Tagesliste statt Kopf und Tafel ===== */
 .pt-seite .pt-handy { display: none; }
@@ -159,7 +133,7 @@
   border-top: 1px solid var(--line); background: var(--surface); }
 .h-leiste .btn { flex: 1; min-height: 48px; }
 
-/* „Noch einzuplanen“ als Blatt von unten (auch zwischen 640 und 899 px) */
+/* „Noch einzuplanen“ als Blatt von unten (wie die Details am Handy, unter 900 px) */
 .pt-blatt-bahn { align-items: flex-end; justify-content: center; }
 .pt-drawer.pt-blatt { width: min(560px, 100%); height: auto; max-height: 85dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgb(0 0 0 / 0.16);
   transform: translateY(var(--drawer-swipe-movement-y, 0px)); }
@@ -170,10 +144,18 @@
 .blatt-rumpf { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
 .blatt-zweit { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
 
-/* 2 Wochen: mit der Maus greifen und waagrecht ziehen (Karten, Knöpfe und Links behalten ihren Zeiger) */
+/* ===== 2 Wochen: dieselbe Zeitachse, schmalere Spalten; Karten knapp beschriftet ===== */
+.raster.zeit.schmal .tag-kopf { padding: 8px 4px 8px 8px; }
+.raster.zeit.schmal .tag-name { font-size: 14px; }
+/* Lange Karten: Name höchstens zwei Zeilen und „ca. 8:00–10:20“; kurze bleiben „8:00 Name“ (wie in der Woche) */
+.raster.zeit.schmal .k-leist { display: none; }
+.raster.zeit.schmal .karte-knopf { padding: 3px 4px; }
+/* Fahrt nur „5 Min.“ mit Auto; Startzeit, Wort, km und „ab …“ stehen im Tooltip */
+.raster.zeit.schmal :is(.fk-los, .fk-wort, .wort, .fk-unter) { display: none; }
+.raster.zeit.schmal .fahrt-karte { padding: 1px 4px; }
+/* Greifen und Ziehen am Kopfband und an der Achse rollt waagrecht (in der Tafel markiert ein Zug wie in der Woche) */
 @media (pointer: fine) {
-  .pt-seite .raster.dicht { cursor: grab; }
-  .pt-seite .raster.dicht.rollt, .pt-seite .raster.dicht.rollt * { cursor: grabbing; user-select: none; }
-  .raster.dicht :is(.karte, .mittag-zeile, button, a) { cursor: pointer; }
-  .raster.dicht .karte[draggable="true"] { cursor: grab; }
+  .raster.zeit.schmal :is(.tag-kopf, .achse, .achse-ecke) { cursor: grab; }
+  .raster.zeit.schmal :is(.tag-kopf, .achse) .btn-mini { cursor: pointer; }
+  .raster.zeit.schmal.rollt, .raster.zeit.schmal.rollt * { cursor: grabbing; user-select: none; }
 }

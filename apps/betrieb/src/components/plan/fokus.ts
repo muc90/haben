@@ -17,13 +17,13 @@ export function kopfMenue(datum: string | undefined): HTMLElement | null {
   return sichtbar(`.tag-kopf[data-datum="${d}"] .btn-mini, .h-tagkopf[data-datum="${d}"] .h-tagmenue`);
 }
 
-/** Tag, der nach dem Wechsel aus der Zeitleiste in die Woche den Fokus bekommt (einmal; Klick merkt, die Woche nimmt) */
-let fokusTag: string | null = null;
+/** Tag, der nach dem Wechsel aus der Zeitleiste in die Woche den Fokus bekommt (einmal, höchstens 5 s alt) */
+let fokusTag: { datum: string; um: number } | null = null;
 export const merkeFokusTag = (datum: string) => {
-  fokusTag = datum;
+  fokusTag = { datum, um: Date.now() };
 };
 export function nimmFokusTag(): string | null {
-  const d = fokusTag;
+  const f = fokusTag;
   fokusTag = null;
-  return d;
+  return f && Date.now() - f.um < 5000 ? f.datum : null;
 }

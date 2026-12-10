@@ -132,7 +132,7 @@ function Streifen(p: { stand: PlanStand; datum: string; heute: string; heuteMont
             t={t}
             an={t.datum === p.datum}
             heute={p.heute}
-            grund={t.gesperrt ? (sperrGrund(t, p.stand)?.text ?? null) : null}
+            grund={t.gesperrt === "sonntag" ? "kein Arbeitstag" : t.gesperrt ? (sperrGrund(t, p.stand)?.text ?? null) : null}
             waehle={() => p.gehe({ tag: t.datum, woche: null })}
           />
         ))}
@@ -207,7 +207,7 @@ export function TagesListe(p: Props) {
     });
   const wischen = useWischen((n) => gehe(tagSchritt(daten, datum, n)));
   if (!tag) return null;
-  const teile = { tag, stand: p.stand, eintragVon: p.eintragVon, bedienung: p.bedienung, hinweise: undefined };
+  const teile = { tag, stand: p.stand, eintragVon: p.eintragVon, bedienung: p.bedienung };
   return (
     <section className="pt-handy" aria-label="Tagesliste">
       <h1 className="visually-hidden">Plantafel</h1>

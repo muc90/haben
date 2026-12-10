@@ -11,7 +11,9 @@ import { EINTRAEGE, stand } from "./plan-teststand.ts";
 import { TagesListe } from "./TagesListe.tsx";
 import type { Bedienung } from "./use-bedienung.ts";
 import { Zeitleiste } from "./Zeitleiste.tsx";
-import { tagSpalten, ZweiWochen } from "./ZweiWochen.tsx";
+import { BlockListe } from "./BlockListe.tsx";
+import { Zeitachse } from "./Zeitachse.tsx";
+import { GREIF_FLAECHE, greiftHier, ZweiWochen } from "./ZweiWochen.tsx";
 
 vi.mock("../../server/functions/plan.ts", () => ({}));
 // Router: Links als <a> mit der Suche in der Adresse; Navigieren zählt nur mit
@@ -62,49 +64,80 @@ const kinder = (el: unknown) =>
 describe("2 Wochen", () => {
   const { html, props } = zweiWochen();
 
-  it("zeigt vierzehn Tage ohne Achse, je Tag Kopf mit fester Höhe, Vormittag und Nachmittag", () => {
-    expect(html).toContain("grid-template-columns:repeat(14, minmax(124px, 1fr))");
-    expect(html.match(/<section class="tag[ "]/g)).toHaveLength(14);
+  it("ist die Woche mit Zeitachse, nur vierzehn schmalere Spalten", () => {
+    expect(html).toContain("grid-template-columns:48px repeat(14, minmax(112px, 1fr))");
+    expect(html).toContain('class="raster zeit schmal"');
+    expect(html).toContain('class="achse"');
     expect(html.match(/class="tag-kopf/g)).toHaveLength(14);
-    expect(html.match(/<section class="block/g)).toHaveLength(28);
-    expect(html).toContain('<section class="tag heute" aria-label="Montag, 14. Dezember, heute">');
-    expect(html).not.toContain('class="achse"');
+    expect(html.match(/class="tag-leib/g)).toHaveLength(14);
+    expect(html).toContain('<span class="tag-name">So 27.12.</span>');
   });
 
+  it("zeichnet Termine, Fahrt und Mittagspause nach Uhrzeit wie die Woche", () => {
+    expect(html).toMatch(/<li class="karte einsatz lang" style="top:72px;height:111px;">/);
+    expect(html).toContain("ca. 8:00–9:35");
+    expect(html).toContain('<li class="mittag-karte" style="top:360px;height:69px;">');
+    // Fahrt: Wort, Start und km lassen sich schmal ausblenden, die Minuten bleiben
+    expect(html).toContain('<span class="fk-wort">Fahrt </span>');
+  });
+
+  it("schreibt freie Zeit kurz als „frei 1:10“", () => {
+    // Montag Vormittag: frei 10:20–11:30 = 70 Min.
+    expect(html).toContain("frei 1:10");
+    expect(html).not.toContain("frei 1 Std. 10 Min.<");
+  });
+
+  it("jedes Kind des Rasters hat einen eigenen Schlüssel", () => {
+    const k = kinder(Zeitachse({ ...props, schmal: true }));
+    expect(k).toHaveLength(30);
+    expect(new Set(k).size).toBe(30);
+  });
+
+  it("rollt beim Greifen nur am Kopfband und an der Achse, nie auf Knöpfen oder Menüpunkten", () => {
+    // Ein Ziel, das zu den genannten Selektoren passt (wie Element.closest)
+    const ziel = (passt: string[]) => ({ closest: (sel: string) => (sel.split(", ").some((x) => passt.includes(x)) ? {} : null) }) as unknown as Element;
+    const raster = (drin: boolean) => ({ contains: () => drin }) as unknown as Element;
+    expect(GREIF_FLAECHE).toBe(".tag-kopf, .achse, .achse-ecke");
+    expect(greiftHier(raster(true), ziel([".tag-kopf"]))).toBe(true);
+    expect(greiftHier(raster(true), ziel([".achse"]))).toBe(true);
+    expect(greiftHier(raster(true), ziel([".tag-kopf", "button"]))).toBe(false);
+    expect(greiftHier(raster(true), ziel(["[role^='menuitem']", ".tag-kopf"]))).toBe(false);
+    // In der Tafel selbst (kein Kopf, keine Achse) bleibt der Zug das Markieren
+    expect(greiftHier(raster(true), ziel([]))).toBe(false);
+    // Menü im Portal: nicht im Raster
+    expect(greiftHier(raster(false), ziel([".tag-kopf"]))).toBe(false);
+  });
+});
+
+describe("Block der Tagesliste am Handy", () => {
+  const s = stand();
+  const mo = s.tage[0];
+  const don = s.tage[3];
+  if (!mo || !don) throw new Error("Testtage fehlen");
+  const block = (tag: typeof mo, b: "vormittag" | "nachmittag") =>
+    renderToStaticMarkup(
+      createElement(BlockListe, { tag, block: b, stand: s, eintragVon: new Map(s.eintraege.map((e) => [e.id, e])), bedienung: { ...ohne, tippen: true } }),
+    );
+
   it("nennt die Restzeit als Text, auf 5 Min. abgerundet", () => {
-    expect(html).toContain("noch 1 Std. 10 Min. frei");
-    expect(html).toContain("noch 40 Min. frei");
-    // Dienstag ohne Einträge: Block minus Puffer
-    expect(html).toContain("frei · 3 Std. 30 Min.");
+    expect(block(mo, "vormittag")).toContain("noch 1 Std. 10 Min. frei");
+    expect(block(mo, "nachmittag")).toContain("noch 40 Min. frei");
+    const di = s.tage[1];
+    if (di) expect(block(di, "vormittag")).toContain("frei · 3 Std. 30 Min.");
   });
 
   it("zeigt Termine mit „ca. von–bis“, Fahrten als Text und die Mittagspause als Zeile", () => {
-    expect(html).toContain("ca. 8:00–9:35");
-    expect(html).toContain('<span class="k-art besichtigung">');
-    expect(html).toMatch(/<li class="fahrt" title="Fahrt 15 Min\., 10 km: Hofer, Hausham → Rieder, Miesbach">/);
-    expect(html).toContain('<span class="fahrt-ab">ab Hausham</span>');
-    expect(html).toMatch(/<li class="fahrt" title="Fahrt ca\. 20 Min\.[^"]*geschätzt aus der Luftlinie/);
-    expect(html).toContain('<li class="mittag-zeile">');
-    expect(html).toContain('<span class="mk-kurz" aria-hidden="true">Mittag</span>');
+    const h = block(mo, "vormittag");
+    expect(h).toContain("ca. 8:00–9:35");
+    expect(h).toContain('<span class="k-art besichtigung">');
+    expect(h).toMatch(/<li class="fahrt" title="Fahrt 15 Min\., 10 km: Hofer, Hausham → Rieder, Miesbach">/);
+    expect(h).toContain('<span class="fahrt-ab">ab Hausham</span>');
+    expect(h).toContain('<li class="mittag-zeile">');
+    expect(block(mo, "nachmittag")).toMatch(/<li class="fahrt" title="Fahrt ca\. 20 Min\.[^"]*geschätzt aus der Luftlinie/);
   });
 
-  it("schraffiert gesperrte Tage (Urlaub, Sonntag)", () => {
-    expect(html).toMatch(/<section class="block gesperrt" aria-label="Vormittag, Donnerstag, 17\. Dezember">/);
-    expect(html).toMatch(/<section class="block gesperrt" aria-label="Nachmittag, Sonntag, 20\. Dezember">/);
-  });
-
-  it("tönt den Block, in den das Gewählte passt, und schreibt „passt“", () => {
-    const h = zweiWochen(new Map([["2026-12-15", { passt: [480], nah: ["nachmittag"] }]])).html;
-    expect(h).toMatch(/<section class="block passt" aria-label="Vormittag, Dienstag, 15\. Dezember">/);
-    expect(h).toMatch(/<section class="block nah" aria-label="Nachmittag, Dienstag, 15\. Dezember">/);
-    expect(h).toContain("> passt</span>");
-    expect(h).toContain("> in der Nähe</span>");
-  });
-
-  it("jeder Tag hat einen eigenen Schlüssel", () => {
-    const k = tagSpalten(props).map((x) => x.key);
-    expect(k).toHaveLength(14);
-    expect(new Set(k).size).toBe(14);
+  it("schraffiert gesperrte Tage", () => {
+    expect(block(don, "vormittag")).toMatch(/<section class="block gesperrt" aria-label="Vormittag, Donnerstag, 17\. Dezember" data-block="vormittag">/);
   });
 });
 
@@ -205,7 +238,7 @@ describe("Tagesliste am Handy", () => {
     expect(html).toContain('aria-label="Dienstag, 15. Dezember, frei, Regen"');
     expect(html).toContain("KW 51 · Dezember 2026");
     // Gesperrte Tage heißen nach ihrem Grund, nie „frei“
-    expect(html).toContain('aria-label="Sonntag, 20. Dezember, Sonntag"');
+    expect(html).toContain('aria-label="Sonntag, 20. Dezember, kein Arbeitstag"');
     expect(html).toContain('aria-label="Donnerstag, 17. Dezember, Urlaub"');
   });
 

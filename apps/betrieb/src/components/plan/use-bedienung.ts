@@ -4,15 +4,16 @@
 import { createContext, type DragEvent, type PointerEvent, useContext, useMemo, useRef, useState } from "react";
 import { type Achse, achseFuer } from "../../lib/plan/achse.ts";
 import { ablage, type Bereich, markierBereich, minuteAus, type Punkt } from "../../lib/plan/bedienung.ts";
+import { jetztHier } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Block } from "../../lib/plan/typen.ts";
-import { ablageListe, aufBlock, imEigenenBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
+import { type Annahme, ablageAnnahme, ablageListe, aufBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
 import { type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import type { PlanZustand } from "./use-plan.ts";
 import { karteMit, kopfMenue } from "./fokus.ts";
 import { zeigerZug } from "./zeit-ziehen.ts";
 
-export type Vorschau = { art: "tag"; datum: string; block: Block; linieMinute: number } | { art: "block"; datum: string; block: Block } | { art: "links" };
+export type Vorschau = { art: "tag"; datum: string; block: Block; linieMinute: number } | { art: "links" };
 
 export type Dialog =
   | { art: "ziel"; g: Gewaehlt }
@@ -64,6 +65,39 @@ function useMarkieren(stand: PlanZustand["stand"], achse: Achse) {
   };
 }
 
+/** Warum hier nichts hinkommt (Banner, kein Toast) */
+function grundText(stand: PlanZustand["stand"], tag: PlanTag, a: Annahme, block: Block): string {
+  if (a === "vorbei")
+    return `${tagKurz(tag.datum)} ${block === "vormittag" ? "vormittags" : "nachmittags"} ist schon vorbei – dort lässt sich nichts mehr einplanen.`;
+  return `${tagKurz(tag.datum)}: ${sperrGrund(tag, stand)?.text ?? "gesperrt"} – dort lässt sich nichts einplanen.`;
+}
+
+/** Ablagestelle unter dem Zeiger; eine Besichtigung kommt immer ans Ende des Blocks (wie der Server sie legt) */
+function stelleUnter(g: Gewaehlt | null, stand: PlanZustand["stand"], achse: Achse, tag: PlanTag, ev: DragEvent<HTMLElement>) {
+  if (!g || tag.gesperrt) return null;
+  const p = stand.planung;
+  const liste = ablageListe(stand, tag);
+  const minute = minuteAus(achse, ev.clientY - ev.currentTarget.getBoundingClientRect().top);
+  const a = ablage(liste, p, minute, g.art === "eintrag" ? g.e.id : "");
+  if (g.art !== "kandidat") return { g, a };
+  const ende = (a.block === "vormittag" ? p.vormittagAb : p.nachmittagAb) + p.blockMinuten - 1;
+  return { g, a: ablage(liste, p, ende, "") };
+}
+
+/**
+ * Verschwindet die gezogene Karte beim Neuladen aus dem DOM, kommt kein dragend an ihr an: dann beendet das Fenster den
+ * Zug (dragend, drop). Gibt das Abmelden zurück.
+ */
+function amFensterBeenden(ende: () => void): () => void {
+  const weg = () => ende();
+  window.addEventListener("dragend", weg, { capture: true });
+  window.addEventListener("drop", weg);
+  return () => {
+    window.removeEventListener("dragend", weg, { capture: true });
+    window.removeEventListener("drop", weg);
+  };
+}
+
 /** Ziehen mit HTML5 Drag and Drop: Vorschau (Block, Ablagelinie) und Ablegen auf Tag oder links */
 function useZiehen(plan: PlanZustand, achse: Achse) {
   const { stand } = plan;
@@ -72,36 +106,34 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
 
   const zeige = (v: Vorschau | null) => setVorschau((alt) => (JSON.stringify(alt) === JSON.stringify(v) ? alt : v));
 
+  const aufraeumen = useRef<(() => void) | null>(null);
   function ziehEnde() {
+    aufraeumen.current?.();
+    aufraeumen.current = null;
     gezogen.current = null;
     plan.setGezogen(null);
     setVorschau(null);
   }
 
-  /** Ablagestelle unter dem Zeiger; eine Besichtigung kommt immer ans Ende des Blocks (wie der Server sie legt) */
-  function stelle(tag: PlanTag, ev: DragEvent<HTMLElement>) {
-    const g = gezogen.current;
-    if (!g || tag.gesperrt) return null;
-    const p = stand.planung;
-    const liste = ablageListe(stand, tag);
-    const minute = minuteAus(achse, ev.clientY - ev.currentTarget.getBoundingClientRect().top);
-    const a = ablage(liste, p, minute, g.art === "eintrag" ? g.e.id : "");
-    if (g.art !== "kandidat") return { g, a };
-    const ende = (a.block === "vormittag" ? p.vormittagAb : p.nachmittagAb) + p.blockMinuten - 1;
-    return { g, a: ablage(liste, p, ende, "") };
+  /** Ablegen ausführen; läuft noch die letzte Änderung, sagt ein Banner, dass es gleich wieder geht */
+  function ablegen(arbeit: () => Promise<unknown>) {
+    if (plan.laeuftGerade()) return plan.melde("Die letzte Änderung lädt noch – bitte gleich noch einmal ablegen.");
+    void plan.ausfuehren(arbeit);
   }
+
+  const stelle = (tag: PlanTag, ev: DragEvent<HTMLElement>) => stelleUnter(gezogen.current, stand, achse, tag, ev);
 
   /** Über einem gesperrten Tag: ablegen erlauben, damit das Loslassen sagen kann, warum es dort nicht geht */
   const gesperrtDa = (tag: PlanTag) => gezogen.current !== null && tag.gesperrt !== null;
 
   const ziehen = {
     start(g: Gewaehlt, ev: DragEvent<HTMLElement>) {
-      // Während eine Änderung läuft, nichts Neues anfangen
-      if (!planbar(g) || plan.busy) {
-        ev.preventDefault();
-        return;
-      }
+      if (!planbar(g)) return ev.preventDefault();
+      // Kein Abweisen während eines Neuladens: das Ablegen sagt dann, dass es gleich wieder geht (sonst ging jeder
+      // zweite Zug kurz nach einem Ablegen still verloren)
+      aufraeumen.current?.();
       gezogen.current = g;
+      aufraeumen.current = amFensterBeenden(ziehEnde);
       ev.dataTransfer.effectAllowed = "move";
       ev.dataTransfer.setData("text/plain", g.schluessel);
       // Erst nach dem Bild für den Zeiger: die Karte bleibt blass an ihrem Platz (nicht, wenn der Zug schon vorbei ist)
@@ -119,6 +151,8 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
       const s = stelle(tag, ev);
       if (!s) return;
       ev.preventDefault();
+      // Abgelaufener Block: annehmen, damit das Loslassen erklären kann, aber ohne Vorschau
+      if (ablageAnnahme(s.g, tag, s.a.block, stand.planung, jetztHier()) === "vorbei") return zeige(null);
       ev.dataTransfer.dropEffect = "move";
       zeige({ art: "tag", datum: tag.datum, block: s.a.block, linieMinute: s.a.linieMinute });
     },
@@ -133,25 +167,8 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
       if (!s) return;
       ev.preventDefault();
       ziehEnde();
-      void plan.ausfuehren(() => aufBlock(s.g, tag.datum, s.a.block, s.a.nachEintragId));
-    },
-    /** 2 Wochen: ohne Zeitachse kommt das Gezogene ans Ende des Blocks */
-    ueberBlock(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
-      if (!gezogen.current) return;
-      // Der eigene Block nimmt nichts an: ein kleiner Zug ans Ende würde die Reihenfolge still ändern
-      if (imEigenenBlock(gezogen.current, tag.datum, block)) return zeige(null);
-      ev.preventDefault();
-      if (tag.gesperrt) return zeige(null);
-      ev.dataTransfer.dropEffect = "move";
-      zeige({ art: "block", datum: tag.datum, block });
-    },
-    ablegenBlock(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
-      const g = gezogen.current;
-      if (!g || imEigenenBlock(g, tag.datum, block)) return;
-      ev.preventDefault();
-      ziehEnde();
-      if (tag.gesperrt) return plan.melde(`${tagKurz(tag.datum)}: ${sperrGrund(tag, stand)?.text ?? "gesperrt"} – dort lässt sich nichts einplanen.`);
-      void plan.ausfuehren(() => aufBlock(g, tag.datum, block, undefined));
+      if (ablageAnnahme(s.g, tag, s.a.block, stand.planung, jetztHier()) === "vorbei") return plan.melde(grundText(stand, tag, "vorbei", s.a.block));
+      ablegen(() => aufBlock(s.g, tag.datum, s.a.block, s.a.nachEintragId));
     },
     ueberLinks(ev: DragEvent<HTMLElement>) {
       if (!zurueckbar(gezogen.current)) return;
@@ -164,7 +181,7 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
       if (!zurueckbar(g)) return;
       ev.preventDefault();
       ziehEnde();
-      void plan.ausfuehren(() => zurueckNachLinks(g));
+      ablegen(() => zurueckNachLinks(g));
     },
     verlassen(ev: DragEvent<HTMLElement>) {
       if (!(ev.relatedTarget instanceof Node && ev.currentTarget.contains(ev.relatedTarget))) zeige(null);

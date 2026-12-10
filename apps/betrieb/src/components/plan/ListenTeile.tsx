@@ -1,6 +1,5 @@
-// Teile eines Blocks ohne Zeitachse (2 Wochen, Tagesliste am Handy; Entwurf karteHtml, fahrtHtml, mittagZeileHtml):
-// Termin als Karte mit „ca. von–bis“, Fahrt als leiser Text dazwischen, Mittagspause als schmale Zeile.
-import type { DragEvent } from "react";
+// Teile eines Blocks der Tagesliste am Handy (Entwurf karteHtml, fahrtHtml, mittagZeileHtml): Termin als Karte mit
+// „ca. von–bis“, Fahrt als leiser Text dazwischen, Mittagspause als Zeile. Ein Tipp öffnet die Details; kein Ziehen.
 import { caZeit, rund5, uhrzeit } from "../../lib/plan/datum.ts";
 import type { Segment } from "../../lib/plan/typen.ts";
 import { tagLang } from "../../lib/plan/woche.ts";
@@ -20,7 +19,7 @@ const ART_NAME: Record<EintragAnzeige["art"], string> = {
   mittagspause: "Mittagspause",
 };
 
-/** Ein Termin: Einsatz blau, Besichtigung violett mit Marke, Blockiert schraffiert; am Desktop ziehbar */
+/** Ein Termin: Einsatz blau, Besichtigung violett mit Marke, Blockiert schraffiert */
 export function ListenKarte(props: {
   s: Segment;
   e: EintragAnzeige;
@@ -33,23 +32,15 @@ export function ListenKarte(props: {
   const { e, s } = props;
   const B = useBedienKontext();
   const tippen = props.bedienung.tippen === true;
-  const ziehbar = B !== null && !tippen && (e.art === "einsatz" || e.art === "besichtigung");
   const ueber = s.ueberBlockende ?? 0;
   const gewaehlt = props.bedienung.gewaehlt === props.schluessel;
-  const klassen = ["karte", e.art, gewaehlt ? "gewaehlt" : "", ueber > 0 ? "ueber" : "", B?.plan.gezogen === props.schluessel ? "wird-gezogen" : ""];
+  const klassen = ["karte", e.art, gewaehlt ? "gewaehlt" : "", ueber > 0 ? "ueber" : ""];
   const zeit = caZeit(props.zeit.start, props.zeit.ende);
   const was = e.art === "blockiert" ? "privat" : e.leistungen.join(", ");
   const name = `${eintragName(e)}${e.teil ? ` (Teil ${e.teil})` : ""}${props.fortsetzung ? " (Fortsetzung)" : ""}`;
-  const ziehen = ziehbar
-    ? {
-        draggable: true,
-        onDragStart: (ev: DragEvent<HTMLElement>) => B.ziehen.start({ art: "eintrag", schluessel: props.schluessel, e }, ev),
-        onDragEnd: B.ziehen.ende,
-      }
-    : {};
-  const titel = tippen ? undefined : `${name}, ${zeit}\nKlick: wählen/abwählen · Doppelklick: Details${ziehbar ? " · Ziehen: verschieben" : ""}`;
+  const titel = tippen ? undefined : `${name}, ${zeit}\nKlick: wählen/abwählen · Doppelklick: Details`;
   return (
-    <li className={klassen.filter(Boolean).join(" ")} {...ziehen}>
+    <li className={klassen.filter(Boolean).join(" ")}>
       <button type="button" className="karte-knopf" title={titel} {...kartenHandler(props.schluessel, props.bedienung)}>
         {e.art === "besichtigung" ? (
           <span className="k-art besichtigung">
