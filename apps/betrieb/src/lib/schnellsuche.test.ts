@@ -40,6 +40,24 @@ describe("oeffnetSchnellsuche", () => {
   });
 });
 
+/** Wie ein echtes KeyboardEvent: Die Felder sind Getter am Prototyp, ein Spread `{ ...e }` übernimmt keins davon */
+function echtesEreignis(key: string, mod: { ctrlKey?: boolean; metaKey?: boolean } = {}) {
+  const werte = { key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mod };
+  const proto = Object.fromEntries(Object.keys(werte).map((k) => [k, { get: () => werte[k as keyof typeof werte], enumerable: false }]));
+  const e = Object.create(Object.defineProperties({}, proto)) as typeof werte;
+  expect({ ...e }).toEqual({});
+  return e;
+}
+
+describe("Tasten aus dem Browser (Getter, keine eigenen Felder)", () => {
+  it("Strg+K und ⌘+K öffnen und schließen auch mit einem echten Ereignis", () => {
+    expect(oeffnetSchnellsuche(echtesEreignis("k", { ctrlKey: true }), false, false)).toBe(true);
+    expect(oeffnetSchnellsuche(echtesEreignis("k", { metaKey: true }), true, false)).toBe(true);
+    expect(schliesstSchnellsuche(echtesEreignis("k", { ctrlKey: true }))).toBe(true);
+    expect(oeffnetSchnellsuche(echtesEreignis("b", { ctrlKey: true }), false, false)).toBe(false);
+  });
+});
+
 describe("schliesstSchnellsuche", () => {
   it("Esc und Strg+K schließen, / tippt im Feld", () => {
     expect(schliesstSchnellsuche(taste("Escape"))).toBe(true);

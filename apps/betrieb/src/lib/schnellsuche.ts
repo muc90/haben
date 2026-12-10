@@ -23,19 +23,22 @@ export const AKTIONEN: readonly { titel: string; kontext: string; to: string }[]
 
 type Druck = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey?: boolean };
 
+/** Felder einzeln lesen: Ein KeyboardEvent hat sie als Getter am Prototyp, `{ ...e }` übernähme keins davon */
+const alsTaste = (e: Druck) => ({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey ?? false });
+
 /**
  * Ob ein Tastendruck die Schnellsuche öffnet: Strg/⌘+K überall, `/` nur außerhalb von Feldern (dort tippt es), nie über einem anderen
  * Dialog. `/` liegt auf deutschen Tastaturen auf Umschalt+7, deshalb zählt Umschalt dort nicht.
  */
 export function oeffnetSchnellsuche(e: Druck, imFeld: boolean, dialogOffen: boolean): boolean {
   if (dialogOffen) return false;
-  if (passtTaste({ shiftKey: false, ...e }, SUCHE_KUERZEL)) return true;
+  if (passtTaste(alsTaste(e), SUCHE_KUERZEL)) return true;
   return e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !imFeld;
 }
 
 /** Offen schließen Esc und noch einmal Strg/⌘+K; `/` tippt im Suchfeld */
 export function schliesstSchnellsuche(e: Druck): boolean {
-  return e.key === "Escape" || passtTaste({ shiftKey: false, ...e }, SUCHE_KUERZEL);
+  return e.key === "Escape" || passtTaste(alsTaste(e), SUCHE_KUERZEL);
 }
 
 export type SuchEintrag = {

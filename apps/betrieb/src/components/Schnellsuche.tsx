@@ -39,22 +39,29 @@ export function useSchnellsucheKuerzel(offen: boolean, oeffnen: () => void): voi
 
 /** Fragt den Server erst nach einer Pause; eine neue Eingabe bricht die laufende Anfrage ab, ihre Antwort zählt nicht mehr */
 function useAnfragenSuche(suchen: SuchFunktion | undefined, text: string) {
-  const [antwort, setAntwort] = useState<{ text: string; treffer: SuchTreffer[] } | null>(null);
+  const [antwort, setAntwort] = useState<{ text: string; treffer: SuchTreffer[]; fehler: boolean } | null>(null);
   useEffect(() => {
     if (!suchen) return;
     const abbruch = new AbortController();
-    const fertig = (treffer: SuchTreffer[]) => {
-      if (!abbruch.signal.aborted) setAntwort({ text, treffer });
+    const fertig = (treffer: SuchTreffer[], fehler = false) => {
+      if (!abbruch.signal.aborted) setAntwort({ text, treffer, fehler });
     };
     // Beim Öffnen ohne Pause, damit „Zuletzt“ gleich dasteht
-    const timer = window.setTimeout(() => void suchen(text, abbruch.signal).then(fertig, () => fertig([])), text ? PAUSE_MS : 0);
+    const timer = window.setTimeout(
+      () =>
+        void suchen(text, abbruch.signal).then(
+          (t) => fertig(t),
+          () => fertig([], true),
+        ),
+      text ? PAUSE_MS : 0,
+    );
     return () => {
       window.clearTimeout(timer);
       abbruch.abort();
     };
   }, [suchen, text]);
   const aktuell = antwort?.text === text;
-  return { treffer: aktuell ? antwort.treffer : [], laedt: !!suchen && !aktuell };
+  return { treffer: aktuell ? antwort.treffer : [], laedt: !!suchen && !aktuell, fehler: aktuell && antwort.fehler };
 }
 
 /** Pfeiltasten, Pos1/Ende und Enter im Feld; der Fokus bleibt im Feld, die aktive Zeile zeigt aria-activedescendant */
@@ -101,7 +108,7 @@ export function Schnellsuche(props: SchnellsucheProps) {
   const [suche, setSuche] = useState("");
   const [aktiv, setAktiv] = useState(0);
   const text = suche.trim();
-  const { treffer, laedt } = useAnfragenSuche(props.suchen, text);
+  const { treffer, laedt, fehler } = useAnfragenSuche(props.suchen, text);
   const [jetzt] = useState(() => props.jetzt ?? new Date());
   const abschnitte = useMemo(() => abschnitteBauen(treffer, text, jetzt), [treffer, text, jetzt]);
   const eintraege = abschnitte.flatMap((a) => a.eintraege);
@@ -161,7 +168,7 @@ export function Schnellsuche(props: SchnellsucheProps) {
         onAbbrechen={() => schliessen(true)}
       />
       <div className="visually-hidden" role="status" aria-live="polite">
-        {statusText(laedt, eintraege.length)}
+        {fehler ? "Suche gerade nicht möglich." : statusText(laedt, eintraege.length)}
       </div>
       <TrefferListe
         baseId={baseId}
@@ -169,6 +176,7 @@ export function Schnellsuche(props: SchnellsucheProps) {
         abschnitte={abschnitte}
         suche={text}
         laedt={laedt}
+        fehler={fehler}
         aktiv={sicher}
         zeilen={zeilen}
         Verweis={props.Verweis}
@@ -249,6 +257,8 @@ function TrefferListe(props: {
   abschnitte: SuchAbschnitt[];
   suche: string;
   laedt: boolean;
+  /** Der Server hat nicht geantwortet: Ein „Nichts gefunden“ wäre dann falsch */
+  fehler: boolean;
   aktiv: number;
   zeilen: RefObject<Map<number, HTMLDivElement>>;
   Verweis: VerweisKomponente;
@@ -260,7 +270,8 @@ function TrefferListe(props: {
   let laufend = 0;
   return (
     <div className="ss-treffer">
-      {abschnitte.length === 0 ? <p className="ss-leer">{props.laedt ? "Suche läuft …" : `Nichts gefunden für „${props.suche}“.`}</p> : null}
+      {props.fehler ? <p className="ss-leer">Suche gerade nicht möglich.</p> : null}
+      {abschnitte.length === 0 && !props.fehler ? <p className="ss-leer">{props.laedt ? "Suche läuft …" : `Nichts gefunden für „${props.suche}“.`}</p> : null}
       <div
         id={props.listeId}
         role="listbox"
