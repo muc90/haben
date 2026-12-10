@@ -3,9 +3,9 @@
 // Einträge an Tagen einer neuen Abwesenheit bleiben stehen (der Server lässt sie); die Tafel warnt davor.
 import { useState } from "react";
 import type { Bereich } from "../../lib/plan/bedienung.ts";
-import { uhrzeit } from "../../lib/plan/datum.ts";
+import { rund5, uhrzeit } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
-import { abwesenheitEintragenFn, blockiertEintragenFn, tagFaelltAusFn } from "../../server/functions/plan.ts";
+import { abwesenheitEintragenFn, blockiertEintragenTageFn, tagFaelltAusFn } from "../../server/functions/plan.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
 import { Field } from "../Field.tsx";
 import { PlanDialog } from "./PlanDialog.tsx";
@@ -19,9 +19,10 @@ const ARTEN: [Was, string][] = [
   ["ausfall", "Tag fällt aus"],
 ];
 
+/** Eingetippte Uhrzeit auf 5 Min. gerundet (wie überall auf der Tafel) */
 const alsMinuten = (t: string) => {
   const [h, m] = t.split(":").map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
+  return rund5((h ?? 0) * 60 + (m ?? 0));
 };
 const alsZeit = (m: number) => uhrzeit(m).padStart(5, "0");
 const liste = (tage: string[]) => tage.map(tagKurz).join(", ");
@@ -73,15 +74,15 @@ async function eintragen(f: Formular, b: Bereich, stand: PlanStand) {
   const p = stand.planung;
   if (f.was === "blockiert") {
     const [start, ende] = [alsMinuten(f.von), alsMinuten(f.bis)];
-    for (const datum of b.tage.filter((d) => !tagVon(stand, d)?.gesperrt))
-      await blockiertEintragenFn({
-        data: {
-          datum,
-          startMinuten: f.ganz ? null : start,
-          dauerMinuten: f.ganz ? p.nachmittagAb + p.blockMinuten - p.vormittagAb : ende - start,
-          titel: f.titel.trim(),
-        },
-      });
+    // Alle markierten offenen Tage in einem Zug: ist einer inzwischen gesperrt, entsteht keiner
+    await blockiertEintragenTageFn({
+      data: {
+        tage: b.tage.filter((d) => !tagVon(stand, d)?.gesperrt),
+        startMinuten: f.ganz ? null : start,
+        dauerMinuten: f.ganz ? p.nachmittagAb + p.blockMinuten - p.vormittagAb : ende - start,
+        titel: f.titel.trim(),
+      },
+    });
   } else if (f.was === "abwesenheit") await abwesenheitEintragenFn({ data: { von: f.abVon, bis: f.abBis, art: f.grund, notiz: f.notiz.trim() || null } });
   else await tagFaelltAusFn({ data: { datum: b.tage[0] ?? "", an: true } });
 }
@@ -172,7 +173,7 @@ export function EintragenDialog(props: { B: Bedienung; was: Was; bereich: Bereic
     </button>
   );
   return (
-    <PlanDialog offen zu={props.zu} titel="Eintragen" meldung={versucht ? B.plan.meldung : null} fuss={fuss}>
+    <PlanDialog B={B} zu={props.zu} titel="Eintragen" meldung={versucht ? B.plan.meldung : null} fuss={fuss}>
       <form
         id="pt-eintragen"
         className="pt-form"

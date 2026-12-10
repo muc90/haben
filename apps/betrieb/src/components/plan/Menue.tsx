@@ -2,7 +2,7 @@
 // und das Menü nach dem Markieren. Base UI (@base-ui/react/menu) bringt Tastatur (↑/↓, Pos1/Ende, Esc), Fokus zurück an den
 // Auslöser und Schließen bei Klick daneben. Ohne Auslöser öffnet es an einem Punkt (Mauszeiger nach dem Markieren).
 import { Menu } from "@base-ui/react/menu";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Icon } from "../Icon.tsx";
 
 export type MenuePunkt =
@@ -57,13 +57,13 @@ function Punkte({ punkte }: { punkte: () => readonly MenuePunkt[] }) {
   });
 }
 
-function Inhalt(props: { label: string; punkte: () => readonly MenuePunkt[]; anker?: { x: number; y: number } | null }) {
+function Inhalt(props: { label: string; punkte: () => readonly MenuePunkt[]; anker?: { x: number; y: number } | null; fokus?: () => HTMLElement | null }) {
   const anker = props.anker;
   const virtuell = anker ? { getBoundingClientRect: () => DOMRect.fromRect({ x: anker.x, y: anker.y, width: 0, height: 0 }) } : undefined;
   return (
     <Menu.Portal>
       <Menu.Positioner className="pt-menue-lage" sideOffset={4} align={anker ? "start" : "end"} anchor={virtuell} collisionPadding={8}>
-        <Menu.Popup className="pt-menue" aria-label={props.label}>
+        <Menu.Popup className="pt-menue" aria-label={props.label} finalFocus={props.fokus ? () => props.fokus?.() ?? true : undefined}>
           <Punkte punkte={props.punkte} />
         </Menu.Popup>
       </Menu.Positioner>
@@ -83,11 +83,30 @@ export function MenueKnopf(props: { label: string; punkte: () => readonly MenueP
   );
 }
 
-/** Menü an einem Punkt des Bildschirms (nach dem Markieren), von außen geöffnet und geschlossen */
-export function PunktMenue(props: { label: string; punkte: () => readonly MenuePunkt[]; anker: { x: number; y: number } | null; zu: () => void }) {
+/**
+ * Menü an einem Punkt des Bildschirms (nach dem Markieren), von außen geöffnet und geschlossen. Ohne Auslöser geht der
+ * Fokus beim Schließen an `fokus` (das ⋯ des Tages). Die Punkte bleiben beim Ausblenden stehen.
+ */
+export function PunktMenue(props: {
+  label: string;
+  punkte: () => readonly MenuePunkt[];
+  anker: { x: number; y: number } | null;
+  zu: () => void;
+  fokus: () => HTMLElement | null;
+}) {
+  const zuletzt = useRef<{ punkte: readonly MenuePunkt[]; anker: { x: number; y: number } } | null>(null);
+  if (props.anker) zuletzt.current = { punkte: props.punkte(), anker: props.anker };
+  // Den Fokus-Ort merken, solange der markierte Bereich noch da ist
+  const ziel = useRef<HTMLElement | null>(null);
+  if (props.anker) ziel.current = props.fokus();
   return (
     <Menu.Root open={props.anker !== null} onOpenChange={(offen) => !offen && props.zu()} modal={false}>
-      <Inhalt label={props.label} punkte={props.punkte} anker={props.anker} />
+      <Inhalt
+        label={props.label}
+        punkte={() => zuletzt.current?.punkte ?? []}
+        anker={props.anker ?? zuletzt.current?.anker ?? null}
+        fokus={() => ziel.current}
+      />
     </Menu.Root>
   );
 }

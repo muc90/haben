@@ -58,6 +58,33 @@ export async function blockiertEintragen(db: Db, b: { datum: string; startMinute
   });
 }
 
+/** Blockiert an mehreren Tagen in einer Transaktion: alle Tage gesperrt (aufsteigend), ist einer zu, entsteht keiner */
+export async function blockiertEintragenTage(db: Db, b: { tage: string[]; startMinuten: number | null; dauerMinuten: number; titel: string }) {
+  return db.transaction(async (tx) => {
+    const tage = [...new Set(b.tage)].sort();
+    const status = await tageSperren(tx, tage);
+    for (const datum of tage) {
+      const s = status.get(datum);
+      if (!s) throw new Error(`Tagstatus ${datum} fehlt`);
+      await offenPruefen(tx, datum, s);
+    }
+    const neu = await tx
+      .insert(planeintrag)
+      .values(
+        tage.map((datum) => ({
+          art: "blockiert" as const,
+          datum,
+          startMinuten: b.startMinuten,
+          ganzerTag: b.startMinuten === null,
+          dauerMinuten: b.dauerMinuten,
+          titel: b.titel,
+        })),
+      )
+      .returning({ id: planeintrag.id });
+    return { eintragIds: neu.map((z) => z.id) };
+  });
+}
+
 /** Blockiert mit Startzeit auf der Zeitachse verschieben (gleicher Tag, gleiche Dauer) */
 export async function blockiertZeit(db: Db, b: { eintragId: string; startMinuten: number }): Promise<void> {
   await db.transaction(async (tx) => {
@@ -66,7 +93,8 @@ export async function blockiertZeit(db: Db, b: { eintragId: string; startMinuten
     if (e.ganzerTag || e.startMinuten === null) throw new EingabeFehler("Ein ganzer Tag lässt sich nicht verschieben");
     if (b.startMinuten + e.dauerMinuten > 1440) throw new EingabeFehler("Der Eintrag muss bis Mitternacht enden");
     const s = status.get(e.datum);
-    if (s) await offenPruefen(tx, e.datum, s);
+    if (!s) throw new Error(`Tagstatus ${e.datum} fehlt`);
+    await offenPruefen(tx, e.datum, s);
     await tx.update(planeintrag).set({ startMinuten: b.startMinuten }).where(eq(planeintrag.id, e.id));
   });
 }

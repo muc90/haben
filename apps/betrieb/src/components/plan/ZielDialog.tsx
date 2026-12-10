@@ -147,7 +147,7 @@ export function ZielDialog(props: { B: Bedienung; dialog: Extract<Dialog, { art:
         ? [`${tagKurz(d.datum)} ${BLOCK_WORT[d.block]}: einplanen`, "Aus „Noch einzuplanen“; was hineinpasst, steht oben."]
         : [`Mittagspause am ${tagKurz(d.datum)} durch Termin ersetzen`, "Die Pause fällt an dem Tag weg; der Auftrag kommt an ihre Stelle."];
   return (
-    <PlanDialog offen zu={props.zu} titel={titel} meldung={B.plan.meldung}>
+    <PlanDialog B={B} zu={props.zu} titel={titel} meldung={B.plan.meldung}>
       <p className="muted klein">{hinweis}</p>
       {d.art === "ziel" ? (
         <ZielListe B={B} g={d.g} heute={props.heute} zu={props.zu} />

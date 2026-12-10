@@ -51,7 +51,7 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
   const marke = grund && tag.gesperrt !== "sonntag" ? grund : null;
   const hinweis = marke ? marke.text : wt === 5 ? "nur nach Absprache" : null;
   return (
-    <div className={klassen}>
+    <div className={klassen} data-datum={tag.datum}>
       <div className="tag-zeile">
         <span className="tag-name">{tagKurz(tag.datum)}</span>
         {B ? <MenueKnopf label={`Aktionen für ${tagLang(tag.datum)}`} klasse="btn-mini leise-menue" punkte={() => tagPunkte(B, tag)} /> : null}
@@ -172,10 +172,13 @@ function Ueberlagerung({ B, tag, achse }: { B: Bedienung; tag: PlanTag; achse: A
 export function TagLeib(p: LeibProps) {
   const { tag, achse } = p;
   const B = useBedienKontext();
+  const grund = sperrGrund(tag, p.stand);
   const ablageBlock = B?.vorschau?.art === "tag" && B.vorschau.datum === tag.datum ? B.vorschau.block : null;
   const bedienen = B
     ? {
         "data-datum": tag.datum,
+        // Beim Ziehen über einen gesperrten Tag: warum hier nichts hinkommt
+        title: grund ? `${grund.text}: hier lässt sich nichts einplanen` : undefined,
         onDragOver: (ev: DragEvent<HTMLDivElement>) => B.ziehen.ueberTag(tag, ev),
         onDrop: (ev: DragEvent<HTMLDivElement>) => B.ziehen.ablegenTag(tag, ev),
         onDragLeave: B.ziehen.verlassen,
@@ -184,7 +187,6 @@ export function TagLeib(p: LeibProps) {
     : {};
   const wt = wochentag(tag.datum);
   const fenster = blockFenster(achse, p.stand.planung);
-  const grund = sperrGrund(tag, p.stand);
   const belegt = tag.segmente.some((s) => s.art === "einsatz" || s.art === "besichtigung");
   const freiIn = (b: Block) => tag.segmente.some((s) => s.art === "frei" && s.block === b);
   const klassen = ["tag-leib", "trenn", tag.datum === p.heute ? "heute" : "", wt >= 5 ? "we" : ""].filter(Boolean).join(" ");

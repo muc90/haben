@@ -4,10 +4,12 @@
 import { createContext, type DragEvent, type PointerEvent, useContext, useMemo, useRef, useState } from "react";
 import { type Achse, achseFuer } from "../../lib/plan/achse.ts";
 import { ablage, type Bereich, markierBereich, minuteAus, type Punkt } from "../../lib/plan/bedienung.ts";
+import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { ablageListe, aufBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
-import type { Gewaehlt, PlanTag } from "./plan-daten.ts";
+import { type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import type { PlanZustand } from "./use-plan.ts";
+import { zeigerZug } from "./zeit-ziehen.ts";
 
 export type Vorschau = { art: "tag"; datum: string; block: Block; linieMinute: number } | { art: "links" };
 
@@ -24,14 +26,15 @@ const SCHWELLE = 6;
 /** Wo ein Markieren nicht beginnt: auf Terminen, Fahrten, Mittagspause und Knöpfen außer den freien Kästchen */
 const KEIN_MARKIEREN = ".karte, .mittag-karte, .fahrt-karte, .btn-mini, a, input";
 
-/** Nach einem Ziehen kein Klick auf das, worüber die Maus losgelassen wurde */
-function klickSchlucken() {
-  const weg = (ev: Event) => {
-    ev.stopPropagation();
-    ev.preventDefault();
-  };
-  window.addEventListener("click", weg, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", weg, { capture: true }), 0);
+/** Das ⋯ im Kopf eines Tages: Fokus dorthin, wenn ein Menü oder Dialog dieses Tages schließt */
+export const kopfMenue = (datum: string | undefined) =>
+  datum ? document.querySelector<HTMLElement>(`.tag-kopf[data-datum="${CSS.escape(datum)}"] .btn-mini`) : null;
+
+/** Wohin der Fokus nach dem Dialog geht: zur Karte, sonst zum Kopf des Tages */
+function fokusFuer(d: Dialog): HTMLElement | null {
+  if (d.art === "ziel")
+    return document.querySelector<HTMLElement>(`[data-schluessel="${CSS.escape(d.g.schluessel)}"]`) ?? (d.g.art === "eintrag" ? kopfMenue(d.g.e.datum) : null);
+  return kopfMenue(d.art === "eintragen" ? d.bereich.tage[0] : d.datum);
 }
 
 /** Markieren durch Ziehen über freie Bereiche einer oder mehrerer Spalten; danach öffnet das Menü am Mauszeiger */
@@ -40,27 +43,19 @@ function useMarkieren(stand: PlanZustand["stand"], achse: Achse) {
   const woche = useMemo(() => stand.tage.map((t) => t.datum), [stand]);
   function start(tag: PlanTag, ev: PointerEvent<HTMLElement>) {
     if (ev.button !== 0 || ev.pointerType === "touch" || (ev.target as Element).closest(KEIN_MARKIEREN)) return;
-    const spalte = ev.currentTarget.getBoundingClientRect();
-    const a: Punkt = { datum: tag.datum, y: ev.clientY - spalte.top };
-    const [x0, y0] = [ev.clientX, ev.clientY];
+    const a: Punkt = { datum: tag.datum, y: ev.clientY - ev.currentTarget.getBoundingClientRect().top };
     let b: Punkt = a;
-    let bewegt = false;
-    const bewegen = (m: globalThis.PointerEvent) => {
-      const el = document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>(".tag-leib[data-datum]");
-      if (el?.dataset.datum) b = { datum: el.dataset.datum, y: m.clientY - el.getBoundingClientRect().top };
-      if (!bewegt && Math.hypot(m.clientX - x0, m.clientY - y0) < SCHWELLE) return;
-      bewegt = true;
-      setMarkierung({ a, b, anker: null });
-    };
-    const los = (u: globalThis.PointerEvent) => {
-      window.removeEventListener("pointermove", bewegen);
-      window.removeEventListener("pointerup", los);
-      if (!bewegt) return;
-      klickSchlucken();
-      setMarkierung({ a, b, anker: { x: u.clientX, y: u.clientY } });
-    };
-    window.addEventListener("pointermove", bewegen);
-    window.addEventListener("pointerup", los);
+    zeigerZug(ev, {
+      schwelle: SCHWELLE,
+      ziehen: (m) => {
+        // Unter dem Zeiger liegt bei Pointer Capture weiter die Spalte, in der es begann: die Spalte nach der Lage suchen
+        const el = document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>(".tag-leib[data-datum]");
+        if (el?.dataset.datum) b = { datum: el.dataset.datum, y: m.clientY - el.getBoundingClientRect().top };
+        setMarkierung({ a, b, anker: null });
+      },
+      fertig: (u) => setMarkierung({ a, b, anker: { x: u.clientX, y: u.clientY } }),
+      abbruch: () => setMarkierung(null),
+    });
   }
 
   return {
@@ -71,18 +66,10 @@ function useMarkieren(stand: PlanZustand["stand"], achse: Achse) {
   };
 }
 
-export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void) {
+/** Ziehen mit HTML5 Drag and Drop: Vorschau (Block, Ablagelinie) und Ablegen auf Tag oder links */
+function useZiehen(plan: PlanZustand, achse: Achse) {
   const { stand } = plan;
-  const achse: Achse = useMemo(
-    () =>
-      achseFuer(
-        stand.planung,
-        stand.tage.map((t) => t.segmente),
-      ),
-    [stand],
-  );
   const [vorschau, setVorschau] = useState<Vorschau | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
   const gezogen = useRef<Gewaehlt | null>(null);
 
   const zeige = (v: Vorschau | null) => setVorschau((alt) => (JSON.stringify(alt) === JSON.stringify(v) ? alt : v));
@@ -93,24 +80,44 @@ export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void)
     setVorschau(null);
   }
 
+  /** Ablagestelle unter dem Zeiger; eine Besichtigung kommt immer ans Ende des Blocks (wie der Server sie legt) */
   function stelle(tag: PlanTag, ev: DragEvent<HTMLElement>) {
     const g = gezogen.current;
     if (!g || tag.gesperrt) return null;
+    const p = stand.planung;
+    const liste = ablageListe(stand, tag);
     const minute = minuteAus(achse, ev.clientY - ev.currentTarget.getBoundingClientRect().top);
-    return { g, a: ablage(ablageListe(stand, tag), stand.planung, minute, g.art === "eintrag" ? g.e.id : "") };
+    const a = ablage(liste, p, minute, g.art === "eintrag" ? g.e.id : "");
+    if (g.art !== "kandidat") return { g, a };
+    const ende = (a.block === "vormittag" ? p.vormittagAb : p.nachmittagAb) + p.blockMinuten - 1;
+    return { g, a: ablage(liste, p, ende, "") };
   }
+
+  /** Über einem gesperrten Tag: ablegen erlauben, damit das Loslassen sagen kann, warum es dort nicht geht */
+  const gesperrtDa = (tag: PlanTag) => gezogen.current !== null && tag.gesperrt !== null;
 
   const ziehen = {
     start(g: Gewaehlt, ev: DragEvent<HTMLElement>) {
-      if (!planbar(g)) return;
+      // Während eine Änderung läuft, nichts Neues anfangen
+      if (!planbar(g) || plan.busy) {
+        ev.preventDefault();
+        return;
+      }
       gezogen.current = g;
       ev.dataTransfer.effectAllowed = "move";
       ev.dataTransfer.setData("text/plain", g.schluessel);
-      // Erst nach dem Bild für den Zeiger: die Karte bleibt blass an ihrem Platz
-      setTimeout(() => plan.setGezogen(g.schluessel));
+      // Erst nach dem Bild für den Zeiger: die Karte bleibt blass an ihrem Platz (nicht, wenn der Zug schon vorbei ist)
+      setTimeout(() => {
+        if (gezogen.current === g) plan.setGezogen(g.schluessel);
+      });
     },
     ende: ziehEnde,
     ueberTag(tag: PlanTag, ev: DragEvent<HTMLElement>) {
+      if (gesperrtDa(tag)) {
+        ev.preventDefault();
+        zeige(null);
+        return;
+      }
       const s = stelle(tag, ev);
       if (!s) return;
       ev.preventDefault();
@@ -118,6 +125,12 @@ export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void)
       zeige({ art: "tag", datum: tag.datum, block: s.a.block, linieMinute: s.a.linieMinute });
     },
     ablegenTag(tag: PlanTag, ev: DragEvent<HTMLElement>) {
+      if (gesperrtDa(tag)) {
+        ev.preventDefault();
+        ziehEnde();
+        plan.melde(`${tagKurz(tag.datum)}: ${sperrGrund(tag, stand)?.text ?? "gesperrt"} – dort lässt sich nichts einplanen.`);
+        return;
+      }
       const s = stelle(tag, ev);
       if (!s) return;
       ev.preventDefault();
@@ -141,6 +154,21 @@ export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void)
       if (!(ev.relatedTarget instanceof Node && ev.currentTarget.contains(ev.relatedTarget))) zeige(null);
     },
   };
+  return { vorschau, ziehen };
+}
+
+export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void) {
+  const { stand } = plan;
+  const achse: Achse = useMemo(
+    () =>
+      achseFuer(
+        stand.planung,
+        stand.tage.map((t) => t.segmente),
+      ),
+    [stand],
+  );
+  const [dialog, setDialog] = useState<{ d: Dialog; nr: number; offen: boolean } | null>(null);
+  const { vorschau, ziehen } = useZiehen(plan, achse);
 
   const m = useMarkieren(stand, achse);
 
@@ -150,12 +178,16 @@ export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void)
     achse,
     vorschau,
     ziehen,
+    /** Der Dialog bleibt beim Schließen stehen, bis Base UI fertig ist (Fokus zurück, Ausblenden); `nr` trennt neue Dialoge */
     dialog,
-    /** Ein neuer Dialog beginnt ohne die Meldung der letzten Aktion */
+    /** Ein neuer Dialog beginnt ohne die Meldung der letzten Aktion; null schließt ihn */
     setDialog: (d: Dialog | null) => {
-      if (d) plan.meldungWeg();
-      setDialog(d);
+      if (!d) return setDialog((alt) => (alt ? { ...alt, offen: false } : null));
+      plan.meldungWeg();
+      setDialog((alt) => ({ d, nr: (alt?.nr ?? 0) + 1, offen: true }));
     },
+    dialogWeg: () => setDialog((alt) => (alt?.offen ? alt : null)),
+    dialogFokus: () => (dialog ? fokusFuer(dialog.d) : null),
     loeschen,
     markierStart: m.start,
     bereich: m.bereich,

@@ -14,7 +14,7 @@ import { Details } from "./Details.tsx";
 import { EintragenDialog } from "./EintragenDialog.tsx";
 import { MenueKnopf, PunktMenue } from "./Menue.tsx";
 import { eintragenPunkte, markierPunkte } from "./menue-punkte.ts";
-import { BedienKontext, type Bedienung, useBedienung } from "./use-bedienung.ts";
+import { BedienKontext, type Bedienung, kopfMenue, useBedienung } from "./use-bedienung.ts";
 import { ZielDialog } from "./ZielDialog.tsx";
 import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
 import { eintragName, type Gewaehlt } from "./plan-daten.ts";
@@ -84,11 +84,12 @@ function LoeschenFrage(props: { g: Gewaehlt | null; zu: () => void; los: (g: Gew
 
 /** Dialoge der Bedienung: Ziel wählen, Aufträge für ein Kästchen, Eintragen */
 function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
-  const d = B.dialog;
+  if (!B.dialog) return null;
+  const { d, nr } = B.dialog;
   const zu = () => B.setDialog(null);
-  if (!d) return null;
-  if (d.art === "eintragen") return <EintragenDialog B={B} was={d.was} bereich={d.bereich} zu={zu} />;
-  return <ZielDialog B={B} dialog={d} heute={heute} zu={zu} />;
+  // Neuer Schlüssel je Dialog: ein neuer Dialog beginnt mit frischen Feldern
+  if (d.art === "eintragen") return <EintragenDialog key={`dlg-${nr}`} B={B} was={d.was} bereich={d.bereich} zu={zu} />;
+  return <ZielDialog key={`dlg-${nr}`} B={B} dialog={d} heute={heute} zu={zu} />;
 }
 
 export function Plantafel(props: { stand: PlanStand; montag: string; heute: string }) {
@@ -146,6 +147,7 @@ export function Plantafel(props: { stand: PlanStand; montag: string; heute: stri
           anker={B.markierAnker}
           punkte={() => (B.bereich ? markierPunkte(B, B.bereich) : [])}
           zu={B.markierungZu}
+          fokus={() => kopfMenue(B.bereich?.tage[0])}
         />
         <Dialoge B={B} heute={props.heute} />
       </div>

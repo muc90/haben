@@ -104,7 +104,7 @@
 .achse { position: sticky; left: 0; z-index: 7; background: var(--surface); border-right: 1px solid var(--line); }
 .achse span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .achse span.erste { transform: none; }
-.tag-kopf { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 2px; min-width: 0; height: 86px; box-sizing: border-box; overflow: hidden; padding: 8px 6px 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+.tag-kopf { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 2px; min-width: 0; height: 87px; box-sizing: border-box; overflow: hidden; padding: 8px 6px 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .tag-kopf.heute { background: var(--accent-soft); }
 .tag-kopf.trenn, .tag-leib.trenn { border-left: 1px solid var(--line); }
 .tag-zeile { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 2px 4px; min-width: 0; height: 22px; flex: none; overflow: hidden; }
@@ -233,6 +233,8 @@
 .leise-menue { opacity: 0; transition: opacity var(--fade); }
 .tag-kopf:hover .leise-menue, .leise-menue:focus-visible, .leise-menue[data-popup-open] { opacity: 1; }
 @media (pointer: coarse) { .leise-menue { opacity: 1; } }
+/* Im Kopf (Zeilen 22 px) so hoch wie die Zeile, damit nichts abgeschnitten wird; Fokusring innen */
+.tag-kopf .btn-mini { height: 22px; min-height: 22px; }
 /* ⋯ an Karte und Mittagspause oben rechts; der Titel lässt ihm Platz */
 .raster.zeit .karte > .btn-mini, .mittag-karte > .btn-mini { position: absolute; top: 0; right: 0; width: 22px; height: 18px; min-height: 18px; }
 .raster.zeit .karte .k-titel, .mittag-karte .mk-text { margin-right: 18px; }

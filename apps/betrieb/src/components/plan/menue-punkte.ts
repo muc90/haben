@@ -2,7 +2,7 @@
 // `ausfuehren` (Fehler als Meldung, danach der Stand des Servers); was mehr Angaben braucht, öffnet einen Dialog oder den Drawer.
 import type { Bereich } from "../../lib/plan/bedienung.ts";
 import { uhrzeit, rund5 } from "../../lib/plan/datum.ts";
-import { BLOECKE, type Block, type Segment } from "../../lib/plan/typen.ts";
+import { BLOECKE, type Block, MITTAG_AB_WERK, type Segment } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import {
   abwesenheitLoeschenFn,
@@ -99,7 +99,9 @@ export function mittagPunkte(B: Bedienung, datum: string, s: Segment, schluessel
       onWahl: (w) => setze({ dauerMinuten: Number(w) })(),
     },
     TRENN,
-    punkt("Durch Termin ersetzen …", () => B.setDialog({ art: "ersetzen", datum, mittagId: g?.id ?? "mittag" }), { aus: !B.stand.nochEinzuplanen.length }),
+    punkt("Durch Termin ersetzen …", () => B.setDialog({ art: "ersetzen", datum, mittagId: g?.id ?? MITTAG_AB_WERK }), {
+      aus: !B.stand.nochEinzuplanen.length,
+    }),
     punkt("Details", details(B, schluessel)),
     punkt("Löschen", () => B.loeschen({ art: "mittag", schluessel, datum, segment: s, e: g }), { gefahr: true }),
   ];

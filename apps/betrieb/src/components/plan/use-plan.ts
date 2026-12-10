@@ -60,15 +60,26 @@ export function usePlan(stand: PlanStand) {
     return je;
   }, [stand, gewaehlt, gezogen]);
 
-  /** Führt eine Änderung aus und lädt danach den Stand des Servers; Fehler stehen als Meldung über der Tafel */
-  const ausfuehren = (arbeit: () => Promise<unknown>) =>
-    aktion.run(async () => {
-      try {
-        await arbeit();
-      } finally {
-        await router.invalidate();
-      }
-    });
+  /**
+   * Führt eine Änderung aus und lädt danach den Stand des Servers; Fehler stehen als Meldung über der Tafel.
+   * Läuft schon eine, geschieht nichts (ein zweiter Zug oder Menüpunkt während des Ladens).
+   */
+  const laeuft = useRef(false);
+  const ausfuehren = async (arbeit: () => Promise<unknown>): Promise<boolean> => {
+    if (laeuft.current) return false;
+    laeuft.current = true;
+    try {
+      return await aktion.run(async () => {
+        try {
+          await arbeit();
+        } finally {
+          await router.invalidate();
+        }
+      });
+    } finally {
+      laeuft.current = false;
+    }
+  };
 
   return {
     stand,
@@ -84,5 +95,7 @@ export function usePlan(stand: PlanStand) {
     busy: aktion.busy,
     meldung: aktion.meldung,
     meldungWeg: () => aktion.setMeldung(null),
+    /** Hinweis ohne Serveraufruf (z. B. Ablegen auf einem gesperrten Tag) als Meldung über der Tafel */
+    melde: (text: string) => aktion.setMeldung({ ton: "danger", text }),
   };
 }

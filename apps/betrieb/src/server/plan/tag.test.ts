@@ -9,6 +9,7 @@ import {
   abwesenheitLoeschen,
   besichtigungEintragen,
   blockiertEintragen,
+  blockiertEintragenTage,
   blockiertZeit,
   blockStatus,
   durchTerminErsetzen,
@@ -93,6 +94,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Tage der Plantafel", () => {
     const a = await testAuftrag(u, "A", 60);
     const { eintragId: einsatz } = await einplanen(u.db, { auftragId: a, datum: MI, block: "vormittag" });
     await expect(blockiertZeit(u.db, { eintragId: einsatz, startMinuten: 600 })).rejects.toThrow("Nur Blockiertes hat eine feste Startzeit");
+  });
+
+  it("Blockiert verschieben geht an einem gesperrten Tag nicht", async () => {
+    const { eintragId } = await blockiertEintragen(u.db, { datum: MO, startMinuten: 600, dauerMinuten: 45, titel: "Arzt" });
+    await abwesenheitEintragen(u.db, { von: MO, bis: MO, art: "urlaub" });
+    await expect(blockiertZeit(u.db, { eintragId, startMinuten: 660 })).rejects.toThrow("bist du abwesend");
+    expect((await u.sql`select start_minuten from innen.planeintrag where id = ${eintragId}`)[0]?.start_minuten).toBe(600);
+  });
+
+  it("Blockiert an mehreren Tagen in einem Zug; ist ein Tag gesperrt, entsteht keiner", async () => {
+    const { eintragIds } = await blockiertEintragenTage(u.db, { tage: [DI, MO], startMinuten: 540, dauerMinuten: 60, titel: "Kurs" });
+    expect(eintragIds).toHaveLength(2);
+    expect((await u.sql`select datum::text as datum from innen.planeintrag where titel = 'Kurs' order by datum`).map((z) => z.datum)).toEqual([MO, DI]);
+    await expect(blockiertEintragenTage(u.db, { tage: [MI, SO], startMinuten: 540, dauerMinuten: 60, titel: "Messe" })).rejects.toThrow("Sonntag");
+    expect(await u.sql`select 1 from innen.planeintrag where titel = 'Messe'`).toEqual([]);
   });
 
   it("tagFaelltAus: Einsätze zurück mit Hinweis, Besichtigung und Blockiert bleiben; Zurücknehmen holt nichts zurück", async () => {

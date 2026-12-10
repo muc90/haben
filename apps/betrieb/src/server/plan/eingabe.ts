@@ -36,7 +36,19 @@ export const blockiertEingabe = z
   })
   .refine((b) => b.startMinuten === null || b.startMinuten + b.dauerMinuten <= 1440, "Der Eintrag muss bis Mitternacht enden");
 
-export const blockiertZeitEingabe = z.object({ eintragId: id("des Eintrags"), startMinuten });
+export const blockiertZeitEingabe = z.object({
+  eintragId: id("des Eintrags"),
+  startMinuten: startMinuten.multipleOf(5, "Die Startzeit geht in Schritten von 5 Minuten"),
+});
+/** Blockiert an mehreren Tagen (Markieren über Spalten): alle oder keiner */
+export const blockiertTageEingabe = z
+  .object({
+    tage: z.array(datum, { error: "Wähle mindestens einen Tag" }).min(1, "Wähle mindestens einen Tag").max(62, "Höchstens 62 Tage auf einmal"),
+    startMinuten: startMinuten.nullable(),
+    dauerMinuten: dauer,
+    titel: z.string({ error: "Der Titel fehlt" }).trim().min(1, "Der Titel darf nicht leer sein").max(200, "Der Titel ist zu lang"),
+  })
+  .refine((b) => b.startMinuten === null || b.startMinuten + b.dauerMinuten <= 1440, "Der Eintrag muss bis Mitternacht enden");
 
 const MITTAG = "Die Mittagspause dauert zwischen 1 und 240 Minuten";
 const AKTION = "Die Änderung der Mittagspause ist ungültig";
