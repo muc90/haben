@@ -344,6 +344,7 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
           <li><b>Der nächste Schritt steht in der Zeile</b> (Anrufen, Link neu schicken, Versenden, Nachfassen, Einplanen), alles Weitere unter ⋯. Am Handy im Kartenfuß, 44 px hoch, Anrufen als Telefon-Knopf.</li>
           <li><b>Schnellsuche wie in Haben</b>: Lupe oben in der Navigation, <kbd>Strg</kbd>+<kbd>K</kbd> oder <kbd>/</kbd> auf jeder Seite. Sie findet Anfragen und Seiten, später auch Kunden, Objekte und Aufträge. Die Suche über der Liste filtert nur den Eingang.</li>
           <li><b>Zusammenführen</b>: Bei gleicher Telefonnummer oder E-Mail steht der Vorschlag direkt im Status; „Zusammenführen …“ zeigt die Zielzeile an. Von jeder Anfrage aus über ⋯ › „Mit anderer Anfrage zusammenführen …“. Betrieb schlägt nur vor, du bestätigst.</li>
+          <li><b>Eingang und letzte Bewegung</b>: Die Spalte „Eingang“ zeigt, wann und über welchen Weg die Anfrage kam (genaue Uhrzeit beim Darüberfahren). Was zuletzt passiert ist, steht im Status („heute 08:12 · möchte neue Vorschläge“, „am 08.12.“). „Älteste zuerst“ meint: am längsten ohne Bewegung.</li>
           <li><b>Handy</b>: Sprungleiste bleibt oben stehen, „Wartet“ und „Angenommen“ zugeklappt (der Kopf nennt, was dich braucht), Kanal neben der Zeit, Telefon links im Kartenfuß weit weg vom nächsten Schritt. Der Status steht in Karten links unter den Angaben (Abweichung von Haben, weil die Karte keine Spalten hat).</li>
           <li><b>Was bald abläuft, ist dein Zug</b>: Ein Angebot mit Frist ≤ 7 Tagen steht unter „Zu tun“ (Nachfassen). „Angenommen“ ist nach frühestem Beginn sortiert; was beim Kunden liegt (neue Terminvorschläge), steht unter „Wartet“.</li>
           <li><b>Leerer Eingang</b>: eine Karte mit „Neue Anfrage“, ohne Filterleiste. Ohne Treffer zeigt der Hinweis Treffer im Archiv.</li>
@@ -409,24 +410,24 @@ const FEIN = [
 const t = (tag, std = 9, min = 0) => new Date(2026, 11, tag, std, min);
 /* status: [Wort, Ton, Stufe, Entwurf?]; aktion: nächster Schritt als Knopf in der Zeile */
 const START = [
-  { id:"bachmair", name:"Familie Bachmair", ort:"Rottach-Egern", leist:"Fenster, Wintergarten", kanal:["website"], am:t(10,8,12), stand:"rueckmeldung", status:["Termin passt nicht","warn","notice"], detail:"möchte neue Vorschläge · AN-2026-011", aktion:"Termine vorschlagen", tel:"08022 41123", mail:"bachmair@example.de" },
-  { id:"schmid", name:"Georg Schmid", ort:"Hausham", leist:"Fenster", kanal:["telefon"], am:t(9,17,30), stand:"mangel", status:["Mangel gemeldet","warn","urgent"], detail:"Südfenster · Einsatz 04.12.", aktion:"Anrufen", tel:"08026 9930" },
+  { id:"bachmair", eingang:new Date(2026,10,18,17,40), name:"Familie Bachmair", ort:"Rottach-Egern", leist:"Fenster, Wintergarten", kanal:["website"], am:t(10,8,12), stand:"rueckmeldung", status:["Termin passt nicht","warn","notice"], detail:"heute 08:12 · möchte neue Vorschläge", aktion:"Termine vorschlagen", tel:"08022 41123", mail:"bachmair@example.de" },
+  { id:"schmid", eingang:new Date(2026,10,20,10,5), name:"Georg Schmid", ort:"Hausham", leist:"Fenster", kanal:["telefon"], am:t(9,17,30), stand:"mangel", status:["Mangel gemeldet","warn","urgent"], detail:"gestern · Südfenster, Einsatz 04.12.", aktion:"Anrufen", tel:"08026 9930" },
   { id:"gruber", name:"Thomas Gruber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:t(10,9,40), stand:"neu", status:["Neu","info"], detail:"Rückruf erbeten · ca. 24 Module", aktion:"Anrufen", ungelesen:true, tel:"0171 5520114" },
   { id:"huber-wa", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["whatsapp"], am:t(10,7,55), stand:"neu", status:["Neu","info"], detail:"gehört wohl zu Anfrage vom 08.12.", aktion:"Zusammenführen …", ungelesen:true, tel:"0160 4471208", doppelt:"huber", nachricht:"2 Fotos" },
   { id:"huber", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,19,2), stand:"fotos_da", status:["Fotos da","neutral"], detail:"6 Fotos, alle Schritte", aktion:"Kalkulieren", tel:"0160 4471208", mail:"m.huber@example.de" },
   { id:"lechner", name:"Sebastian Lechner", ort:"Miesbach", leist:"Fenster, Dachrinne", kanal:["website"], am:t(7,14,20), stand:"fotos_da", status:["Fotos da","neutral"], detail:"14 Fotos", aktion:"Kalkulieren", mail:"lechner.s@example.de" },
   { id:"moser", name:"Julia Moser", ort:"Waakirchen", leist:"Fenster", kanal:["website"], am:t(1,10,5), stand:"link_ab", status:["Link abgelaufen","warn","notice"], detail:"Foto-Link · 2 von 6 Schritten", aktion:"Link neu schicken", mail:"julia.moser@example.de" },
   { id:"reiter", name:"Anna Reiter", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(6,11,0), stand:"ohne_fotos", status:["Ohne Fotos","neutral"], detail:"Foto-Link oder Besichtigung", aktion:"Foto-Link schicken", tel:"08026 47110" },
-  { id:"hofbauer", name:"Hofbauer Ferienwohnungen GmbH", ort:"Tegernsee", leist:"Fenster", kanal:["email"], am:t(5,8,45), stand:"entwurf", status:["Angebot in Arbeit","neutral",null,true], detail:"1.860 € · 3 Häuser", aktion:"Weiterrechnen", mail:"info@hofbauer-fewo.example" },
-  { id:"strasser", name:"Peter Strasser", ort:"Bad Wiessee", leist:"Fenster", kanal:["website"], am:t(8,16,10), stand:"fertig", status:["Festgeschrieben","ok"], detail:"AN-2026-014 · 490 € · nicht versendet", aktion:"Versenden", mail:"p.strasser@example.de" },
-  { id:"wimmer", name:"Klaus Wimmer", ort:"Fischbachau", leist:"Solaranlage", kanal:["website"], am:t(7,0,5), stand:"abgelaufen", status:["Angebot abgelaufen","warn","notice"], detail:"am 07.12. · AN-2026-006 · 380 €", aktion:"Nachfassen", tel:"08028 2231" },
+  { id:"hofbauer", eingang:t(2,8,45), name:"Hofbauer Ferienwohnungen GmbH", ort:"Tegernsee", leist:"Fenster", kanal:["email"], am:t(5,8,45), stand:"entwurf", status:["Angebot in Arbeit","neutral",null,true], detail:"1.860 € · 3 Häuser · zuletzt 05.12.", aktion:"Weiterrechnen", mail:"info@hofbauer-fewo.example" },
+  { id:"strasser", eingang:t(3,16,10), name:"Peter Strasser", ort:"Bad Wiessee", leist:"Fenster", kanal:["website"], am:t(8,16,10), stand:"fertig", status:["Festgeschrieben","ok"], detail:"am 08.12. · 490 € · nicht versendet", aktion:"Versenden", mail:"p.strasser@example.de" },
+  { id:"wimmer", eingang:new Date(2026,10,23,9,0), name:"Klaus Wimmer", ort:"Fischbachau", leist:"Solaranlage", kanal:["website"], am:t(7,0,5), stand:"abgelaufen", status:["Angebot abgelaufen","warn","notice"], detail:"am 07.12. · AN-2026-006 · 380 €", aktion:"Nachfassen", tel:"08028 2231" },
   { id:"brandl", name:"Lisa Brandl", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,12,30), stand:"fotos_wartet", status:["Foto-Link offen","neutral"], detail:"3 von 8 Schritten · gilt bis 22.12.", mail:"lisa.brandl@example.de" },
-  { id:"obermaier", name:"Franz Obermaier", ort:"Kreuth", leist:"Solaranlage", kanal:["website","telefon"], am:t(8,10,0), stand:"verschickt", status:["Angebot verschickt","neutral"], detail:"AN-2026-013 · 640 € · gilt bis 22.12.", tel:"08029 9911" },
-  { id:"kirchberger", name:"Elisabeth Kirchberger", ort:"Tegernsee", leist:"Fenster, Wintergarten", kanal:["email"], am:t(3,9,15), stand:"laeuft_ab", status:["Läuft bald ab","warn","urgent"], detail:"gilt noch 7 Tage · 1.120 €", aktion:"Nachfassen", tel:"08022 3344", mail:"e.kirchberger@example.de" },
+  { id:"obermaier", eingang:new Date(2026,10,30,10,0), name:"Franz Obermaier", ort:"Kreuth", leist:"Solaranlage", kanal:["website","telefon"], am:t(8,10,0), stand:"verschickt", status:["Angebot verschickt","neutral"], detail:"am 08.12. · 640 € · gilt bis 22.12.", tel:"08029 9911" },
+  { id:"kirchberger", eingang:new Date(2026,10,27,19,30), name:"Elisabeth Kirchberger", ort:"Tegernsee", leist:"Fenster, Wintergarten", kanal:["email"], am:t(3,9,15), stand:"laeuft_ab", status:["Läuft bald ab","warn","urgent"], detail:"gilt noch 7 Tage · 1.120 €", aktion:"Nachfassen", tel:"08022 3344", mail:"e.kirchberger@example.de" },
   { id:"weber", name:"Weber Hausverwaltung", ort:"Miesbach", leist:"Fenster", kanal:["email"], am:t(4,13,0), stand:"besichtigung", status:["Besichtigung","neutral"], detail:"Mo 14.12., Vormittag", mail:"verwaltung@weber.example" },
-  { id:"fischer", name:"Christine Fischer", ort:"Rottach-Egern", leist:"Fenster", kanal:["website"], am:t(9,18,40), stand:"angenommen", beginn:t(10), status:["Angenommen","ok"], detail:"3 Std. · ab sofort", aktion:"Einplanen", tel:"0151 2203344" },
-  { id:"kainz", name:"Robert Kainz", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(7,8,30), stand:"angenommen", beginn:new Date(2027,0,11), status:["Angenommen","ok"], detail:"2 Std. 30 · ab 11.01.", aktion:"Einplanen", tel:"08026 6123" },
-  { id:"pichler", name:"Familie Pichler", ort:"Hausham", leist:"Fenster, Dachrinne", kanal:["website"], am:t(9,7,0), stand:"ausgefallen", status:["Neue Vorschläge","info"], detail:"09.12. fiel aus (Regen) · an Kunden", tel:"08026 1717" },
+  { id:"fischer", eingang:t(1,12,0), name:"Christine Fischer", ort:"Rottach-Egern", leist:"Fenster", kanal:["website"], am:t(9,18,40), stand:"angenommen", beginn:t(10), status:["Angenommen","ok"], detail:"am 09.12. · 3 Std. · ab sofort", aktion:"Einplanen", tel:"0151 2203344" },
+  { id:"kainz", eingang:new Date(2026,10,25,8,30), name:"Robert Kainz", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(7,8,30), stand:"angenommen", beginn:new Date(2027,0,11), status:["Angenommen","ok"], detail:"am 07.12. · 2 Std. 30 · ab 11.01.", aktion:"Einplanen", tel:"08026 6123" },
+  { id:"pichler", eingang:new Date(2026,10,16,7,0), name:"Familie Pichler", ort:"Hausham", leist:"Fenster, Dachrinne", kanal:["website"], am:t(9,7,0), stand:"ausgefallen", status:["Neue Vorschläge","info"], detail:"09.12. fiel aus (Regen) · an Kunden", tel:"08026 1717" },
 ];
 const ARCHIV_START = [
   { id:"a1", name:"Monika Holzer", ort:"Warngau", leist:"Fenster", kanal:["website"], am:new Date(2026,10,20,9,0), stand:"archiv", status:["Abgesagt","neutral"], detail:"zu weit für den Preis" },
@@ -470,6 +471,7 @@ function statusHtml(a) {
   const k = ["status", `status-${ton}`, stufe ? `status-${stufe}` : "", entwurf ? "status-draft" : ""].join(" ");
   return `<span class="${k}"><span class="status-label"><span class="status-text">${esc(wort)}</span></span>${a.detail ? `<span class="status-detail" title="${esc(a.detail)}">${esc(a.detail)}</span>` : ""}</span>`;
 }
+const ein = (a) => a.eingang ?? a.am;
 const telLink = (a) => `tel:${esc(a.tel.replace(/\s/g, ""))}`;
 
 function zeile(a) {
@@ -483,12 +485,12 @@ function zeile(a) {
     <div class="z-name"><a href="#" class="row-link" data-akt="oeffnen" data-id="${a.id}">${esc(a.name)}${a.ungelesen ? '<span class="sr-only"> (ungelesen)</span>' : ""}</a></div>
     <div class="z-ort">${esc(a.ort)}<span class="handy-leistung"> · ${esc(a.leist)}</span></div>
     <div class="z-leistungen muted">${esc(a.leist)}</div>
-    <div class="z-zuletzt"><time datetime="${a.am.toISOString()}" title="${a.am.toLocaleString("de-DE")}">${datumText(a.am)}</time><span class="z-kanal">${esc(a.kanal.map((x) => KANAL[x]).join(", "))}</span></div>
+    <div class="z-zuletzt"><time datetime="${ein(a).toISOString()}" title="Eingegangen ${ein(a).toLocaleString("de-DE", { weekday:"short", day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" })} Uhr">${datumText(ein(a))}</time><span class="z-kanal">${esc(a.kanal.map((x) => KANAL[x]).join(", "))}</span></div>
     <div class="z-stand">${statusHtml(a)}</div>
     <div class="z-aktionen">${anrufen}${aktion}<button class="btn btn-ghost btn-sm btn-icon" data-akt="menue" data-id="${a.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(a.name)}">${ICON.mehr}</button></div>
   </div>`;
 }
-const KOPF = `<div class="table-row head cols"><div>Name</div><div>Ort</div><div>Leistungen</div><div>Zuletzt</div><div class="z-stand">Stand</div><div></div></div>`;
+const KOPF = `<div class="table-row head cols"><div>Name</div><div>Ort</div><div>Leistungen</div><div>Eingang</div><div class="z-stand">Stand</div><div></div></div>`;
 
 /* Ungelesenes (auch nach dem Zusammenführen) zählt wie „Neu“: der Kunde wartet auf Antwort */
 const kundeWartet = (a) => STAND[a.stand].antwort || a.ungelesen;
@@ -650,7 +652,7 @@ function kandidatenZeigen() {
   k.sort((x, y) => (!!y.grund - !!x.grund) || (y.a.am - x.a.am));
   k = k.slice(0, 6);
   document.getElementById("kandidaten").innerHTML = k.length ? k.map(({ a, grund }, i) => `<label class="wahl"><input type="radio" name="ziel" value="${a.id}" ${i === 0 ? "checked" : ""}>
-    <span><b>${esc(a.name)}, ${esc(a.ort)}</b> · ${esc(a.kanal.map((x) => KANAL[x]).join(", "))}, ${datumText(a.am)}<br>
+    <span><b>${esc(a.name)}, ${esc(a.ort)}</b> · ${esc(a.kanal.map((x) => KANAL[x]).join(", "))}, Eingang ${datumText(ein(a))}<br>
     <span class="muted">${esc(a.status[0])} · ${esc(a.leist)}</span>${grund ? ` · <span class="grund">${grund}</span>` : ""}</span></label>`).join("")
     : `<p class="muted">Keine offene Anfrage passt.</p>`;
   document.getElementById("zus-ok").disabled = !k.length;
@@ -702,7 +704,7 @@ function ssZeichnen() {
   const aktionen = AKTIONEN.filter(([n, u]) => !q || (n + u).toLowerCase().includes(ql)).map(([n, u]) => ({ titel:n, kontext:u, icon:ICON.plus, art:"aktion" }));
   const offen = S.daten === "leer" ? [] : S.liste, archiv = S.daten === "leer" ? [] : S.archiv;
   const anfr = (q ? [...offen, ...archiv].filter((a) => passtZu(a, q)) : [...offen].sort((x, y) => y.am - x.am)).slice(0, q ? 8 : 5)
-    .map((a) => ({ titel:a.name, kontext:`${a.ort} · ${a.leist} · ${datumText(a.am)}${a.stand === "archiv" ? " · archiviert" : ""}`, icon:ICON.anfrage, status:statusHtml(a), art:"anfrage", id:a.id }));
+    .map((a) => ({ titel:a.name, kontext:`${a.ort} · ${a.leist} · Eingang ${datumText(ein(a))}${a.stand === "archiv" ? " · archiviert" : ""}`, icon:ICON.anfrage, status:statusHtml(a), art:"anfrage", id:a.id }));
   ssTreffer = []; let html = "";
   const gruppe = (titel, liste, alle) => {
     if (!liste.length) return;
