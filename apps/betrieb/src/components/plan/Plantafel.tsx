@@ -1,5 +1,6 @@
 // Plantafel (Spec §8, Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html): Kopf mit ‹ Heute ›, Zeitraum und Ansicht,
-// links „Noch einzuplanen“, in der Mitte Woche (Zeitachse), 2 Wochen oder Zeitleiste, Details im Drawer. Am Desktop rollt
+// links „Noch einzuplanen“, in der Mitte Woche (Zeitachse), 2 Wochen oder Zeitleiste, Details (und der Tag der
+// Zeitleiste) im Drawer. Am Desktop rollt
 // die Seite nicht, jede Spalte rollt für sich. Unter 900 px steht statt dessen die Tagesliste (CSS blendet um).
 import { useEffect, useMemo, useState } from "react";
 import type { Ansicht } from "../../lib/plan/ansicht.ts";
@@ -20,6 +21,7 @@ import { eintragName, type Gewaehlt } from "./plan-daten.ts";
 import { usePlan } from "./use-plan.ts";
 import { nimmFokusTag } from "./fokus.ts";
 import { PlanKopf } from "./PlanKopf.tsx";
+import { TagDrawer } from "./TagDrawer.tsx";
 import { TagesListe } from "./TagesListe.tsx";
 import { Zeitachse } from "./Zeitachse.tsx";
 import { Zeitleiste } from "./Zeitleiste.tsx";
@@ -55,14 +57,16 @@ function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
 type Props = { stand: PlanStand; montag: string; heute: string; ansicht: Ansicht; tag?: string };
 
 /** Mitte: die gewählte Ansicht */
-function Tafel(props: Props & { plan: ReturnType<typeof usePlan>; eintragVon: Map<string, EintragAnzeige>; bedienung: KartenBedienung }) {
+function Tafel(
+  props: Props & { plan: ReturnType<typeof usePlan>; eintragVon: Map<string, EintragAnzeige>; bedienung: KartenBedienung; zeigeTag: (d: string) => void },
+) {
   const { stand, plan } = props;
   const name = `Tafel, ${tagLang(stand.von)} bis ${tagLang(stand.bis)}`;
   const teile = { stand, heute: props.heute, hinweise: plan.hinweise, eintragVon: props.eintragVon, bedienung: props.bedienung };
   return (
     <div className={`spalte tafel${props.ansicht === "zeitleiste" ? " tafel-zl" : ""}`} role="region" aria-label={name}>
       {props.ansicht === "zeitleiste" ? (
-        <Zeitleiste stand={stand} heute={props.heute} heuteMontag={montagVon(props.heute)} />
+        <Zeitleiste stand={stand} heute={props.heute} heuteMontag={montagVon(props.heute)} zeigeTag={props.zeigeTag} />
       ) : props.ansicht === "2wochen" ? (
         <ZweiWochen {...teile} />
       ) : (
@@ -75,6 +79,8 @@ function Tafel(props: Props & { plan: ReturnType<typeof usePlan>; eintragVon: Ma
 export function Plantafel(props: Props) {
   const plan = usePlan(props.stand);
   const [loeschen, setLoeschen] = useState<Gewaehlt | null>(null);
+  // Zeitleiste: Tag im Drawer (Doppelklick); die Daten stehen schon im Stand der 56 Tage
+  const [tagAnsicht, setTagAnsicht] = useState<string | null>(null);
   const B = useBedienung(plan, setLoeschen);
   const eintragVon = useMemo(() => new Map(props.stand.eintraege.map((e) => [e.id, e])), [props.stand]);
   const bedienung: KartenBedienung = { gewaehlt: plan.gewaehltSchluessel, schritt: plan.schritt };
@@ -106,7 +112,7 @@ export function Plantafel(props: Props) {
             besichtigungMinuten={props.stand.planung.besichtigungMinuten}
             bedienung={bedienung}
           />
-          <Tafel {...props} plan={plan} eintragVon={eintragVon} bedienung={bedienung} />
+          <Tafel {...props} plan={plan} eintragVon={eintragVon} bedienung={bedienung} zeigeTag={setTagAnsicht} />
         </div>
         <TagesListe
           stand={props.stand}
@@ -117,6 +123,15 @@ export function Plantafel(props: Props) {
           tag={props.tag}
           eintragVon={eintragVon}
           bedienung={handy}
+        />
+        <TagDrawer
+          datum={props.ansicht === "zeitleiste" ? tagAnsicht : null}
+          stand={props.stand}
+          heute={props.heute}
+          hinweise={plan.hinweise}
+          eintragVon={eintragVon}
+          bedienung={bedienung}
+          zu={() => setTagAnsicht(null)}
         />
         <Details
           g={plan.drawer}

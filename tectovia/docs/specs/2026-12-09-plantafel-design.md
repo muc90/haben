@@ -94,7 +94,7 @@ eine Uhrzeit, die Betrieb nicht erklären kann.
   „ab …“), Mitte die Tafel, Details im **Drawer** (Base UI, `@base-ui/react/drawer`) von rechts, am Handy als Blatt von
   unten. Base UI kommt dafür als neue Abhängigkeit in `apps/betrieb` (Wunsch des Inhabers).
 - Ansichten **Woche** (Standard; Zeitachse 7–18 Uhr links, stehen bleibend), **2 Wochen** (dichter, ohne Achse,
-  Startzeiten auf den Karten), **Zeitleiste** (6–8 Wochen Überblick, Klick auf Tag springt in die Woche). ‹ Heute ›,
+  Startzeiten auf den Karten), **Zeitleiste** (6–8 Wochen Überblick, Klick auf Tag springt in die Woche, Doppelklick zeigt den Tag im Drawer). ‹ Heute ›,
   KW. Bei 1280 rollt die Woche waagrecht (Mindestbreite je Tag), ab ca. 1440 passt sie.
 - **Aufbau Woche:** Tage sind Spalten ohne Rahmen, getrennt durch eine feine Linie, gemeinsames Kopfband (Wochentag,
   Datum fett, Wetter klein; heute getönt mit „Heute“; Wochenende leicht getönt). Keine Beschriftung „Vormittag/

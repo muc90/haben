@@ -2,7 +2,7 @@
 // (Linien statt Karten, wie ein Monatskalender). Jede Tageszelle hat oben eine
 // kleine Zeile (Datum, Wetter) und darunter zwei gleich hohe Hälften, oben Vormittag, unten Nachmittag: getönt nach dem
 // belegten Anteil, mit der freien Zeit kurz und den Orten als kleine Marken. Gesperrte Tage schraffiert mit Namen.
-// Ein Klick öffnet die Woche dieses Tages. Alle Zellen sind gleich hoch, so springt beim Blättern nichts.
+// Ein Klick öffnet die Woche dieses Tages (nach der Zeit eines Doppelklicks), ein Doppelklick den Tag im Drawer. Alle Zellen sind gleich hoch, so springt beim Blättern nichts.
 import { Link } from "@tanstack/react-router";
 import { planSuche } from "../../lib/plan/ansicht.ts";
 import { wochentag } from "../../lib/plan/datum.ts";
@@ -12,8 +12,8 @@ import { auslastung, freiKurz, imBlock, wochenZeilen } from "../../lib/plan/zeit
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { BLOCK_NAME } from "./BlockListe.tsx";
-import { merkeFokusTag } from "./fokus.ts";
 import { eintragName, ortKurz, type PlanTag, sperrGrund, wetterInfo } from "./plan-daten.ts";
+import { type TagKlick, useTagKlick } from "./use-tag-klick.ts";
 
 const WT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const MON = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."];
@@ -111,7 +111,9 @@ function KartenKopf({ tag, istHeute }: { tag: PlanTag; istHeute: boolean }) {
   );
 }
 
-function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand: PlanStand; heute: string; heuteMontag: string }) {
+type TagProps = { tag: PlanTag; stand: PlanStand; heute: string; heuteMontag: string; k: TagKlick };
+
+function ZeitleisteTag({ tag, stand, heute, heuteMontag, k }: TagProps) {
   const grund = sperrGrund(tag, stand);
   const eintraege = stand.eintraege.filter((e) => e.datum === tag.datum && e.art !== "mittagspause");
   const istHeute = tag.datum === heute;
@@ -124,12 +126,12 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand
     <Link
       to="/plan"
       search={planSuche({ montag: montagVon(tag.datum), heuteMontag, ansicht: "woche", tag: tag.datum })}
-      onClick={(ev) => {
-        // Nur ein einfacher Klick wechselt hier die Seite (Strg/Cmd öffnet einen neuen Tab)
-        if (ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) merkeFokusTag(tag.datum);
-      }}
+      onClick={(ev) => k.klick(ev, tag.datum)}
+      onKeyDown={(ev) => k.taste(ev, tag.datum)}
       className={klassen}
-      title={`${titel}\nKlick: Woche öffnen`}
+      data-datum={tag.datum}
+      title={`${titel}\nKlick: Woche öffnen · Doppelklick: Tag ansehen`}
+      aria-keyshortcuts="Alt+Enter"
     >
       <span className="visually-hidden">
         {tagLang(tag.datum)}
@@ -145,12 +147,21 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand
       ) : (
         haelften.map((h) => <Haelfte key={`zh-${h.b}`} d={h} />)
       )}
-      <span className="visually-hidden">. In der Woche öffnen</span>
+      <span className="visually-hidden">. In der Woche öffnen; Alt+Enter zeigt den Tag</span>
     </Link>
   );
 }
 
-export function Zeitleiste(props: { stand: PlanStand; heute: string; heuteMontag: string }) {
+type ZeitleisteProps = { stand: PlanStand; heute: string; heuteMontag: string; zeigeTag?: (datum: string) => void };
+
+export function Zeitleiste(props: ZeitleisteProps) {
+  const k = useTagKlick(props.heuteMontag, props.zeigeTag);
+  return <ZeitleisteRaster {...props} k={k} />;
+}
+
+/** Das Raster ohne Hooks (Tests rufen es direkt auf) */
+export function ZeitleisteRaster(props: ZeitleisteProps & { k: TagKlick }) {
+  const { k } = props;
   const zeilen = wochenZeilen(props.stand.tage);
   return (
     <div className="zl">
@@ -164,7 +175,7 @@ export function Zeitleiste(props: { stand: PlanStand; heute: string; heuteMontag
         <div key={`kw-${z.montag}`} className="zl-kw">
           KW {z.kw}
         </div>,
-        ...z.tage.map((t) => <ZeitleisteTag key={`zl-${t.datum}`} tag={t} stand={props.stand} heute={props.heute} heuteMontag={props.heuteMontag} />),
+        ...z.tage.map((t) => <ZeitleisteTag key={`zl-${t.datum}`} tag={t} stand={props.stand} heute={props.heute} heuteMontag={props.heuteMontag} k={k} />),
       ])}
     </div>
   );

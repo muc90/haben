@@ -112,6 +112,10 @@
   .zl-mehr-schmal { display: inline; }
 }
 
+/* Tag der Zeitleiste im Drawer (Doppelklick): ein Tag der Woche mit Zeitachse; Kopf mit „Woche öffnen“ und Schließen */
+.drawer-knoepfe { flex: none; display: flex; align-items: center; gap: 4px; }
+@media (min-width: 900px) { .pt-drawer.pt-tag-drawer { width: min(480px, 100vw); } }
+
 /* ===== Handy (< 900 px): Tagesliste statt Kopf und Tafel ===== */
 .pt-seite .pt-handy { display: none; }
 @media (max-width: 899px) {

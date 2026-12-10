@@ -10,7 +10,7 @@ import { PlanKopf } from "./PlanKopf.tsx";
 import { EINTRAEGE, stand } from "./plan-teststand.ts";
 import { TagesListe } from "./TagesListe.tsx";
 import type { Bedienung } from "./use-bedienung.ts";
-import { fuellBreite, markenAufteilung, Zeitleiste } from "./Zeitleiste.tsx";
+import { fuellBreite, markenAufteilung, Zeitleiste, ZeitleisteRaster } from "./Zeitleiste.tsx";
 import { BlockListe } from "./BlockListe.tsx";
 import { Zeitachse } from "./Zeitachse.tsx";
 import { GREIF_FLAECHE, greiftHier, ZweiWochen } from "./ZweiWochen.tsx";
@@ -240,9 +240,12 @@ describe("Zeitleiste", () => {
     expect(h.match(/>Adorf<|>Bdorf<|>Cdorf</g)).toHaveLength(2);
   });
 
-  it("hat einen Tooltip je Karte mit „Klick: Woche öffnen“, ohne Samstagshinweis", () => {
+  it("hat einen Tooltip je Karte mit „Klick: Woche öffnen · Doppelklick: Tag ansehen“, ohne Samstagshinweis", () => {
     expect(html).not.toContain("Absprache");
-    expect(html).toMatch(/title="Montag, 14\. Dezember\n[^"]*Vormittag: 1:10 frei, 67 % belegt, Hausham, Miesbach\n[^"]*Klick: Woche öffnen"/);
+    expect(html).toMatch(
+      /title="Montag, 14\. Dezember\n[^"]*Vormittag: 1:10 frei, 67 % belegt, Hausham, Miesbach\n[^"]*Klick: Woche öffnen · Doppelklick: Tag ansehen"/,
+    );
+    expect(html).toContain('aria-keyshortcuts="Alt+Enter"');
     expect(html).not.toContain('class="zl-haelfte" title=');
   });
 
@@ -261,7 +264,7 @@ describe("Zeitleiste", () => {
   });
 
   it("jedes Kind des Rasters hat einen eigenen Schlüssel", () => {
-    const k = kinder(Zeitleiste({ stand: s, heute: "2026-12-14", heuteMontag: "2026-12-14" }));
+    const k = kinder(ZeitleisteRaster({ stand: s, heute: "2026-12-14", heuteMontag: "2026-12-14", k: { klick: () => {}, taste: () => {} } }));
     expect(k).toHaveLength(8 + 8 + 56);
     expect(new Set(k).size).toBe(72);
   });

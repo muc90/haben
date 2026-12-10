@@ -20,6 +20,8 @@ const abonniere = (f: () => void) => {
   return () => mq.removeEventListener("change", f);
 };
 const istBlatt = () => window.matchMedia(BLATT).matches;
+/** Unter 900 px ist ein Drawer ein Blatt von unten (Wischen nach unten schließt) */
+export const useBlatt = () => useSyncExternalStore(abonniere, istBlatt, () => false);
 
 type Zeile = [string, string];
 
@@ -145,7 +147,7 @@ export function Details(props: {
   loeschen: (g: Gewaehlt) => void;
   verschieben?: (g: Gewaehlt) => void;
 }) {
-  const blatt = useSyncExternalStore(abonniere, istBlatt, () => false);
+  const blatt = useBlatt();
   // Beim Schließen bleibt der Inhalt stehen, bis der Drawer hinausgefahren ist
   const zuletzt = useRef<Gewaehlt | null>(null);
   // Wer den Drawer geöffnet hat: dorthin geht der Fokus, wenn die Karte danach fehlt (z. B. aus dem Blatt am Handy)
