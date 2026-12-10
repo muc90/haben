@@ -17,15 +17,11 @@ Aus dem Protokoll der Umsetzung (Stand Abschluss Eingang-Umbau). Grundlage: `doc
 - Die Stände der Phasen 6 und 7 (Angebot verschickt, läuft ab, abgelaufen; Termin passt nicht; Neue Vorschläge; Mangel gemeldet) fehlen, bis es ihre Daten gibt. Wo sie einzuordnen sind, steht als Kommentar in `src/lib/eingang-stand.ts`.
 - Sammelaktionen (mehrere Anfragen auf einmal) fehlen.
 - Kunden sind in der Schnellsuche nicht enthalten.
-- Schuld: `anfragenSuchen` und `kundeWartetZahl` laden bei jedem Aufruf den ganzen Eingang. Bei vielen Anfragen in SQL zählen und filtern.
+- Schuld: `anfragenSuchen` und `kundeWartetZahl` laden bei jedem Aufruf den ganzen Eingang. Bei vielen Anfragen in SQL zählen und filtern. Die Zahl am Eingang lädt seit der Abschlussprüfung nur noch nach Aktionen (`router.invalidate()`) und bei einem Seitenwechsel, wenn sie älter als 30 s ist; Tippen im Filter und Vorladen laden sie nicht mehr.
 - Die Abfrage der Besichtigungen lädt alle vergangenen Einträge.
 - `test-db.ts` öffnet pro `sql()`-Aufruf einen neuen Client; unter Last laufen die DB-Tests in erschöpfte Verbindungen und Zeitüberschreitungen. Einen gemeinsamen Client verwenden.
 - Das Limit der Fotos kann nach einem Zusammenführen überschritten sein.
 - `fotos_gemeldet_am` und `benachrichtigt_am` der Quelle gehen beim Zusammenführen verloren.
 
 ## Kleine Aufgaben aus den Prüfungen
-- Die Hervorhebung des Ziels kann nach dem Entfernen der Ansicht hängen bleiben.
-- `.chip:hover` braucht `(pointer: fine)`.
-- Nach einem Fehler beim Zusammenführen wird der Fokus nicht zurückgesetzt.
-- `aria-busy` bleibt nach einem gescheiterten ersten Laden der Kandidaten gesetzt.
 - Tooltips unter `.row-link::after` sind nicht erreichbar.

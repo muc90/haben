@@ -12,6 +12,14 @@ import { anfrageZusammenfuehrenFn, eingangLadenFn, statusSetzenFn } from "../../
 
 type EingangSuche = { suche?: string; archiv?: true };
 
+/** Der Knopf, der den Dialog geöffnet hat; aus dem Menü ⋯ dessen Knopf, weil der Menüpunkt mit dem Menü verschwindet */
+function ausloeserVon(el: Element | null): HTMLElement | null {
+  if (!(el instanceof HTMLElement) || el === document.body) return null;
+  return el.closest(".zeilen-menue")?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? el;
+}
+
+type FokusNach = { art: "zeile"; id: string } | { art: "ausloeser" } | null;
+
 /** Wie lange die zusammengeführte Zeile leuchtet: 300 ms Verzögerung und 1,6 s Ausblenden (anfragen.css, @keyframes markiert) */
 const MARKIERT_MS = 1900;
 
@@ -21,6 +29,7 @@ export const Route = createFileRoute("/_innen/eingang")({
     ...(typeof search.suche === "string" && search.suche !== "" ? { suche: search.suche.slice(0, 100) } : {}),
     ...(search.archiv === true || search.archiv === "true" ? { archiv: true as const } : {}),
   }),
+  // Ohne `loaderDeps`: Eine Änderung nur der Suche (Tippen, Archiv) lädt nicht neu; Betreten der Seite und `router.invalidate()` schon
   loader: () => eingangLadenFn(),
   head: () => ({ meta: [{ title: "Eingang · Betrieb" }] }),
   component: EingangSeite,
@@ -76,6 +85,17 @@ function EingangSeite() {
     return () => clearTimeout(timer);
   }, [markiertId]);
 
+  // Nach dem Zusammenführen: Fokus auf den Namen der Zielzeile; nach einem Fehler zurück auf den Auslöser. Erst wenn `busy` vorbei ist,
+  // sonst wäre der Knopf noch gesperrt und nähme keinen Fokus an
+  const ausloeser = useRef<HTMLElement | null>(null);
+  const [fokusNach, setFokusNach] = useState<FokusNach>(null);
+  useEffect(() => {
+    if (!fokusNach || busy) return;
+    if (fokusNach.art === "zeile") document.querySelector<HTMLElement>(`a.row-link[href="/anfragen/${fokusNach.id}"]`)?.focus();
+    else if (ausloeser.current?.isConnected) ausloeser.current.focus();
+    setFokusNach(null);
+  }, [fokusNach, busy]);
+
   const statusSetzen = (z: EingangZeile, status: "offen" | "abgesagt", text: string) =>
     void run(async () => {
       await statusSetzenFn({ data: { id: z.id, status } });
@@ -84,7 +104,10 @@ function EingangSeite() {
 
   const aktionen: ZeilenAktionen = {
     oeffnen: (pfad) => void router.navigate({ to: pfad }),
-    zusammenfuehren: (quelle, vorschlagId) => setZusammen({ quelle, vorschlagId }),
+    zusammenfuehren: (quelle, vorschlagId) => {
+      ausloeser.current = ausloeserVon(document.activeElement);
+      setZusammen({ quelle, vorschlagId });
+    },
     absagen: setAbsagen,
     wiederOeffnen: (z) => statusSetzen(z, "offen", `Die Anfrage von ${z.name} ist wieder offen.`),
   };
@@ -94,7 +117,10 @@ function EingangSeite() {
       await anfrageZusammenfuehrenFn({ data: { quelleId: quelle.id, zielId: ziel.id } });
       await router.invalidate();
       setMarkiertId(ziel.id);
-    }, `Mit der Anfrage von ${ziel.name} zusammengeführt.`);
+      setFokusNach({ art: "zeile", id: ziel.id });
+    }, `Mit der Anfrage von ${ziel.name} zusammengeführt.`).then((ok) => {
+      if (!ok) setFokusNach({ art: "ausloeser" });
+    });
 
   return (
     <>

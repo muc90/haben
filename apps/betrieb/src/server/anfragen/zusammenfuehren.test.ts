@@ -181,6 +181,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen zusammenführen", { ti
     expect(k.map((x) => x.id)).toEqual([treffer]);
   });
 
+  it("Kandidaten: der Vorschlag der Zeile steht oben, auch vor neueren mit gleicher Nummer; kurze Nummern findet die Suche", async () => {
+    const quelle = await anlegen("Quelle", { telefon: "0160 4471208", vor: 1 });
+    await sql()`update kunde.anfrage set gelesen_am = null where id = ${quelle}`;
+    const vorschlag = await anlegen("Vorschlag", { telefon: "0160 4471208", vor: 5 });
+    await anlegen("Neuer", { telefon: "0160 4471208", vor: 0 });
+    const kurz = await anlegen("Kurz", { telefon: "112 33" });
+    const k = await z.zusammenfuehrenKandidaten(db, quelle, "", jetzt);
+    expect(k[0]?.id).toBe(vorschlag);
+    const s = await z.zusammenfuehrenKandidaten(db, quelle, "11233", jetzt);
+    expect(s.map((x) => x.id)).toEqual([kurz]);
+  });
+
   it("lehnt ab: dieselbe, fehlende, archivierte, mit Angebot, Auftrag oder Besichtigung", async () => {
     const a = await anlegen("A");
     const b = await anlegen("B");

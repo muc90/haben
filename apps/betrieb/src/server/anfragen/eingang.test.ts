@@ -207,6 +207,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     for (const id of [mitAuftrag, mitBesichtigung]) expect(d.offen.find((z) => z.id === id)?.stand.schritt?.art).not.toBe("zusammenfuehren");
   });
 
+  it("schlägt keine Anfrage vor, deren Auftrag schon eingeplant ist (sie steht nicht im Eingang)", async () => {
+    const sichtbar = await anlegen("Sichtbar", { telefon: "0160 4471208", vor: 9 });
+    const eingeplant = await anlegen("Eingeplant", { telefon: "0160 4471208", vor: 5 });
+    await auftrag(eingeplant, "eingeplant");
+    const neu = await anlegen("Neu", { telefon: "0160 4471208", vor: 1, gelesen: false });
+    const d = await eingang.eingangLaden(db, jetzt);
+    expect(d.offen.find((z) => z.id === neu)?.stand.schritt).toMatchObject({ art: "zusammenfuehren", zielId: sichtbar });
+    await testDb.sql("eigentuemer")`delete from kunde.anfrage where id = ${sichtbar}`;
+    const ohne = await eingang.eingangLaden(db, jetzt);
+    expect(ohne.offen.find((z) => z.id === neu)?.stand.schritt?.art).not.toBe("zusammenfuehren");
+  });
+
   it("linkStandAus: erledigt vor gesperrt vor abgelaufen", () => {
     const bis = (t: number) => new Date(jetzt.getTime() + t * tag);
     expect(eingang.linkStandAus(null, jetzt)).toBe("kein");

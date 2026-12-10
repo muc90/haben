@@ -109,7 +109,7 @@ function OffenerDialog(props: ZusammenfuehrenProps & { quelle: EingangZeile }) {
             onChange={(e) => setSuche(e.target.value)}
           />
         </label>
-        <div className="kandidaten" role="radiogroup" aria-label="Ziel" aria-busy={kandidaten === null}>
+        <div className="kandidaten" role="radiogroup" aria-label="Ziel" aria-busy={kandidaten === null && !fehler}>
           {fehler ? <p className="fehler-text">{fehler}</p> : null}
           {kandidaten && liste.length === 0 ? <p className="muted">Keine offene Anfrage passt.</p> : null}
           {liste.map((k) => (

@@ -37,12 +37,15 @@ export function linkStandAus(l: { gueltigBis: Date; erledigtAm: Date | null; ges
 
 type AnfrageZeileDb = typeof anfrage.$inferSelect;
 
-/** Doppelte: dieselbe Nummer bei einer anderen offenen Anfrage; zeigt auf die jüngste ältere. Nur für Anfragen, die sich zusammenführen lassen */
-function doppelteFinder(anfragen: AnfrageZeileDb[], zusammenfuehrbar: (a: AnfrageZeileDb) => boolean) {
+/**
+ * Doppelte: dieselbe Nummer bei einer anderen sichtbaren offenen Anfrage; zeigt auf die jüngste ältere. Nur für Anfragen, die sich
+ * zusammenführen lassen. Sichtbar heißt: nicht in „aus“ (Auftrag eingeplant, erledigt, storniert), sonst stünde das Ziel nicht im Dialog.
+ */
+function doppelteFinder(anfragen: AnfrageZeileDb[], sichtbar: (a: AnfrageZeileDb) => boolean, zusammenfuehrbar: (a: AnfrageZeileDb) => boolean) {
   const nachSchluessel = new Map<string, AnfrageZeileDb[]>();
   for (const a of anfragen) {
     const s = telefonSchluessel(a.telefon);
-    if (s && (a.status === "offen" || a.status === "besichtigung")) nachSchluessel.set(s, [...(nachSchluessel.get(s) ?? []), a]);
+    if (s && sichtbar(a)) nachSchluessel.set(s, [...(nachSchluessel.get(s) ?? []), a]);
   }
   return (a: AnfrageZeileDb): EingangFakten["doppeltVon"] => {
     if (!zusammenfuehrbar(a)) return null;
@@ -121,7 +124,9 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
   // Nur Anfragen ohne Angebot, Auftrag und Besichtigung lassen sich zusammenführen (Task 3 lehnt sonst ab)
   const zusammenfuehrbar = (a: AnfrageZeileDb) =>
     (a.status === "offen" || a.status === "besichtigung") && !hatAngebot.has(a.id) && !hatAuftrag.has(a.id) && !hatBesichtigung.has(a.id);
-  const doppeltVon = doppelteFinder(anfragen, zusammenfuehrbar);
+  // Wie die Gruppen in eingang-stand.ts: offen oder Besichtigung, ohne Auftrag, der schon eingeplant, erledigt oder storniert ist
+  const sichtbar = (a: AnfrageZeileDb) => (a.status === "offen" || a.status === "besichtigung") && (auftragJe.get(a.id)?.status ?? "offen") === "offen";
+  const doppeltVon = doppelteFinder(anfragen, sichtbar, zusammenfuehrbar);
 
   return anfragen.map((a) => {
     const g = angebotJe.get(a.id);

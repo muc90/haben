@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { KANAL_TEXT } from "../../lib/anfrage.ts";
 import { eingangsDatum, eingangsTitel } from "../../lib/datum.ts";
 import type { NaechsterSchritt } from "../../lib/eingang-stand.ts";
@@ -41,6 +42,40 @@ export type ZeilenProps = {
   onZielZeigen: (zielId: string | null) => void;
 };
 
+/** „Zusammenführen …“: Zeiger oder Fokus heben die Zielzeile hervor; verschwindet der Knopf (Zeile weg), endet die Hervorhebung mit ihm */
+function ZusammenfuehrenKnopf(props: ZeilenProps & { schritt: Extract<NaechsterSchritt, { art: "zusammenfuehren" }> }) {
+  const { schritt, zeile: z, onZielZeigen } = props;
+  const zeigt = useRef(false);
+  const zeigen = () => {
+    zeigt.current = true;
+    onZielZeigen(schritt.zielId);
+  };
+  const weg = () => {
+    zeigt.current = false;
+    onZielZeigen(null);
+  };
+  useEffect(
+    () => () => {
+      if (zeigt.current) onZielZeigen(null);
+    },
+    [onZielZeigen],
+  );
+  return (
+    <button
+      type="button"
+      className="btn btn-sm"
+      disabled={props.busy}
+      onPointerEnter={zeigen}
+      onPointerLeave={weg}
+      onFocus={zeigen}
+      onBlur={weg}
+      onClick={() => props.aktionen.zusammenfuehren(z, schritt.zielId)}
+    >
+      {schritt.text}
+    </button>
+  );
+}
+
 function Schritt(props: ZeilenProps & { schritt: NaechsterSchritt }) {
   const { schritt, zeile: z, Verweis } = props;
   if (schritt.art === "anrufen") {
@@ -51,24 +86,7 @@ function Schritt(props: ZeilenProps & { schritt: NaechsterSchritt }) {
       </a>
     );
   }
-  if (schritt.art === "zusammenfuehren") {
-    const zeigen = () => props.onZielZeigen(schritt.zielId);
-    const weg = () => props.onZielZeigen(null);
-    return (
-      <button
-        type="button"
-        className="btn btn-sm"
-        disabled={props.busy}
-        onPointerEnter={zeigen}
-        onPointerLeave={weg}
-        onFocus={zeigen}
-        onBlur={weg}
-        onClick={() => props.aktionen.zusammenfuehren(z, schritt.zielId)}
-      >
-        {schritt.text}
-      </button>
-    );
-  }
+  if (schritt.art === "zusammenfuehren") return <ZusammenfuehrenKnopf {...props} schritt={schritt} />;
   return (
     <Verweis to={schrittPfad(z.id, schritt.ziel)} className="btn btn-sm">
       {schritt.text}

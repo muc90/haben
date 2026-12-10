@@ -205,7 +205,7 @@ export async function zusammenfuehrenKandidaten(db: Db, quelleId: string, suche:
     .filter((z) => z.id !== quelleId)
     .filter((z) => {
       if (!text) return true;
-      const schluessel = telefonSchluessel(z.telefon);
+      const schluessel = telefonSuchSchluessel(z.telefon);
       return enthaelt(z.name) || enthaelt(z.ort) || enthaelt(z.email) || (nummer !== null && !!schluessel && schluessel.includes(nummer));
     })
     .map((z) => {
@@ -213,6 +213,9 @@ export async function zusammenfuehrenKandidaten(db: Db, quelleId: string, suche:
         qTelefon && telefonSchluessel(z.telefon) === qTelefon ? "telefon" : qEmail && z.email?.trim().toLowerCase() === qEmail ? "email" : null;
       return { id: z.id, name: z.name, ort: z.ort, kanaele: z.kanaele, eingangAm: z.eingangAm, statusWort: z.stand.status.wort, grund };
     });
-  const rang = (g: Kandidat["grund"]) => (g === "telefon" ? 0 : g === "email" ? 1 : 2);
-  return treffer.sort((a, b) => rang(a.grund) - rang(b.grund) || b.eingangAm.getTime() - a.eingangAm.getTime()).slice(0, KANDIDATEN_MAX);
+  // Der Vorschlag der Zeile („Zusammenführen …“) steht immer oben, damit der Dialog ihn vorwählen kann
+  const schritt = offen.find((z) => z.id === quelleId)?.stand.schritt;
+  const vorschlagId = schritt?.art === "zusammenfuehren" ? schritt.zielId : null;
+  const rang = (k: Kandidat) => (k.id === vorschlagId ? -1 : k.grund === "telefon" ? 0 : k.grund === "email" ? 1 : 2);
+  return treffer.sort((a, b) => rang(a) - rang(b) || b.eingangAm.getTime() - a.eingangAm.getTime()).slice(0, KANDIDATEN_MAX);
 }

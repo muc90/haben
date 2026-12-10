@@ -19,4 +19,18 @@ describe("CSS des Eingangs am Handy", () => {
       for (const sel of selektoren) expect(sel.match(/\./g)?.length, sel).toBeGreaterThanOrEqual(2);
     }
   });
+
+  it("hebt Chips nur mit Maus hervor", () => {
+    expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{ \.chip:hover/);
+    expect(css).not.toMatch(/@media \(hover: hover\) \{ \.chip:hover/);
+  });
+});
+
+describe("Status wie Haben", () => {
+  const innen = readFileSync(new URL("./innen.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("färbt bei „ok“ das Wort nur im Seitenkopf und in der Angebotskarte, sonst nur den Punkt", () => {
+    const regeln = [...innen.matchAll(/^([^{}@/\n][^{}]*)\{[^}]*\}/gm)].map((m) => m[1]?.trim() ?? "");
+    const wort = regeln.filter((r) => /\.status-ok \.status-label$/.test(r));
+    expect(wort).toEqual([":is(.title-with-status, .anfrage-angebot-karte) .status-ok .status-label"]);
+  });
 });

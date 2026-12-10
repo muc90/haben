@@ -247,8 +247,9 @@ h1 { font-size: 24px; line-height: 32px; }
 .status-urgent .status-label { padding: 2px 8px 2px 6px; line-height: 16px; border-radius: 6px; background: var(--status-soft); color: var(--status-ink); font-weight: 500; }
 .table-row .status-urgent .status-label { margin-left: -6px; }
 .status-urgent .status-detail { color: var(--status-ink); }
-/* Bisher: Wort in Akzentfarbe bei „ok“ im Seitenkopf und in Karten (Anfrage, Angebot, Leistung) */
-.status-ok .status-label { color: var(--accent-ink); }
+/* Bisher: Wort in Akzentfarbe bei „ok“ nur im Seitenkopf (Anfrage, Angebot, Leistung) und in der Angebotskarte; in Listen und in der
+   Schnellsuche färbt „ok“ wie in Haben nur den Punkt */
+:is(.title-with-status, .anfrage-angebot-karte) .status-ok .status-label { color: var(--accent-ink); }
 .title-with-status .status { flex-direction: row; align-items: center; gap: 12px; }
 
 /* Karten (Haben): Fläche, Linie, Radius 12, Innenabstand 20 */
