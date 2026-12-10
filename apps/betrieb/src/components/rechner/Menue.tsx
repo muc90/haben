@@ -1,12 +1,12 @@
 import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
-export type MenueEintrag =
-  | { art: "punkt"; text: ReactNode; label?: string; onWahl: () => void; gesperrt?: boolean; gefahr?: boolean; rechts?: string; gewaehlt?: boolean }
-  | { art: "titel"; text: string }
-  | { art: "trenn" };
+type Punkt = { art: "punkt"; text: ReactNode; label?: string; onWahl: () => void; gesperrt?: boolean; gefahr?: boolean; rechts?: string; gewaehlt?: boolean };
+
+/** `chips`: eine Auswahl als kleine Knöpfe nebeneinander (Ebene im Bereichsmenü); `rechts` steht dann nur im Namen und im title */
+export type MenueEintrag = Punkt | { art: "chips"; label: string; punkte: Punkt[] } | { art: "titel"; text: string } | { art: "trenn" };
 
 /** Name eines Eintrags: Mit einem Wert rechts („+20 %“, „8 €“) gehören Text und Wert in den Namen (WCAG 2.5.3) */
-export function punktName(e: Extract<MenueEintrag, { art: "punkt" }>): string | undefined {
+export function punktName(e: Punkt): string | undefined {
   if (e.label) return e.label;
   return e.rechts && typeof e.text === "string" ? `${e.text}, ${e.rechts}` : undefined;
 }
@@ -63,6 +63,30 @@ export function Menue(props: {
     punkte[(jetzt + schritt + punkte.length) % punkte.length]?.focus();
   }
 
+  function punktKnopf(e: Punkt, key: number, chip: boolean) {
+    const radio = e.gewaehlt !== undefined;
+    return (
+      <button
+        key={key}
+        type="button"
+        role={radio ? "menuitemradio" : "menuitem"}
+        aria-checked={radio ? e.gewaehlt : undefined}
+        aria-label={punktName(e)}
+        title={chip ? e.rechts : undefined}
+        className={chip ? "rk-menue-chip" : e.gefahr ? "rk-menue-punkt gefahr" : "rk-menue-punkt"}
+        disabled={e.gesperrt}
+        onClick={() => {
+          setOffen(false);
+          knopf.current?.focus();
+          e.onWahl();
+        }}
+      >
+        {e.text}
+        {e.rechts && !chip ? <span className="rk-menue-rechts">{e.rechts}</span> : null}
+      </button>
+    );
+  }
+
   return (
     <div ref={wurzel} className={`menue-wrap${props.wrapKlasse ? ` ${props.wrapKlasse}` : ""}`}>
       <button
@@ -88,26 +112,13 @@ export function Menue(props: {
                 </div>
               );
             if (e.art === "trenn") return <div key={i} className="rk-menue-trenn" role="separator" />;
-            const radio = e.gewaehlt !== undefined;
-            return (
-              <button
-                key={i}
-                type="button"
-                role={radio ? "menuitemradio" : "menuitem"}
-                aria-checked={radio ? e.gewaehlt : undefined}
-                aria-label={punktName(e)}
-                className={e.gefahr ? "rk-menue-punkt gefahr" : "rk-menue-punkt"}
-                disabled={e.gesperrt}
-                onClick={() => {
-                  setOffen(false);
-                  knopf.current?.focus();
-                  e.onWahl();
-                }}
-              >
-                {e.text}
-                {e.rechts ? <span className="rk-menue-rechts">{e.rechts}</span> : null}
-              </button>
-            );
+            if (e.art === "chips")
+              return (
+                <div key={i} className="rk-menue-chips" role="group" aria-label={e.label}>
+                  {e.punkte.map((x, j) => punktKnopf(x, j, true))}
+                </div>
+              );
+            return punktKnopf(e, i, false);
           })}
         </div>
       ) : null}

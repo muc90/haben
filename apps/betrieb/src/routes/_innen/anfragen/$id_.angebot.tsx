@@ -1,5 +1,5 @@
 import { Link, createFileRoute, notFound, useRouter } from "@tanstack/react-router";
-import { Rechner } from "../../../components/rechner/Rechner.tsx";
+import { AngebotSeite } from "../../../components/angebot-blatt/AngebotSeite.tsx";
 import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { useAktion } from "../../../lib/use-aktion.ts";
@@ -9,8 +9,8 @@ import { angebotEntwurfHolenFn, angebotStandFn, rechnerRegelnFn } from "../../..
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Rechner nach Bereichen neben den Fotos. Einen Entwurf im alten Format (Phase 4) übernimmt der Rechner beim ersten Öffnen und zeigt den
- * Hinweis dazu einmal. Der Loader legt nichts an (der Router lädt beim Überfahren vor): Den Entwurf legt „Angebot kalkulieren“
+ * Das Angebot als Blatt mit dem Rechner in der Position, links die Fotos. Einen Entwurf im alten Format (Phase 4) übernimmt die Seite
+ * beim ersten Öffnen und zeigt den Hinweis dazu einmal. Der Loader legt nichts an (der Router lädt beim Überfahren vor): Den Entwurf legt „Angebot kalkulieren“
  * an, auf der Anfrage oder hier, wenn es noch keinen gibt. Datei mit `$id_`, damit die Seite nicht in der Anfrage-Seite steckt.
  */
 export const Route = createFileRoute("/_innen/anfragen/$id_/angebot")({
@@ -32,14 +32,14 @@ export const Route = createFileRoute("/_innen/anfragen/$id_/angebot")({
       }
     />
   ),
-  component: AngebotSeite,
+  component: Seite,
 });
 
-function AngebotSeite() {
+function Seite() {
   const { anfrage, stand, regeln } = Route.useLoaderData();
   if (!stand) return <OhneAngebot anfrageId={anfrage.id} name={anfrage.name} />;
-  // Neu aufbauen, wenn ein anderes Angebot geladen wird (etwa nach dem Anlegen); „Weiter“ steht im Rechner (speichert vorher)
-  return <Rechner key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} />;
+  // Neu aufbauen, wenn ein anderes Angebot geladen wird (etwa nach dem Anlegen); „Weiter“ steht im Seitenkopf (speichert vorher)
+  return <AngebotSeite key={stand.angebot.id} anfrage={anfrage} stand={stand} regeln={regeln} />;
 }
 
 /** Noch kein Angebot zur Anfrage: ein Schritt, „Angebot kalkulieren“ */

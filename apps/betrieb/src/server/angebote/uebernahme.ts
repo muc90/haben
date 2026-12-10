@@ -5,14 +5,19 @@ import type { ZuschlagGruppe, ZuschlagRef } from "../../lib/rechner/typen.ts";
 import { vorbelegungBereiche } from "../../lib/vorbelegung.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, angebotBereich, angebotPosition, kalkulation } from "../db/schema.ts";
-import { geaendert, neuRechnen } from "./neuberechnung.ts";
+import { geaendert, leereKalkulation, neuRechnen } from "./neuberechnung.ts";
 import { leistungenLaden } from "./regeln.ts";
+import { eintraegeLaden, naechsteStelle, reiheSchreiben } from "./reihenfolge.ts";
 import type { Tx } from "./sperre.ts";
 
 const GRUPPEN: readonly string[] = ["verschmutzung", "erschwernis", "erstreinigung"];
 export const TEILMENGEN_HINWEIS = "Zuschläge auf Teilmengen wurden nicht übernommen.";
 
-/** Neuer Entwurf: Bereiche und Positionen aus der Anfrage, gleich gerechnet. Gilt nicht als Änderung (`geaendert_am` bleibt). */
+/**
+ * Neuer Entwurf: je angefragter Leistung ihr Startbereich mit den Positionen aus der Anfrage und ihre Kalkulation, gleich gerechnet; auch
+ * ohne Menge steht die Leistung so im Blatt („angefragt, noch keine Menge“, zählt nicht zur Summe). Die Leistungen stehen in der
+ * Reihenfolge der Einstellungen vor vorhandenen freien Zeilen. Gilt nicht als Änderung (`geaendert_am` bleibt).
+ */
 export async function vorbelegungAnlegen(tx: Tx, angebotId: string, anfrageId: string): Promise<void> {
   const db = tx as unknown as Db;
   const [[a], angaben, leistungen] = await Promise.all([
@@ -21,19 +26,27 @@ export async function vorbelegungAnlegen(tx: Tx, angebotId: string, anfrageId: s
     leistungenLaden(db),
   ]);
   const bereiche = vorbelegungBereiche({ leistungen: (a?.leistungen as string[] | undefined) ?? [] }, angaben, leistungen);
-  for (const [reihenfolge, b] of bereiche.entries()) {
+  for (const b of bereiche) {
     const [neu] = await tx
       .insert(angebotBereich)
-      .values({ angebotId, art: b.art, name: b.name, ebene: b.ebene, reihenfolge })
+      .values({ angebotId, leistungId: b.leistungId, art: b.art, name: b.name, ebene: b.ebene, reihenfolge: 0 })
       .returning({ id: angebotBereich.id });
     if (!neu) throw new Error("Der Bereich wurde nicht angelegt");
     if (b.positionen.length > 0) await tx.insert(angebotPosition).values(b.positionen.map((p, i) => ({ ...p, bereichId: neu.id, reihenfolge: i })));
+    // Je Leistung eine Kalkulation, in der Reihenfolge der Bereiche (Einstellungen); die Neuberechnung füllt sie, wo es Positionen gibt
+    await tx
+      .insert(kalkulation)
+      .values({ angebotId, leistungId: b.leistungId, ...(await leereKalkulation(tx, b.leistungId)), reihenfolge: naechsteStelle(angebotId) })
+      .onConflictDoNothing();
   }
   await neuRechnen(
     tx,
     angebotId,
     bereiche.flatMap((b) => b.positionen.map((p) => p.leistungId)),
   );
+  // Die Leistungen vorn, vorhandene freie Zeilen dahinter
+  const reihe = await eintraegeLaden(tx, angebotId);
+  await reiheSchreiben(tx, [...reihe.filter((e) => e.art === "leistung"), ...reihe.filter((e) => e.art === "zeile")]);
 }
 
 type AltePosition = { art: string; mengeZehntel: number; zuschlaege: ZuschlagRef[]; hoeheHand: boolean };
@@ -73,7 +86,7 @@ export function alteEingabeUmwandeln(eingabe: Eingabe, regeln: Regeln, schnappsc
 }
 
 /**
- * Ein Entwurf ohne Bereiche mit Kalkulationen im alten Format bekommt einmal (beim Öffnen) ein „Erdgeschoss“ mit den alten Mengen als
+ * Ein Entwurf ohne Bereiche mit Kalkulationen im alten Format bekommt einmal (beim Öffnen) je Leistung ein „Erdgeschoss“ mit den alten Mengen als
  * Positionen und wird neu gerechnet; ein Festpreis von Hand bleibt. Ohne alte Kalkulation gibt es die Vorbelegung. Festgeschriebene Angebote
  * bleiben, wie sie sind. Liefert Hinweise.
  */
@@ -98,22 +111,20 @@ export async function alteEntwurfUebernehmen(db: Db, angebotId: string): Promise
       await vorbelegungAnlegen(tx, angebotId, a.anfrageId);
       return [];
     }
-    const [eg] = await tx
-      .insert(angebotBereich)
-      .values({ angebotId, art: "geschoss", name: "Erdgeschoss", ebene: "eg", reihenfolge: 0 })
-      .returning({ id: angebotBereich.id });
-    if (!eg) throw new Error("Der Bereich wurde nicht angelegt");
     const leistungen = await leistungenLaden(tx as unknown as Db);
     let teilmengen = false;
-    let reihenfolge = 0;
     for (const k of alt) {
       const regeln = leistungen.find((l) => l.id === k.leistungId)?.regeln;
       if (!regeln) continue;
       const u = alteEingabeUmwandeln(k.eingabe as Eingabe, regeln, k.regeln as Regeln);
       teilmengen ||= u.teilmengen;
-      if (u.positionen.length > 0) {
-        await tx.insert(angebotPosition).values(u.positionen.map((p) => ({ ...p, bereichId: eg.id, leistungId: k.leistungId, reihenfolge: reihenfolge++ })));
-      }
+      if (u.positionen.length === 0) continue;
+      const [eg] = await tx
+        .insert(angebotBereich)
+        .values({ angebotId, leistungId: k.leistungId, art: "geschoss", name: "Erdgeschoss", ebene: "eg", reihenfolge: 0 })
+        .returning({ id: angebotBereich.id });
+      if (!eg) throw new Error("Der Bereich wurde nicht angelegt");
+      await tx.insert(angebotPosition).values(u.positionen.map((p, i) => ({ ...p, bereichId: eg.id, leistungId: k.leistungId, reihenfolge: i })));
     }
     await tx.update(kalkulation).set({ eingabe: null }).where(eq(kalkulation.angebotId, angebotId));
     await neuRechnen(

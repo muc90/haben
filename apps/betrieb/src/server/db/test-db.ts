@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -40,8 +43,34 @@ async function rolleAnlegen(admin: postgres.Sql, name: string): Promise<void> {
   }
 }
 
-/** Frische Datenbank betrieb_t_<zufall> auf dem Server aus TEST_DATABASE_URL, migriert wie in der Entwicklung */
-export async function betriebTestDb(): Promise<BetriebTestDb> {
+const MIGRATIONEN = fileURLToPath(new URL("../../../drizzle", import.meta.url));
+
+/**
+ * Führt die Migrationen aus, mit `bis` nur bis zu dieser einschließlich (Tag wie im Journal, etwa „0022_anfrage_kanaele“). Ein späterer
+ * Aufruf ohne `bis` holt den Rest nach; so lassen sich Datenumwandlungen einer Migration an alten Daten prüfen.
+ */
+export async function migrieren(url: string, optionen: { bis?: string } = {}): Promise<void> {
+  let ordner = MIGRATIONEN;
+  if (optionen.bis) {
+    ordner = await mkdtemp(join(tmpdir(), "betrieb-migrationen-"));
+    await cp(MIGRATIONEN, ordner, { recursive: true });
+    const pfad = join(ordner, "meta", "_journal.json");
+    const journal = JSON.parse(await readFile(pfad, "utf8")) as { entries: { tag: string }[] };
+    const i = journal.entries.findIndex((e) => e.tag === optionen.bis);
+    if (i < 0) throw new Error(`Die Migration ${optionen.bis} gibt es nicht`);
+    await writeFile(pfad, JSON.stringify({ ...journal, entries: journal.entries.slice(0, i + 1) }));
+  }
+  const client = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await migrate(drizzle(client), { migrationsFolder: ordner });
+  } finally {
+    await client.end();
+    if (ordner !== MIGRATIONEN) await rm(ordner, { recursive: true, force: true });
+  }
+}
+
+/** Frische Datenbank betrieb_t_<zufall> auf dem Server aus TEST_DATABASE_URL, migriert wie in der Entwicklung (mit `bis` nur bis dahin) */
+export async function betriebTestDb(optionen: { bis?: string } = {}): Promise<BetriebTestDb> {
   const basis = process.env.TEST_DATABASE_URL;
   if (!basis) throw new Error("TEST_DATABASE_URL fehlt");
   const name = `betrieb_t_${randomBytes(6).toString("hex")}`;
@@ -68,12 +97,7 @@ export async function betriebTestDb(): Promise<BetriebTestDb> {
   };
 
   try {
-    const eigentuemer = postgres(urls.eigentuemer, { max: 1, onnotice: () => {} });
-    try {
-      await migrate(drizzle(eigentuemer), { migrationsFolder: fileURLToPath(new URL("../../../drizzle", import.meta.url)) });
-    } finally {
-      await eigentuemer.end();
-    }
+    await migrieren(urls.eigentuemer, optionen);
   } catch (error) {
     await loeschen(basis, name);
     throw error;

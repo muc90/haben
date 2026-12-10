@@ -26,12 +26,17 @@ export type HabenZeile = Pick<Q["QuoteLineInput"], "description" | "detail" | "q
 };
 
 /** Neuer Angebotsentwurf; die Felder stammen aus `QuoteDraftCreate` in api.d.ts */
-export type HabenAngebotNeu = Pick<Q["QuoteDraftCreate"], "contactId" | "priceMode" | "deliveryAddress" | "validUntil" | "externalSource" | "externalId"> & {
+export type HabenAngebotNeu = Pick<
+  Q["QuoteDraftCreate"],
+  "contactId" | "priceMode" | "deliveryAddress" | "validUntil" | "intro" | "note" | "externalSource" | "externalId"
+> & {
   lines: HabenZeile[];
 };
 
 /** Änderung eines Entwurfs; `lines` ersetzt alle Positionen (`QuoteDraftPatch`) */
-export type HabenAngebotAenderung = Pick<Q["QuoteDraftPatch"], "contactId" | "priceMode" | "deliveryAddress" | "validUntil"> & { lines?: HabenZeile[] };
+export type HabenAngebotAenderung = Pick<Q["QuoteDraftPatch"], "contactId" | "priceMode" | "deliveryAddress" | "validUntil" | "intro" | "note"> & {
+  lines?: HabenZeile[];
+};
 
 /** Angebot, wie Haben es liefert (`Quote`) */
 export type HabenAngebot = Q["Quote"];

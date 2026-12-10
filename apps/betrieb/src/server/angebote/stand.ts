@@ -1,7 +1,10 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { STEUERSATZ_KALKULATION, summeRechnen } from "../../lib/angebot-summe.ts";
+import { angebotTexte } from "../../lib/angebot-texte.ts";
+import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
 import { type Eingabe, type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
 import { bausteine } from "../../lib/rechner/bausteine.ts";
+import { mengeTitel, titelText } from "../../lib/rechner/umfang.ts";
 import type { Hoehen, LeistungErgebnis } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, angebotZeile, kalkulation, leistung, objekt } from "../db/schema.ts";
@@ -11,6 +14,7 @@ import { bereinigung } from "./bereinigen.ts";
 import { uuid } from "./eingabe.ts";
 import { wirksam } from "./kalkulation.ts";
 import { rechnerDatenLaden } from "./neuberechnung.ts";
+import { eintraegeOrdnen } from "./reihenfolge.ts";
 import { type AnfahrtRegel, anfahrtRegelLaden, leistungenLaden, regelnGleich } from "./regeln.ts";
 import type { Tx } from "./sperre.ts";
 
@@ -60,7 +64,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       .from(kalkulation)
       .innerJoin(leistung, eq(leistung.id, kalkulation.leistungId))
       .where(eq(kalkulation.angebotId, kopf.id))
-      .orderBy(asc(leistung.reihenfolge)),
+      .orderBy(asc(kalkulation.reihenfolge), asc(leistung.reihenfolge)),
     db.select().from(angebotZeile).where(eq(angebotZeile.angebotId, kopf.id)).orderBy(asc(angebotZeile.reihenfolge), asc(angebotZeile.id)),
     rechnerDatenLaden(db as unknown as Tx, kopf.id),
     leistungenLaden(db),
@@ -72,11 +76,21 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     const neu = k.eingabe === null;
     const gespeichert = k.ergebnis as Ergebnis | LeistungErgebnis;
     const aktuell = leistungen.find((l) => l.id === k.leistungId)?.regeln;
+    const regeln = k.regeln as Regeln & { hoehen?: Hoehen };
+    const eigene = daten.positionen.filter((p) => p.leistungId === k.leistungId);
     return {
       id: k.id,
       leistungId: k.leistungId,
       leistungSchluessel: schluessel,
       leistungName: name,
+      /** Stelle im Angebot, eine Zählung mit den freien Zeilen (die Anfahrt steht immer zuletzt) */
+      reihenfolge: k.reihenfolge,
+      /** „<Name>, <Menge> <Einheit>“ (Gesamtmenge aus den Positionen); an Haben mit der Bezeichnung des Artikels statt des Namens */
+      titel: titelText(name, regeln, eigene),
+      /** Gesamtmenge „16 Stück“ für den Titel an Haben; null bei Pauschale oder Menge 0 */
+      menge: mengeTitel(regeln, eigene),
+      /** Text unter der Position; null = Detail des Haben-Artikels */
+      text: k.text,
       /** Nur Kalkulationen im alten Format (Phase 4); neue rechnen aus Bereichen und Positionen */
       eingabe: k.eingabe as Eingabe | null,
       ergebnis: alsErgebnis(gespeichert),
@@ -84,7 +98,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       positionen: "positionen" in gespeichert ? gespeichert.positionen : [],
       umfangText: gespeichert.umfangText,
       /** Schnappschuss der Regeln (neu mit `hoehen`) beim letzten Rechnen */
-      regeln: k.regeln as Regeln & { hoehen?: Hoehen },
+      regeln,
       endpreisCent: k.endpreisCent,
       ueberschriebenCent: k.ueberschriebenCent,
       ueberschriebenAm: k.ueberschriebenAm,
@@ -93,7 +107,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       ueberschriebenVeraltet: k.ueberschriebenCent !== null && k.endpreisCent !== k.ueberschriebenVonCent,
       wirksamCent: wirksam(k),
       /** Alle Positionen der Leistung haben Menge 0: zählt nicht zur Summe und gibt keine Zeile im Angebot (der Festpreis von Hand bleibt gespeichert) */
-      leer: neu && !daten.positionen.some((p) => p.leistungId === k.leistungId && p.mengeZehntel > 0),
+      leer: neu && !eigene.some((p) => p.mengeZehntel > 0),
       steuersatz: STEUERSATZ_KALKULATION,
       /** Preise oder Höhen haben sich seit der Berechnung geändert: „Neu rechnen?“ */
       regelnGeaendert: istEntwurf && aktuell !== undefined && !regelnGleich(k.regeln, neu ? { ...aktuell, hoehen } : aktuell),
@@ -109,8 +123,19 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     anfahrtCent: anf?.betragCent ?? 0,
     zeilen,
   });
+  const texte = angebotTexte(kopf);
   return {
     angebot: { ...kopf, anfahrtRegel: gespeichert },
+    /** Leistungen und freie Zeilen in Angebotsreihenfolge (die Anfahrt steht nie darin, sie kommt zuletzt) */
+    eintraege: eintraegeOrdnen(kalkulationen, zeilen).map(
+      (e): AngebotEintrag => (e.art === "leistung" ? { art: "leistung", kalkulationId: e.id } : { art: "zeile", zeileId: e.id }),
+    ),
+    /** Einleitung und Schluss, wie sie an Haben gehen (ohne eigenen Text die Vorgabe) */
+    einleitung: texte.einleitung,
+    schluss: texte.schluss,
+    /** Gespeicherte Texte für den Editor; null = Vorgabe */
+    einleitungGespeichert: kopf.einleitung,
+    schlussGespeichert: kopf.schluss,
     kunde: kunde ?? null,
     objekt: obj ?? null,
     kalkulationen,

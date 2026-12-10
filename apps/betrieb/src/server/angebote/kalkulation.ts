@@ -5,6 +5,7 @@ import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { kmEingabe, uuid, zeileEingabe } from "./eingabe.ts";
 import type { ZeileEingabe } from "./eingabe.ts";
 import { anfahrtRegelLaden } from "./regeln.ts";
+import { eintraegeLaden, naechsteStelle, nummerieren } from "./reihenfolge.ts";
 import { entwurfSperren } from "./sperre.ts";
 import { alteEntwurfUebernehmen, vorbelegungAnlegen } from "./uebernahme.ts";
 
@@ -48,7 +49,7 @@ export async function angebotEntwurfHolen(db: Db, anfrageId: string): Promise<{ 
 
 export const wirksam = (k: { endpreisCent: number; ueberschriebenCent: number | null }) => k.ueberschriebenCent ?? k.endpreisCent;
 
-/** Legt eine Zusatzzeile oder optionale Zeile an (ohne `id`) oder ändert sie */
+/** Legt eine Zusatzzeile oder optionale Zeile an (ohne `id`; hinten, vor der Anfahrt) oder ändert sie */
 export async function zeileSpeichern(db: Db, angebotId: string, eingabe: ZeileEingabe): Promise<{ id: string }> {
   pruefe(uuid("Die Angebots-ID ist ungültig"), angebotId);
   const { id, ...werte } = pruefe(zeileEingabe, eingabe);
@@ -66,21 +67,28 @@ export async function zeileSpeichern(db: Db, angebotId: string, eingabe: ZeileEi
     }
     const [neu] = await tx
       .insert(angebotZeile)
-      .values({ ...werte, angebotId, reihenfolge: sql`(select coalesce(max(reihenfolge), 0) + 1 from innen.angebot_zeile where angebot_id = ${angebotId})` })
+      .values({ ...werte, angebotId, reihenfolge: naechsteStelle(angebotId) })
       .returning({ id: angebotZeile.id });
     if (!neu) throw new Error("Die Zeile wurde nicht gespeichert");
     return { id: neu.id };
   });
 }
 
-export async function zeileLoeschen(db: Db, id: string): Promise<void> {
+/** Löscht die Zeile; zurück kommt sie, wie sie war, mit ihrer Stelle als `reihenfolge` (für „Rückgängig“), oder null, wenn es sie nicht gibt */
+export async function zeileLoeschen(db: Db, id: string): Promise<typeof angebotZeile.$inferSelect | null> {
   pruefe(uuid("Die Zeilen-ID ist ungültig"), id);
-  await db.transaction(async (tx) => {
-    const [z] = await tx.select({ angebotId: angebotZeile.angebotId }).from(angebotZeile).where(eq(angebotZeile.id, id));
-    if (!z) return;
-    await entwurfSperren(tx, z.angebotId);
+  return db.transaction(async (tx) => {
+    const [vorher] = await tx.select({ angebotId: angebotZeile.angebotId }).from(angebotZeile).where(eq(angebotZeile.id, id));
+    if (!vorher) return null;
+    await entwurfSperren(tx, vorher.angebotId);
+    // Erst unter der Sperre lesen: so kommt die Zeile zurück, wie sie gelöscht wird (auch nach einer gleichzeitigen Änderung)
+    const [z] = await tx.select().from(angebotZeile).where(eq(angebotZeile.id, id));
+    if (!z) return null;
+    const stelle = (await eintraegeLaden(tx, z.angebotId)).findIndex((e) => e.art === "zeile" && e.id === id);
     await tx.delete(angebotZeile).where(eq(angebotZeile.id, id));
+    await nummerieren(tx, z.angebotId);
     await tx.update(angebot).set({ geaendertAm: new Date() }).where(eq(angebot.id, z.angebotId));
+    return { ...z, reihenfolge: stelle };
   });
 }
 

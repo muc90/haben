@@ -1,0 +1,139 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { vorschau } from "../../lib/rechner/vorschau.ts";
+import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
+import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
+import { PositionenTabelle } from "./PositionenTabelle.tsx";
+import type { EintragBedienung } from "./use-eintraege.ts";
+
+// Ohne Server: die Tabelle ruft Server Functions erst bei einer Änderung
+vi.mock("../../server/functions/angebote.ts", () => ({}));
+
+const K1 = "11111111-1111-4111-8111-111111111111";
+const K2 = "22222222-2222-4222-8222-222222222222";
+const Z1 = "33333333-3333-4333-8333-333333333333";
+
+const kalk = (id: string, leistungId: string, name: string, wirksamCent: number, leer = false) => ({
+  id,
+  leistungId,
+  leistungName: name,
+  leistungSchluessel: name.toLowerCase(),
+  titel: name,
+  menge: leer ? null : "16 Stück",
+  text: null,
+  wirksamCent,
+  leer,
+});
+
+/** Stand mit Fenster (16 Stück), einer leeren Solar-Leistung, einer optionalen freien Zeile und der Anfahrt */
+const stand = {
+  angebot: { id: "44444444-4444-4444-8444-444444444444" },
+  eintraege: [
+    { art: "leistung" as const, kalkulationId: K1 },
+    { art: "leistung" as const, kalkulationId: K2 },
+    { art: "zeile" as const, zeileId: Z1 },
+  ],
+  kalkulationen: [kalk(K1, "l-fenster", "Fensterreinigung", 18_900), kalk(K2, "l-solar", "Solarreinigung", 0, true)],
+  zeilen: [
+    {
+      id: Z1,
+      angebotId: "44444444-4444-4444-8444-444444444444",
+      art: "optional",
+      bezeichnung: "Rahmen reinigen",
+      detail: "alle Fenster",
+      mengeZehntel: 10,
+      einheit: "Psch.",
+      preisCent: 4500,
+      steuersatz: 1900,
+      arbeitskosten: true,
+      reihenfolge: 3,
+    },
+  ],
+  anfahrt: { km: 14, betragCent: 1800 },
+};
+
+const r = { stand, ausfuehren: async () => true, melden: () => {} } as unknown as RechnerStand;
+const anf = { text: "14", km: 14, status: undefined, aendern: () => {} } as unknown as ReturnType<typeof useAnfahrtAmStand>;
+const v = vorschau(stand as never, {});
+
+/** Bedienung ohne Hook; `linie` und `blass` wie während des Ziehens */
+const bedienung = (ziehen: { linie?: string | null; blass?: { art: "leistung" | "zeile"; id: string } | null } = {}) =>
+  ({ ziehen: { linie: null, blass: null, ...ziehen } }) as unknown as EintragBedienung;
+
+const html = (bearbeiten: boolean, offenId: string | null = null, ez = bedienung(), angefragt: string[] = ["solarreinigung"]) =>
+  renderToStaticMarkup(
+    createElement(PositionenTabelle, { r, v, anf, angefragt, bearbeiten, offenId, onOeffnen: () => {}, kinder: createElement("p", null, "RECHNER"), ez }),
+  );
+/** Nummern der Zeilen (ohne den Griff davor) */
+const nummern = (h: string) => [...h.matchAll(/<td class="ab-pos-nr">(?:<button[^>]*>⠿<\/button>)?([^<]*)<\/td>/g)].map((m) => m[1]);
+
+describe("PositionenTabelle", () => {
+  it("zeigt beim Bearbeiten die Leistungen zum Öffnen, die freie Zeile mit Feldern und die Anfahrt zuletzt", () => {
+    const h = html(true);
+    expect(h).toContain('title="Klicken zum Bearbeiten"');
+    expect(h).toContain('placeholder="Text zur Position (z. B. Umfang, Hinweise)"');
+    expect(h).toContain("Fensterreinigung, 16 Stück");
+    // Leere Leistung: Titel nur der Name, ohne Nummer und Preise, mit leisem Hinweis; die Nummern zählen nur Zeilen, die an Haben gehen
+    expect(h).toMatch(/data-k="pos-22222222[^"]*">Solarreinigung<\/button>/);
+    expect(h).toContain('<p class="ab-gedaempft">angefragt, noch keine Menge</p>');
+    expect(nummern(h)).toEqual(["1.", "", "2.", "3."]);
+    const leer = h.slice(h.indexOf(`data-k="pos-${K2}"`), h.indexOf("Rahmen reinigen"));
+    expect(leer).toMatch(/<td class="num ab-c-menge"><\/td><td class="ab-c-einh"><\/td><td class="num ab-c-ep"><\/td><td class="num ab-c-ges"><button/);
+    // Nicht angefragt (dazugenommen, Positionen entfernt): nur „noch keine Menge“
+    expect(html(true, null, bedienung(), [])).toContain('<p class="ab-gedaempft">noch keine Menge</p>');
+    // Optional: Kennzeichen, Betrag in Klammern, Haken
+    expect(h).toContain('<span class="ab-opt">Optional</span>');
+    expect(h).toContain("(45,00 €)");
+    expect(h).toMatch(/<input type="checkbox" checked=""[^>]*\/> optional/);
+    expect(h.indexOf("Anfahrt")).toBeGreaterThan(h.indexOf("Rahmen reinigen"));
+    expect(h).toContain("steht immer zuletzt");
+    expect(h).toContain('aria-label="Anfahrt ab Hausham in km"');
+    expect(h).not.toContain("RECHNER");
+  });
+
+  it("setzt den Rechner der offenen Position direkt unter ihre Zeile", () => {
+    const h = html(true, K1);
+    expect(h).toMatch(/<tr class="ab-pos in-arbeit">[\s\S]*?<\/tr><tr class="ab-rechner-zeile in-arbeit"><td colspan="6"><p>RECHNER<\/p>/);
+    expect(h.indexOf("RECHNER")).toBeLessThan(h.indexOf("Solarreinigung"));
+  });
+
+  it("wie PDF: nur Text, keine leere Leistung, kein Rechner, kein Hinweis zur Anfahrt", () => {
+    const h = html(false, K1);
+    expect(h).not.toMatch(/<(input|textarea|button)/);
+    expect(h).not.toContain("Solarreinigung");
+    expect(h).not.toContain("RECHNER");
+    expect(h).not.toContain("steht immer zuletzt");
+    expect(h).toContain('<p class="ab-kundentext">14 km</p>');
+    expect(h).toContain('<p class="ab-kundentext">alle Fenster</p>');
+    expect(nummern(h)).toEqual(["1.", "2.", "3."]);
+    expect(h).not.toContain("ab-griff");
+    expect(h).not.toContain("ab-weg");
+  });
+
+  it("jeder Eintrag hat Griff und rotes ×, die Anfahrt keins", () => {
+    const h = html(true);
+    const griffe = [...h.matchAll(/class="ab-griff"[^>]*data-k="griff-([^"]+)"[^>]*aria-label="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+    expect(griffe).toEqual([
+      [K1, "Fensterreinigung verschieben (Pfeil hoch oder runter)"],
+      [K2, "Solarreinigung verschieben (Pfeil hoch oder runter)"],
+      [Z1, "Rahmen reinigen verschieben (Pfeil hoch oder runter)"],
+    ]);
+    expect([...h.matchAll(/class="ab-weg" aria-label="([^"]+)" title="Position entfernen">×</g)].map((m) => m[1])).toEqual([
+      "Fensterreinigung entfernen",
+      "Solarreinigung entfernen",
+      "Rahmen reinigen entfernen",
+    ]);
+    const anfahrt = h.slice(h.indexOf('<tr class="ab-pos ab-pos-anfahrt'));
+    expect(anfahrt).not.toMatch(/ab-griff|ab-weg/);
+    // Die Bezeichnung der freien Zeile ist ein Fokusziel (nach „Freie Position“)
+    expect(h).toContain(`data-k="zeile-${Z1}-name"`);
+  });
+
+  it("beim Ziehen: blaue Linie über der Zielzeile (auch über der Anfahrt = ans Ende), die gezogene Zeile blass", () => {
+    const h = html(true, null, bedienung({ linie: `zeile-${Z1}`, blass: { art: "leistung", id: K1 } }));
+    expect(h).toMatch(/<tr class="ab-pos ab-pos-optional einfuegen">[\s\S]*?Rahmen reinigen/);
+    expect(h).toMatch(/<tr class="ab-pos zu-oeffnen gezogen"[^>]*>[\s\S]*?Fensterreinigung/);
+    expect(html(true, null, bedienung({ linie: "ende" }))).toContain('<tr class="ab-pos ab-pos-anfahrt einfuegen">');
+  });
+});

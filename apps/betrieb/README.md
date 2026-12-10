@@ -87,20 +87,26 @@ stehen in den Migrationen `0001_rechte.sql` und `0002_rechte_knapp.sql`.
 
 ## Kalkulation und Angebot
 
-Der Rechner liegt unter `/anfragen/<id>/angebot` und baut das Angebot nach Geschossen auf. Der Server rechnet bei jedem Speichern neu; ein Preis
-aus dem Browser gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
+Das Angebot ist ein Angebotsblatt unter `/anfragen/<id>/angebot`. Der Rechner steckt in der Position selbst: Man öffnet eine Position und
+rechnet dort. Der Server rechnet bei jedem Speichern neu; ein Preis aus dem Browser gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann
+stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
 
-- **Bereiche und Geschosse:** Ein Bereich ist ein Geschoss oder Teil des Gebäudes (z. B. Erdgeschoss, Dach). Jeder Bereich hat eine Ebene
-  (Erdgeschoss, 1. Obergeschoss, …). Die Höhe je Ebene und der Zuschlag dafür stehen unter Einstellungen › Höhe; der Rechner wendet sie
-  automatisch an, sobald ein Bereich in dieser Ebene liegt.
-- **Bausteine und Favoriten:** Aus den Kacheln der Bausteine (Leistung und Art, z. B. Fenster normal) entstehen Positionen mit Menge. Welche
-  Bausteine oben als Favoriten stehen, legt man unter Einstellungen fest. Am Desktop zieht man Bausteine auf einen Bereich und Positionen
-  zwischen Bereichen, am Handy tippt man.
-- **Zuschläge:** Zuschläge gelten je Bereich oder je Position. An jeder Position lässt sich ein Zuschlag einzeln abschalten (auch der
-  der Ebenenhöhe). Kennt eine Leistung einen Zuschlag nicht, bleibt die Zelle leer; das ist kein Fehler.
+- **Bereiche je Leistung:** Jede Leistung hat eigene Bereiche (z. B. Erdgeschoss, 1. Obergeschoss, Dach). Ein Bereich hat eine Ebene. Die Höhe
+  je Ebene und ihr Zuschlag stehen unter Einstellungen › Höhe; der Rechner wendet sie an, sobald ein Bereich in dieser Ebene liegt. Fenster
+  starten im Erdgeschoss, Solar und Dachrinne in „Dach“.
+- **Reihenfolge:** Leistungen, Bereiche und Positionen lassen sich verschieben. Die Anfahrt steht immer zuletzt, so wie in Haben.
+- **Maße im Mengenfeld:** Das Mengenfeld nimmt Maße an, z. B. „3 x 4“; daraus wird die Menge.
+- **Bausteine und Favoriten:** Aus den Kacheln (Leistung und Art, z. B. Fenster normal) entstehen Positionen. Welche Bausteine oben als
+  Favoriten stehen, legt man unter Einstellungen fest. Am Desktop zieht man Bausteine auf einen Bereich, am Handy tippt man. „Freie Position“
+  steht in der Spalte „Sonstiges“.
+- **Zuschläge:** Der Streifen rechts zeigt die Zuschläge als Kacheln. Antippen wendet einen auf den Ziel-Bereich an, Ziehen auf einen Bereich
+  oder eine Position geht auch. An jeder Position lässt sich ein Zuschlag einzeln abschalten (auch der der Ebenenhöhe). Kennt eine Leistung einen
+  Zuschlag nicht, bleibt die Zelle leer; das ist kein Fehler.
 - **Höhe von Hand:** Statt der Ebenenhöhe kann man an der Position eine Höhe von Hand setzen. Die Höhe zählt nie doppelt: Gilt die Höhe der
   Ebene, zählt die von Hand 0 €; schaltet man die Ebenenhöhe an der Position ab, gilt die von Hand.
-- **Vorschau beim Rechnen:** Neben dem Rechner zeigt die Vorschau Zeilen, Summe und Anfahrt wie im Angebot, auf den Cent gleich mit Haben.
+- **Vorschau:** Der Umschalter „Vorschau“ zeigt das Blatt wie das Angebot: Zeilen, Titel mit Menge, Einleitung, Schluss, Summe und Anfahrt,
+  auf den Cent gleich mit Haben. Der Zuschlag-Streifen bleibt dabei sichtbar.
+- **Rückgängig:** Änderungen lassen sich zurücknehmen, auch das Löschen einer Position oder eines Bereichs.
 - **Leistungen ohne Menge:** Eine Leistung, deren Positionen alle Menge 0 haben, zählt 0 € und erscheint nicht als Zeile im Angebot; ein
   Festpreis von Hand bleibt erhalten. Mindestpreis und Rüstzeit gelten erst ab einer Position mit Menge.
 - **Echtes PDF des Entwurfs:** Auf der Seite „Angebot in Haben“ (`/anfragen/<id>/angebot/haben`) liegt am Desktop das PDF des Entwurfs aus
@@ -110,6 +116,8 @@ aus dem Browser gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehe
   den Kontakt (`anfrage.haben_kontakt_id`). Das Website-Formular legt nie einen Kunden in Haben an. Beim manuellen Anlegen einer Anfrage
   kann man einen vorhandenen Kunden wählen.
 - **Einsatzort:** Der Einsatzort ist eine Zeile („wie Rechnungsadresse“ oder eigene Adresse), keine Felder mehr.
+- **Noch offen:** Unterleistungen und Leistungen in den Einstellungen (Plan 2), Anlage und Versand (Plan 3). Siehe
+  `tectovia/docs/plans/2026-12-10-angebotsblatt-offen.md`.
 
 - **Bruttopreise:** Alle Preise sind Bruttopreise, inklusive 19 % USt, wie auf der Website. Die Felder heißen „€ inkl. USt“. Das Angebot in Haben
   nutzt `priceMode: "brutto"`. Geld steht in ganzen Cent, Prozente in Basispunkten, Mengen in Zehnteln.

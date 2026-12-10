@@ -1,7 +1,6 @@
 /** Aktionen des Rechners: je Bedienung eine Server Function, dazu Ansage (aria-live), Fokus und Ziel. */
 import { basispunkteZuProzent } from "../../lib/geld.ts";
-import { EBENEN, type Ebene } from "../../lib/katalog.ts";
-import { type NeuerBereich, type PositionZiel, bereichKurz, einheitKurz, positionenVerschieben, reiheZiel } from "../../lib/rechner/ansicht.ts";
+import { EBENEN_WAHL, type PositionZiel, bereichKurz, einheitKurz, positionenVerschieben, reiheZiel } from "../../lib/rechner/ansicht.ts";
 import type { Kachel } from "../../lib/rechner/bausteine.ts";
 import { hoeheVon } from "../../lib/rechner/rechnen.ts";
 import type { ZuschlagRef } from "../../lib/rechner/typen.ts";
@@ -32,8 +31,12 @@ export type StandPosition = AngebotStand["positionen"][number];
 
 export type RechnerAktionen = ReturnType<typeof rechnerAktionen>;
 
-/** Alle Kacheln (auch die Favoriten) für Namen, Einheiten und Listenpreise */
-export const alleKacheln = (stand: AngebotStand): Kachel[] => stand.bausteine.flatMap((g) => g.kacheln);
+/** Alle Kacheln, je Art einmal, Favoriten zuerst (für die Art-Auswahl), dazu Namen, Einheiten und Listenpreise */
+export function alleKacheln(stand: AngebotStand): Kachel[] {
+  const favoriten = stand.bausteine.find((g) => g.leistung === null)?.kacheln ?? [];
+  const rest = stand.bausteine.flatMap((g) => (g.leistung === null ? [] : g.kacheln.filter((k) => !k.favorit)));
+  return [...favoriten, ...rest];
+}
 
 export function kachelVon(stand: AngebotStand, p: Pick<StandPosition, "leistung" | "art">): Kachel | undefined {
   return alleKacheln(stand).find((k) => k.leistung === p.leistung && k.art === p.art);
@@ -67,8 +70,18 @@ function positionAktionen(r: RechnerStand, setZiel: (id: string) => void) {
         fokus: `stern-${k.schluessel}`,
       });
     },
+    /** Menge ohne Maß (getippt oder mit − und +); der Server löscht dabei das Maß */
     menge(p: StandPosition, zehntel: number) {
       r.mengeSetzen(p.id, zehntel);
+    },
+    /** Maße wie „10 × 5 + 3 × 2 m“ mit der Menge, die sie ergeben; die Anzeige folgt sofort */
+    mass(p: StandPosition, zehntel: number, mass: string) {
+      // Eine ausstehende Menge (−, +, Pfeiltasten) würde das Maß danach wieder löschen: sie gilt nicht mehr
+      r.mengeVerwerfen(p.id);
+      r.vorab((s) => ({ ...s, positionen: s.positionen.map((x) => (x.id === p.id ? { ...x, mengeZehntel: zehntel, mass } : x)) }));
+      void r.ausfuehren(() => positionAendernFn({ data: { positionId: p.id, aenderung: { mengeZehntel: zehntel, mass } } }), {
+        ansage: `${name(p)}: ${mass} = ${zehntelText(zehntel)} ${einheitKurz(kachelVon(stand, p)?.einheit ?? "")}`,
+      });
     },
     art(p: StandPosition, art: string) {
       const neu = kachelVon(stand, { leistung: p.leistung, art });
@@ -121,29 +134,37 @@ function positionAktionen(r: RechnerStand, setZiel: (id: string) => void) {
 function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
   const { stand } = r;
   return {
-    bereichNeu(n: NeuerBereich) {
-      void r.ausfuehren(
-        () => bereichAnlegenFn({ data: { angebotId: stand.angebot.id, bereich: { art: n.art, name: n.name, ebene: n.ebene }, stelle: n.stelle } }),
-        {
-          danach: (w) => setZiel(w.id),
-          ansage: `${n.name} angelegt${n.art === "geschoss" && n.ebene ? hoeheAnsage(stand, { ...n, id: "", zuschlaege: [], reihenfolge: 0 }) : ""}, ist jetzt Ziel`,
-          fokus: (w) => `ziel-${w.id}`,
-        },
-      );
+    /** „+ Bereich“ in der Position: Art und Ebene leitet der Server aus dem Namen ab; der neue Bereich ist Ziel der Bausteine */
+    bereichNeu(leistungId: string, name: string) {
+      const n = name.trim();
+      if (n === "") return;
+      void r.ausfuehren(() => bereichAnlegenFn({ data: { angebotId: stand.angebot.id, bereich: { leistungId, name: n } } }), {
+        danach: (w) => setZiel(w.id),
+        ansage: `${n} angelegt, ist jetzt Ziel`,
+        fokus: (w) => `ziel-${w.id}`,
+      });
     },
     umbenennen(b: StandBereich, neu: string) {
       if (neu.trim() === "" || neu.trim() === b.name) return;
       void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { name: neu.trim() } } }), {
         ansage: `Umbenannt in ${neu.trim()}`,
-        fokus: `ziel-${b.id}`,
+        fokus: `bname-${b.id}`,
       });
     },
-    ebene(b: StandBereich, ebene: Ebene) {
-      const e = EBENEN.find((x) => x.schluessel === ebene);
-      const bp = stand.hoehen[ebene];
-      void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { ebene } } }), {
-        ansage: `${b.name}: Ebene ${e?.kurz ?? ebene}${bp > 0 ? `, Höhe +${basispunkteZuProzent(bp)} %` : ", ohne Höhe"}`,
-        fokus: `ziel-${b.id}`,
+    /** „Ebene (Höhe)“: ein Eintrag aus `EBENEN_WAHL` (Geschoss, Dach, Boden, Wintergarten) */
+    ebene(b: StandBereich, wahl: string) {
+      const e = EBENEN_WAHL.find((x) => x.schluessel === wahl);
+      if (!e) return;
+      const bp = hoeheVon({ ...b, art: e.art, ebene: e.ebene }, stand.hoehen);
+      void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { wahl } } }), {
+        ansage: `${b.name}: Ebene ${e.kurz}${bp > 0 ? `, Höhe +${basispunkteZuProzent(bp)} %` : ", ohne Höhe"}`,
+        fokus: `bmehr-${b.id}`,
+      });
+    },
+    /** Notiz für die Anlage; leer löscht sie */
+    notiz(b: StandBereich, text: string) {
+      void r.ausfuehren(() => bereichAendernFn({ data: { bereichId: b.id, aenderung: { notiz: text } } }), {
+        ansage: text.trim() === "" ? `Notiz zu ${b.name} gelöscht` : `Notiz zu ${b.name} gespeichert`,
       });
     },
     bereichReihe(b: StandBereich, richtung: -1 | 1) {
@@ -160,7 +181,7 @@ function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
       });
     },
     bereichEntfernen(b: StandBereich) {
-      void r.ausfuehren(() => bereichEntfernenFn({ data: b.id }), { ansage: `${b.name} entfernt`, fokus: "geschoss-neu" });
+      void r.ausfuehren(() => bereichEntfernenFn({ data: b.id }), { ansage: `${b.name} entfernt`, fokus: "bereich-neu" });
     },
     bereichZuschlagWeg(b: StandBereich, ref: ZuschlagRef) {
       void r.ausfuehren(() => bereichZuschlagFn({ data: { bereichId: b.id, ref, an: false } }), {

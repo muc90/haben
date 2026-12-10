@@ -8,23 +8,29 @@ import { hoehenLaden } from "../einstellungen/hoehen.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type RechnerDaten, bereinigt, bereinigung } from "./bereinigen.ts";
 import { preisEingabe, uuid } from "./eingabe.ts";
-import { leistungenLaden } from "./regeln.ts";
+import { leistungenLaden, regelnLaden } from "./regeln.ts";
+import { naechsteStelle } from "./reihenfolge.ts";
 import { type Tx, entwurfSperren } from "./sperre.ts";
 
 /** Bereiche und Positionen eines Angebots in ihrer Reihenfolge */
 export async function rechnerDatenLaden(tx: Tx, angebotId: string): Promise<RechnerDaten> {
   const [bereiche, positionen] = await Promise.all([
-    tx.select().from(angebotBereich).where(eq(angebotBereich.angebotId, angebotId)).orderBy(asc(angebotBereich.reihenfolge), asc(angebotBereich.id)),
+    tx
+      .select({ b: angebotBereich, schluessel: leistung.schluessel })
+      .from(angebotBereich)
+      .innerJoin(leistung, eq(leistung.id, angebotBereich.leistungId))
+      .where(eq(angebotBereich.angebotId, angebotId))
+      .orderBy(asc(leistung.reihenfolge), asc(angebotBereich.reihenfolge), asc(angebotBereich.id)),
     tx
       .select({ p: angebotPosition, schluessel: leistung.schluessel })
       .from(angebotPosition)
       .innerJoin(angebotBereich, eq(angebotBereich.id, angebotPosition.bereichId))
       .innerJoin(leistung, eq(leistung.id, angebotPosition.leistungId))
       .where(eq(angebotBereich.angebotId, angebotId))
-      .orderBy(asc(angebotBereich.reihenfolge), asc(angebotPosition.reihenfolge), asc(angebotPosition.id)),
+      .orderBy(asc(angebotBereich.reihenfolge), asc(angebotBereich.id), asc(angebotPosition.reihenfolge), asc(angebotPosition.id)),
   ]);
   return {
-    bereiche: bereiche.map(({ angebotId: _a, ...b }) => b),
+    bereiche: bereiche.map(({ b: { angebotId: _a, ...b }, schluessel }) => ({ ...b, leistung: schluessel as LeistungSchluessel })),
     positionen: positionen.map(({ p, schluessel }) => ({ ...p, leistung: schluessel as LeistungSchluessel })),
   };
 }
@@ -45,8 +51,12 @@ async function bereinigenSpeichern(tx: Tx, b: ReturnType<typeof bereinigung>): P
 
 /**
  * Rechnet die genannten Leistungen (und alle, die die Bereinigung berührt) mit den aktuellen Regeln und Höhen neu und speichert je
- * Leistung Schnappschuss `{ ...regeln, hoehen }`, Ergebnis und Endpreis. Ein Festpreis von Hand bleibt stehen. Ohne Position entfällt die
- * Kalkulation; nur mit Menge 0 bleibt sie (im Stand `leer`, zählt nicht zur Summe).
+ * Leistung Schnappschuss `{ ...regeln, hoehen }`, Ergebnis und Endpreis. Ein Festpreis von Hand bleibt stehen.
+ *
+ * Eine Leistung ohne Position bleibt stehen (Endpreis 0, im Stand `leer`, zählt nicht zur Summe und geht nicht an Haben), bis sie mit ×
+ * entfernt wird (`leistungEntfernen`): Angefragte Leistungen ohne Menge stehen so von Anfang an im Blatt, und das Entfernen der letzten
+ * Position lässt die Leistung samt Festpreis von Hand und Text nicht ungefragt verschwinden. Angelegt wird hier nur eine Leistung mit
+ * Position; eine leere legen `leistungHinzufuegen` und die Vorbelegung an.
  */
 export async function neuRechnen(tx: Tx, angebotId: string, leistungIds: Iterable<string>): Promise<void> {
   const db = tx as unknown as Db;
@@ -58,18 +68,29 @@ export async function neuRechnen(tx: Tx, angebotId: string, leistungIds: Iterabl
     const l = leistungen.find((x) => x.id === id);
     if (!l) continue;
     const ergebnis = rechnenLeistung(l.regeln, daten.bereiche, daten.positionen, hoehen);
-    // Die Zeile bleibt, solange die Leistung eine Position hat (auch mit Menge 0), damit ein Festpreis von Hand stehen bleibt
-    if (!daten.positionen.some((p) => p.leistungId === id)) {
-      await tx.delete(kalkulation).where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, id)));
-      continue;
-    }
     if (ergebnis.fehler.length > 0) throw new EingabeFehler(ergebnis.fehler[0] ?? "Die Eingabe ist ungültig");
     const werte = { eingabe: null, regeln: { ...l.regeln, hoehen }, ergebnis, endpreisCent: ergebnis.endpreisCent };
+    if (!daten.positionen.some((p) => p.leistungId === id)) {
+      await tx
+        .update(kalkulation)
+        .set(werte)
+        .where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, id)));
+      continue;
+    }
     await tx
       .insert(kalkulation)
-      .values({ angebotId, leistungId: id, ...werte })
+      // Eine neue Leistung kommt hinten in die gemeinsame Reihenfolge (vor die Anfahrt)
+      .values({ angebotId, leistungId: id, ...werte, reihenfolge: naechsteStelle(angebotId) })
       .onConflictDoUpdate({ target: [kalkulation.angebotId, kalkulation.leistungId], set: werte });
   }
+}
+
+/** Werte einer Kalkulation ohne Position (Endpreis 0, im Stand `leer`); die Neuberechnung überschreibt sie, sobald es Positionen gibt */
+export async function leereKalkulation(tx: Tx, leistungId: string) {
+  const db = tx as unknown as Db;
+  const [regeln, hoehen] = await Promise.all([regelnLaden(db, leistungId), hoehenLaden(db)]);
+  const ergebnis = rechnenLeistung(regeln, [], [], hoehen);
+  return { eingabe: null, regeln: { ...regeln, hoehen }, ergebnis, endpreisCent: ergebnis.endpreisCent };
 }
 
 export const geaendert = (tx: Tx, angebotId: string) => tx.update(angebot).set({ geaendertAm: new Date() }).where(eq(angebot.id, angebotId));

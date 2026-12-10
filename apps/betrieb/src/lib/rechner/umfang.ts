@@ -41,3 +41,29 @@ export function umfangText(bereiche: Bereich[], positionen: Position[], regeln: 
   if (teile.length === 1) return teile[0]?.zeilen.join(", ") ?? "";
   return teile.map((t) => `${praefix(t.bereich)}: ${t.zeilen.join(", ")}`).join(" · ");
 }
+
+/**
+ * Gesamtmenge einer Leistung für den Titel: „16 Stück“ (Typen in Stück zusammen; gibt es keine, die m²), „95 m²“, „12,5 m“, „24 Stück“ (Module);
+ * null bei Pauschale oder Menge 0
+ */
+export function mengeTitel(regeln: Regeln, positionen: Pick<Position, "art" | "mengeZehntel">[]): string | null {
+  const { eingabeEinheit } = regeln.leistung;
+  if (eingabeEinheit === "pauschale") return null;
+  const summe = (gilt: (art: string) => boolean) => positionen.filter((p) => gilt(p.art)).reduce((s, p) => s + p.mengeZehntel, 0);
+  if (eingabeEinheit === "typen") {
+    const einheitVon = (art: string) => regeln.typen.find((t) => t.schluessel === art && t.aktiv)?.einheit;
+    const stueck = summe((a) => einheitVon(a) === "stueck");
+    if (stueck > 0) return mengeText(stueck, "stueck");
+    const flaeche = summe((a) => einheitVon(a) === "m2");
+    return flaeche > 0 ? mengeText(flaeche, "m2") : null;
+  }
+  const gesamt = summe((a) => a === "menge");
+  if (gesamt <= 0) return null;
+  return mengeText(gesamt, eingabeEinheit === "modul" ? "stueck" : eingabeEinheit);
+}
+
+/** „Fensterreinigung, 16 Stück“; ohne Menge nur der Name */
+export function titelText(name: string, regeln: Regeln, positionen: Pick<Position, "art" | "mengeZehntel">[]): string {
+  const menge = mengeTitel(regeln, positionen);
+  return menge ? `${name}, ${menge}` : name;
+}

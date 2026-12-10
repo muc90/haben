@@ -38,24 +38,26 @@ function mengenFuer(l: RechnerLeistung, angaben: Map<string, number | null>): Re
   return mengen;
 }
 
-/** Bereich der Vorbelegung mit seinen Positionen (Reihenfolge = Listenreihenfolge) */
+/** Bereich der Vorbelegung mit seinen Positionen (Reihenfolge = Listenreihenfolge); er gehört zur Leistung `leistungId` */
 export type VorbelegungBereich = {
+  leistungId: string;
   art: BereichArt;
   name: string;
   ebene: Ebene | null;
   positionen: { leistungId: string; art: string; mengeZehntel: number }[];
 };
 
-/** Weitere Bereiche je angefragter Leistung (leer; die Angaben stehen zuerst im Erdgeschoss) */
-const WEITERE: { art: BereichArt; name: string; fuer: readonly string[] }[] = [
-  { art: "dach", name: "Dach", fuer: ["solar", "dachrinne"] },
-  { art: "aussen", name: "Außenflächen", fuer: ["stein"] },
-  { art: "wintergarten", name: "Wintergarten", fuer: ["wintergarten"] },
-];
+/** Erster Bereich einer Leistung: Dach für Solar und Dachrinne, Außenbereich für Stein, Wintergarten; sonst (Fenster) das Erdgeschoss */
+export function startBereich(schluessel: string): { art: BereichArt; name: string; ebene: Ebene | null } {
+  if (schluessel === "solar" || schluessel === "dachrinne") return { art: "dach", name: "Dach", ebene: null };
+  if (schluessel === "stein") return { art: "aussen", name: "Außenbereich", ebene: null };
+  if (schluessel === "wintergarten") return { art: "wintergarten", name: "Wintergarten", ebene: null };
+  return { art: "geschoss", name: "Erdgeschoss", ebene: "eg" };
+}
 
 /**
- * Bereiche eines neuen Entwurfs: „Erdgeschoss“ mit allen Angaben des Kunden als Positionen (je Leistung der Anfrage in der Reihenfolge der
- * Einstellungen; eine Pauschale als Position mit Menge 1), dazu Dach, Außenflächen und Wintergarten, wenn die Leistung angefragt ist.
+ * Bereiche eines neuen Entwurfs: je angefragter, aktiver Leistung (in der Reihenfolge der Einstellungen) ihr Startbereich mit den Angaben
+ * des Kunden als Positionen; eine Pauschale als Position mit Menge 1. Die Angaben nennen keine Geschosse, Fenster stehen im Erdgeschoss.
  */
 export function vorbelegungBereiche(
   anfrage: { leistungen: readonly string[] },
@@ -63,17 +65,13 @@ export function vorbelegungBereiche(
   leistungen: readonly RechnerLeistung[],
 ): VorbelegungBereich[] {
   const nachSchluessel = new Map(angaben.map((a) => [a.schluessel, a.menge]));
-  const positionen = leistungen
+  return leistungen
     .filter((l) => l.aktiv && anfrage.leistungen.includes(l.schluessel))
-    .flatMap((l) => {
-      if (l.regeln.leistung.eingabeEinheit === "pauschale") return [{ leistungId: l.id, art: "menge", mengeZehntel: 10 }];
-      return Object.entries(mengenFuer(l, nachSchluessel)).map(([art, mengeZehntel]) => ({ leistungId: l.id, art, mengeZehntel }));
+    .map((l) => {
+      const positionen =
+        l.regeln.leistung.eingabeEinheit === "pauschale"
+          ? [{ leistungId: l.id, art: "menge", mengeZehntel: 10 }]
+          : Object.entries(mengenFuer(l, nachSchluessel)).map(([art, mengeZehntel]) => ({ leistungId: l.id, art, mengeZehntel }));
+      return { leistungId: l.id, ...startBereich(l.schluessel), positionen };
     });
-  const weitere = WEITERE.filter((w) => w.fuer.some((s) => anfrage.leistungen.includes(s))).map(({ art, name }) => ({
-    art,
-    name,
-    ebene: null,
-    positionen: [],
-  }));
-  return [{ art: "geschoss", name: "Erdgeschoss", ebene: "eg", positionen }, ...weitere];
 }

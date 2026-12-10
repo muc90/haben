@@ -1,20 +1,16 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Kachel, KachelGruppe } from "../../lib/rechner/bausteine.ts";
 import { useSwipeToClose } from "../../lib/use-swipe-to-close.ts";
 import { Auswahl } from "../Auswahl.tsx";
 import type { StandBereich } from "./aktionen.ts";
-import { BausteinGruppen } from "./Bausteine.tsx";
+import { BausteinListe, type BausteinProps, BausteinSuche } from "./Bausteine.tsx";
 
-type Props = {
+type Props = Omit<BausteinProps, "ziehbar" | "vor" | "onZiehStart" | "onZiehEnde"> & {
   bereiche: StandBereich[];
   zielId: string | null;
   onZiel: (id: string) => void;
-  gruppen: KachelGruppe[];
   /** Was zuletzt hinzugefügt wurde („Fenster normal in EG: jetzt 3 Stk“); sonst der Hinweis zum Antippen */
   ansage: string;
-  onEinfuegen: (k: Kachel) => void;
-  onFavorit: (k: Kachel) => void;
   onZu: () => void;
 };
 
@@ -23,13 +19,13 @@ const HANDY = "(max-width: 899px)";
 
 /**
  * Bausteine am Handy als Blatt von unten (DESIGN.md, Blätter am Handy): Griff und Titel wischen es weg, „Fertig“ schließt. Oben das Ziel
- * (wählbar), darunter die Bausteine, Favoriten zuerst; Antippen fügt im Ziel hinzu, das Blatt bleibt offen. Nur der Inhalt rollt.
+ * (wählbar) und die Suche, darunter die Bausteine wie in der Spalte; Antippen fügt hinzu, das Blatt bleibt offen. Nur der Inhalt rollt.
  */
 function OffenesBlatt(props: Props) {
   const titel = useId();
   const blatt = useRef<HTMLDialogElement>(null);
   const wischen = useSwipeToClose(blatt, props.onZu, HANDY);
-  const ziel = props.bereiche.find((b) => b.id === props.zielId);
+  const [suche, setSuche] = useState("");
 
   useEffect(() => {
     const ausloeser = document.activeElement;
@@ -57,14 +53,8 @@ function OffenesBlatt(props: Props) {
         <p className="muted rk-klein" role="status">
           {props.ansage || "Antippen fügt hinzu. Gleiche Art im Ziel wird um 1 erhöht."}
         </p>
-        <BausteinGruppen
-          gruppen={props.gruppen}
-          zielName={ziel?.name ?? null}
-          ziehbar={false}
-          vor="bs-"
-          onEinfuegen={props.onEinfuegen}
-          onFavorit={props.onFavorit}
-        />
+        <BausteinSuche wert={suche} onWert={setSuche} />
+        <BausteinListe {...props} suche={suche} ziehbar={false} vor="bs-" />
       </div>
     </dialog>
   );

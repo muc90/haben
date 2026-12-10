@@ -266,7 +266,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     });
 
     async function bereich(art: string, ebene: string | null) {
-      return innen`insert into innen.angebot_bereich (angebot_id, art, name, ebene, reihenfolge) values (${angebotId}, ${art}, 'B', ${ebene}, 1) returning id`;
+      return innen`insert into innen.angebot_bereich (angebot_id, leistung_id, art, name, ebene, reihenfolge) values (${angebotId}, ${leistungId}, ${art}, 'B', ${ebene}, 1) returning id`;
     }
     function position(bereichId: string, menge: number, hand: number | null = null) {
       return innen`insert into innen.angebot_position (bereich_id, leistung_id, art, menge_zehntel, hand_preis_cent, reihenfolge) values (${bereichId}, ${leistungId}, 'normal', ${menge}, ${hand}, 1) returning id`;
@@ -280,8 +280,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       }
     });
 
-    it("Prüfungen: Art, Ebene, Menge, Handpreis", async () => {
+    it("Prüfungen: Art, Ebene, Leistung, Menge, Handpreis", async () => {
       expect(await fehler(bereich("keller", null))).toContain("angebot_bereich_art");
+      const ohneLeistung = innen`insert into innen.angebot_bereich (angebot_id, art, name, reihenfolge) values (${angebotId}, 'dach', 'B', 1)`;
+      expect(await fehler(ohneLeistung)).toContain("leistung_id");
       expect(await fehler(bereich("geschoss", "og4"))).toContain("angebot_bereich_ebene");
       const [b] = await bereich("geschoss", "eg");
       const id = String(b?.id);

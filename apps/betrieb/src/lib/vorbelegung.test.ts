@@ -34,9 +34,9 @@ const ALLE = [
   leistung("dachrinne", "meter"),
 ];
 
-/** Positionen im Erdgeschoss der Vorbelegung */
+/** Positionen aller Bereiche der Vorbelegung */
 const imEg = (anfrage: { leistungen: string[] }, angaben: { schluessel: string; menge: number | null }[], regeln = ALLE) =>
-  vorbelegungBereiche(anfrage, angaben, regeln)[0]?.positionen;
+  vorbelegungBereiche(anfrage, angaben, regeln).flatMap((b) => b.positionen);
 
 describe("Mengen der Vorbelegung", () => {
   it("Fenstertypen, m², Module und Meter aus den Angaben, Mengen in Zehnteln", () => {
@@ -86,7 +86,7 @@ describe("Mengen der Vorbelegung", () => {
 });
 
 describe("vorbelegungBereiche", () => {
-  it("alle Angaben als Positionen im Erdgeschoss; Dach, Außenflächen und Wintergarten nur, wenn angefragt", () => {
+  it("je angefragter Leistung ihr Startbereich mit ihren Positionen: Fenster im Erdgeschoss, Solar und Dachrinne je ein Dach", () => {
     const angaben = [
       { schluessel: "fenster.normal", menge: 9 },
       { schluessel: "fenster.dach", menge: 2 },
@@ -97,27 +97,24 @@ describe("vorbelegungBereiche", () => {
     const anfrage = { leistungen: ["fenster", "solar", "dachrinne", "stein"] };
     expect(vorbelegungBereiche(anfrage, angaben, ALLE)).toEqual([
       {
+        leistungId: "id-fenster",
         art: "geschoss",
         name: "Erdgeschoss",
         ebene: "eg",
-        positionen: [
-          { leistungId: "id-fenster", art: "normal", mengeZehntel: 90 },
-          { leistungId: "id-solar", art: "menge", mengeZehntel: 180 },
-          { leistungId: "id-dachrinne", art: "menge", mengeZehntel: 320 },
-        ],
+        positionen: [{ leistungId: "id-fenster", art: "normal", mengeZehntel: 90 }],
       },
-      { art: "dach", name: "Dach", ebene: null, positionen: [] },
-      { art: "aussen", name: "Außenflächen", ebene: null, positionen: [] },
+      { leistungId: "id-solar", art: "dach", name: "Dach", ebene: null, positionen: [{ leistungId: "id-solar", art: "menge", mengeZehntel: 180 }] },
+      { leistungId: "id-stein", art: "aussen", name: "Außenbereich", ebene: null, positionen: [] },
+      { leistungId: "id-dachrinne", art: "dach", name: "Dach", ebene: null, positionen: [{ leistungId: "id-dachrinne", art: "menge", mengeZehntel: 320 }] },
     ]);
   });
 
-  it("ohne Angaben nur das Erdgeschoss; Pauschale als Position mit Menge 1; Wintergarten als eigener Bereich", () => {
-    expect(vorbelegungBereiche({ leistungen: [] }, [], ALLE)).toEqual([{ art: "geschoss", name: "Erdgeschoss", ebene: "eg", positionen: [] }]);
+  it("ohne Leistung keine Bereiche; Pauschale als Position mit Menge 1; Wintergarten als eigener Bereich", () => {
+    expect(vorbelegungBereiche({ leistungen: [] }, [], ALLE)).toEqual([]);
     const regeln = [leistung("stein", "pauschale"), leistung("wintergarten", "m2")];
     expect(vorbelegungBereiche({ leistungen: ["stein", "wintergarten"] }, [], regeln)).toEqual([
-      { art: "geschoss", name: "Erdgeschoss", ebene: "eg", positionen: [{ leistungId: "id-stein", art: "menge", mengeZehntel: 10 }] },
-      { art: "aussen", name: "Außenflächen", ebene: null, positionen: [] },
-      { art: "wintergarten", name: "Wintergarten", ebene: null, positionen: [] },
+      { leistungId: "id-stein", art: "aussen", name: "Außenbereich", ebene: null, positionen: [{ leistungId: "id-stein", art: "menge", mengeZehntel: 10 }] },
+      { leistungId: "id-wintergarten", art: "wintergarten", name: "Wintergarten", ebene: null, positionen: [] },
     ]);
   });
 });

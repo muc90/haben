@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Regeln } from "../kalkulation.ts";
 import type { Bereich, Hoehen, Position, Zelle } from "./typen.ts";
-import { anBereich, anPosition, plusMoeglich, zelleAnsicht, zelleKlick, zuschlagMarken } from "./zuschlaege.ts";
+import { anBereich, anPosition, streifenMarken, zelleAnsicht, zelleKlick, zuschlagMarken } from "./zuschlaege.ts";
 
 const HOEHEN: Hoehen = { ug: 0, eg: 0, og1: 2000, og2: 2500, og3: 3000, dg: 2500, dach: 3000, hand: 2000 };
 
@@ -20,10 +20,12 @@ const STEIN = regeln([{ id: "z5", gruppe: "erstreinigung", name: "Erstreinigung"
 
 const bereich = (extra: Partial<Bereich> = {}): Bereich => ({
   id: "b1",
+  leistung: "fenster",
   art: "geschoss",
   name: "Erdgeschoss",
   ebene: "eg",
   zuschlaege: [],
+  notiz: null,
   reihenfolge: 0,
   ...extra,
 });
@@ -33,6 +35,7 @@ const position = (extra: Partial<Position> = {}): Position => ({
   leistung: "fenster",
   art: "normal",
   mengeZehntel: 40,
+  mass: null,
   handPreisCent: null,
   zuschlaege: [],
   hoeheHand: false,
@@ -68,17 +71,42 @@ describe("zuschlagMarken", () => {
   });
 });
 
+describe("streifenMarken", () => {
+  const leistungen = [
+    { schluessel: "fenster", aktiv: true, regeln: FENSTER },
+    { schluessel: "solar", aktiv: true, regeln: SOLAR },
+    { schluessel: "stein", aktiv: true, regeln: STEIN },
+  ];
+  it("nur die Zuschläge der Leistung des Ziels, mit ihrem Wert; Höhe von Hand wie bisher", () => {
+    expect(streifenMarken(leistungen, "fenster", [bereich()], HOEHEN).map((m) => [m.name, m.wert])).toEqual([
+      ["Höhe von Hand", "+20 %"],
+      ["Starke Verschmutzung", "+15 %"],
+      ["Erschwernis", "+2 € je Einheit"],
+    ]);
+    // Solar: dieselbe „Starke Verschmutzung“ mit eigenem Wert, kein „je Leistung“, keine Fenster-Zuschläge
+    expect(streifenMarken(leistungen, "solar", [bereich({ ebene: "og1" })], HOEHEN).map((m) => [m.name, m.wert])).toEqual([["Starke Verschmutzung", "+20 %"]]);
+    expect(streifenMarken(leistungen, "stein", [], HOEHEN).map((m) => m.name)).toEqual(["Erstreinigung"]);
+  });
+  it("ohne Leistung keine Marke; jeder Name nur einmal, auch in zwei Gruppen", () => {
+    expect(streifenMarken(leistungen, null, [bereich()], HOEHEN)).toEqual([]);
+    const doppelt = regeln([
+      { id: "a", gruppe: "verschmutzung", name: "Moos", art: "prozent", wert: 1000 },
+      { id: "b", gruppe: "erschwernis", name: "Moos", art: "prozent", wert: 500 },
+    ]);
+    const marken = streifenMarken([{ schluessel: "stein", aktiv: true, regeln: doppelt }], "stein", [], HOEHEN);
+    expect(marken.map((m) => [m.gruppe, m.name])).toEqual([["verschmutzung", "Moos"]]);
+  });
+});
+
 describe("zelleAnsicht", () => {
   const z = (zustand: Zelle["zustand"], prozent?: number, betragCent = 0): Zelle => ({ zustand, prozent, betragCent });
-  it("bereich „15 %“, aus gestrichelt, eigen hervorgehoben, leer „–“ bzw. „+“ im scharfen Zustand, nicht_moeglich leer", () => {
-    expect(zelleAnsicht(z("bereich", 1500, 120), false)).toEqual({ art: "bereich", text: "15 %" });
-    expect(zelleAnsicht(z("aus", 1500), false)).toEqual({ art: "aus", text: "aus" });
-    expect(zelleAnsicht(z("eigen", undefined, 800), false)).toEqual({ art: "eigen", text: "8 €" });
-    expect(zelleAnsicht(z("leer"), false)).toEqual({ art: "strich", text: "–" });
-    expect(zelleAnsicht(z("leer"), true)).toEqual({ art: "plus", text: "+" });
-    expect(zelleAnsicht(undefined, true)).toEqual({ art: "plus", text: "+" });
-    expect(zelleAnsicht(z("nicht_moeglich"), true)).toEqual({ art: "nichts", text: "" });
-    expect(zelleAnsicht(z("nicht_moeglich"), false)).toEqual({ art: "nichts", text: "" });
+  it("bereich „15 %“, aus gestrichelt, eigen hervorgehoben, leer „–“, nicht_moeglich leer", () => {
+    expect(zelleAnsicht(z("bereich", 1500, 120))).toEqual({ art: "bereich", text: "15 %" });
+    expect(zelleAnsicht(z("aus", 1500))).toEqual({ art: "aus", text: "aus" });
+    expect(zelleAnsicht(z("eigen", undefined, 800))).toEqual({ art: "eigen", text: "8 €" });
+    expect(zelleAnsicht(z("leer"))).toEqual({ art: "strich", text: "–" });
+    expect(zelleAnsicht(undefined)).toEqual({ art: "strich", text: "–" });
+    expect(zelleAnsicht(z("nicht_moeglich"))).toEqual({ art: "nichts", text: "" });
   });
 });
 
@@ -118,8 +146,6 @@ describe("anPosition", () => {
       text: "„Starke Verschmutzung“ gibt es bei Steinreinigung nicht",
     });
     expect(anPosition(marke, position(), bereich(), undefined, "Solarmodul", "Solarreinigung", HOEHEN)).toMatchObject({ art: "ansage" });
-    expect(plusMoeglich(marke, position({ leistung: "stein" }), bereich(), STEIN, HOEHEN)).toBe(false);
-    expect(plusMoeglich(marke, position(), bereich(), FENSTER, HOEHEN)).toBe(true);
   });
 
   it("leer: anhängen; eigener gleicher: entfernen; eigener anderer Name derselben Gruppe: ersetzen", () => {
@@ -170,8 +196,6 @@ describe("anPosition", () => {
       art: "hoeheHand",
       an: false,
     });
-    expect(plusMoeglich(hand, position(), og, FENSTER, HOEHEN)).toBe(false);
-    expect(plusMoeglich(hand, position(), bereich(), STEIN, HOEHEN)).toBe(true);
   });
 });
 

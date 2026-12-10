@@ -1,0 +1,334 @@
+/* Angebot als Blatt (Plan 2026-12-10-angebotsblatt, Werte aus tectovia/docs/entwuerfe/phase-6-kalkulation-als-angebot.html).
+   Desktop ab 900 px: Fotos | Blatt | Streifen „Zuschläge“ | Bausteine; die Seite rollt, die Spalten neben dem Blatt bleiben stehen.
+   Die Breiten richten sich nach der Seite ohne Navigation (Container „abseite“), damit das Blatt mindestens 680 px behält (Entwurf):
+   - ab 1454 px (Fotos 322 + Blatt 680 + Streifen 116 + Bausteine 300 + 3 × 12 Abstand): Fotos in ihrer Spalte;
+   - 1172 bis 1453 px (40 + 680 + 116 + 300 + 36): Fotos ein Streifen von 40 px, geöffnet 340 px breit über dem Blattrand;
+   - darunter steht der Streifen „Zuschläge“ über den Bausteinen in einer Spalte von 280 px (40 + 12 + 680 + 12 + 280 = 1024).
+   Solange der Inhaber die Fotos nicht auf- oder zugeklappt hat (.vorgabe), entscheidet nur diese CSS. „Vorschau“ (.nur-pdf)
+   blendet alles aus, was nur zum Bearbeiten da ist; der Streifen „Zuschläge“ bleibt. Am Handy eine Spalte mit Reitern „Angebot“/„Fotos“. */
+
+.ab-seite { --pos-bg: color-mix(in srgb, var(--ink) 6%, var(--surface)); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ab-seite, .ab-seite * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+.ab-klein { font-size: 13px; }
+
+/* Seitenkopf: rechts Ansicht, „Echtes PDF aus Haben“, „Weiter“ */
+.ab-kopf-knoepfe { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; align-self: flex-end; }
+.ab-segment { display: inline-flex; padding: 2px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); }
+.ab-segment button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.ab-segment button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Raster */
+.ab-seite { container: abseite / inline-size; }
+/* Fotospalte so breit, dass das Blatt 680 px behält: ab 1454 px Seite 322 px, höchstens 360 px. Das Raster steht links bündig mit dem
+   Seitenkopf (Wunsch des Inhabers); übrige Breite bleibt rechts frei. */
+.ab-raster { --fw: clamp(300px, calc(100cqi - 1132px), 360px); display: grid; grid-template-columns: var(--fw) minmax(0, 820px) 116px 300px; justify-content: start; gap: 12px; align-items: start; }
+.ab-raster.fotos-zu { --fw: 40px; }
+.ab-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 820px); }
+.ab-mitte { min-width: 0; }
+.ab-rechts { display: contents; }
+.ab-raster > .card.rk-fotos.zu { padding: 2px; }
+.ab-raster > .card.rk-fotos.zu .rk-foto-streifen { width: 100%; }
+@media (min-width: 900px) {
+  /* 12 px an den Seiten, damit das Blatt neben Streifen und Bausteinen Platz hat */
+  .main:has(> .ab-seite) { padding-left: 12px; padding-right: 12px; }
+  .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
+  /* Der Streifen „Zuschläge“ hat nur wenige Kacheln (eine Leistung): mitlaufend, aber ohne eigenen Bildlauf */
+  .ab-rechts > .ab-streifen { position: sticky; top: 16px; }
+  .ab-raster > .rk-fotos, .ab-rechts > .bs-spalte {
+    position: sticky; top: 16px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+  }
+  /* Breit: Fotos in der Spalte; ohne Wahl des Inhabers offen */
+  @container abseite (min-width: 1454px) {
+    .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { display: none; }
+  }
+  /* Mittel: Fotos als Streifen; ohne Wahl zu, geöffnet über dem Blattrand, ohne die Seite zu verbreitern */
+  @container abseite (max-width: 1453px) {
+    .ab-raster { --fw: 40px; }
+    .ab-raster:not(.fotos-zu) > .rk-fotos:not(.vorgabe) { width: 340px; z-index: 12; box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+    .ab-raster > .card.rk-fotos.vorgabe { padding: 2px; }
+    .ab-raster > .rk-fotos.vorgabe > :not(.rk-foto-streifen) { display: none; }
+    .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { width: 100%; }
+  }
+  /* Schmal: Streifen „Zuschläge“ über den Bausteinen in einer Spalte */
+  @container abseite (max-width: 1171px) {
+    .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 280px; }
+    .ab-rechts {
+      position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
+      max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+    }
+    .ab-rechts > .ab-streifen, .ab-rechts > .bs-spalte { position: static; max-height: none; overflow: visible; }
+    /* Kacheln nebeneinander, so viele die Spalte fasst */
+    .zs-liste { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  }
+}
+
+/* Streifen „Zuschläge · nur intern“ (Entwurf .streifen): gleich hohe Kacheln (mindestens 72 px, alle so hoch wie die höchste, damit
+   nichts abgeschnitten wird), oben das Kürzel der Gruppe, dann Name und Wert; ohne Ziel-Bereich gesperrt */
+.zs-streifen { display: flex; flex-direction: column; gap: 6px; }
+.zs-kopf { padding: 2px 2px 0; color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 1.3; }
+.zs-kopf small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.zs-liste { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(72px, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.zs-liste li { display: flex; min-width: 0; }
+.zs-kachel {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 1px; width: 100%; padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.25;
+  text-align: left; cursor: pointer; box-shadow: var(--shadow-xs); transition: background-color var(--fade), border-color var(--fade);
+}
+.zs-kachel[draggable="true"] { cursor: grab; }
+.zs-kachel[draggable="true"]:active { cursor: grabbing; }
+@media (hover: hover) and (pointer: fine) { .zs-kachel:hover:not(:disabled) { background: var(--hover); border-color: var(--line-strong); } }
+.zs-kachel:disabled { opacity: 0.55; cursor: default; }
+.zs-kurz { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
+.zs-name { overflow-wrap: anywhere; }
+.zs-wert { color: var(--accent-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.zs-hinweis { margin: 0; padding: 0 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.zs-hinweis b { color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
+
+/* Bausteine (Entwurf .leiste, .bs-*): Suche, Ziel, je Leistung eine graue Kopfzeile mit Pfeil, Name, ✓ und Zahl; nur eine Gruppe offen.
+   Kacheln mindestens 60 px hoch und gleich hoch, lange Namen brechen um statt abgeschnitten zu werden; beim Drücken scale(0.97), Hover
+   nur mit Maus; ohne Bewegung, wenn der Nutzer das so eingestellt hat */
+.bs-spalte { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.bs-titelzeile { display: flex; align-items: center; height: 44px; margin: 0; padding: 0 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.bs-oben { padding: 12px 14px 8px; }
+.bs-suche { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.bs-suche:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.bs-ziel { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.bs-ziel b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.bs-liste { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 12px; }
+.rk-blatt-rumpf .bs-liste { padding: 0; }
+.bs-kopf {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 0 10px 0 8px; border: 0; border-radius: 8px;
+  background: var(--pos-bg, color-mix(in srgb, var(--ink) 6%, var(--surface))); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; transition: background-color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) { .bs-kopf:hover { background: color-mix(in srgb, var(--ink) 9%, var(--surface)); } }
+.bs-pfeil { display: inline-block; width: 12px; color: var(--muted); font-size: 15px; line-height: 1; transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+.bs-gruppe.offen .bs-pfeil { transform: rotate(90deg); }
+.bs-titel { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bs-drin { color: var(--accent-ink); font-size: 12px; font-weight: 700; }
+.bs-zahl { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 500; line-height: 18px; text-align: center; }
+.bs-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; margin: 0; padding: 6px 2px 8px; list-style: none; }
+.bs-baustein { position: relative; display: flex; min-width: 0; }
+.bs-kachel {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4px; width: 100%; min-height: 60px; padding: 7px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease;
+}
+.bs-kachel[draggable="true"] { cursor: grab; }
+.bs-kachel:active:not(.platzhalter) { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .bs-kachel:hover:not(.platzhalter) { border-color: var(--line-strong); } }
+.bs-kachel.platzhalter { border-style: dashed; opacity: 0.6; cursor: default; }
+.bs-name { padding-right: 16px; color: var(--ink); font-size: 13.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.bs-preis { flex: none; padding-right: 16px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.bs-leer { margin: 0; padding: 8px 6px; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .bs-pfeil, .bs-kachel, .bs-kopf { transition: none; }
+  .bs-kachel:active:not(.platzhalter) { transform: none; }
+}
+
+/* ===== Das Blatt: bleibt Papier, auch im dunklen Modus (eigene helle Werte) ===== */
+.blatt {
+  color-scheme: light;
+  --ink: #152030; --ink-2: #3c4859; --muted: #5d6878; --ground: #f3f5f8; --surface: #fff;
+  --line: #dbe1e8; --line-soft: #edf0f4; --line-strong: #c6cfda; --control-border: #858f9c;
+  --accent: #1d5fa8; --accent-hover: #164a84; --accent-ink: #174d8a; --accent-soft: #e4eefa; --accent-fg: #fff;
+  --link: #1d5fa8; --link-hover: #164a84;
+  --danger-ink: #9b1c1c; --danger-soft: #fbe4e4; --warn-ink: #8a3f05; --warn-soft: #fbebdd; --warn-dot: #c2610c;
+  --info-ink: #1d4e89; --info-soft: #e6eef8;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05); --hover: #f1f4f7; --pos-bg: #f6f8fa;
+  container: blatt / inline-size;
+  display: flex; flex-direction: column; min-height: 1100px; padding: 48px 64px 32px;
+  border-radius: 4px; background: #fff; color: var(--ink); font-size: 13px; line-height: 1.5;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.06);
+}
+.blatt .btn { box-shadow: none; }
+:root[data-mode="dark"] .blatt { box-shadow: 0 0 0 1px #2c2c31; }
+@media (prefers-color-scheme: dark) { :root:not([data-mode]) .blatt { box-shadow: 0 0 0 1px #2c2c31; } }
+.ab-gedaempft { color: var(--muted); }
+.ab-warn { color: var(--warn-ink); font-size: 12px; }
+
+/* Felder, die wie Text aussehen */
+.ab-feld { display: block; width: calc(100% + 10px); margin: -2px -5px; padding: 1px 4px; border: 1px solid transparent; border-radius: 4px; background: none; color: inherit; font: inherit; }
+.ab-feld:hover { background: var(--hover); }
+.ab-feld:focus { outline: none; border-color: var(--accent); background: #fff; }
+.ab-feld::placeholder { color: var(--muted); opacity: 0.8; }
+textarea.ab-feld { min-height: 1.5em; resize: none; field-sizing: content; }
+
+/* Kopf: Empfänger links, Datum, gültig bis, Leistungsort rechts */
+.ab-adresse-meta { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 24px; }
+.ab-empfaenger p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.ab-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 0; align-self: end; font-size: 12px; }
+.ab-meta dt { color: var(--muted); }
+.ab-meta dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.ab-meta .ab-datum { width: auto; margin: -2px -5px -2px auto; text-align: right; }
+.ab-text-block { margin-top: 40px; }
+.ab-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+textarea.ab-text { white-space: pre-wrap; }
+
+/* Positionen */
+.ab-tabelle { width: 100%; margin-top: 24px; border-collapse: collapse; }
+.ab-tabelle th { padding: 6px; border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; }
+.ab-tabelle th.num { text-align: right; }
+.ab-tabelle td { padding: 10px 6px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.ab-tabelle .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ab-pos-nr { width: 36px; color: var(--muted); white-space: nowrap; }
+.ab-c-menge { width: 56px; } .ab-c-einh { width: 48px; } .ab-c-ep { width: 84px; } .ab-c-ges { width: 92px; }
+.ab-pos-beschr { min-width: 0; overflow-wrap: anywhere; }
+.ab-pos-titel { display: block; font-weight: 600; }
+button.ab-pos-titel { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.ab-pos-titel .ab-feld { display: inline-block; width: auto; min-width: 12ch; field-sizing: content; font-weight: 600; }
+.ab-opt { margin-left: 6px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.ab-pos-optional td { color: var(--ink-2); }
+.ab-kundentext { margin: 4px 0 0; color: var(--ink-2); white-space: pre-line; }
+textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-wrap; }
+.ab-pos-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.ab-pos-aktionen label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ab-pos-aktionen input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.ab-preis-feld.ab-feld { display: inline-block; width: 80px; margin: 0; border-color: var(--line-strong); text-align: right; }
+.ab-anfahrt-hinweis { margin-left: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.ab-km { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 12px; }
+.ab-km .ab-kundentext { font-size: 13px; }
+.ab-km-feld.ab-feld { display: inline-block; width: 56px; margin: 0; border-color: var(--line-strong); text-align: right; }
+.ab-km-feld[aria-invalid="true"] { border-color: var(--danger-ink); }
+.ab-kurz-menge { display: none; color: var(--muted); font-size: 12px; }
+.ab-pos-leer .ab-pos-titel { color: var(--ink-2); }
+
+/* Geschlossene Leistung: Zeiger, zarte Tönung beim Darüberfahren */
+.ab-tabelle tr.zu-oeffnen { cursor: pointer; }
+.ab-tabelle tr.zu-oeffnen td { transition: background-color var(--fade); }
+.ab-tabelle tr.zu-oeffnen:hover td { background: var(--hover); }
+.ab-tabelle tr.zu-oeffnen .ab-feld { cursor: text; }
+/* Offene Position: ganz getönt, links ein Balken */
+.ab-tabelle tr.in-arbeit td { background: #f3f7fd; }
+.ab-tabelle tr.in-arbeit td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.ab-tabelle tr.ab-pos.in-arbeit td { border-bottom-color: transparent; }
+.ab-tabelle tr.ab-rechner-zeile td { padding: 0 12px 12px; }
+
+/* Verschieben und Entfernen (Entwurf .griff, .pos-weg): Griff ⠿ links im Blattrand, rotes × rechts, beide erst beim Darüberfahren
+   oder mit Fokus. Ziehen: blaue Linie über der Zielzeile, die gezogene Zeile blass. „Wie PDF“ zeichnet beide nicht. */
+.ab-griff { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 22px; margin: -2px 2px 0 -22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 13px; vertical-align: top; cursor: grab; opacity: 0; transition: opacity var(--fade); }
+.ab-griff:hover { background: var(--hover); color: var(--ink); }
+.ab-tabelle td.ab-c-ges { position: relative; }
+.ab-weg { position: absolute; top: 6px; right: -30px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: #c62828; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity var(--fade), background-color var(--fade); }
+.ab-weg:hover { background: #fdecec; }
+.ab-pos:hover :is(.ab-griff, .ab-weg), :is(.ab-griff, .ab-weg):focus-visible { opacity: 1; }
+.ab-tabelle tr.einfuegen td, .ab-tabelle tr.einfuegen td:first-child { box-shadow: inset 0 2px 0 var(--accent); }
+.ab-tabelle tr.gezogen td { opacity: 0.4; }
+/* Ohne Maus: kein Ziehen, das × steht immer da */
+@media (hover: none) {
+  .ab-griff { display: none; }
+  .ab-weg { opacity: 1; }
+}
+/* „Position entfernt · Rückgängig“ bleibt oben stehen, während die Seite rollt */
+.ab-rueck { position: sticky; top: 8px; z-index: 20; box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); }
+.banner-knoepfe { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+
+/* Rechner in der offenen Position (Entwurf .rs-*): Spaltenköpfe einmal oben, Bereiche ohne Rahmen mit grauem Kopf, Zeilen ohne
+   Kasten mit feinen Linien, der Griff erst beim Darüberfahren. Die Spaltenvorlage setzt PositionRechner in --pos-spalten. */
+.ab-rechner.rk-bereiche { gap: 0; padding: 4px 0 0; }
+.ab-rechner .rk-spalten { padding: 0 0 3px; border-bottom: 1px solid var(--line-soft); }
+/* Spalten wie im Entwurf mit 4 px Abstand; Preis 58 px, Betrag 70 px: die Zahlen ohne Innenabstand rechtsbündig */
+.ab-rechner :is(.rk-spalten, .rk-pos) { column-gap: 4px; }
+.ab-rechner :is(.rk-ep, .rk-betrag) { padding: 0 2px; margin-right: -2px; }
+@media (pointer: fine) { .ab-rechner .mit-einheit.rk-stepper { width: 94px; } }
+.ab-rechner .rk-kurz { font-weight: 500; letter-spacing: 0.04em; cursor: help; }
+.ab-rechner .rk-bereich { border: 0; border-radius: 0; background: none; }
+.ab-rechner .rk-kopf { flex-wrap: wrap; min-height: 36px; margin: 6px 0 2px; padding: 4px 4px 4px 2px; border-radius: 6px; background: #eef1f4; }
+.in-arbeit .ab-rechner .rk-kopf { background: #e6ebf2; }
+.ab-rechner .rk-bereich.zu .rk-kopf { border-radius: 6px; }
+.ab-rechner .rk-kopf-zu { width: 24px; height: 28px; }
+.ab-rechner h3.rk-kopf-titel { flex: none; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; }
+.ab-rechner .rk-kopf-name { min-height: 28px; padding: 2px 6px; }
+.ab-rechner .rk-kopf-name:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.ab-rechner .rk-kopf-marken { flex: 0 1 auto; }
+.ab-rechner .rk-notiz.ab-feld { flex: 1 1 160px; width: auto; max-width: 260px; margin: 0 0 0 4px; color: var(--ink-2); font-size: 12px; }
+.ab-rechner .rk-notiz.ab-feld:not(:focus) { border-color: color-mix(in srgb, var(--ink) 12%, transparent); }
+.rk-notiz-text { color: var(--ink-2); font-size: 12px; }
+.ab-rechner .rk-kopf-rechts { margin-left: auto; }
+.ab-rechner .rk-rumpf { gap: 0; padding: 0 0 6px; }
+.ab-rechner .rk-pos-liste { gap: 0; }
+.ab-rechner .rk-pos { min-height: 38px; padding: 1px 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; }
+.ab-rechner .rk-pos:last-child { border-bottom: 0; }
+.ab-rechner .rk-pos:hover { background: #e9f0fa; }
+.ab-rechner .rk-griff { opacity: 0; transition: opacity var(--fade); }
+.ab-rechner .rk-pos:hover .rk-griff, .ab-rechner .rk-griff:focus-visible, .ab-rechner .rk-griff[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .ab-rechner .rk-griff { opacity: 1; } }
+.ab-rechner .rk-betrag { font-weight: 400; }
+.ab-rechner .mit-einheit.rk-stepper { background: #fff; }
+.ab-rechner .rk-leer { margin: 0; padding: 8px 0 2px; border: 0; color: var(--muted); font-size: 12px; text-align: left; }
+/* Passt die Art nicht neben die Zahlen: Art darüber, die Zahlen bleiben in ihren Spalten, die Beträge rechts */
+@media (min-width: 900px) {
+  .ab-zweizeilig .rk-pos > :is(.rk-griff-wrap, .rk-griff-platz) { grid-row: 1 / 3; grid-column: 1; }
+  .ab-zweizeilig .rk-pos > .rk-name-wrap { grid-row: 1; grid-column: 2 / -2; }
+  .ab-zweizeilig .rk-pos > .rk-mehr-wrap { grid-row: 1; grid-column: -2 / -1; }
+  .ab-zweizeilig .rk-pos > :is(.rk-stepper, .rk-zelle, .rk-ep-zelle, .rk-betrag) { grid-row: 2; }
+  .ab-zweizeilig .rk-pos { padding-bottom: 4px; }
+}
+/* Fuß: links „+ Bereich“, rechts „Summe … · Festpreis …“ und „Fertig“ */
+.ab-rechner-fuss { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-top: 8px; padding: 8px 0 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.ab-rechner-summe { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.ab-rechner-summe .rk-fp { color: var(--ink); }
+.ab-rechner-summe .rk-fp.hand { color: var(--accent-ink); }
+.ab-fertig.btn { margin-left: 12px; }
+.ab-bereich-neu { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ab-neu-feld.rk-feld { width: 200px; border-color: var(--accent); }
+.ab-chip { min-height: 26px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 13px; background: #fff; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; transition: transform 150ms ease; }
+.ab-chip:hover { background: var(--hover); }
+.ab-chip:active { transform: scale(0.97); }
+.ab-haben-weg { margin: 16px 0 -8px; color: var(--muted); font-size: 12px; }
+
+/* Summen, § 35a, Schluss */
+.ab-summen { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; width: 280px; margin: 16px 0 0 auto; font-size: 12.5px; }
+.ab-summen dt, .ab-summen dd { margin: 0; }
+.ab-summen .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ab-summen .ab-brutto { margin-top: 3px; padding-top: 5px; border-top: 1px solid var(--ink); font-size: 13.5px; font-weight: 700; }
+.ab-35a { margin: 14px 0 0; color: var(--ink-2); font-size: 12px; }
+.ab-schluss { margin-top: 24px; }
+
+/* Schmales Blatt (Handy): Menge, Einheit und Preis stehen unter der Beschreibung. Gemessen wird die Inhaltsbreite: ein Blatt
+   von 680 px hat 552 px und zeigt alle Spalten */
+@container blatt (max-width: 500px) {
+  .ab-tabelle .ab-c-menge, .ab-tabelle .ab-c-einh, .ab-tabelle .ab-c-ep { display: none; }
+  .ab-kurz-menge { display: block; }
+  .ab-adresse-meta { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ab-meta { align-self: start; }
+  .ab-meta dd { text-align: left; }
+  .ab-meta .ab-datum { margin-left: -5px; text-align: left; }
+  .ab-summen { width: 100%; }
+  /* Schmaler Blattrand: das × unter dem Betrag */
+  .ab-weg { position: static; margin: 4px 0 0 auto; }
+}
+@container blatt (max-width: 680px) {
+  .ab-text-block { margin-top: 24px; }
+}
+
+
+/* Nur am Handy */
+.ab-reiter, .ab-handy-leiste { display: none; }
+
+@media (max-width: 1100px) and (min-width: 900px) {
+  .blatt { padding: 32px 32px 24px; }
+}
+@media (max-width: 899px) {
+  .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
+  .main:has(> .ab-seite) { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .ab-kopf-knoepfe { justify-content: flex-start; align-self: stretch; }
+  .ab-raster { display: block; }
+  .ab-raster > .rk-fotos { width: auto; box-shadow: none; }
+  .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { display: none; }
+  .ab-streifen, .ab-rechts > .bs-spalte { display: none; }
+  .ab-reiter { position: sticky; top: var(--nav-height); z-index: 25; display: flex; margin: 0 calc(-1 * var(--main-pad-x, 16px)); padding: 0 var(--main-pad-x, 16px); background: var(--ground); border-bottom: 1px solid var(--line); }
+  .ab-reiter button { flex: 1; min-height: 44px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+  .ab-reiter button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .ab-raster[data-reiter="blatt"] > .rk-fotos, .ab-raster[data-reiter="fotos"] > .ab-mitte { display: none; }
+  .ab-raster > .rk-fotos .rk-spalte-kopf .btn { display: none; }
+  .blatt { min-height: 0; margin: 0 calc(-1 * var(--main-pad-x, 16px)); padding: 20px 16px 24px; border-radius: 0; box-shadow: none; }
+  .ab-handy-leiste { position: fixed; inset: auto 0 0 0; z-index: 30; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+  .ab-handy-leiste .btn { flex: 1; }
+  .ab-rueck { top: calc(var(--nav-height) + 52px); }
+  .ab-weg { position: static; margin: 4px 0 0 auto; }
+  .ab-seite.nur-pdf .ab-handy-leiste { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-tabelle tr.zu-oeffnen td, .ab-rechner .rk-griff, .ab-chip, .ab-griff, .ab-weg { transition: none; }
+  .ab-chip:active { transform: none; }
+}

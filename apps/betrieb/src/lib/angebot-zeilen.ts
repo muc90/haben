@@ -3,15 +3,39 @@ import { EingabeFehler } from "./eingabe-fehler.ts";
 import type { HabenArtikel, HabenZeile } from "../server/haben/client.ts";
 import type { AngebotStand } from "../server/angebote/stand.ts";
 
+/** Eintrag der Angebotsreihenfolge: eine Leistung (Kalkulation) oder eine freie Zeile; die Anfahrt steht nie darin, sie kommt zuletzt */
+export type AngebotEintrag = { art: "leistung"; kalkulationId: string } | { art: "zeile"; zeileId: string };
+
 /** Was `angebotZeilen` aus dem Stand braucht; `angebotStand` liefert mehr */
 export type ZeilenStand = {
-  kalkulationen: (Pick<AngebotStand["kalkulationen"][number], "leistungId" | "leistungName" | "wirksamCent"> & {
+  /** Leistungen und freie Zeilen in Angebotsreihenfolge */
+  eintraege: AngebotEintrag[];
+  kalkulationen: (Pick<AngebotStand["kalkulationen"][number], "id" | "leistungId" | "leistungName" | "wirksamCent" | "menge" | "text"> & {
     leer?: boolean;
-    ergebnis: { umfangText: string };
   })[];
   anfahrt: { km: number; betragCent: number } | null;
-  zeilen: Pick<AngebotStand["zeilen"][number], "art" | "bezeichnung" | "detail" | "mengeZehntel" | "einheit" | "preisCent" | "steuersatz" | "arbeitskosten">[];
+  zeilen: Pick<
+    AngebotStand["zeilen"][number],
+    "id" | "art" | "bezeichnung" | "detail" | "mengeZehntel" | "einheit" | "preisCent" | "steuersatz" | "arbeitskosten"
+  >[];
 };
+
+type Kalk = ZeilenStand["kalkulationen"][number];
+type Zeile = ZeilenStand["zeilen"][number];
+
+type Geordnet = { art: "leistung"; k: Kalk } | { art: "zeile"; z: Zeile };
+
+/** Die Einträge mit ihrer Kalkulation oder Zeile; leere Leistungen und unbekannte IDs fallen weg */
+export function geordnet(stand: ZeilenStand): Geordnet[] {
+  return stand.eintraege.flatMap((e): Geordnet[] => {
+    if (e.art === "leistung") {
+      const k = stand.kalkulationen.find((x) => x.id === e.kalkulationId);
+      return k && !k.leer ? [{ art: "leistung" as const, k }] : [];
+    }
+    const z = stand.zeilen.find((x) => x.id === e.zeileId);
+    return z ? [{ art: "zeile" as const, z }] : [];
+  });
+}
 
 /** Haben-Artikel je Leistung (Schlüssel: ID der Leistung); fehlt oder null = keiner verknüpft */
 export type ArtikelJeLeistung = Readonly<Record<string, HabenArtikel | null | undefined>>;
@@ -32,59 +56,59 @@ const absaetze = (...teile: (string | null | undefined)[]) =>
     .filter((t) => t !== "")
     .join("\n");
 
+/** „<Bezeichnung>, <Menge> <Einheit>“; ohne Menge (Pauschale) nur die Bezeichnung */
+const titelMit = (bezeichnung: string, menge: string | null) => (menge ? `${bezeichnung}, ${menge}` : bezeichnung);
+
+function leistungZeile(k: Kalk, artikelJeLeistung: ArtikelJeLeistung): HabenZeile {
+  const artikel = artikelJeLeistung[k.leistungId];
+  if (!artikel) throw new EingabeFehler(`Für ${k.leistungName} ist kein Haben-Artikel gewählt. Bitte in den Einstellungen verknüpfen.`);
+  if (!istSatz(artikel.taxRate))
+    throw new EingabeFehler(
+      `Der Haben-Artikel für ${k.leistungName} hat einen Steuersatz von ${basispunkteZuProzent(artikel.taxRate)} %. Im Angebot gehen nur 19 %, 7 % oder 0 %.`,
+    );
+  return {
+    description: titelMit(artikel.description.trim() || k.leistungName, k.menge),
+    detail: absaetze(k.text ?? artikel.detail),
+    quantity: 1000,
+    unit: "Psch.",
+    unitPrice: k.wirksamCent,
+    taxRate: artikel.taxRate,
+    arbeitskosten: artikel.arbeitskosten,
+  };
+}
+
+const freieZeile = (z: Zeile): HabenZeile => ({
+  description: z.bezeichnung,
+  detail: absaetze(z.detail),
+  quantity: tausendstel(z.mengeZehntel),
+  unit: z.einheit,
+  unitPrice: z.preisCent,
+  taxRate: z.steuersatz !== null && istSatz(z.steuersatz) ? z.steuersatz : REGELSATZ,
+  arbeitskosten: z.arbeitskosten,
+  ...(z.art === "optional" ? { kind: "optional" as const } : {}),
+});
+
 /**
- * Positionen des Angebots für Haben, alle Preise brutto (das Angebot nutzt priceMode „brutto“): je Kalkulation eine Pauschale mit
- * Bezeichnung, Steuersatz und § 35a aus dem Haben-Artikel, dann die Zusatzzeilen, die Anfahrt (Fahrtkosten zählen nach § 35a; letzte
- * Zeile vor der Summe) und zuletzt die optionalen Positionen. Eine leere Leistung (alle Mengen 0) gibt keine Zeile, auch nicht mit Festpreis.
+ * Positionen des Angebots für Haben, alle Preise brutto (das Angebot nutzt priceMode „brutto“), in der Reihenfolge von `eintraege`: je
+ * Kalkulation eine Pauschale mit dem Titel samt Gesamtmenge (Bezeichnung des Haben-Artikels), dem eigenen Text oder sonst dem Detail des
+ * Artikels, Steuersatz und § 35a aus dem Artikel; die freien Zeilen (Zusatz und optional) mit ihren Werten. Die Anfahrt (Fahrtkosten
+ * zählen nach § 35a) steht immer zuletzt, auch hinter optionalen. Eine leere Leistung (alle Mengen 0) gibt keine Zeile, auch nicht mit
+ * Festpreis.
  */
 export function angebotZeilen(stand: ZeilenStand, artikelJeLeistung: ArtikelJeLeistung): HabenZeile[] {
-  const leistungen = stand.kalkulationen
-    .filter((k) => !k.leer)
-    .map((k): HabenZeile => {
-      const artikel = artikelJeLeistung[k.leistungId];
-      if (!artikel) throw new EingabeFehler(`Für ${k.leistungName} ist kein Haben-Artikel gewählt. Bitte in den Einstellungen verknüpfen.`);
-      if (!istSatz(artikel.taxRate))
-        throw new EingabeFehler(
-          `Der Haben-Artikel für ${k.leistungName} hat einen Steuersatz von ${basispunkteZuProzent(artikel.taxRate)} %. Im Angebot gehen nur 19 %, 7 % oder 0 %.`,
-        );
-      return {
-        description: artikel.description.trim() || k.leistungName,
-        detail: absaetze(k.ergebnis.umfangText, artikel.detail),
-        quantity: 1000,
-        unit: "Psch.",
-        unitPrice: k.wirksamCent,
-        taxRate: artikel.taxRate,
-        arbeitskosten: artikel.arbeitskosten,
-      };
-    });
-  const anfahrt: HabenZeile[] =
-    stand.anfahrt && stand.anfahrt.betragCent > 0
-      ? [
-          {
-            description: "Anfahrt",
-            detail: `${stand.anfahrt.km} km`,
-            quantity: 1000,
-            unit: "Psch.",
-            unitPrice: stand.anfahrt.betragCent,
-            taxRate: REGELSATZ,
-            arbeitskosten: true,
-          },
-        ]
-      : [];
-  const zeile = (z: ZeilenStand["zeilen"][number]): HabenZeile => ({
-    description: z.bezeichnung,
-    detail: absaetze(z.detail),
-    quantity: tausendstel(z.mengeZehntel),
-    unit: z.einheit,
-    unitPrice: z.preisCent,
-    taxRate: z.steuersatz !== null && istSatz(z.steuersatz) ? z.steuersatz : REGELSATZ,
-    arbeitskosten: z.arbeitskosten,
-    ...(z.art === "optional" ? { kind: "optional" as const } : {}),
-  });
+  const zeilen = geordnet(stand).map((e) => (e.art === "leistung" ? leistungZeile(e.k, artikelJeLeistung) : freieZeile(e.z)));
+  // Anfahrt 0 € gibt keine Zeile
+  if (!stand.anfahrt || stand.anfahrt.betragCent <= 0) return zeilen;
   return [
-    ...leistungen,
-    ...stand.zeilen.filter((z) => z.art === "zusatz").map(zeile),
-    ...anfahrt,
-    ...stand.zeilen.filter((z) => z.art === "optional").map(zeile),
+    ...zeilen,
+    {
+      description: "Anfahrt",
+      detail: `${stand.anfahrt.km} km`,
+      quantity: 1000,
+      unit: "Psch.",
+      unitPrice: stand.anfahrt.betragCent,
+      taxRate: REGELSATZ,
+      arbeitskosten: true,
+    },
   ];
 }

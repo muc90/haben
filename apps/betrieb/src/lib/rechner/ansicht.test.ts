@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   ablage,
+  bereichVorschlaege,
+  EBENEN_WAHL,
   einheitKurz,
   euroKurz,
   hatMenge,
   ergebnisseMitEntwurf,
   hoeheText,
-  istZweizeilig,
-  naechstesGeschoss,
+  ebeneWahlVon,
   positionenVerschieben,
+  rechnerRaster,
   reiheZiel,
-  spaltenVorlage,
+  SPALTEN_KOPF,
+  startOffen,
   vorbelegungHinweis,
-  weitereBereiche,
   zielBereich,
   zuschlagSpalten,
 } from "./ansicht";
@@ -33,10 +35,20 @@ describe("zuschlagSpalten", () => {
     expect(zuschlagSpalten([b], [p], hoehen)).toEqual(["verschmutzung", "erstreinigung"]);
   });
 
-  it("Höhe von Hand an einer Position ohne Bereichshöhe zeigt die Spalte Höhe; die scharfe Gruppe kommt dazu", () => {
+  it("Höhe von Hand an einer Position ohne Bereichshöhe zeigt die Spalte Höhe", () => {
     expect(zuschlagSpalten([aussen], [position("a", "aussen", "normal", 10, { hoeheHand: true })], hoehen)).toEqual(["hoehe"]);
-    expect(zuschlagSpalten([eg], [], hoehen, "erschwernis")).toEqual(["erschwernis"]);
-    expect(zuschlagSpalten([eg, og], [], hoehen, "hoehe")).toEqual(["hoehe"]);
+  });
+
+  it("je Leistung: Bereiche und Positionen anderer Leistungen zählen nicht", () => {
+    const stein = bereich("hof", null, { art: "aussen", name: "Hof", leistung: "stein", zuschlaege: [{ gruppe: "erschwernis", name: "Hang" }] });
+    const p = position("s", "hof", "menge", 500, { leistung: "stein", zuschlaege: [{ gruppe: "erstreinigung", name: "Erst" }] });
+    expect(zuschlagSpalten([eg, og, stein], [p], hoehen, "fenster")).toEqual(["hoehe"]);
+    expect(zuschlagSpalten([eg, og, stein], [p], hoehen, "stein")).toEqual(["erschwernis", "erstreinigung"]);
+  });
+
+  it("Kürzel HÖ, VS, EW, ER, der volle Name im title", () => {
+    expect(Object.values(SPALTEN_KOPF).map((k) => k.kurz)).toEqual(["HÖ", "VS", "EW", "ER"]);
+    expect(SPALTEN_KOPF.erschwernis.name).toBe("Erschwernis");
   });
 });
 
@@ -89,6 +101,12 @@ describe("Sortierung beim Verschieben", () => {
   it("Ablegen: Baustein auf Bereich fügt ein; Position auf Position stellt davor, auf den Bereich ans Ende, auf sich selbst nichts", () => {
     const baustein = { art: "baustein" as const, leistung: "fenster" as const, artSchluessel: "normal" };
     expect(ablage(baustein, { bereichId: "og", positionId: "c" })).toEqual({ markiert: "b:og", aktion: { art: "einfuegen", bereichId: "og" } });
+    // Auf einem Bereich einer anderen Leistung angenommen, leise markiert („u:“); wohin, entscheidet bausteinEinsetzen
+    expect(ablage(baustein, { bereichId: "og", positionId: null, leistung: "fenster" })?.markiert).toBe("b:og");
+    expect(ablage(baustein, { bereichId: "st", positionId: null, leistung: "stein" })).toEqual({
+      markiert: "u:st",
+      aktion: { art: "einfuegen", bereichId: "st" },
+    });
     const zug = { art: "position" as const, id: "a" };
     expect(ablage(zug, { bereichId: "og", positionId: "c" })).toEqual({
       markiert: "p:c",
@@ -115,37 +133,17 @@ describe("Sortierung beim Verschieben", () => {
   });
 });
 
-describe("Neue Bereiche", () => {
-  it("+ Geschoss: Ebene über dem höchsten Geschoss, Name der Ebene, Stelle hinter dem letzten Geschoss", () => {
-    expect(naechstesGeschoss([eg, dach])).toEqual({ art: "geschoss", name: "1. Obergeschoss", ebene: "og1", stelle: 1 });
-    expect(naechstesGeschoss([eg, og, dach])).toEqual({ art: "geschoss", name: "2. Obergeschoss", ebene: "og2", stelle: 2 });
-    expect(naechstesGeschoss([dach])).toEqual({ art: "geschoss", name: "Erdgeschoss", ebene: "eg", stelle: 0 });
-    const dg = bereich("dg", "dg", { name: "Dachgeschoss", reihenfolge: 1 });
-    expect(naechstesGeschoss([eg, dg])).toMatchObject({ ebene: "dg", stelle: 2 });
-  });
-
-  it("+ Bereich: Dach, Außenflächen, Wintergarten hinten, Keller vorn; was es schon gibt, fehlt", () => {
-    expect(weitereBereiche([eg, dach]).map((b) => [b.name, b.art, b.ebene, b.stelle])).toEqual([
-      ["Außenflächen", "aussen", null, 2],
-      ["Wintergarten", "wintergarten", null, 2],
-      ["Keller", "geschoss", "ug", 0],
-    ]);
-    const keller = bereich("ug", "ug", { name: "Keller" });
-    expect(weitereBereiche([keller, eg, dach, aussen, bereich("wg", null, { art: "wintergarten", name: "Wintergarten" })])).toEqual([]);
-  });
-});
-
-describe("Breite der Zeile", () => {
-  it("einzeilig, solange neben den festen Spalten 130 px für den Namen bleiben", () => {
-    // 262 + 4 × 44 + 3 × 11 + 22 = 493 feste Pixel bei vier Zuschlagsspalten
-    expect(istZweizeilig(623, 4)).toBe(false);
-    expect(istZweizeilig(622, 4)).toBe(true);
-    expect(istZweizeilig(500, 0)).toBe(false);
-  });
-
-  it("Spaltenvorlage mit je 44 px je Zuschlagsspalte; zweizeilig ohne die Spalte des Namens", () => {
-    expect(spaltenVorlage(1, false)).toBe("14px minmax(0,180px) 102px 44px 58px 64px 24px minmax(0,1fr)");
-    expect(spaltenVorlage(2, true)).toBe("14px 102px 44px 44px 58px 64px 24px minmax(0,1fr)");
+describe("Raster des Rechners in der Position", () => {
+  it("Art mindestens 140 px, je Zuschlagsspalte 44 px (Entwurf); passt die Art nicht daneben, steht sie darüber", () => {
+    // 14 + 98 + 4 × 44 + 58 + 70 + 24 + 9 Abstände × 4 = 476 feste Pixel bei vier Zuschlagsspalten
+    expect(rechnerRaster(4, 616)).toEqual({ zweizeilig: false, vorlage: "14px minmax(140px,1fr) 98px 44px 44px 44px 44px 58px 70px 24px" });
+    expect(rechnerRaster(4, 615).zweizeilig).toBe(true);
+    // Blatt 680 px (Rechner etwa 528 px): Höhe und ein Zuschlag bleiben einzeilig (352 + 7 × 4 = 380 fest)
+    expect(rechnerRaster(2, 528).zweizeilig).toBe(false);
+    expect(rechnerRaster(2, 519)).toEqual({ zweizeilig: true, vorlage: "14px 98px 44px 44px minmax(58px,1fr) 70px 24px" });
+    expect(rechnerRaster(3, 528).zweizeilig).toBe(true);
+    // Noch nicht gemessen: einzeilig
+    expect(rechnerRaster(4, 0).zweizeilig).toBe(false);
   });
 });
 
@@ -191,5 +189,60 @@ describe("Hinweis „Vom Kunden“", () => {
     expect(hatMenge([a, b2], new Map([["b", 10]]))).toBe(true);
     expect(hatMenge([a, { ...b2, mengeZehntel: 10 }], new Map([["b", 0]]))).toBe(false);
     expect(hatMenge([{ ...a, mengeZehntel: 5 }], new Map())).toBe(true);
+  });
+});
+
+describe("bereichVorschlaege und EBENEN_WAHL", () => {
+  it("Vorschläge ohne vorhandene Namen", () => {
+    expect(bereichVorschlaege("stein", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
+    expect(bereichVorschlaege("solar", [])).toContain("Süddach");
+  });
+  it("Fenster nennt die Geschosse, Keller, Garage und Wintergarten", () => {
+    expect(bereichVorschlaege("fenster", ["Erdgeschoss"])).toEqual([
+      "1. Obergeschoss",
+      "2. Obergeschoss",
+      "3. Obergeschoss",
+      "Dachgeschoss",
+      "Keller",
+      "Garage",
+      "Wintergarten",
+    ]);
+  });
+  it("Ebenenwahl: Geschosse, Dach, Boden, Wintergarten", () => {
+    expect(EBENEN_WAHL.map((e) => e.kurz)).toEqual(["UG", "EG", "1. OG", "2. OG", "3. OG", "DG", "Dach", "Boden", "Wintergarten"]);
+    expect(EBENEN_WAHL[1]).toEqual({ schluessel: "eg", kurz: "EG", art: "geschoss", ebene: "eg" });
+    expect(EBENEN_WAHL.find((e) => e.kurz === "Boden")).toMatchObject({ art: "aussen", ebene: null });
+  });
+
+  it("ebeneWahlVon: der gewählte Eintrag der Auswahl; ein Geschoss ohne Ebene hat keinen", () => {
+    expect([eg, og, dach, aussen].map(ebeneWahlVon)).toEqual(["eg", "og1", "dach", "boden"]);
+    expect(ebeneWahlVon(bereich("wg", null, { art: "wintergarten", name: "Wintergarten" }))).toBe("wintergarten");
+    expect(ebeneWahlVon(bereich("garage", null, { name: "Garage" }))).toBeNull();
+  });
+});
+
+describe("startOffen", () => {
+  const kalk = (id: string, leistungSchluessel: string, leer: boolean) => ({ id, leistungSchluessel, leer });
+  const leistung = (kalkulationId: string) => ({ art: "leistung" as const, kalkulationId });
+  const hof = bereich("hof", null, { art: "aussen", name: "Hof", leistung: "stein", reihenfolge: 0 });
+
+  it("ohne Position mit Menge: die erste leere Leistung in der Reihenfolge des Angebots, ihr erster Bereich", () => {
+    const s = {
+      eintraege: [{ art: "zeile" as const, zeileId: "z" }, leistung("ks"), leistung("kf")],
+      kalkulationen: [kalk("kf", "fenster", true), kalk("ks", "stein", true)],
+      bereiche: [og, eg, hof],
+      positionen: [],
+    };
+    expect(startOffen(s)).toEqual({ kalkulationId: "ks", bereichId: "hof" });
+    // Menge 0 zählt nicht als Menge
+    expect(startOffen({ ...s, positionen: [position("a", "eg", "normal", 0)] })).toEqual({ kalkulationId: "ks", bereichId: "hof" });
+    expect(startOffen({ ...s, bereiche: [og, eg] })).toEqual({ kalkulationId: "ks", bereichId: null });
+  });
+
+  it("mit einer Position mit Menge oder ohne leere Leistung: nichts offen", () => {
+    const s = { eintraege: [leistung("kf")], kalkulationen: [kalk("kf", "fenster", true)], bereiche: [eg], positionen: [position("a", "eg", "normal", 10)] };
+    expect(startOffen(s)).toBeNull();
+    expect(startOffen({ ...s, positionen: [], kalkulationen: [kalk("kf", "fenster", false)] })).toBeNull();
+    expect(startOffen({ ...s, positionen: [], eintraege: [] })).toBeNull();
   });
 });

@@ -1,5 +1,7 @@
 /** Positionen eines Entwurfs: Baustein einfügen, ändern, verschieben (auch einen Teil), kopieren, entfernen, Zuschläge. */
 import { and, asc, eq, gt, sql } from "drizzle-orm";
+import type { Regeln } from "../../lib/kalkulation.ts";
+import { type MengeEinheit, mengeLesen } from "../../lib/rechner/menge.ts";
 import type { ZuschlagGruppe, ZuschlagRef } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
 import { angebotBereich, angebotPosition, leistung } from "../db/schema.ts";
@@ -58,7 +60,17 @@ async function platzNach(tx: Tx, bereichId: string, stelle: number): Promise<voi
     .where(and(eq(angebotPosition.bereichId, bereichId), gt(angebotPosition.reihenfolge, stelle)));
 }
 
-/** Klick oder Ziehen eines Bausteins: dieselbe Leistung und Art im Bereich → Menge + 1 (Pauschale bleibt 1), sonst neue Position mit Menge 1 */
+/** Ein Bereich gehört zu einer Leistung: Positionen anderer Leistungen gehören nicht hinein */
+async function bereichDerLeistung(tx: Tx, bereich: { leistungId: string }, leistungId: string, was: string): Promise<void> {
+  if (bereich.leistungId === leistungId) return;
+  const [l] = await tx.select({ name: leistung.name }).from(leistung).where(eq(leistung.id, leistungId));
+  throw new EingabeFehler(`${was} gehört zu ${l?.name ?? "einer anderen Leistung"}.`);
+}
+
+/**
+ * Klick oder Ziehen eines Bausteins: dieselbe Leistung und Art im Bereich → Menge + 1 (Pauschale bleibt 1; das Maß fällt weg), sonst neue
+ * Position mit Menge 1. Nur in einen Bereich derselben Leistung.
+ */
 export async function bausteinEinfuegen(
   db: Db,
   angebotId: string,
@@ -69,12 +81,13 @@ export async function bausteinEinfuegen(
   pruefe(uuid("Die Bereichs-ID ist ungültig"), bereichId);
   const b = pruefe(bausteinEingabe, baustein);
   return imEntwurf(db, angebotId, async (tx) => {
-    await bereichLesen(tx, bereichId, angebotId);
+    const bereich = await bereichLesen(tx, bereichId, angebotId);
     const [l] = await tx
       .select({ id: leistung.id, aktiv: leistung.aktiv, einheit: leistung.eingabeEinheit })
       .from(leistung)
       .where(eq(leistung.schluessel, b.leistung));
     if (!l?.aktiv) throw new EingabeFehler("Die Leistung gibt es nicht oder sie ist abgeschaltet");
+    await bereichDerLeistung(tx, bereich, l.id, "Dieser Baustein");
     await artPruefen(tx, l.id, b.art);
     // Unter der Sperre des Entwurfs: ein zweiter gleichzeitiger Klick sieht die Position des ersten
     const [da] = await tx
@@ -87,7 +100,7 @@ export async function bausteinEinfuegen(
       // Eine Pauschale gibt es nur einmal: der Klick lässt (oder setzt) die Menge auf eine Pauschale
       const menge = l.einheit === "pauschale" ? 10 : da.mengeZehntel + 10;
       if (menge > MAX_ZEHNTEL) throw new EingabeFehler("Die Menge ist zu groß");
-      await tx.update(angebotPosition).set({ mengeZehntel: menge }).where(eq(angebotPosition.id, da.id));
+      if (menge !== da.mengeZehntel) await tx.update(angebotPosition).set({ mengeZehntel: menge, mass: null }).where(eq(angebotPosition.id, da.id));
       return { wert: { positionId: da.id }, leistungen: [l.id] };
     }
     const [neu] = await tx
@@ -99,16 +112,44 @@ export async function bausteinEinfuegen(
   });
 }
 
-/** Menge, Art (derselben Leistung), Einzelpreis von Hand (null = Listenpreis), Höhe von Hand */
+/** Einheit, in der die Art gezählt wird (bei Typen die des Typs) */
+function einheitDerArt(regeln: Regeln, art: string): MengeEinheit {
+  const { eingabeEinheit } = regeln.leistung;
+  if (eingabeEinheit !== "typen") return eingabeEinheit;
+  return regeln.typen.find((t) => t.schluessel === art)?.einheit ?? "stueck";
+}
+
+/** Das Maß, normiert wie im Browser („10 × 5 + 3 × 2 m“); es muss die Menge ergeben. Eine einzelne Zahl ist kein Maß (null). */
+function massPruefen(regeln: Regeln, art: string, mass: string, mengeZehntel: number): string | null {
+  const einheit = einheitDerArt(regeln, art);
+  // Das normierte Maß bei m² endet auf „ m“
+  const roh = einheit === "m2" ? mass.trim().replace(/\s*m$/, "") : mass;
+  const gelesen = mengeLesen(roh, einheit);
+  if (!gelesen) throw new EingabeFehler("Das Maß ist ungültig");
+  if (gelesen.zehntel !== mengeZehntel) throw new EingabeFehler("Das Maß passt nicht zur Menge");
+  return gelesen.mass;
+}
+
+/**
+ * Menge (mit Maß; eine Menge ohne Maß löscht das Maß), Art (derselben Leistung; eine andere Art löscht das Maß), Einzelpreis von Hand
+ * (null = Listenpreis), Höhe von Hand
+ */
 export async function positionAendern(
   db: Db,
   positionId: string,
-  daten: { mengeZehntel?: number; art?: string; handPreisCent?: number | null; hoeheHand?: boolean },
+  daten: { mengeZehntel?: number; mass?: string | null; art?: string; handPreisCent?: number | null; hoeheHand?: boolean },
 ): Promise<void> {
-  const werte = pruefe(positionAenderungEingabe, daten);
+  const { mass, ...werte } = pruefe(positionAenderungEingabe, daten);
+  if (mass != null && werte.mengeZehntel === undefined) throw new EingabeFehler("Zum Maß gehört die Menge");
   await positionAenderung(db, positionId, async (tx, p) => {
     if (werte.art !== undefined) await artPruefen(tx, p.leistungId, werte.art);
-    if (Object.keys(werte).length > 0) await tx.update(angebotPosition).set(werte).where(eq(angebotPosition.id, positionId));
+    // Eine andere Art löscht das Maß (es gehörte zur alten Art), außer es kommt mit der Menge neu
+    let neuesMass: string | null | undefined = mass === null || (werte.art !== undefined && werte.art !== p.art) ? null : undefined;
+    if (werte.mengeZehntel !== undefined) {
+      neuesMass = mass == null ? null : massPruefen(await regelnLaden(tx as unknown as Db, p.leistungId), werte.art ?? p.art, mass, werte.mengeZehntel);
+    }
+    const alle = neuesMass === undefined ? werte : { ...werte, mass: neuesMass };
+    if (Object.keys(alle).length > 0) await tx.update(angebotPosition).set(alle).where(eq(angebotPosition.id, positionId));
   });
 }
 
@@ -138,18 +179,19 @@ export async function positionVerschieben(
   const angebotId = await angebotVon(db, positionId);
   return imEntwurf(db, angebotId, async (tx) => {
     const p = await positionLesen(tx, positionId);
-    await bereichLesen(tx, z.bereichId, angebotId);
+    await bereichDerLeistung(tx, await bereichLesen(tx, z.bereichId, angebotId), p.leistungId, "Diese Position");
     const aus = z.bereichId === p.bereichId ? p.aus : [];
     let id = p.id;
     if (z.mengeZehntel !== undefined && z.mengeZehntel < p.mengeZehntel) {
       await tx
         .update(angebotPosition)
-        .set({ mengeZehntel: p.mengeZehntel - z.mengeZehntel })
+        // Geteilt ergibt das Maß keine der beiden Mengen mehr
+        .set({ mengeZehntel: p.mengeZehntel - z.mengeZehntel, mass: null })
         .where(eq(angebotPosition.id, p.id));
       const { id: _id, ...rest } = p;
       const [neu] = await tx
         .insert(angebotPosition)
-        .values({ ...rest, bereichId: z.bereichId, mengeZehntel: z.mengeZehntel, aus })
+        .values({ ...rest, bereichId: z.bereichId, mengeZehntel: z.mengeZehntel, mass: null, aus })
         .returning({ id: angebotPosition.id });
       if (!neu) throw new Error("Die Position wurde nicht verschoben");
       id = neu.id;

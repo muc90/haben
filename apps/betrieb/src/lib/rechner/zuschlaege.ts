@@ -1,6 +1,6 @@
 /**
- * Zuschläge im Rechner: Marken der Zuschlagleiste, Anzeige einer Zuschlagszelle und was ein Klick, ein Ablegen oder ein Antippen im
- * scharfen Zustand bewirkt. Rein, läuft im Browser; gespeichert wird über die Server Functions (die prüfen noch einmal).
+ * Zuschläge im Rechner: Marken der Zuschlagleiste, Anzeige einer Zuschlagszelle und was ein Klick, ein Ablegen oder ein Antippen
+ * bewirkt. Rein, läuft im Browser; gespeichert wird über die Server Functions (die prüfen noch einmal).
  */
 import { basispunkteZuProzent } from "../geld";
 import type { Regeln } from "../kalkulation";
@@ -63,14 +63,34 @@ export function zuschlagMarken(leistungen: readonly { aktiv: boolean; regeln: Re
   return ohneHoehe ? [hand, ...marken] : marken;
 }
 
-export type ZellenAnsicht = { art: "bereich" | "aus" | "eigen" | "strich" | "plus" | "nichts"; text: string };
+/**
+ * Marken für den Streifen „Zuschläge“: nur die Zuschläge der Leistung `leistung` (Schlüssel; die des Ziel-Bereichs, sonst die der offenen
+ * Position), jeder Name einmal, dazu „Höhe von Hand“ wie in `zuschlagMarken`. Ohne Leistung keine Marke.
+ */
+export function streifenMarken(
+  leistungen: readonly { schluessel: string; aktiv: boolean; regeln: Regeln }[],
+  leistung: string | null,
+  bereiche: readonly Bereich[],
+  hoehen: Hoehen,
+): Marke[] {
+  if (leistung === null) return [];
+  const marken = zuschlagMarken(
+    leistungen.filter((l) => l.schluessel === leistung),
+    bereiche,
+    hoehen,
+  );
+  // Derselbe Name in zwei Gruppen: nur die erste Marke
+  return marken.filter((m, i) => marken.findIndex((x) => x.name === m.name) === i);
+}
+
+export type ZellenAnsicht = { art: "bereich" | "aus" | "eigen" | "strich" | "nichts"; text: string };
 
 /** Text einer Zelle: Prozent, sonst Betrag */
 export const zellenWert = (z: Zelle) => (z.prozent !== undefined ? `${basispunkteZuProzent(z.prozent)} %` : z.betragCent > 0 ? euroKurz(z.betragCent) : "");
 
-/** Zelle einer Zuschlagsspalte nach dem Ergebnis des Servers; `plus`: der scharfe Zuschlag ließe sich hier anhängen */
-export function zelleAnsicht(zelle: Zelle | undefined, plus: boolean): ZellenAnsicht {
-  if (!zelle || zelle.zustand === "leer") return plus ? { art: "plus", text: "+" } : { art: "strich", text: "–" };
+/** Zelle einer Zuschlagsspalte nach dem Ergebnis des Servers */
+export function zelleAnsicht(zelle: Zelle | undefined): ZellenAnsicht {
+  if (!zelle || zelle.zustand === "leer") return { art: "strich", text: "–" };
   if (zelle.zustand === "nicht_moeglich") return { art: "nichts", text: "" };
   if (zelle.zustand === "aus") return { art: "aus", text: "aus" };
   return { art: zelle.zustand, text: zellenWert(zelle) };
@@ -79,13 +99,7 @@ export function zelleAnsicht(zelle: Zelle | undefined, plus: boolean): ZellenAns
 /** Höhe gilt an der Position schon über den Bereich (Ebene oder Dach), solange sie dort nicht abgeschaltet ist */
 const hoeheVomBereich = (p: Position, b: Bereich, hoehen: Hoehen) => hoeheVon(b, hoehen) > 0 && !p.aus.includes("hoehe");
 
-/** Lässt sich die scharfe Marke an dieser Position anhängen (dann „+“ in der leeren Zelle)? */
-export function plusMoeglich(m: Marke, p: Position, b: Bereich, regeln: Regeln | undefined, hoehen: Hoehen): boolean {
-  if (m.ref === null) return !hoeheVomBereich(p, b, hoehen);
-  return zuschlagBekannt(regeln, m.ref);
-}
-
-/** Klick auf eine Zelle ohne scharfe Marke: Bereichszuschlag hier aus bzw. wieder an, eigenen Zuschlag oder Höhe von Hand entfernen */
+/** Klick auf eine Zelle: Bereichszuschlag hier aus bzw. wieder an, eigenen Zuschlag oder Höhe von Hand entfernen */
 export function zelleKlick(spalte: ZellenSchluessel, zelle: Zelle, p: Position, b: Bereich, name: string): Entscheidung | null {
   if (zelle.zustand === "bereich" || zelle.zustand === "aus") {
     const aus = zelle.zustand === "bereich";
@@ -98,7 +112,7 @@ export function zelleKlick(spalte: ZellenSchluessel, zelle: Zelle, p: Position, 
   return ref ? { art: "positionZuschlag", ref, an: false, text: `${ref.name} von ${name} entfernt` } : null;
 }
 
-/** Scharfe oder gezogene Marke auf eine Position */
+/** Gezogene Marke auf eine Position */
 export function anPosition(m: Marke, p: Position, b: Bereich, regeln: Regeln | undefined, name: string, leistungName: string, hoehen: Hoehen): Entscheidung {
   const wo = `${name} (${bereichKurz(b)})`;
   if (m.ref === null) {
@@ -119,7 +133,7 @@ export function anPosition(m: Marke, p: Position, b: Bereich, regeln: Regeln | u
   return { art: "positionZuschlag", ref, an: true, text: `${ref.name} an ${wo} angehängt` };
 }
 
-/** Scharfe oder gezogene Marke auf einen Bereichskopf; „Höhe von Hand“ geht an jede Position des Bereichs */
+/** Gezogene oder angetippte Marke auf einen Bereichskopf; „Höhe von Hand“ geht an jede Position des Bereichs */
 export function anBereich(m: Marke, b: Bereich, positionen: readonly Position[], hoehen: Hoehen): Entscheidung {
   if (m.ref === null) {
     if (hoeheVon(b, hoehen) > 0) return { art: "ansage", text: `Höhe kommt schon aus ${b.name}` };

@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entwurf: Kalkulation als Angebot (Blatt mit Rechner in der Position)</title>
+<style>
+/* ===== Farben und Grundwerte: wie apps/betrieb/src/styles/innen.css ===== */
+:root {
+  --ink:#152030; --ink-2:#3c4859; --muted:#546173; --ground:#f3f5f8; --surface:#fff;
+  --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda; --control-border:#858f9c;
+  --accent:#1d5fa8; --accent-hover:#164a84; --accent-ink:#174d8a; --accent-soft:#e4eefa; --accent-fg:#fff;
+  --warn-ink:#8a3f05; --warn-soft:#fbebdd;
+  --shadow-xs:0 1px 2px rgb(0 0 0 / .05); --hover:var(--line-soft); --fade:.15s ease;
+  --control-h:40px; --zeile-h:36px; --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --pos-bg:color-mix(in srgb, var(--ink) 4%, var(--surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink:#f4f4f5; --ink-2:#d4d4d8; --muted:#a1a1aa; --ground:#111113; --surface:#1a1a1d;
+    --line:#2c2c31; --line-soft:#232327; --line-strong:#3f3f46; --control-border:#66666b;
+    --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113;
+    --warn-ink:#f0bd8c; --warn-soft:#30241a; --shadow-xs:0 1px 2px rgb(0 0 0 / .3);
+    --pos-bg:color-mix(in srgb, var(--ink) 6%, var(--surface)); }
+}
+@media (pointer: coarse) { :root { --control-h:44px; --zeile-h:44px; } }
+* { box-sizing:border-box; }
+* { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+body { margin:0; background:var(--ground); color:var(--ink); font:14px/1.5 var(--sans); }
+h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
+h2 { margin:0; font-size:16px; line-height:24px; font-weight:600; }
+h3 { margin:0; font-size:13px; font-weight:600; }
+p { margin:0; }
+.muted { color:var(--muted); }
+.klein { font-size:13px; }
+.num { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px;
+  border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500;
+  cursor:pointer; box-shadow:var(--shadow-xs); transition:background-color var(--fade); white-space:nowrap; }
+.btn:hover { background:var(--hover); }
+.btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.btn-primary:hover { background:var(--accent-hover); }
+.btn-sm { min-height:32px; padding:0 12px; font-size:13px; }
+@media (pointer: coarse) { .btn-sm { min-height:44px; } }
+
+/* ===== Entwurfs-Leiste ===== */
+.entwurf { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; padding:6px 16px;
+  background:var(--warn-soft); color:var(--warn-ink); font-size:13px; font-weight:500; }
+.entwurf .rechts { margin-left:auto; display:flex; gap:8px 16px; flex-wrap:wrap; align-items:center; }
+.segment { display:inline-flex; padding:2px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); }
+.segment button { min-height:28px; padding:0 10px; border:0; border-radius:6px; background:none; color:var(--ink-2); font:inherit; font-size:13px; font-weight:500; cursor:pointer; }
+.segment button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); box-shadow:inset 0 0 0 1px var(--accent); }
+
+/* ===== Seitenkopf ===== */
+.kopf { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; max-width:1220px; margin:0 auto; padding:20px 24px 16px; }
+.zurueck { color:var(--muted); font-size:13px; text-decoration:none; }
+.titel { display:flex; align-items:center; gap:12px; }
+.status { display:inline-flex; align-items:center; height:24px; padding:0 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent-ink); font-size:12px; font-weight:600; }
+
+/* ===== Raster: Blatt in der Mitte, Seitenleiste rechts ===== */
+.raster { display:grid; grid-template-columns:minmax(0, 820px) 320px; justify-content:center; gap:24px; max-width:1220px; margin:0 auto; padding:0 24px 64px; }
+.leiste { position:sticky; top:16px; align-self:start; max-height:calc(100vh - 32px); overflow:auto;
+  border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+
+/* ===== Das Blatt: bleibt Papier, auch im dunklen Modus ===== */
+.blatt { color-scheme:light; --ink:#152030; --ink-2:#3c4859; --muted:#5d6878; --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda;
+  --accent:#1d5fa8; --accent-ink:#174d8a; --accent-soft:#e4eefa; --surface:#fff; --hover:#f1f4f7; --pos-bg:#f6f8fa;
+  background:#fff; color:var(--ink); border-radius:4px; box-shadow:0 1px 3px rgb(0 0 0 / .08), 0 8px 24px rgb(0 0 0 / .06);
+  padding:48px 64px 32px; font-size:13px; line-height:1.5; min-height:1100px; display:flex; flex-direction:column; }
+.blatt .btn { box-shadow:none; }
+@media (prefers-color-scheme: dark) { .blatt { box-shadow:0 0 0 1px #2c2c31; } }
+
+.briefkopf { display:flex; justify-content:space-between; align-items:flex-start; gap:24px; }
+.logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; letter-spacing:.02em; }
+.logo i { display:block; width:28px; height:28px; border-radius:7px; background:linear-gradient(135deg, #4a90d9, #1d5fa8); }
+.absender-klein { font-size:9.5px; color:var(--muted); border-bottom:1px solid var(--line); padding-bottom:2px; margin-bottom:6px; display:inline-block; }
+.adresse-meta { display:grid; grid-template-columns:1fr 230px; gap:24px; margin-top:44px; }
+.meta { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:12px; align-self:end; }
+.meta dt { color:var(--muted); }
+.meta dd { margin:0; text-align:right; }
+.feld { border:1px solid transparent; border-radius:4px; padding:1px 4px; margin:-2px -5px; background:none; font:inherit; color:inherit; width:calc(100% + 10px); }
+.feld:hover { background:var(--hover); }
+.feld:focus { outline:none; border-color:var(--accent); background:#fff; }
+.meta .feld { text-align:right; }
+textarea.feld { resize:none; display:block; field-sizing:content; min-height:1.5em; }
+.betreff { margin-top:40px; font-size:15px; font-weight:700; }
+.text-block { margin-top:16px; }
+
+/* Positionstabelle */
+.pos-tabelle { width:100%; border-collapse:collapse; margin-top:24px; }
+.pos-tabelle th { font-size:11px; font-weight:600; color:var(--muted); text-align:left; padding:6px 6px; border-bottom:1px solid var(--line-strong); }
+.pos-tabelle th.num { text-align:right; }
+.pos-tabelle td { padding:10px 6px; vertical-align:top; border-bottom:1px solid var(--line); }
+.pos-tabelle tr.rechner-zeile td { padding-top:0; }
+.pos-tabelle tr:has(+ .rechner-zeile) td { border-bottom:0; }
+.pos-tabelle tr.pos-optional td { color:var(--ink-2); }
+.pos-nr { width:36px; color:var(--muted); }
+.pos-name { font-weight:600; }
+.pos-name .opt { font-weight:500; color:var(--muted); font-size:11px; margin-left:6px; }
+.pos-name input.feld { font-weight:600; }
+.c-menge { width:56px; } .c-einh { width:48px; } .c-ep { width:84px; } .c-ges { width:92px; }
+.position-klickbar { cursor:pointer; }
+.position-klickbar:hover .kundentext { background:var(--hover); }
+.pos-aktionen { display:flex; gap:12px; margin-top:6px; font-size:12px; }
+.link { padding:0; border:0; background:none; color:var(--accent-ink); font:inherit; font-size:12px; cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+.link.muted { color:var(--muted); }
+
+/* Kundentext wie Haben ihn setzt: Absatz fett, Aufzählung mit • */
+.kundentext { margin-top:4px; border-radius:4px; padding:2px 4px; margin-left:-4px; color:var(--ink-2); transition:background-color var(--fade); }
+.kundentext .g-kopf { color:var(--ink); margin-top:6px; }
+.kundentext .g-kopf:first-child { margin-top:0; }
+.kundentext ul { margin:0; padding:0; list-style:none; }
+.kundentext li { padding-left:14px; position:relative; }
+.kundentext li::before { content:"•"; position:absolute; left:2px; }
+.kundentext .gesamt { margin-top:6px; color:var(--ink); }
+.kundentext.kompakt .g-zeile { margin-top:3px; }
+
+/* Rechner in der Position */
+.rechner { margin:10px 0 4px; border:1px solid var(--line); border-radius:8px; background:var(--pos-bg); }
+.rechner-kopf { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); }
+.geschoss { border-bottom:1px solid var(--line); padding:8px 12px 10px; transition:background-color var(--fade), box-shadow var(--fade); }
+.geschoss.aktiv { background:#fff; }
+.geschoss.ziel { box-shadow:inset 0 0 0 2px var(--accent); background:var(--accent-soft); }
+.g-titel { display:flex; align-items:center; gap:8px; min-height:30px; }
+.g-titel input.feld { font-weight:600; width:auto; flex:0 1 180px; margin:0 -5px; }
+.g-titel .anzahl { color:var(--muted); font-size:12px; white-space:nowrap; }
+.g-titel .g-summe { margin-left:auto; color:var(--muted); font-size:12px; }
+.zeile { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:4px 10px; min-height:34px; border-radius:6px; padding:0 4px; margin:0 -4px; }
+.zeile.ziel { box-shadow:inset 0 0 0 2px var(--accent); background:var(--accent-soft); }
+.stepper { display:inline-flex; align-items:center; border:1px solid var(--line-strong); border-radius:6px; background:#fff; }
+.stepper button { width:26px; height:26px; border:0; background:none; color:var(--ink-2); font:inherit; font-size:15px; cursor:pointer; border-radius:5px; }
+.stepper button:hover { background:var(--hover); }
+.stepper output { min-width:24px; text-align:center; font-variant-numeric:tabular-nums; font-weight:600; }
+.z-name { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-width:0; }
+.chip { white-space:nowrap; display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 4px 0 8px; border-radius:999px; background:var(--accent-soft); color:var(--accent-ink); font-size:11px; font-weight:600; }
+.chip button { width:18px; height:18px; border:0; border-radius:50%; background:none; color:inherit; cursor:pointer; font-size:13px; line-height:1; }
+.chip button:hover { background:color-mix(in srgb, var(--accent) 15%, transparent); }
+.chip.auto { background:#eef1f4; color:var(--ink-2); }
+.z-preis { color:var(--muted); font-size:12px; min-width:64px; }
+.z-mehr { width:26px; height:26px; border:0; border-radius:6px; background:none; color:var(--muted); cursor:pointer; font-size:15px; }
+.z-mehr:hover { background:var(--hover); color:var(--ink); }
+.zuschlag-wahl { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:6px; padding:4px 0 6px; }
+.wahl-knopf { height:26px; padding:0 10px; border:1px solid var(--line-strong); border-radius:999px; background:#fff; font:inherit; font-size:12px; cursor:pointer; color:var(--ink-2); }
+.wahl-knopf:hover { background:var(--hover); }
+.wahl-knopf.weg { color:#9b1c1c; }
+.g-plus { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+.rechner-fuss { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 12px; font-size:12px; color:var(--muted); }
+.rechner-fuss b { color:var(--ink); }
+
+/* Summen, Hinweise, Schluss, Fuß */
+.summen { margin-left:auto; width:280px; margin-top:16px; display:grid; grid-template-columns:1fr auto; gap:3px 16px; font-size:12.5px; }
+.summen .brutto { font-weight:700; font-size:13.5px; border-top:1px solid var(--ink); padding-top:5px; margin-top:3px; }
+.hinweis-35a { margin-top:14px; font-size:12px; color:var(--ink-2); }
+.schluss { display:grid; grid-template-columns:1fr auto; gap:24px; align-items:start; margin-top:24px; }
+.qr { width:112px; text-align:center; font-size:10px; color:var(--muted); }
+.qr svg { display:block; width:112px; height:112px; }
+.qr .notiz { margin-top:2px; }
+.fuss { margin-top:auto; padding-top:32px; }
+.fuss-inhalt { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; border-top:1px solid var(--line); padding-top:8px; font-size:9px; line-height:1.45; color:var(--muted); }
+.fuss-inhalt b { color:var(--ink-2); font-weight:600; }
+
+/* Nur-PDF-Ansicht: alles Bearbeiten weg */
+body.nur-pdf .rechner, body.nur-pdf .pos-aktionen, body.nur-pdf .nur-bearbeiten { display:none !important; }
+body.nur-pdf .feld { pointer-events:none; }
+body.nur-pdf .position-klickbar { cursor:default; }
+body.nur-pdf .position-klickbar:hover .kundentext { background:none; }
+
+/* ===== Seitenleiste ===== */
+.reiter { display:flex; border-bottom:1px solid var(--line); padding:0 8px; }
+.reiter button { flex:1; height:44px; border:0; border-bottom:2px solid transparent; background:none; color:var(--muted); font:inherit; font-weight:500; cursor:pointer; }
+.reiter button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent); }
+.leiste-teil { padding:12px 14px; border-bottom:1px solid var(--line-soft); }
+.leiste-teil:last-child { border-bottom:0; }
+.leiste-teil h3 { margin-bottom:8px; }
+.ziel-hinweis { font-size:12px; color:var(--muted); margin-bottom:8px; }
+.ziel-hinweis b { color:var(--ink); }
+.kacheln { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.kachel { display:flex; flex-direction:column; align-items:flex-start; gap:0; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface);
+  font:inherit; font-size:12.5px; text-align:left; color:var(--ink); cursor:grab; transition:background-color var(--fade); min-height:44px; }
+.kachel:hover { background:var(--hover); }
+.kachel small { color:var(--muted); font-size:11px; }
+.kachel.breit { grid-column:1 / -1; }
+.schalter { display:flex; align-items:flex-start; gap:8px; font-size:13px; padding:4px 0; cursor:pointer; }
+.schalter input { margin-top:3px; accent-color:var(--accent); }
+.schalter small { display:block; color:var(--muted); font-size:12px; }
+.fotos { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.foto { aspect-ratio:4/3; border-radius:8px; background:linear-gradient(160deg, #9fb7cf, #5f7d99); position:relative; overflow:hidden; }
+.foto:nth-child(2) { background:linear-gradient(160deg, #b9c7a5, #6d8a63); }
+.foto:nth-child(3) { background:linear-gradient(160deg, #c9b9a5, #8a7260); }
+.foto:nth-child(4) { background:linear-gradient(160deg, #a5bfc9, #5d8796); }
+.foto span { position:absolute; left:6px; bottom:6px; padding:1px 6px; border-radius:4px; background:rgb(0 0 0 / .45); color:#fff; font-size:11px; }
+pre.rohtext { margin:0; padding:8px 10px; border-radius:6px; background:var(--ground); font-size:11.5px; line-height:1.45; white-space:pre-wrap; color:var(--ink-2); }
+
+.handy-leiste { display:none; }
+
+/* ===== Handy (bis 900 px) ===== */
+@media (max-width: 900px) {
+  .kopf { padding:12px 12px 10px; }
+  h1 { font-size:20px; line-height:28px; }
+  .raster { grid-template-columns:minmax(0,1fr); padding:0 0 88px; gap:0; }
+  .blatt { border-radius:0; padding:20px 16px 24px; min-height:0; box-shadow:none; }
+  .adresse-meta { grid-template-columns:1fr; gap:14px; margin-top:24px; }
+  .meta { align-self:start; }
+  .meta dd, .meta .feld { text-align:left; }
+  .betreff { margin-top:20px; }
+  .pos-tabelle thead { display:none; }
+  .pos-tabelle, .pos-tabelle tbody, .pos-tabelle tr { display:block; }
+  .pos-tabelle tr { display:grid; grid-template-columns:28px minmax(0,1fr) auto; border-bottom:1px solid var(--line); padding:10px 0; }
+  .pos-tabelle td { border:0; padding:0; }
+  .pos-tabelle td.c-menge, .pos-tabelle td.c-einh, .pos-tabelle td.c-ep { display:none; }
+  .pos-tabelle td.c-ges { grid-column:3; grid-row:1; font-weight:600; }
+  .pos-tabelle td.pos-beschr { grid-column:2; grid-row:1 / span 2; }
+  .handy-menge { display:block !important; font-size:12px; color:var(--muted); }
+  .pos-tabelle tr.rechner-zeile { display:block; padding-top:0; }
+  .pos-tabelle tr.rechner-zeile td.pos-nr { display:none; }
+  .pos-tabelle tr.rechner-zeile td { display:block; }
+  .rechner { margin-top:0; }
+  .geschoss, .rechner-kopf, .rechner-fuss { padding-left:8px; padding-right:8px; }
+  .zeile { min-height:44px; }
+  .stepper button { width:34px; height:40px; }
+  .stepper output { min-width:20px; }
+  .g-titel { flex-wrap:wrap; }
+  .zeile { gap:4px 8px; }
+  .z-mehr { width:40px; height:40px; }
+  .summen { width:100%; }
+  .schluss { grid-template-columns:1fr; }
+  .fuss-inhalt { grid-template-columns:1fr 1fr; }
+  .leiste { position:fixed; inset:auto 0 0 0; top:auto; max-height:70vh; border-radius:16px 16px 0 0; z-index:20; transform:translateY(100%);
+    transition:transform .25s cubic-bezier(.2,.8,.2,1); box-shadow:0 -8px 24px rgb(0 0 0 / .15); }
+  .leiste.offen { transform:none; }
+  .handy-leiste { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:10; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--surface); border-top:1px solid var(--line); }
+  .handy-leiste .btn { flex:1; }
+  .schleier { position:fixed; inset:0; background:rgb(0 0 0 / .3); z-index:15; }
+}
+.handy-menge { display:none; }
+
+/* ===== Runde 2: Verschieben, mehrere Leistungen, Zuschläge als Liste ===== */
+.griff { display:inline-flex; align-items:center; justify-content:center; width:18px; height:22px; margin:0 2px 0 -22px; padding:0; border:0; border-radius:4px;
+  background:none; color:var(--muted); cursor:grab; font-size:13px; opacity:0; transition:opacity var(--fade); vertical-align:top; }
+.pos-haupt:hover .griff, .griff:focus-visible { opacity:1; }
+.griff:hover { background:var(--hover); color:var(--ink); }
+body.nur-pdf .griff { display:none; }
+.pos-tabelle tr.einfuegen td { box-shadow:inset 0 2px 0 var(--accent); }
+.pos-tabelle tr.gezogen td { opacity:.4; }
+.anfahrt-hinweis { font-size:11px; color:var(--muted); margin-left:6px; font-weight:400; }
+.rechner-kopf .links { display:flex; gap:12px; align-items:center; }
+.bereich-wahl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.leistung-wahl { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.gruppe-titel { display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; align-items:baseline; margin:10px 0 6px; font-size:12px; font-weight:600; color:var(--ink-2); }
+.gruppe-titel:first-of-type { margin-top:0; }
+.gruppe-titel small { font-weight:400; color:var(--muted); }
+.zuschlag-liste { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.zuschlag-liste li + li { border-top:1px solid var(--line); }
+.zuschlag-liste button { display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:0 10px; border:0; background:var(--surface);
+  color:var(--ink); font:inherit; font-size:13px; text-align:left; cursor:grab; transition:background-color var(--fade); }
+.zuschlag-liste button:hover { background:var(--hover); }
+.zuschlag-liste .zg { color:var(--muted); font-size:12px; }
+.zuschlag-liste .pct { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; }
+.kachel { height:64px; min-height:0; padding:6px 10px; justify-content:space-between; line-height:1.3; overflow:hidden; }
+.kachel small { line-height:1.2; }
+/* Zuschläge als Streifen neben der rechten Spalte */
+.raster { --fw:clamp(300px, calc(18vw + 40px), 360px); grid-template-columns:var(--fw) minmax(680px, 820px) 96px 300px; gap:12px; max-width:none; padding:0 16px 64px; }
+.raster.fotos-zu { grid-template-columns:40px minmax(680px, 820px) 96px 300px; }
+.kopf { max-width:none; padding-left:24px; padding-right:24px; }
+body.nur-pdf .raster { grid-template-columns:var(--fw) minmax(680px, 820px) 300px; gap:24px; }
+body.nur-pdf .raster.fotos-zu { grid-template-columns:40px minmax(680px, 820px) 300px; }
+/* Fotos links wie im Rechner der App (rk-raster, fotos-zu) */
+.fotospalte { position:sticky; top:16px; align-self:start; max-height:calc(100vh - 32px); overflow:auto; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.fs-kopf { display:flex; align-items:center; justify-content:space-between; gap:8px; height:44px; padding:0 8px 0 14px; border-bottom:1px solid var(--line); }
+.fs-titel { font-weight:600; }
+.fs-knopf { display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:6px; background:none; color:var(--ink-2); font-size:18px; cursor:pointer; }
+.fs-knopf:hover { background:var(--hover); }
+.fs-inhalt { display:flex; flex-direction:column; gap:8px; padding:10px; }
+.fs-inhalt .foto { margin:0; aspect-ratio:4/3; }
+.fs-hinweis { font-size:12px; color:var(--muted); }
+.fs-zu-streifen { display:none; }
+.fotos-zu .fotospalte { border-radius:10px; overflow:hidden; }
+.fotos-zu .fs-kopf, .fotos-zu .fs-inhalt { display:none; }
+.fotos-zu .fs-zu-streifen { display:flex; align-items:flex-start; justify-content:center; width:100%; min-height:200px; padding:14px 0; border:0; background:var(--surface); color:var(--ink-2); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.fotos-zu .fs-zu-streifen:hover { background:var(--hover); }
+.fs-zu-streifen span { writing-mode:vertical-rl; transform:rotate(180deg); }
+/* Unter 1550 px: geöffnete Fotos liegen über dem Blattrand, das Raster behält den schmalen Streifen */
+@media (max-width: 1549px) {
+  .raster, .raster.fotos-zu { grid-template-columns:40px minmax(680px, 820px) 96px 300px; }
+  body.nur-pdf .raster, body.nur-pdf .raster.fotos-zu { grid-template-columns:40px minmax(680px, 820px) 300px; }
+  .raster:not(.fotos-zu) .fotospalte { width:340px; z-index:12; box-shadow:0 12px 32px rgb(0 0 0 / .18); }
+}
+.bs-titelzeile { display:flex; align-items:center; height:44px; padding:0 14px; border-bottom:1px solid var(--line); font-weight:600; }
+.streifen { position:sticky; top:16px; align-self:start; display:flex; flex-direction:column; gap:6px; }
+.streifen-kopf { font-size:12px; font-weight:600; color:var(--ink-2); line-height:1.3; padding:2px 2px 0; }
+.streifen-kopf small { display:block; font-weight:400; color:var(--muted); font-size:11px; }
+.streifen-liste { display:flex; flex-direction:column; gap:6px; }
+.zs-kachel { display:flex; flex-direction:column; align-items:flex-start; gap:1px; width:100%; height:72px; justify-content:space-between; padding:5px 8px; border:1px solid var(--line);
+  border-radius:6px; background:var(--surface); color:var(--ink); font:inherit; font-size:12px; line-height:1.25; text-align:left; cursor:grab;
+  box-shadow:var(--shadow-xs); transition:background-color var(--fade), border-color var(--fade); }
+.zs-kachel:hover { background:var(--hover); border-color:var(--line-strong); }
+.zs-kachel:active { cursor:grabbing; }
+.zs-kachel b { font-weight:600; color:var(--accent-ink); font-variant-numeric:tabular-nums; }
+.streifen-hinweis { font-size:11px; line-height:1.35; color:var(--muted); padding:0 2px; }
+.streifen-hinweis b { color:var(--ink-2); font-weight:600; }
+@media (max-width: 900px) { .streifen { display:none; } }
+/* Bereiche im Rechner wie in der App, aber ohne Kästen: eine Fläche mit feinen Linien */
+.rechner { background:#fff; }
+.rs-bereich { margin:6px; border:1px solid var(--line); border-radius:10px; background:#fff; transition:box-shadow var(--fade), background-color var(--fade); }
+.rs-bereich.ziel { box-shadow:inset 0 0 0 2px var(--accent); background:var(--accent-soft); }
+.rs-kopf { display:flex; align-items:center; gap:8px; min-height:42px; padding:4px 10px 4px 4px; border-radius:9px 9px 0 0; background:color-mix(in srgb, var(--accent) 7%, #fff); }
+.rs-bereich.zu .rs-kopf { border-radius:9px; }
+.rs-zu { display:grid; place-items:center; width:28px; height:30px; border:0; border-radius:6px; background:none; color:var(--ink); cursor:pointer; font-size:16px; line-height:1; transition:transform var(--fade); }
+.rs-bereich.zu .rs-zu { transform:rotate(-90deg); }
+.rs-zu:hover { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+.rs-anzahl { color:var(--muted); font-size:12px; }
+.ziel-marke { padding:0 6px; border-radius:4px; background:var(--accent); color:#fff; font-size:12px; font-weight:600; }
+.rs-summe { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums; }
+.rs-rumpf { display:flex; flex-direction:column; gap:2px; padding:4px 4px 8px; }
+.rs-spalten, .rs-pos { display:grid; grid-template-columns:var(--sp); align-items:center; column-gap:4px; }
+.rs-spalten { padding:2px 2px 0; font-size:12px; color:var(--muted); }
+.rs-spalten span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mitte { text-align:center; justify-self:center; } .rechts { text-align:right; justify-self:end; }
+.rs-pos { min-height:40px; padding:2px; border-radius:6px; background:var(--pos-bg); }
+.rs-pos.ziel { box-shadow:inset 0 0 0 2px var(--accent); background:var(--accent-soft); }
+.rs-griff { color:var(--muted); font-size:12px; text-align:center; cursor:grab; }
+.rs-art-wrap { position:relative; min-width:0; }
+.rs-art-text { display:block; padding:4px 6px; border-radius:6px; font-weight:400; line-height:1.3; overflow-wrap:anywhere; }
+.rs-art-text .pfeil { margin-left:4px; color:var(--muted); font-size:11px; }
+.rs-art-wrap:hover .rs-art-text { background:var(--hover); }
+.rs-art-wrap:focus-within .rs-art-text { outline:2px solid var(--accent); outline-offset:-2px; }
+.rs-art-wrap select.rs-art { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.kurz { font-weight:500; letter-spacing:.04em; cursor:help; }
+.zs-kurz { font-size:10.5px; font-weight:700; letter-spacing:.04em; color:var(--muted); }
+.rs-art { max-width:100%; min-height:32px; padding:0 18px 0 6px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; font-weight:600;
+  text-overflow:ellipsis; cursor:pointer; appearance:none; background-image:linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:calc(100% - 9px) 15px, calc(100% - 5px) 15px; background-size:4px 4px; background-repeat:no-repeat; }
+.rs-art:hover { background-color:var(--hover); }
+.rs-stepper { display:flex; align-items:center; width:94px; height:32px; border:1px solid var(--control-border); border-radius:6px; background:#fff; }
+.rs-stepper button { width:22px; height:100%; border:0; background:none; color:var(--ink-2); font:inherit; font-size:16px; cursor:pointer; }
+.rs-stepper button:hover { background:var(--hover); }
+.rs-stepper output { flex:1; text-align:right; font-variant-numeric:tabular-nums; }
+.rs-stepper .einh { padding:0 3px; font-size:12px; color:var(--muted); }
+.rs-zs { min-width:40px; min-height:26px; padding:2px 4px; font-size:12px !important; font-weight:400 !important; border:1px solid color-mix(in srgb, var(--accent) 35%, #fff); border-radius:13px; background:var(--accent-soft);
+  color:var(--accent-ink); font:inherit; font-size:12.5px; font-weight:500; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:pointer; }
+.rs-zs[aria-pressed="false"] { border:1px dashed var(--control-border); background:transparent; color:var(--ink-2); font-weight:400; }
+.rs-leer { min-width:36px; min-height:26px; border:0; border-radius:13px; background:none; color:var(--muted); font:inherit; cursor:pointer; }
+.rs-leer:hover { background:var(--hover); }
+.rs-ep { color:var(--ink-2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.rs-betrag { font-weight:400; color:var(--ink); font-variant-numeric:tabular-nums; white-space:nowrap; text-decoration:underline dotted var(--line-strong); text-underline-offset:4px; }
+.rs-pos .zuschlag-wahl { grid-column:2 / -1; }
+.rs-rumpf .g-plus { padding:4px 6px 0; }
+
+.rechner { margin:0 0 2px; border:0; border-radius:0; background:none; }
+.rs-bereich { margin:0; border:0; border-radius:0; background:none; }
+.rs-bereich + .rs-bereich { margin-top:6px; }
+.rs-kopf { min-height:36px; padding:4px 8px 4px 4px; margin:6px 0 2px; border-radius:6px; background:#eef1f4; }
+.rs-bereich.zu .rs-kopf { border-radius:0; }
+.rs-zu { width:24px; height:28px; margin-left:-4px; }
+.rs-rumpf { gap:0; padding:0 0 6px; }
+.rs-spalten { padding:0 0 3px; border-bottom:1px solid var(--line-soft); }
+.rs-pos { min-height:38px; padding:1px 0; border-radius:0; background:none; border-bottom:1px solid var(--line-soft); }
+.rs-pos:hover { background:var(--hover); }
+.rs-pos.ziel, .rs-bereich.ziel { border-radius:6px; }
+.rs-griff { opacity:0; transition:opacity var(--fade); }
+.rs-pos:hover .rs-griff { opacity:1; }
+.rs-rumpf .g-plus { padding:6px 0 0; }
+.rechner-fuss { padding:8px 0 4px; border-top:1px solid var(--line); }
+.pos-aktionen { flex-wrap:wrap; white-space:nowrap; }
+.pos-aktionen .muted { font-size:12px; }
+.rechner > .rs-spalten { margin-top:4px; }
+.rs-pos:last-child { border-bottom:0; }
+main > .blatt + .blatt { margin-top:24px; }
+.blatt.anlage { min-height:0; }
+.an-kopf { margin-top:28px; font-size:15px; }
+.an-titel { margin:20px 0 6px; font-size:13px; }
+.an-tabelle { width:100%; border-collapse:collapse; font-size:12.5px; }
+.an-tabelle td { padding:4px 6px; border-bottom:1px solid var(--line-soft); }
+.an-tabelle .an-bereich td { padding-top:10px; font-weight:600; border-bottom:1px solid var(--line); }
+.an-tabelle .an-bereich td.num { font-weight:400; color:var(--muted); }
+.an-tabelle .an-art { padding-left:18px; }
+.an-tabelle tfoot td { padding-top:8px; font-weight:600; border-bottom:0; border-top:1px solid var(--ink); }
+.anlage-verweis { margin-top:2px; font-style:italic; }
+.zusatz-feld { margin-top:4px; color:var(--ink-2); }
+.rs-notiz { flex:1 1 160px; max-width:260px; width:auto; margin:0 0 0 8px; font-size:12px; color:var(--ink-2); }
+.rs-notiz::placeholder { color:var(--muted); opacity:.8; }
+.an-notiz { margin-left:8px; font-weight:400; color:var(--muted); }
+.pos-tabelle td.c-ges { position:relative; }
+.pos-tabelle tr.zu-oeffnen { cursor:pointer; }
+.pos-tabelle tr.zu-oeffnen:hover td { background:var(--hover); }
+.pos-tabelle tr.zu-oeffnen .zusatz-feld { cursor:text; }
+.pos-weg { position:absolute; top:6px; right:-30px; display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:6px;
+  background:none; color:#c62828; font-size:18px; line-height:1; cursor:pointer; opacity:0; transition:opacity var(--fade), background-color var(--fade); }
+.pos-haupt:hover .pos-weg, .pos-weg:focus-visible { opacity:1; }
+.pos-weg:hover { background:#fdecec; }
+.rs-menue-wrap { position:relative; }
+.rs-menue-knopf { display:grid; place-items:center; width:26px; height:28px; padding:0; border:0; border-radius:6px; background:none; color:var(--ink-2); font-size:17px; line-height:1; cursor:pointer; }
+.rs-menue-knopf:hover, .rs-menue-knopf[aria-expanded="true"] { background:color-mix(in srgb, var(--ink) 8%, transparent); color:var(--ink); }
+.rs-menue { position:absolute; right:0; top:calc(100% + 4px); z-index:5; min-width:220px; padding:4px; border:1px solid var(--line); border-radius:8px; background:#fff;
+  box-shadow:0 8px 24px rgb(0 0 0 / .12); display:flex; flex-direction:column; }
+.m-punkt { min-height:32px; padding:0 10px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
+.m-punkt:hover:not(:disabled) { background:var(--hover); }
+.m-punkt:disabled { color:var(--line-strong); cursor:default; }
+.m-punkt.gefahr:not(:disabled) { color:#b42318; }
+.m-titel { padding:6px 10px 2px; font-size:11px; color:var(--muted); }
+.m-ebenen { display:flex; flex-wrap:wrap; gap:4px; padding:2px 8px 6px; }
+.m-ebene { min-height:26px; padding:0 8px; border:1px solid var(--line-strong); border-radius:13px; background:#fff; font:inherit; font-size:12px; cursor:pointer; color:var(--ink-2); }
+.m-ebene[aria-checked="true"] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); font-weight:600; }
+.m-trenn { height:1px; margin:4px 6px; background:var(--line-soft); }
+.m-grund { padding:0 10px 4px; font-size:11px; color:var(--muted); }
+.rs-name-feld { width:auto; flex:0 1 180px; margin:0; font-weight:600; border-color:var(--accent); background:#fff; }
+.rs-menge { flex:1; width:100%; min-width:0; height:30px; padding:0 2px; border:0; outline:none; background:transparent; color:var(--ink); font:inherit; text-align:right; font-variant-numeric:tabular-nums; }
+.rs-menge:focus { text-align:left; }
+.rs-mass { display:block; font-size:11.5px; color:var(--muted); }
+.rs-name { padding:2px 6px; margin-left:-6px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; font-weight:600; cursor:text; }
+.rs-name:hover { background:color-mix(in srgb, var(--ink) 8%, transparent); }
+.rs-neu-feld { width:200px; margin:0; border-color:var(--accent); background:#fff; }
+.kachel.platzhalter { cursor:default; opacity:.6; border-style:dashed; }
+.kachel.platzhalter:hover { background:var(--surface); }
+.pos-tabelle tr.gruppe-kopf td { padding-bottom:0; border-bottom:0; }
+.pos-tabelle tr.unter .pos-name { font-weight:500; }
+.pos-tabelle tr.unter td.pos-nr { white-space:nowrap; }
+.rs-uebernahme { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0 2px; font-size:12px; }
+/* ===== Bausteine (Seitenleiste) ===== */
+.bs-oben { padding:12px 14px 8px; border-bottom:0; }
+.bs-suche { width:100%; height:34px; padding:0 10px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-size:13px; }
+.bs-suche:focus { outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent; }
+.bs-ziel { margin-top:8px; font-size:12px; color:var(--muted); }
+.bs-ziel b { color:var(--ink); font-weight:600; }
+.bs-liste { display:flex; flex-direction:column; gap:4px; padding:0 8px 12px; }
+.bs-kopf { display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:0 10px 0 8px; border:0; border-radius:8px;
+  background:var(--pos-bg); color:var(--ink); font:inherit; font-size:13.5px; font-weight:600; text-align:left; cursor:pointer; transition:background-color 150ms ease; }
+@media (hover: hover) and (pointer: fine) { .bs-kopf:hover { background:color-mix(in srgb, var(--ink) 9%, var(--surface)); } }
+.bs-pfeil { display:inline-block; width:12px; color:var(--muted); font-size:15px; line-height:1; transition:transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+.bs-gruppe.offen .bs-pfeil { transform:rotate(90deg); }
+.bs-titel { flex:1; min-width:0; }
+.bs-drin { color:var(--accent-ink); font-size:12px; font-weight:700; }
+.bs-zahl { min-width:20px; padding:0 6px; border-radius:10px; background:var(--surface); color:var(--muted); font-size:11px; font-weight:500; text-align:center; line-height:18px; }
+.bs-rumpf { padding:6px 2px 8px; }
+.bs-unter { margin-top:12px; }
+.bs-unter-titel { display:flex; align-items:center; gap:6px; margin:0 0 6px 2px; font-size:12.5px; font-weight:600; color:var(--ink-2); }
+.bs-unter-titel::before { content:""; width:8px; height:8px; margin-left:4px; border-left:1.5px solid var(--line-strong); border-bottom:1.5px solid var(--line-strong); border-bottom-left-radius:2px; transform:translateY(-2px); }
+.bs-kachel { height:60px; padding:7px 10px; justify-content:space-between; transition:transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease; }
+.bs-kachel:active:not(.platzhalter) { transform:scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .bs-kachel:hover:not(.platzhalter) { border-color:var(--line-strong); } }
+.bs-name { font-size:13.5px; line-height:1.25; color:var(--ink); }
+.bs-preis { font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.bs-leer { padding:8px 6px; font-size:13px; color:var(--muted); }
+@media (prefers-reduced-motion: reduce) { .bs-pfeil, .bs-kachel { transition:none; } .bs-kachel:active { transform:none; } }
+/* Position in Bearbeitung: ganze Position leicht getönt, links ein Balken */
+.pos-tabelle tr.in-arbeit td { background:#f3f7fd; }
+.pos-tabelle tr.in-arbeit td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
+.pos-tabelle tr.pos-haupt.in-arbeit td { border-bottom-color:transparent; }
+.pos-tabelle tr.rechner-zeile.in-arbeit td { padding-left:12px; padding-right:12px; }
+.in-arbeit .rs-kopf { background:#e6ebf2; }
+.in-arbeit .rs-pos:hover { background:#e9f0fa; }
+.in-arbeit .rs-stepper, .in-arbeit .wahl-knopf { background:#fff; }
+.rs-leer-hinweis { padding:8px 0 2px; font-size:12px; color:var(--muted); }
+.pos-tabelle tr.rechner-zeile td { padding-bottom:12px; }
+.rechner-fuss > span:last-child { display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+.rechner-fuss .fertig { margin-left:12px; }
+</style>
+</head>
+<body>
+
+<div class="entwurf" role="note">
+  <span>Entwurf zum Ausprobieren (Runde 2). Nichts wird gespeichert.</span>
+  <div class="rechts">
+    <span>Ansicht:</span>
+    <div class="segment" data-gruppe="ansicht">
+      <button type="button" data-wert="bearbeiten" aria-pressed="true">Bearbeiten</button>
+      <button type="button" data-wert="pdf" aria-pressed="false">Wie PDF</button>
+    </div>
+  </div>
+</div>
+
+<header class="kopf">
+  <div>
+    <a class="zurueck" href="#">‹ Anfrage</a>
+    <div class="titel"><h1>Angebot für Familie Huber</h1><span class="status">Entwurf</span></div>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap">
+    <button type="button" class="btn">Echtes PDF aus Haben</button>
+    <button type="button" class="btn btn-primary">Weiter zum Versand</button>
+  </div>
+</header>
+
+<div class="raster" id="raster">
+  <aside class="fotospalte" id="fotospalte" aria-label="Fotos der Anfrage">
+    <div class="fs-kopf">
+      <span class="fs-titel">Fotos <span class="muted">4</span></span>
+      <button type="button" class="fs-knopf" id="fotos-knopf" aria-expanded="true" aria-controls="fs-inhalt" title="Fotos zuklappen">‹</button>
+    </div>
+    <div class="fs-inhalt" id="fs-inhalt">
+      <figure class="foto"><span>Südseite</span></figure>
+      <figure class="foto"><span>Dach mit Modulen</span></figure>
+      <figure class="foto"><span>Dachfenster</span></figure>
+      <figure class="foto"><span>Hebeschiebetür</span></figure>
+      <p class="fs-hinweis">Fotos aus der Anfrage, Schritt für Schritt sortiert.</p>
+    </div>
+    <button type="button" class="fs-zu-streifen" id="fotos-streifen" title="Fotos aufklappen"><span>Fotos · 4</span></button>
+  </aside>
+  <main>
+    <article class="blatt" aria-label="Angebot als Blatt">
+      <div class="briefkopf">
+        <div class="logo"><i aria-hidden="true"></i>TECTOVIA</div>
+        <div class="klein muted" style="text-align:right; font-size:11px">Glas- und Solarreinigung<br>Tegernseer Tal · Hausham</div>
+      </div>
+
+      <div class="adresse-meta">
+        <div>
+          <span class="absender-klein">Tectovia GmbH · Beispielstraße 1 · 83734 Hausham</span>
+          <textarea class="feld" rows="3" aria-label="Empfänger">Familie Huber
+Seestraße 12
+83727 Schliersee</textarea>
+        </div>
+        <dl class="meta">
+          <dt>Angebot</dt><dd>ENTWURF</dd>
+          <dt>Datum</dt><dd><input class="feld" value="10.12.2026" aria-label="Datum"></dd>
+          <dt>Gültig bis</dt><dd><input class="feld" value="09.01.2027" aria-label="Gültig bis"></dd>
+          <dt>Leistungsort</dt><dd><input class="feld" value="wie Anschrift" aria-label="Leistungsort"></dd>
+        </dl>
+      </div>
+
+      <div class="betreff"><input class="feld" value="Angebot Fenster- und Solarreinigung" aria-label="Betreff"></div>
+      <div class="text-block"><textarea class="feld" aria-label="Einleitung">Sehr geehrte Familie Huber,
+
+vielen Dank für Ihre Anfrage. Gern bieten wir Ihnen folgende Leistungen zum Festpreis an:</textarea></div>
+
+      <table class="pos-tabelle">
+        <thead>
+          <tr><th class="pos-nr">Pos.</th><th>Beschreibung</th><th class="num c-menge">Menge</th><th class="c-einh">Einh.</th><th class="num c-ep">Preis</th><th class="num c-ges">Gesamt</th></tr>
+        </thead>
+        <tbody id="positionen"></tbody>
+      </table>
+
+
+      <div class="summen" id="summen"></div>
+      <p class="hinweis-35a" id="hinweis35a"></p>
+
+      <div class="schluss" style="grid-template-columns:1fr">
+        <textarea class="feld" aria-label="Schlusstext">Die genaue Aufstellung je Geschoss finden Sie in der Anlage. Grundlage des Festpreises sind die angegebenen Mengen und Maße. Weicht das tatsächliche Aufmaß um mehr als 10 % ab, passen wir den Preis entsprechend an.
+
+Den Termin stimmen wir nach Wetterlage mit Ihnen ab. Sie können das Angebot bequem online annehmen; den Link finden Sie in unserer E-Mail.
+
+Wir freuen uns auf Ihren Auftrag.
+
+Mit freundlichen Grüßen
+Ihr Tectovia-Team</textarea>
+      </div>
+
+      <footer class="fuss">
+        <div class="fuss-inhalt">
+          <div><b>Tectovia GmbH</b><br>Beispielstraße 1<br>83734 Hausham</div>
+          <div>Tel. 08026 000000<br>info@tectovia.de<br>www.tectovia.de</div>
+          <div>Bank: Beispielbank<br>IBAN DE00 0000 0000 0000 0000 00<br>BIC XXXXDEXX</div>
+          <div>Geschäftsführung: N. N.<br>Amtsgericht München HRB 000000<br>USt-IdNr. DE000000000</div>
+        </div>
+      </footer>
+    </article>
+    <article class="blatt anlage" id="anlage" aria-label="Anlage: Aufstellung"></article>
+  </main>
+
+  <aside class="streifen nur-bearbeiten" aria-label="Zuschläge, nur intern">
+    <div class="streifen-kopf">Zuschläge<small>nur intern</small></div>
+    <div class="streifen-liste" id="zuschlag-liste"></div>
+    <p class="streifen-hinweis">Auf Position oder Bereich ziehen. Antippen: gilt für <b id="ziel-zuschlag"></b></p>
+  </aside>
+
+  <aside class="leiste" id="leiste" aria-label="Bausteine">
+    <div class="bs-titelzeile">Bausteine</div>
+    <div class="leiste-teil bs-oben">
+      <input type="search" class="bs-suche" id="bs-suche" placeholder="Baustein suchen …" aria-label="Baustein suchen" autocomplete="off">
+      <p class="bs-ziel" id="ziel-hinweis"></p>
+    </div>
+    <div class="bs-liste" id="kacheln"></div>
+  </aside>
+</div>
+
+<div class="handy-leiste">
+  <button type="button" class="btn" data-handy="bausteine">Bausteine</button>
+  <button type="button" class="btn" data-handy="fotos">Fotos</button>
+</div>
+
+<script>
+/* Leistungen mit ihren Arten (wie Spec Rechner-Umbau §11.1); jede Leistung wird eine Position im Angebot */
+const LEISTUNGEN = {
+  fenster: { name:"Fensterreinigung", mindest:8900, hoehe:true, stkWort:"Fenster und Türen", start:"eg", zusatz:"Innen und außen, inklusive Rahmenfalz.", arten:{
+    klein:{ g:"fe", name:"Fenster klein", preis:600, einh:"Stk." }, normal:{ g:"fe", name:"Fenster normal", preis:900, einh:"Stk." },
+    gross:{ g:"fe", name:"Fenster groß oder bodentief", preis:1400, einh:"Stk." }, balkon:{ g:"tu", name:"Balkon- oder Terrassentür", preis:1200, einh:"Stk." },
+    hst:{ g:"tu", name:"Hebeschiebetür", preis:2200, einh:"Stk." }, dach:{ g:"df", name:"Dachfenster", preis:1500, einh:"Stk." },
+    gelaender:{ name:"Glasgeländer", preis:700, einh:"m²" } } },
+  solar: { name:"Solarreinigung", mindest:9900, stkWort:"Module", start:"dach", zusatz:"Mit entmineralisiertem Wasser, ohne Reinigungsmittel.", arten:{
+    modul:{ g:"sm", name:"Solarmodul", mehrzahl:"Solarmodule", preis:350, einh:"Stk." } } },
+  rinne: { name:"Dachrinnenreinigung", mindest:7900, start:"dach", zusatz:"Laub und Schmutz werden entsorgt.", arten:{
+    rinne:{ name:"Dachrinne", preis:400, einh:"m" }, fallrohr:{ g:"fr", name:"Fallrohr spülen", preis:1500, einh:"Stk." } } },
+  wg: { name:"Wintergartenreinigung", mindest:9900, start:"wg", arten:{
+    glasdach:{ name:"Glasdach", preis:800, einh:"m²" }, seite:{ name:"Seitenwände", preis:600, einh:"m²" } } },
+  stein: { name:"Steinreinigung", mindest:12900, start:"aussen", arten:{
+    pflaster:{ name:"Pflaster oder Terrasse", preis:600, einh:"m²" }, treppe:{ g:"at", name:"Außentreppe", preis:2500, einh:"Stk." } } },
+  fugen: { name:"Fugen füllen", unter:"stein", mindest:4900, start:"aussen", zusatz:"Alte Fugen ausräumen und neu verfüllen.", arten:{
+    sand:{ name:"Fugensand", mit:"mit Sand", preis:500, einh:"m²" }, harz:{ name:"Fugenmörtel Harz", mit:"mit Harz", preis:1800, einh:"m²" },
+    poly:{ name:"Polymersand", mit:"mit Polymersand", preis:1200, einh:"m²" } } },
+  impraeg: { name:"Imprägnierung", unter:"stein", mindest:4900, start:"aussen", zusatz:"Auf den gereinigten, trockenen Belag.", arten:{
+    impr:{ name:"Imprägnierung", preis:400, einh:"m²" } } },
+};
+/** Titel der Leitung als Gruppe, wenn Unterleistungen dabei sind; die Leistung selbst heißt dann so */
+const GRUPPE_ZEILE = { stein:"Reinigung" };
+const BEREICHE = { eg:"Erdgeschoss", "1":"1. Obergeschoss", "2":"2. Obergeschoss", "3":"3. Obergeschoss", dg:"Dachgeschoss", dach:"Dach", aussen:"Außenbereich", wg:"Wintergarten" };
+const HOEHE = { eg:0, "1":20, "2":25, "3":30, dg:25, dach:30, aussen:0, wg:0 };
+const ZUSCHLAEGE = {
+  sprossen:{ kurz:"SP", name:"Sprossen", pct:30, gruppe:"Aufwand" },
+  schmutz:{ kurz:"SV", name:"Stark verschmutzt", pct:25, gruppe:"Aufwand" },
+  bau:{ kurz:"BS", name:"Bauschmutz", pct:50, gruppe:"Aufwand" },
+  erreich:{ kurz:"SE", name:"Schwer erreichbar", pct:20, gruppe:"Zugang" },
+  leiter:{ kurz:"ST", name:"Steiger nötig", pct:40, gruppe:"Zugang" },
+  aussen:{ kurz:"NA", name:"Nur außen", pct:-40, gruppe:"Umfang" },
+};
+const p_ = (a, n, z = []) => ({ a, n, z });
+/* Oberbegriffe fürs Angebot: Einzahl, Mehrzahl, weiblich? */
+const GRUPPEN = { fe:["Fenster","Fenster",false], tu:["Tür","Türen",true], df:["Dachfenster","Dachfenster",false], sm:["Solarmodul","Solarmodule",false],
+  fr:["Fallrohr","Fallrohre",false], at:["Außentreppe","Außentreppen",true] };
+const ZAHLWORT = ["null","ein","zwei","drei","vier","fünf","sechs","sieben","acht","neun","zehn","elf","zwölf"];
+const zahl = (n, weiblich) => (n === 1 ? (weiblich ? "eine" : "ein") : n <= 12 ? ZAHLWORT[n] : String(n));
+const undListe = (t) => (t.length <= 1 ? t.join("") : `${t.slice(0, -1).join(", ")} und ${t.at(-1)}`);
+/** „sechs Fenster und eine Tür“: Stück nach Oberbegriff zusammengezählt, Meter und m² je Art */
+function kurzText(L, posten) {
+  const je = new Map(), teile = new Map();
+  posten.forEach((p) => {
+    const art = L.arten[p.a];
+    if (art.g) je.set(art.g, (je.get(art.g) ?? 0) + p.n);
+    else teile.set(p.a, (teile.get(p.a) ?? 0) + p.n);
+  });
+  return undListe([...[...je].map(([g, n]) => { const [e, m, w] = GRUPPEN[g]; return `${zahl(n, w)} ${n === 1 ? e : m}`; }),
+    ...[...teile].map(([a, n]) => { const art = L.arten[a]; return `${zahlText(n)}${NB}${art.einh === "Stk." ? "×" : art.einh} ${art.name}`; })]);
+}
+
+const s = {
+  ansicht:"bearbeiten", wahl:null, plus:null, bereichWahl:null, leistungWahl:false,
+  ziel:{ pi:0, bi:0 },
+  pos:[
+    { art:"leistung", l:"fenster", offen:true, bereiche:[
+      { e:"eg", posten:[p_("klein",1), p_("normal",2,["sprossen"]), p_("gross",1), p_("balkon",1), p_("hst",1)] },
+      { e:"1", posten:[p_("klein",1), p_("normal",2), p_("gross",1), p_("balkon",1), p_("dach",1)] },
+      { e:"2", posten:[p_("klein",1), p_("normal",2), p_("dach",1)] } ] },
+    { art:"leistung", l:"solar", offen:false, bereiche:[{ e:"dach", posten:[p_("modul",24,["schmutz"])] }] },
+    { art:"leistung", l:"rinne", offen:false, bereiche:[{ e:"dach", posten:[p_("rinne",32), p_("fallrohr",3)] }] },
+    { art:"leistung", l:"stein", offen:false, bereiche:[{ e:"aussen", name:"Terrasse", posten:[{ ...p_("pflaster",50), mass:"10 × 5 m" }] }, { e:"aussen", name:"Einfahrt", posten:[{ ...p_("pflaster",45), mass:"15 × 3 m" }] }] },
+    { art:"leistung", l:"fugen", offen:false, bereiche:[{ e:"aussen", name:"Terrasse", posten:[{ ...p_("harz",50), mass:"10 × 5 m" }] }] },
+    { art:"leistung", l:"impraeg", offen:false, bereiche:[{ e:"aussen", name:"Terrasse", posten:[{ ...p_("impr",50), mass:"10 × 5 m" }] }, { e:"aussen", name:"Einfahrt", posten:[{ ...p_("impr",45), mass:"15 × 3 m" }] }] },
+    { art:"frei", bez:"Rahmen und Fensterbänke reinigen", detail:"alle Fenster und Türen, innen und außen", menge:1, einh:"Psch.", preis:4500, optional:true },
+  ],
+  anfahrt:{ km:14, preis:1800 },
+};
+
+const euro = (c) => (c/100).toLocaleString("de-DE", { minimumFractionDigits:2, maximumFractionDigits:2 }) + " €";
+const esc = (t) => String(t).replace(/[&<>"]/g, (z) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[z]));
+const NB = " ";
+
+const nameVon = (b) => b.name ?? BEREICHE[b.e];
+const ebeneVon = (b) => b.ebene ?? (HOEHE[b.e] !== undefined ? b.e : "eg");
+const EBENEN = [["eg","EG"], ["1","1. OG"], ["2","2. OG"], ["3","3. OG"], ["dg","DG"], ["dach","Dach"], ["aussen","Boden"]];
+const GESCHOSSE = ["eg", "1", "2", "3", "dg"];
+/** Namensvorschläge für „+ Bereich“ je Leistung; frei tippen geht immer */
+const VORSCHLAEGE = {
+  fenster:["Erdgeschoss", "1. Obergeschoss", "2. Obergeschoss", "Dachgeschoss", "Keller", "Garage", "Wintergarten"],
+  solar:["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"],
+  rinne:["Nordseite", "Südseite", "Ostseite", "Westseite", "Garage"],
+  wg:["Wintergarten", "Terrassendach", "Vordach"],
+  stein:["Hof", "Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"],
+};
+const zahlText = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
+/** „10 × 5 + 3 × 2“, „10x5“, „12,5“ → Zahl; null bei Unsinn */
+function mengeLesen(t) {
+  const terme = t.replace(/,/g, ".").replace(/\s+/g, "").split("+").filter(Boolean);
+  if (!terme.length) return null;
+  let summe = 0;
+  for (const term of terme) {
+    const f = term.split(/[x×*]/i).map(Number);
+    if (f.some((z) => !Number.isFinite(z) || z < 0)) return null;
+    summe += f.reduce((a, z) => a * z, 1);
+  }
+  return Math.round(summe * 10) / 10;
+}
+const hoehe = (L, b) => (L.hoehe && !b.hoeheAus ? HOEHE[ebeneVon(b)] : 0);
+const postenPreis = (L, b, p) => Math.round(p.n * L.arten[p.a].preis * (1 + (p.z.reduce((a, z) => a + ZUSCHLAEGE[z].pct, 0) + hoehe(L, b)) / 100));
+const bereichPreis = (L, b) => b.posten.reduce((a, p) => a + postenPreis(L, b, p), 0);
+const summeRoh = (pos) => pos.bereiche.reduce((a, b) => a + bereichPreis(LEISTUNGEN[pos.l], b), 0);
+const pauschale = (pos) => (summeRoh(pos) === 0 ? 0 : Math.max(summeRoh(pos), LEISTUNGEN[pos.l].mindest));
+/** Jede Leistung gleich: Menge = alles in der Haupteinheit (Einheit der ersten Art) zusammengezählt, kein Einzelpreis, Gesamt = Festpreis */
+function preisZeile(pos) {
+  const L = LEISTUNGEN[pos.l], haupt = Object.values(L.arten)[0].einh;
+  const n = pos.bereiche.flatMap((b) => b.posten).filter((p) => L.arten[p.a].einh === haupt).reduce((x, p) => x + p.n, 0);
+  const f = pauschale(pos);
+  const mit = [...new Set(pos.bereiche.flatMap((b) => b.posten).filter((p) => p.n > 0).map((p) => L.arten[p.a].mit).filter(Boolean))];
+  const name = (pos.alsGruppe ? GRUPPE_ZEILE[pos.l] : L.name) + (mit.length ? ` ${undListe(mit.map((m, i) => (i ? m.replace(/^mit /, "") : m)))}` : "");
+  return { menge:"1", einh:"Psch.", ep:f, ges:f, titel:`${name}, ${n}${NB}${haupt === "Stk." ? "Stück" : haupt}` };
+}
+
+/** Mengen je Einheit zusammenzählen */
+function zaehl(L, posten) {
+  const je = {};
+  posten.forEach((p) => { const e = L.arten[p.a].einh; je[e] = (je[e] ?? 0) + p.n; });
+  return Object.entries(je).map(([e, n]) => (e === "Stk." ? `${n}${NB}${L.stkWort && Object.keys(je).length === 1 ? L.stkWort : "Stück"}` : `${n}${NB}${e}`));
+}
+function postenText(L, p) {
+  const art = L.arten[p.a];
+  if (art.einh === "Stk.") return `${p.n}${NB}×${NB}${art.name}`;
+  return `${p.n}${NB}${art.einh} ${art.name}`;
+}
+/** Der Kunde sieht Mengen je Bereich, keine Zuschläge, keine Preise. Ein einziger Bereich steht ohne Überschrift. */
+function kundentext(pos, pi, bearb) {
+  const L = LEISTUNGEN[pos.l];
+  const bs = pos.bereiche.map((b) => ({ ...b, posten:b.posten.filter((p) => p.n > 0) })).filter((b) => b.posten.length);
+  const html = [], roh = [];
+  if (!bs.length) html.push(`<p class="muted">Noch nichts gewählt.</p>`);
+  // Aufteilung nach Bereichen steht nur in der Anlage
+  const zusatz = pos.zusatz ?? L.zusatz ?? "";
+  if (bearb) html.push(`<textarea class="feld zusatz-feld" rows="1" placeholder="Text zur Position (z. B. Umfang, Hinweise)" aria-label="Text zur Position ${esc(L.name)}" data-zusatz="${pi}">${esc(zusatz)}</textarea>`);
+  else if (zusatz) html.push(`<p>${esc(zusatz)}</p>`);
+  if (zusatz) roh.push(zusatz);
+  return { html:`<div class="kundentext">${html.join("")}</div>`, roh:roh.join("\n") };
+}
+
+/** ⋮-Menü eines Bereichs wie in der App (BereichKarte.tsx: bereichMenue) */
+function menueHtml(pos, pi, bi) {
+  const b = pos.bereiche[bi], id = `${pi}-${bi}`, leer = b.posten.length === 0;
+  const punkt = (text, k, gesperrt = false, extra = "") => `<button type="button" role="menuitem" class="m-punkt${extra}" data-k="${k}"${gesperrt ? " disabled" : ""}>${text}</button>`;
+  const ebene = ebeneVon(b);
+  return `<div class="rs-menue" role="menu">
+    ${punkt("Umbenennen", `m-umb-${id}`)}
+    <div class="m-titel">Ebene (Höhe)</div>
+    <div class="m-ebenen">${EBENEN.map(([e, t]) => `<button type="button" role="menuitemradio" aria-checked="${e === ebene}" class="m-ebene" data-k="m-ebene-${id}-${e}">${t}</button>`).join("")}</div>
+    <div class="m-trenn"></div>
+    ${punkt("Nach oben", `m-hoch-${id}`, bi === 0)}
+    ${punkt("Nach unten", `m-runter-${id}`, bi === pos.bereiche.length - 1)}
+    ${punkt("Kopieren", `m-kopie-${id}`, leer)}
+    <div class="m-trenn"></div>
+    ${punkt("Bereich entfernen", `m-weg-${id}`, !leer, " gefahr")}
+    ${leer ? "" : `<div class="m-grund">Erst die Positionen entfernen</div>`}
+  </div>`;
+}
+
+function rechnerHtml(pos, pi) {
+  const L = LEISTUNGEN[pos.l];
+  // Spalten wie im Rechner der App: eine je Zuschlagsart, die in dieser Leistung vorkommt (Höhe zuerst)
+  const spalten = [];
+  if (L.hoehe && pos.bereiche.some((b) => HOEHE[ebeneVon(b)] > 0)) spalten.push("hoehe");
+  Object.keys(ZUSCHLAEGE).forEach((z) => { if (pos.bereiche.some((b) => b.posten.some((p) => p.z.includes(z)))) spalten.push(z); });
+  const vorlage = `14px minmax(140px,1fr) 98px ${spalten.map(() => "44px").join(" ")} 58px 70px 24px`;
+  const kopfZeile = `<div class="rs-spalten" style="--sp:${vorlage}"><span></span><span>Art</span><span>Menge</span>${spalten.map((z) => `<span class="mitte kurz" title="${z === "hoehe" ? "Höhe" : ZUSCHLAEGE[z].name}">${z === "hoehe" ? "HÖ" : ZUSCHLAEGE[z].kurz}</span>`).join("")}<span class="rechts">Preis</span><span class="rechts">Betrag</span><span></span></div>`;
+  const bereiche = pos.bereiche.map((b, bi) => {
+    const id = `${pi}-${bi}`;
+    const zeilen = b.posten.map((p, zi) => {
+      const k = `${pi}-${bi}-${zi}`;
+      const art = L.arten[p.a];
+      const zellen = spalten.map((z) => {
+        if (z === "hoehe") {
+          const h = HOEHE[ebeneVon(b)];
+          return h > 0 ? `<span class="mitte"><button type="button" class="rs-zs" aria-pressed="${!b.hoeheAus}" data-k="hoehe-${id}" title="Höhe aus der Ebene, gilt für den Bereich">${h}${NB}%</button></span>` : `<span class="mitte muted">–</span>`;
+        }
+        const an = p.z.includes(z);
+        return `<span class="mitte">${an ? `<button type="button" class="rs-zs" aria-pressed="true" data-k="z-weg-${k}-${z}" title="${ZUSCHLAEGE[z].name} abschalten">${ZUSCHLAEGE[z].pct > 0 ? "" : "−"}${Math.abs(ZUSCHLAEGE[z].pct)}${NB}%</button>` : `<button type="button" class="rs-leer" data-k="z-dazu-${k}-${z}" title="${ZUSCHLAEGE[z].name} anschalten">–</button>`}</span>`;
+      }).join("");
+      const wahl = s.wahl === k ? `<div class="zuschlag-wahl">${Object.entries(ZUSCHLAEGE).filter(([z]) => !p.z.includes(z)).map(([z, v]) => `<button type="button" class="wahl-knopf" data-k="z-dazu-${k}-${z}">+ ${v.name}</button>`).join("")}<button type="button" class="wahl-knopf weg" data-k="p-weg-${k}">Zeile entfernen</button></div>` : "";
+      return `<div class="rs-pos" style="--sp:${vorlage}" data-ziel="z-${k}">
+        <span class="rs-griff" aria-hidden="true">⠿</span>
+        <span class="rs-art-wrap"${p.mass ? ` title="${esc(p.mass)}"` : ""}><span class="rs-art-text">${esc(art.name)}<span class="pfeil" aria-hidden="true">▾</span>${p.mass ? `<span class="rs-mass">${esc(p.mass)}</span>` : ""}</span><select class="rs-art" aria-label="Art: ${esc(art.name)}" data-art="${k}">${Object.entries(L.arten).map(([a, v]) => `<option value="${a}"${a === p.a ? " selected" : ""}>${esc(v.name)}</option>`).join("")}</select></span>
+        <span class="rs-stepper"><button type="button" aria-label="weniger" data-k="minus-${k}">−</button><input class="rs-menge" value="${zahlText(p.n)}" inputmode="decimal" data-menge="${k}" aria-label="Menge ${esc(art.name)}" title="Auch Maße eintippen, z. B. 10 × 5 + 3 × 2"><span class="einh">${art.einh}</span><button type="button" aria-label="mehr" data-k="plus-${k}">+</button></span>
+        ${zellen}
+        <span class="rechts rs-ep">${euro(art.preis)}</span>
+        <span class="rechts rs-betrag">${euro(postenPreis(L, b, p))}</span>
+        <button type="button" class="z-mehr" aria-label="Zuschlag oder entfernen" aria-expanded="${s.wahl === k}" data-k="mehr-${k}">⋯</button>
+        ${wahl}</div>`;
+    }).join("");
+    const frei = Object.entries(L.arten).filter(([a]) => !b.posten.some((p) => p.a === a));
+    const plus = s.plus === id
+      ? frei.map(([a, v]) => `<button type="button" class="wahl-knopf" data-k="art-${id}-${a}">+ ${v.name}</button>`).join("") + `<button type="button" class="link muted" data-k="plus-zu">schließen</button>`
+      : frei.length ? `<button type="button" class="link" data-k="plus-auf-${id}">+ Position</button>` : "";
+    const aktiv = s.ziel.pi === pi && s.ziel.bi === bi;
+    const n = b.posten.length;
+    return `<section class="rs-bereich${aktiv ? " aktiv" : ""}${b.zu ? " zu" : ""}" data-ziel="b-${id}" data-l="${pos.l}" data-k="ziel-${id}">
+      <div class="rs-kopf"><button type="button" class="rs-zu" aria-expanded="${!b.zu}" aria-label="${nameVon(b)} ein- oder ausklappen" data-k="klapp-${id}">⌄</button>
+        ${s.umbenennen === id ? `<input class="feld rs-name-feld" value="${esc(nameVon(b))}" aria-label="Name des Bereichs" data-name="${id}" autofocus>` : `<button type="button" class="rs-name" data-k="m-umb-${id}" title="Klicken zum Umbenennen">${esc(nameVon(b))}</button>`}<span class="rs-anzahl">${n} Position${n === 1 ? "" : "en"}</span>${aktiv ? `<span class="ziel-marke">Ziel</span>` : ""}
+        <input class="feld rs-notiz" value="${esc(b.notiz ?? "")}" placeholder="Notiz für die Anlage" aria-label="Notiz zu ${esc(nameVon(b))}" data-notiz="${id}">
+        <span class="rs-summe">${euro(bereichPreis(L, b))}</span>
+        <span class="rs-menue-wrap"><button type="button" class="rs-menue-knopf" aria-label="Aktionen für ${esc(nameVon(b))}" aria-haspopup="menu" aria-expanded="${s.menue === id}" data-k="menue-${id}">⋮</button>${s.menue === id ? menueHtml(pos, pi, bi) : ""}</span></div>
+      ${b.zu ? "" : `<div class="rs-rumpf">${zeilen || `<p class="rs-leer-hinweis">Leer. Kachel rechts antippen oder hierher ziehen.</p>`}</div>`}</section>`;
+  }).join("");
+  const da = pos.bereiche.map((b) => b.e);
+  const namen = pos.bereiche.map(nameVon);
+  const bereichNeu = s.bereichWahl === pi
+    ? `<span class="bereich-wahl"><input class="feld rs-neu-feld" placeholder="Name, z. B. ${esc((VORSCHLAEGE[pos.l] ?? ["Hof"])[0])}" aria-label="Name des neuen Bereichs" data-neu="${pi}">${(VORSCHLAEGE[pos.l] ?? []).filter((n) => !namen.includes(n)).map((n) => `<button type="button" class="wahl-knopf" data-k="bneu-${pi}" data-wert="${esc(n)}">${esc(n)}</button>`).join("")}<button type="button" class="link muted" data-k="bereich-zu">schließen</button></span>`
+    : `<button type="button" class="link" data-k="bereich-auf-${pi}">+ Bereich</button>`;
+  const roh = summeRoh(pos);
+  return `<div class="rechner" aria-label="Rechner ${L.name}">${kopfZeile}
+    ${bereiche}
+    ${L.unter && s.pos.some((q) => q.l === L.unter) ? `<div class="rs-uebernahme"><button type="button" class="btn btn-sm" data-k="uebernehmen-${pi}">Bereiche aus ${esc(LEISTUNGEN[L.unter].name)} übernehmen</button><span class="muted">Namen und Flächen, die Variante wählst du danach</span></div>` : ""}
+    <div class="rechner-fuss">${bereichNeu}<span>Summe ${euro(roh)}${roh > 0 && roh < L.mindest ? ` · Mindestpreis ${euro(L.mindest)}` : ""} · <b>${(() => { const z = preisZeile(pos); return z.e ? `${z.menge} ${z.einh} × ${euro(z.ep)} = ${euro(z.ges)}` : `Festpreis ${euro(z.ges)}`; })()}</b><button type="button" class="btn btn-sm fertig" data-k="zu-${pi}">Fertig</button></span></div>
+  </div>`;
+}
+
+function zeileHtml({ pi, nr, name, detail, menge, einh, ep, ges, klasse = "", unten = "", ohneSumme = false, griff = true, klick = "", entfernen = griff }) {
+  return `<tr class="pos-haupt ${klasse}${klick ? " zu-oeffnen" : ""}" data-pi="${pi}"${klick ? ` data-k="${klick}" title="Klicken zum Bearbeiten"` : ""}>
+    <td class="pos-nr">${griff ? `<button type="button" class="griff" draggable="true" data-griff="${pi}" aria-label="Position ${nr} verschieben (Pfeil hoch/runter)" title="Ziehen zum Verschieben">⠿</button>` : ""}${nr}</td>
+    <td class="pos-beschr">${name}${detail}<span class="handy-menge">${menge} ${einh}${ep === null ? "" : ` × ${euro(ep)}`}</span>${unten}</td>
+    <td class="num c-menge">${menge}</td><td class="c-einh">${einh}</td><td class="num c-ep">${ep === null ? "" : euro(ep)}</td>
+    <td class="num c-ges">${ohneSumme ? `<span class="muted">(${euro(ges)})</span>` : euro(ges)}${entfernen ? `<button type="button" class="pos-weg nur-bearbeiten" data-k="pos-weg-${pi}" aria-label="Position ${nr} entfernen" title="Position entfernen">×</button>` : ""}</td></tr>`;
+}
+
+function render() {
+  const bearb = s.ansicht === "bearbeiten";
+  let html = "", nr = 1, brutto = 0;
+  s.nummern = {};
+  const leistungZeile = (pos, pi, nrText, unter) => {
+    const z = preisZeile(pos), offen = bearb && pos.offen;
+    brutto += z.ges; s.nummern[pi] = nrText;
+    html += zeileHtml({ pi, nr:nrText, klasse: (unter ? "unter" : "") + (offen ? " in-arbeit" : ""), griff:!unter, name:`<div class="pos-name">${esc(z.titel)}</div>`,
+      detail: kundentext(pos, pi, bearb).html, klick: bearb && !offen ? `auf-${pi}` : "",
+      menge:z.menge, einh:z.einh, ep:z.ep, ges:z.ges, entfernen:true });
+    if (offen) html += `<tr class="rechner-zeile in-arbeit" data-pi="${pi}"><td colspan="6">${rechnerHtml(pos, pi)}</td></tr>`;
+  };
+  s.pos.forEach((pos, pi) => {
+    if (pos.art === "leistung") {
+      const L = LEISTUNGEN[pos.l];
+      // Unterleistung steht unter ihrer Hauptleistung, wenn es die gibt
+      if (L.unter && s.pos.some((q) => q.l === L.unter)) return;
+      const kinder = s.pos.map((q, qi) => [q, qi]).filter(([q]) => q.art === "leistung" && LEISTUNGEN[q.l].unter === pos.l);
+      pos.alsGruppe = kinder.length > 0;
+      if (!pos.alsGruppe) return leistungZeile(pos, pi, `${nr++}.`, false);
+      const g = nr++;
+      html += `<tr class="pos-haupt gruppe-kopf" data-pi="${pi}"><td class="pos-nr"><button type="button" class="griff" draggable="true" data-griff="${pi}" aria-label="Gruppe ${g} verschieben" title="Ziehen zum Verschieben">⠿</button>${g}.</td><td colspan="5" class="pos-beschr"><div class="pos-name">${esc(L.name)}</div></td></tr>`;
+      leistungZeile(pos, pi, `${g}.1`, true);
+      kinder.forEach(([q, qi], i) => leistungZeile(q, qi, `${g}.${i + 2}`, true));
+    } else {
+      s.nummern[pi] = `${nr}.`;
+      if (!pos.optional) brutto += pos.menge * pos.preis;
+      html += zeileHtml({ pi, nr:`${nr++}.`, klasse: pos.optional ? "pos-optional" : "", ohneSumme:pos.optional,
+        name:`<div class="pos-name"><input class="feld" style="width:auto" size="${Math.max(12, pos.bez.length + 2)}" value="${esc(pos.bez)}" aria-label="Bezeichnung" data-frei="${pi}" data-feld="bez">${pos.optional ? `<span class="opt">Optional</span>` : ""}</div>`,
+        detail:`<div class="kundentext"><input class="feld" value="${esc(pos.detail)}" placeholder="Text zur Position" aria-label="Text zur Position" data-frei="${pi}" data-feld="detail"></div>`,
+        menge:String(pos.menge), einh:pos.einh, ep:pos.preis, ges:pos.menge * pos.preis,
+        unten: bearb ? `<div class="pos-aktionen"><label class="klein muted">Preis <input class="feld" style="width:80px; margin:0" value="${(pos.preis/100).toFixed(2).replace(".", ",")}" data-frei="${pi}" data-feld="preis" aria-label="Preis"></label><label class="klein muted"><input type="checkbox" data-frei="${pi}" data-feld="optional" ${pos.optional ? "checked" : ""}> optional</label></div>` : "" });
+    }
+  });
+  brutto += s.anfahrt.preis;
+  html += zeileHtml({ pi:"ende", nr:`${nr}.`, griff:false,
+    name:`<div class="pos-name">Anfahrt${bearb ? `<span class="anfahrt-hinweis">steht immer zuletzt</span>` : ""}</div>`,
+    detail:`<div class="kundentext">${s.anfahrt.km}${NB}km</div>`, menge:"1", einh:"Psch.", ep:s.anfahrt.preis, ges:s.anfahrt.preis });
+  document.getElementById("positionen").innerHTML = html;
+
+
+  const netto = Math.round(brutto / 1.19);
+  document.getElementById("summen").innerHTML = `<span>Summe netto</span><span class="num">${euro(netto)}</span>
+    <span>zzgl. 19 % USt</span><span class="num">${euro(brutto - netto)}</span>
+    <span class="brutto">Gesamtbetrag</span><span class="num brutto">${euro(brutto)}</span>`;
+  document.getElementById("hinweis35a").textContent = `Darin sind Arbeits-, Maschinen- und Fahrtkosten von ${euro(brutto)} inkl. USt enthalten (§ 35a EStG).`;
+  document.body.classList.toggle("nur-pdf", !bearb);
+  leiste();
+}
+
+/** Anlage zum Angebot: Aufstellung je Leistung und Bereich, nur Mengen, keine Preise. Betrieb erzeugt sie als PDF und hängt sie in Haben an. */
+function anlage() {
+  const el = document.getElementById("anlage");
+  
+  const teile = s.pos.map((pos, pi) => [pos, pi]).filter(([pos, pi]) => pos.art === "leistung" && s.nummern?.[pi])
+    .sort(([, a], [, b]) => s.nummern[a].localeCompare(s.nummern[b], "de", { numeric:true })).map(([pos, pi]) => {
+    const nr = s.nummern[pi].replace(/\.$/, "");
+    const L = LEISTUNGEN[pos.l];
+    const bs = pos.bereiche.map((b) => ({ ...b, posten:b.posten.filter((p) => p.n > 0) })).filter((b) => b.posten.length);
+    if (!bs.length) return "";
+    const zeilen = bs.map((b) => `<tr class="an-bereich"><td>${esc(nameVon(b))}${b.notiz ? `<span class="an-notiz">${esc(b.notiz)}</span>` : ""}</td><td class="num">${esc(kurzText(L, b.posten))}</td></tr>` +
+      b.posten.map((p) => `<tr><td class="an-art">${esc(L.arten[p.a].name)}${p.mass ? `<span class="an-notiz">${esc(p.mass)}</span>` : ""}</td><td class="num">${p.n}${NB}${L.arten[p.a].einh}</td></tr>`).join("")).join("");
+    const alle = bs.flatMap((b) => b.posten);
+    return `<h3 class="an-titel">Pos. ${nr} · ${esc(pos.alsGruppe ? L.name : preisZeile(pos).titel.replace(/, [^,]*$/, ""))}${L.unter ? ` <span class="an-notiz">zu ${esc(LEISTUNGEN[L.unter].name)}</span>` : ""}</h3><table class="an-tabelle"><tbody>${zeilen}</tbody>
+      <tfoot><tr><td>Insgesamt</td><td class="num">${esc(kurzText(L, alle))}</td></tr></tfoot></table>`;
+  }).join("");
+  el.innerHTML = `<div class="briefkopf"><div class="logo"><i aria-hidden="true"></i>TECTOVIA</div><div class="klein muted" style="text-align:right; font-size:11px">Anlage 1 zum Angebot ENTWURF<br>vom 10.12.2026 · Familie Huber</div></div>
+    <h2 class="an-kopf">Aufstellung der Leistungen</h2>
+    <p class="muted" style="font-size:12px">Seestraße 12, 83727 Schliersee · Mengen je Geschoss, wie beim Besichtigen bzw. nach Ihren Angaben erfasst.</p>
+    ${teile}`;
+}
+
+/** Neuer Bereich mit freiem Namen; ein bekannter Geschossname bekommt seine Ebene, sonst die Vorgabe der Leistung */
+function bereichAnlegen(pi, name) {
+  name = name.trim(); if (!name) return;
+  const pos = s.pos[pi];
+  const e = Object.keys(BEREICHE).find((k) => BEREICHE[k] === name) ?? LEISTUNGEN[pos.l].start;
+  pos.bereiche.push({ e, name, posten:[] });
+  s.ziel = { pi, bi:pos.bereiche.length - 1 }; s.bereichWahl = null;
+}
+
+function zielPos() {
+  const pos = s.pos[s.ziel.pi];
+  return pos?.art === "leistung" ? pos : null;
+}
+/** Offene Gruppe rechts: die zuletzt angeklickte; wechselt das Ziel zu einer anderen Leistung, deren Gruppe */
+function offeneGruppe(zielL) {
+  return s.gruppeWahl && s.gruppeWahl.ziel === zielL ? s.gruppeWahl.l : zielL;
+}
+function leiste() {
+  const pos = zielPos(), b = pos?.bereiche[s.ziel.bi];
+  document.getElementById("ziel-zuschlag").textContent = b ? `${nameVon(b)}` : "–";
+  document.getElementById("ziel-hinweis").innerHTML = b ? `Antippen fügt hinzu zu: <b>${esc(nameVon(b))}</b>` : "Antippen oder auf einen Bereich ziehen";
+  const suche = (s.suche ?? "").trim().toLowerCase();
+  const passt = (t) => !suche || t.toLowerCase().includes(suche);
+  const zielL = pos ? (LEISTUNGEN[pos.l].unter ?? pos.l) : null;
+  const kachel = (l, a, v) => `<button type="button" class="kachel bs-kachel" draggable="true" data-zieh="art:${l}:${a}" data-k="kachel-${l}-${a}"><span class="bs-name">${esc(v.name)}</span><span class="bs-preis">${euro(v.preis)} / ${v.einh === "Stk." ? "Stück" : v.einh}</span></button>`;
+  const arten = (l) => Object.entries(LEISTUNGEN[l].arten).filter(([, v]) => passt(v.name) || passt(LEISTUNGEN[l].name));
+  const gruppen = Object.entries(LEISTUNGEN).filter(([, L]) => !L.unter).map(([l, L]) => {
+    const unter = Object.entries(LEISTUNGEN).filter(([, U]) => U.unter === l);
+    const eigene = arten(l), unterTreffer = unter.map(([u, U]) => [u, U, arten(u)]).filter(([, , t]) => t.length);
+    if (suche && !eigene.length && !unterTreffer.length) return "";
+    const offen = suche ? true : offeneGruppe(zielL) === l;
+    const drin = [l, ...unter.map(([u]) => u)].some((x) => s.pos.some((p) => p.l === x));
+    const zahl = Object.keys(L.arten).length + unter.reduce((n, [u]) => n + Object.keys(LEISTUNGEN[u].arten).length, 0);
+    return `<section class="bs-gruppe${offen ? " offen" : ""}">
+      <button type="button" class="bs-kopf" aria-expanded="${offen}" data-k="gruppe-${l}"><span class="bs-pfeil" aria-hidden="true">›</span><span class="bs-titel">${esc(L.name)}</span>${drin ? `<span class="bs-drin" title="Im Angebot" aria-label="im Angebot">✓</span>` : ""}<span class="bs-zahl">${zahl}</span></button>
+      ${offen ? `<div class="bs-rumpf">
+        ${eigene.length ? `<div class="kacheln">${eigene.map(([a, v]) => kachel(l, a, v)).join("")}</div>` : ""}
+        ${(suche ? unterTreffer : unter.map(([u, U]) => [u, U, arten(u)])).map(([u, U, t]) => `<div class="bs-unter"><div class="bs-unter-titel">${esc(U.name)}${s.pos.some((p) => p.l === u) ? ` <span class="bs-drin" aria-label="im Angebot">✓</span>` : ""}</div><div class="kacheln">${t.map(([a, v]) => kachel(u, a, v)).join("")}</div></div>`).join("")}
+      </div>` : ""}
+    </section>`;
+  }).join("");
+  const sonst = [["frei-neu", "Freie Position", "Text und Preis frei", ""], ["", "Aufmaß übernehmen", "folgt: Aufmaß-Seite", " platzhalter"]].filter(([, n]) => passt(n));
+  const sonstOffen = suche ? true : offeneGruppe(zielL) === "sonst";
+  document.getElementById("kacheln").innerHTML = gruppen + (sonst.length ? `<section class="bs-gruppe${sonstOffen ? " offen" : ""}">
+      <button type="button" class="bs-kopf" aria-expanded="${sonstOffen}" data-k="gruppe-sonst"><span class="bs-pfeil" aria-hidden="true">›</span><span class="bs-titel">Sonstiges</span><span class="bs-zahl">${sonst.length}</span></button>
+      ${sonstOffen ? `<div class="bs-rumpf"><div class="kacheln">${sonst.map(([k, n, t, kl]) => `<button type="button" class="kachel bs-kachel${kl}"${k ? ` draggable="true" data-zieh="frei:neu" data-k="${k}"` : ` aria-disabled="true" title="Kommt mit der Aufmaß-Seite für die Besichtigung"`}><span class="bs-name">${n}</span><span class="bs-preis">${t}</span></button>`).join("")}</div></div>` : ""}
+    </section>` : "") + (suche && !gruppen && !sonst.length ? `<p class="bs-leer">Nichts gefunden für „${esc(s.suche)}“.</p>` : "");
+  document.getElementById("zuschlag-liste").innerHTML = Object.entries(ZUSCHLAEGE).map(([k, z]) =>
+    `<button type="button" class="zs-kachel" draggable="true" data-zieh="zus:${k}" data-k="zus-${k}" title="${z.gruppe}"><span class="zs-kurz">${z.kurz}</span><span>${z.name}</span><b>${z.pct > 0 ? "+" : "−"}${Math.abs(z.pct)}${NB}%</b></button>`).join("");
+  anlage();
+}
+
+/* Hinzufügen */
+function leistungNeu(l) {
+  const pos = { art:"leistung", l, offen:true, bereiche:[{ e:LEISTUNGEN[l].start, posten:[] }] };
+  s.pos.push(pos);   // vor der Anfahrt, die steht ohnehin immer am Ende
+  s.ziel = { pi:s.pos.length - 1, bi:0 };
+  return pos;
+}
+function artDazu(pi, bi, a) {
+  const b = s.pos[pi].bereiche[bi];
+  const da = b.posten.find((p) => p.a === a);
+  if (da) da.n++; else b.posten.push(p_(a, 1));
+  s.ziel = { pi, bi }; s.pos[pi].offen = true;
+}
+function artPerKachel(l, a) {
+  const pos = zielPos();
+  if (pos && pos.l === l) return artDazu(s.ziel.pi, s.ziel.bi, a);
+  let pi = s.pos.findIndex((p) => p.l === l);
+  if (pi < 0) { leistungNeu(l); pi = s.pos.length - 1; }
+  artDazu(pi, 0, a);
+}
+function zuschlagDazu(pi, bi, zi, k) {
+  const b = s.pos[pi].bereiche[bi];
+  (zi === null ? b.posten : [b.posten[zi]]).forEach((p) => { if (!p.z.includes(k)) p.z.push(k); });
+}
+function verschiebe(von, nach) {
+  if (von === nach || von + 1 === nach && false) return;
+  const [pos] = s.pos.splice(von, 1);
+  const ziel = nach > von ? nach - 1 : nach;
+  s.pos.splice(ziel, 0, pos);
+  if (s.ziel.pi === von) s.ziel.pi = ziel;
+}
+
+/* Klicks */
+document.addEventListener("click", (e) => {
+  const seg = e.target.closest(".segment button");
+  if (seg) {
+    const gruppe = seg.parentElement.dataset.gruppe;
+    s[gruppe] = seg.dataset.wert;
+    seg.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === seg)));
+    return render();
+  }
+  const reiter = e.target.closest("[data-reiter]");
+  if (reiter) return zeigeReiter(reiter.dataset.reiter);
+  const handy = e.target.closest("[data-handy]");
+  if (handy) { zeigeReiter(handy.dataset.handy); return leisteAuf(true); }
+  if (e.target.classList.contains("schleier")) return leisteAuf(false);
+  if (e.target.closest("input, select, textarea")) { const sec = e.target.closest(".rs-bereich"); if (sec) { const [, pi, bi] = sec.dataset.k.split("-"); s.ziel = { pi:+pi, bi:+bi }; leiste(); document.querySelectorAll(".rs-bereich").forEach((x) => x.classList.toggle("aktiv", x === sec)); } return; }
+
+  if (s.menue && !e.target.closest(".rs-menue-wrap")) { s.menue = null; render(); }
+  if (e.target.closest("[data-griff]")) return;   // Griff zum Verschieben öffnet nichts
+  const el = e.target.closest("[data-k]");
+  if (!el || s.ansicht === "pdf") return;
+  const k = el.dataset.k;
+  let m;
+  if ((m = k.match(/^auf-(\d+)$/))) { s.pos[+m[1]].offen = true; s.ziel = { pi:+m[1], bi:0 }; }
+  else if ((m = k.match(/^zu-(\d+)$/))) s.pos[+m[1]].offen = false;
+  else if ((m = k.match(/^ziel-(\d+)-(\d+)$/))) { if (s.ziel.pi === +m[1] && s.ziel.bi === +m[2]) return; s.ziel = { pi:+m[1], bi:+m[2] }; }
+  else if ((m = k.match(/^(plus|minus)-(\d+)-(\d+)-(\d+)$/))) { const p = s.pos[+m[2]].bereiche[+m[3]].posten[+m[4]]; p.n = Math.max(0, p.n + (m[1] === "plus" ? 1 : -1)); delete p.mass; s.ziel = { pi:+m[2], bi:+m[3] }; }
+  else if ((m = k.match(/^mehr-(\d+-\d+-\d+)$/))) s.wahl = s.wahl === m[1] ? null : m[1];
+  else if ((m = k.match(/^z-dazu-(\d+)-(\d+)-(\d+)-(\w+)$/))) { zuschlagDazu(+m[1], +m[2], +m[3], m[4]); s.wahl = null; }
+  else if ((m = k.match(/^z-weg-(\d+)-(\d+)-(\d+)-(\w+)$/))) { const p = s.pos[+m[1]].bereiche[+m[2]].posten[+m[3]]; p.z = p.z.filter((z) => z !== m[4]); }
+  else if ((m = k.match(/^p-weg-(\d+)-(\d+)-(\d+)$/))) { s.pos[+m[1]].bereiche[+m[2]].posten.splice(+m[3], 1); s.wahl = null; }
+  else if ((m = k.match(/^hoehe-(\d+)-(\d+)$/))) { const b = s.pos[+m[1]].bereiche[+m[2]]; b.hoeheAus = !b.hoeheAus; }
+  else if ((m = k.match(/^plus-auf-(\d+-\d+)$/))) s.plus = m[1];
+  else if ((m = k.match(/^menue-(\d+-\d+)$/))) s.menue = s.menue === m[1] ? null : m[1];
+  else if ((m = k.match(/^m-umb-(\d+-\d+)$/))) { s.umbenennen = m[1]; s.menue = null; }
+  else if ((m = k.match(/^m-ebene-(\d+)-(\d+)-(\w+)$/))) { s.pos[+m[1]].bereiche[+m[2]].ebene = m[3]; s.menue = null; }
+  else if ((m = k.match(/^m-(hoch|runter)-(\d+)-(\d+)$/))) {
+    const bs = s.pos[+m[2]].bereiche, i = +m[3], j = m[1] === "hoch" ? i - 1 : i + 1;
+    [bs[i], bs[j]] = [bs[j], bs[i]]; s.ziel = { pi:+m[2], bi:j }; s.menue = null;
+  }
+  else if ((m = k.match(/^m-kopie-(\d+)-(\d+)$/))) {
+    const pos = s.pos[+m[1]], b = pos.bereiche[+m[2]];
+    const posten = b.posten.map((p) => ({ ...p, z:[...p.z] }));
+    // Geschoss (Standardname): Kopie wird das nächste freie Geschoss; sonst „Name (Kopie)“ mit offenem Namensfeld
+    const istGeschoss = GESCHOSSE.includes(b.e) && !b.name;
+    const frei = istGeschoss ? GESCHOSSE.find((e) => GESCHOSSE.indexOf(e) > GESCHOSSE.indexOf(b.e) && !pos.bereiche.some((x) => x.e === e && !x.name)) : null;
+    const kopie = frei ? { e:frei, posten } : { e:b.e, ebene:b.ebene, name:`${nameVon(b)} (Kopie)`, notiz:b.notiz, posten };
+    // Geschoss nach Stockwerk einsortieren (vor das erste höhere), sonst direkt unter das Original
+    let an = +m[2] + 1;
+    if (frei) { const i = pos.bereiche.findIndex((x) => GESCHOSSE.includes(x.e) && !x.name && GESCHOSSE.indexOf(x.e) > GESCHOSSE.indexOf(frei)); an = i >= 0 ? i : Math.max(...pos.bereiche.map((x, j) => (GESCHOSSE.includes(x.e) ? j : -1))) + 1; }
+    pos.bereiche.splice(an, 0, kopie);
+    s.ziel = { pi:+m[1], bi:an };
+    if (!frei) s.umbenennen = `${m[1]}-${an}`;
+    s.menue = null;
+  }
+  else if ((m = k.match(/^m-weg-(\d+)-(\d+)$/))) { s.pos[+m[1]].bereiche.splice(+m[2], 1); s.ziel = { pi:+m[1], bi:0 }; s.menue = null; }
+  else if ((m = k.match(/^klapp-(\d+)-(\d+)$/))) { const b = s.pos[+m[1]].bereiche[+m[2]]; b.zu = !b.zu; }
+  else if (k === "plus-zu") s.plus = null;
+  else if ((m = k.match(/^art-(\d+)-(\d+)-(\w+)$/))) artDazu(+m[1], +m[2], m[3]);
+  else if ((m = k.match(/^bereich-auf-(\d+)$/))) s.bereichWahl = +m[1];
+  else if (k === "bereich-zu") s.bereichWahl = null;
+  else if ((m = k.match(/^gruppe-(\w+)$/))) {
+    // Immer nur eine Gruppe offen; nochmal klicken schließt sie
+    const offen = el.getAttribute("aria-expanded") === "true", p = zielPos();
+    s.gruppeWahl = { l: offen ? null : m[1], ziel: p ? (LEISTUNGEN[p.l].unter ?? p.l) : null };
+  }
+  else if ((m = k.match(/^uebernehmen-(\d+)$/))) {
+    const ziel = s.pos[+m[1]], Lz = LEISTUNGEN[ziel.l], quelle = s.pos.find((q) => q.l === Lz.unter);
+    const art = ziel.bereiche.flatMap((x) => x.posten)[0]?.a ?? Object.keys(Lz.arten)[0];   // schon gewählte Variante, sonst die erste
+    quelle.bereiche.forEach((b) => {
+      const m2 = b.posten.filter((p) => LEISTUNGEN[quelle.l].arten[p.a].einh === "m²");
+      if (!m2.length) return;
+      const n = m2.reduce((x, p) => x + p.n, 0), mass = m2.length === 1 ? m2[0].mass : undefined;
+      let zb = ziel.bereiche.find((x) => nameVon(x) === nameVon(b));
+      if (!zb) { zb = ziel.bereiche.find((x) => !x.posten.length) && ziel.bereiche.length === 1 && !ziel.bereiche[0].posten.length ? ziel.bereiche[0] : null; if (zb) { zb.name = nameVon(b); zb.e = b.e; } }
+      if (!zb) { zb = { e:b.e, name:nameVon(b), posten:[] }; ziel.bereiche.push(zb); }
+      zb.posten = [{ ...p_(zb.posten[0]?.a ?? art, n), ...(mass ? { mass } : {}) }];   // gewählte Variante bleibt
+    });
+    s.ziel = { pi:+m[1], bi:0 };
+  }
+  else if ((m = k.match(/^bneu-(\d+)$/))) bereichAnlegen(+m[1], el.dataset.wert);
+  else if ((m = k.match(/^pos-weg-(\d+)$/))) { s.pos.splice(+m[1], 1); s.ziel = { pi:0, bi:0 }; }
+  else if ((m = k.match(/^kachel-(\w+)-(\w+)$/))) { artPerKachel(m[1], m[2]); leisteAuf(false); }
+  else if ((m = k.match(/^zus-(\w+)$/))) { if (zielPos()) zuschlagDazu(s.ziel.pi, s.ziel.bi, null, m[1]); }
+  else if ((m = k.match(/^leistung-(\w+)$/))) { leistungNeu(m[1]); s.leistungWahl = false; s.plus = `${s.pos.length - 1}-0`; }
+  else if (k === "frei-neu") s.pos.push({ art:"frei", bez:"Neue Position", detail:"", menge:1, einh:"Psch.", preis:0, optional:false });
+  else if ((m = k.match(/^frei-weg-(\d+)$/))) s.pos.splice(+m[1], 1);
+  else return;
+  const fokus = document.activeElement?.dataset?.k;
+  render();
+  const nameFeld = document.querySelector("[data-name]");
+  if (nameFeld) { nameFeld.focus(); nameFeld.select(); return; }
+  if (fokus) document.querySelector(`[data-k="${fokus}"]`)?.focus();
+});
+
+/* Fotos links zu- und aufklappen; unter 1550 px Breite starten sie zugeklappt */
+function fotosZu(zu) {
+  document.getElementById("raster").classList.toggle("fotos-zu", zu);
+  document.getElementById("fotos-knopf").setAttribute("aria-expanded", String(!zu));
+}
+document.getElementById("fotos-knopf").addEventListener("click", () => fotosZu(true));
+document.getElementById("fotos-streifen").addEventListener("click", () => fotosZu(false));
+fotosZu(innerWidth < 1550);
+
+/* Suche in den Bausteinen: Liste filtern, Feld behält den Fokus (es liegt außerhalb der neu gezeichneten Liste) */
+document.getElementById("bs-suche").addEventListener("input", (e) => { s.suche = e.target.value; leiste(); });
+document.getElementById("bs-suche").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; s.suche = ""; leiste(); } });
+
+/* Eingaben */
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.dataset.art) {
+    const [pi, bi, zi] = t.dataset.art.split("-").map(Number);
+    const b = s.pos[pi].bereiche[bi], da = b.posten.findIndex((p, i) => i !== zi && p.a === t.value);
+    if (da >= 0) { b.posten[da].n += b.posten[zi].n; b.posten.splice(zi, 1); } else b.posten[zi].a = t.value;
+    return render();
+  }
+  if (t.dataset.name !== undefined) { const [pi, bi] = t.dataset.name.split("-").map(Number); const v = t.value.trim(); s.pos[pi].bereiche[bi].name = v || undefined; s.umbenennen = null; return render(); }
+  if (t.dataset.menge !== undefined) {
+    const [pi, bi, zi] = t.dataset.menge.split("-").map(Number), p = s.pos[pi].bereiche[bi].posten[zi];
+    const n = mengeLesen(t.value);
+    if (n === null) { t.setCustomValidity("Zahl oder Maße wie 10 × 5 eingeben"); t.reportValidity(); return; }
+    t.setCustomValidity("");
+    p.n = n;
+    if (/[x×*+]/i.test(t.value)) p.mass = t.value.replace(/,/g, ",").replace(/\s*[x×*]\s*/gi, " × ").replace(/\s*\+\s*/g, " + ").trim() + (LEISTUNGEN[s.pos[pi].l].arten[p.a].einh === "m²" ? " m" : ""); else delete p.mass;
+    return render();
+  }
+  if (t.dataset.neu !== undefined) { bereichAnlegen(+t.dataset.neu, t.value); return render(); }
+  if (t.dataset.notiz !== undefined) { const [pi, bi] = t.dataset.notiz.split("-").map(Number); s.pos[pi].bereiche[bi].notiz = t.value; return render(); }
+  if (t.dataset.zusatz !== undefined) { s.pos[+t.dataset.zusatz].zusatz = t.value; return render(); }
+  if (t.dataset.gesamt !== undefined) { s.pos[+t.dataset.gesamt].gesamt = t.checked; return render(); }
+  if (t.dataset.frei === undefined) return;
+  const f = s.pos[+t.dataset.frei];
+  if (t.dataset.feld === "preis") f.preis = Math.round(parseFloat(t.value.replace(/\./g, "").replace(",", ".")) * 100) || 0;
+  else if (t.dataset.feld === "optional") f.optional = t.checked;
+  else f[t.dataset.feld] = t.value;
+  render();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && (s.menue || s.umbenennen)) { const k = s.menue; s.menue = null; s.umbenennen = null; render(); if (k) document.querySelector(`[data-k="menue-${k}"]`)?.focus(); }
+  if (e.key === "Enter" && (e.target.dataset?.name || e.target.dataset?.menge || e.target.dataset?.neu !== undefined)) e.target.blur();
+});
+/* Positionen mit der Tastatur verschieben: Griff fokussieren, Pfeil hoch/runter */
+document.addEventListener("keydown", (e) => {
+  const g = e.target.closest?.("[data-griff]");
+  if (!g || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  const von = +g.dataset.griff, nach = e.key === "ArrowUp" ? von - 1 : von + 2;
+  if (nach < 0 || nach > s.pos.length) return;
+  verschiebe(von, nach); render();
+  document.querySelector(`[data-griff="${e.key === "ArrowUp" ? von - 1 : von + 1}"]`)?.focus();
+});
+
+/* Ziehen: Arten auf einen Bereich derselben Leistung, Zuschläge auf eine Zeile oder einen Bereich, Positionen in der Tabelle */
+let gezogen = null;
+const weg = () => document.querySelectorAll(".ziel, .einfuegen, .gezogen").forEach((x) => x.classList.remove("ziel", "einfuegen", "gezogen"));
+document.addEventListener("dragstart", (e) => {
+  const g = e.target.closest?.("[data-griff]");
+  if (g) {
+    gezogen = `pos:${g.dataset.griff}`;
+    const tr = g.closest("tr");
+    e.dataTransfer.setDragImage(tr, 20, 16);
+    requestAnimationFrame(() => document.querySelectorAll(`tr[data-pi="${g.dataset.griff}"]`).forEach((x) => x.classList.add("gezogen")));
+  } else {
+    const z = e.target.closest?.("[data-zieh]"); if (!z) return;
+    gezogen = z.dataset.zieh;
+  }
+  e.dataTransfer.setData("text/plain", gezogen);
+  e.dataTransfer.effectAllowed = "move";
+});
+document.addEventListener("dragend", () => { gezogen = null; weg(); });
+function zielVon(e) {
+  if (!gezogen) return null;
+  const [art, l] = gezogen.split(":");
+  if (art === "pos" || art === "frei") {
+    const tr = e.target.closest("tr[data-pi]");
+    return tr ? document.querySelector(`tr.pos-haupt[data-pi="${tr.dataset.pi}"]`) : null;
+  }
+  if (art === "zus") return e.target.closest(".rs-pos[data-ziel]") || e.target.closest(".rs-bereich[data-ziel]");
+  const b = e.target.closest(".rs-bereich[data-ziel]");
+  return b && b.dataset.l === l ? b : null;
+}
+document.addEventListener("dragover", (e) => {
+  const ziel = zielVon(e);
+  document.querySelectorAll(".ziel, .einfuegen").forEach((x) => x !== ziel && x.classList.remove("ziel", "einfuegen"));
+  if (!ziel) return;
+  e.preventDefault();
+  ziel.classList.add(/^(pos|frei):/.test(gezogen) ? "einfuegen" : "ziel");
+});
+document.addEventListener("drop", (e) => {
+  const ziel = zielVon(e); if (!ziel) return;
+  e.preventDefault();
+  const teile = gezogen.split(":");
+  if (teile[0] === "frei") {
+    const nach = ziel.dataset.pi === "ende" ? s.pos.length : +ziel.dataset.pi;
+    s.pos.splice(nach, 0, { art:"frei", bez:"Neue Position", detail:"", menge:1, einh:"Psch.", preis:0, optional:false });
+  } else if (teile[0] === "pos") {
+    const von = +teile[1], nach = ziel.dataset.pi === "ende" ? s.pos.length : +ziel.dataset.pi;
+    verschiebe(von, nach);
+  } else {
+    const [kind, pi, bi, zi] = ziel.dataset.ziel.split("-");
+    if (teile[0] === "art") artDazu(+pi, +bi, teile[2]);
+    else zuschlagDazu(+pi, +bi, kind === "z" ? +zi : null, teile[1]);
+  }
+  gezogen = null; weg(); render();
+});
+
+function zeigeReiter(name) {
+  document.querySelectorAll("[data-reiter]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.reiter === name)));
+  document.querySelectorAll("[data-teil]").forEach((t) => (t.hidden = t.dataset.teil !== name));
+}
+function leisteAuf(auf) {
+  if (!matchMedia("(max-width: 900px)").matches) return;
+  document.getElementById("leiste").classList.toggle("offen", auf);
+  document.querySelector(".schleier")?.remove();
+  if (auf) { const d = document.createElement("div"); d.className = "schleier"; document.body.append(d); }
+}
+
+/* Für Bildschirmfotos: ?ansicht=pdf&format=kompakt */
+const q = new URLSearchParams(location.search);
+for (const gruppe of ["format", "ansicht"]) {
+  const wert = q.get(gruppe); if (!wert) continue;
+  s[gruppe] = wert;
+  document.querySelectorAll(`[data-gruppe="${gruppe}"] button`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.wert === wert)));
+}
+render();
+</script>
+</body>
+</html>

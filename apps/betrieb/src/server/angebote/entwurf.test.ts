@@ -6,6 +6,7 @@ import type { BetriebTestDb } from "../db/test-db.ts";
 import type { HabenAngebot, HabenArtikel, HabenClient, HabenKontakt } from "../haben/client.ts";
 import { setHabenClientForTests } from "../haben/client.ts";
 import { HabenApiError } from "../haben/fehler.ts";
+import { VORGABE_EINLEITUNG, VORGABE_SCHLUSS } from "../../lib/angebot-texte.ts";
 
 const ANFRAGE = "55555555-5555-4555-8555-555555555555";
 const K1 = "00000000-0000-4000-8000-000000000101";
@@ -135,8 +136,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
 
   const gespeichert = async () => (await eigentuemer`select haben_angebot_id, gueltig_bis::text as gueltig_bis from innen.angebot where id = ${angebotId}`)[0];
   const ZEILE = {
-    description: "Wintergartenreinigung",
-    detail: "10 m² Glasfläche\nGlasflächen innen und außen",
+    description: "Wintergartenreinigung, 10 m²",
+    detail: "Glasflächen innen und außen",
     quantity: 1000,
     unit: "Psch.",
     unitPrice: 10_000,
@@ -150,14 +151,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
     expect((await gespeichert())?.haben_angebot_id).toBe(Q1);
     expect(haben.aufrufe[0]).toEqual({
       art: "anlegen",
-      koerper: { contactId: K1, priceMode: "brutto", deliveryAddress: null, externalSource: "betrieb", externalId: angebotId, lines: [ZEILE] },
+      koerper: {
+        contactId: K1,
+        priceMode: "brutto",
+        deliveryAddress: null,
+        intro: VORGABE_EINLEITUNG,
+        note: VORGABE_SCHLUSS,
+        externalSource: "betrieb",
+        externalId: angebotId,
+        lines: [ZEILE],
+      },
     });
     await e.entwurfInHaben(db, angebotId);
     expect(zaehle(haben, "anlegen")).toBe(1);
     expect(haben.aufrufe.filter((x) => x.art === "aendern")).toEqual([
-      { art: "aendern", id: Q1, koerper: { contactId: K1, priceMode: "brutto", deliveryAddress: null, lines: [ZEILE] } },
+      {
+        art: "aendern",
+        id: Q1,
+        koerper: { contactId: K1, priceMode: "brutto", deliveryAddress: null, intro: VORGABE_EINLEITUNG, note: VORGABE_SCHLUSS, lines: [ZEILE] },
+      },
     ]);
     expect(haben.aufrufe.at(-1)).toEqual({ art: "lesen", id: Q1 });
+  });
+
+  it("intro und note gehen mit, ohne eigene Texte die Vorgaben", async () => {
+    await e.entwurfInHaben(db, angebotId);
+    expect(haben.aufrufe[0]?.koerper).toMatchObject({ intro: VORGABE_EINLEITUNG, note: VORGABE_SCHLUSS });
+    await eigentuemer`update innen.angebot set einleitung = ${"Hallo Frau Huber,\n\nwie besprochen:"}, schluss = '' where id = ${angebotId}`;
+    await e.entwurfInHaben(db, angebotId);
+    expect(haben.aufrufe.find((x) => x.art === "aendern")?.koerper).toMatchObject({ intro: "Hallo Frau Huber,\n\nwie besprochen:", note: "" });
+  });
+
+  it("Stand: Einträge in der gemeinsamen Reihenfolge, Titel mit Gesamtmenge, Texte wirksam und gespeichert", async () => {
+    const [k] = await eigentuemer`update innen.kalkulation set reihenfolge = 2, text = 'Nur außen' where angebot_id = ${angebotId} returning id`;
+    const zeile = (art: string, reihenfolge: number | null) =>
+      eigentuemer`insert into innen.angebot_zeile (angebot_id, art, bezeichnung, preis_cent, arbeitskosten, reihenfolge)
+        values (${angebotId}, ${art}, 'X', 100, false, ${reihenfolge}) returning id`.then((r) => r[0]?.id as string);
+    const vorne = await zeile("optional", 1);
+    const gleich = await zeile("zusatz", 2);
+    const ohne = await zeile("zusatz", null);
+    const { angebotStandVon } = await import("./stand.ts");
+    const s = await angebotStandVon(db, angebotId);
+    expect(s?.eintraege).toEqual([
+      { art: "zeile", zeileId: vorne },
+      { art: "leistung", kalkulationId: k?.id },
+      { art: "zeile", zeileId: gleich },
+      { art: "zeile", zeileId: ohne },
+    ]);
+    expect(s?.kalkulationen[0]).toMatchObject({ titel: "Wintergartenreinigung, 10 m²", text: "Nur außen" });
+    expect(s).toMatchObject({ einleitung: VORGABE_EINLEITUNG, schluss: VORGABE_SCHLUSS, einleitungGespeichert: null, schlussGespeichert: null });
+    await eigentuemer`update innen.angebot set schluss = '' where id = ${angebotId}`;
+    expect(await angebotStandVon(db, angebotId)).toMatchObject({ einleitung: VORGABE_EINLEITUNG, schluss: "", schlussGespeichert: "" });
   });
 
   it("Doppelklick (gleichzeitig): ein POST", async () => {

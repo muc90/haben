@@ -28,10 +28,12 @@ export const solarRegeln: Regeln = {
 
 export const bereich = (id: string, ebene: Bereich["ebene"], extra: Partial<Bereich> = {}): Bereich => ({
   id,
+  leistung: "fenster",
   art: "geschoss",
   name: ebene === "eg" ? "Erdgeschoss" : ebene === "og1" ? "1. Obergeschoss" : "Geschoss",
   ebene,
   zuschlaege: [],
+  notiz: null,
   reihenfolge: 0,
   ...extra,
 });
@@ -42,6 +44,7 @@ export const position = (id: string, bereichId: string, art: string, mengeZehnte
   leistung: "fenster",
   art,
   mengeZehntel,
+  mass: null,
   handPreisCent: null,
   zuschlaege: [],
   hoeheHand: false,

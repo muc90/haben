@@ -11,6 +11,7 @@ import { uuid } from "./eingabe.ts";
 import { entwurfSperren } from "./kalkulation.ts";
 import { habenFehlerText } from "./kunde.ts";
 import { angebotStandVon } from "./stand.ts";
+import { angebotTexte } from "../../lib/angebot-texte.ts";
 import { angebotZeilen } from "../../lib/angebot-zeilen.ts";
 
 /** Quelle der externen Referenz in Haben; die externalId ist die ID des Angebots in Betrieb */
@@ -84,10 +85,13 @@ async function felderFuerHaben(db: Db, angebotId: string) {
   const kontaktId = kopf.habenKontaktId;
   const kontakt = await ausHaben(() => habenClient().kontakte.lesen(kontaktId));
   if (!kontakt) throw new EingabeFehler("Diesen Kunden gibt es in Haben nicht mehr. Bitte wähle den Kunden neu.");
+  const { einleitung, schluss } = angebotTexte(kopf);
   return {
     contactId: kontakt.id,
     priceMode: "brutto" as const,
     deliveryAddress: lieferanschrift(o, kontakt),
+    intro: einleitung,
+    note: schluss,
     ...(kopf.gueltigBis ? { validUntil: kopf.gueltigBis } : {}),
     lines,
   };

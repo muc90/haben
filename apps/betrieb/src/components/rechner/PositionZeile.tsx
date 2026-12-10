@@ -225,8 +225,8 @@ function mehrPunkte(p: StandPosition, kachel: Kachel | undefined, a: RechnerAkti
 }
 
 /**
- * Eine Position in einer Zeile: Griff · Art · Menge · Zuschlagsspalten · Einzelpreis · Betrag · ⋯; darunter Rechenweg bzw. „Teil
- * verschieben“. Am Handy zweizeilig, die Zuschläge als Schalter unter dem Namen. Ist eine Marke scharf, hängt ein Klick auf die Zeile sie an.
+ * Eine Position in einer Zeile: Griff · Art (darunter das Maß) · Menge · Zuschlagsspalten · Einzelpreis · Betrag · ⋯; darunter Rechenweg
+ * bzw. „Teil verschieben“. Am Handy zweizeilig, die Zuschläge als Schalter unter dem Namen.
  */
 export function PositionZeile(props: Props) {
   const { p, a, z, zh, kachel } = props;
@@ -243,10 +243,6 @@ export function PositionZeile(props: Props) {
     <li
       className={z.markiert === `p:${p.id}` ? "rk-pos drop-hier" : "rk-pos"}
       data-pos={p.id}
-      onClick={(e) => {
-        // Freie Fläche der Zeile: mit scharfer Marke anhängen (Knöpfe und Felder behalten ihre eigene Aufgabe)
-        if (zh.scharf && !props.nurLesen && !(e.target as HTMLElement).closest("button, input, select, a, label")) zh.anPosition(p, props.bereich);
-      }}
       onDragOver={(e) => z.onUeber(e, p.bereichId, p.id)}
       onDrop={(e) => z.onAblegen(e, p.bereichId, p.id)}
     >
@@ -255,13 +251,30 @@ export function PositionZeile(props: Props) {
       ) : (
         <Griff p={p} name={name} stelle={props.stelle} verschieben={verschieben(`griff-${p.id}`)} a={a} z={z} />
       )}
-      <ArtWahl name={name} wo={wo} art={p.art} arten={props.arten} k={`art-${p.id}`} nurLesen={props.nurLesen} onArt={(art) => a.art(p, art)} />
+      <ArtWahl
+        name={name}
+        wo={wo}
+        art={p.art}
+        arten={props.arten}
+        mass={props.menge === p.mengeZehntel ? p.mass : null}
+        k={`art-${p.id}`}
+        nurLesen={props.nurLesen}
+        onArt={(art) => a.art(p, art)}
+      />
       {props.nurLesen ? (
         <span className="rk-menge-text num">
           {zehntelText(props.menge)} {einheitKurz(kachel?.einheit ?? "")}
         </span>
       ) : (
-        <MengeStepper zehntel={props.menge} einheit={kachel?.einheit ?? ""} name={`${name} in ${wo}`} k={`menge-${p.id}`} onZehntel={(x) => a.menge(p, x)} />
+        <MengeStepper
+          zehntel={props.menge}
+          mass={props.menge === p.mengeZehntel ? p.mass : null}
+          einheit={kachel?.einheit ?? ""}
+          name={`${name} in ${wo}`}
+          k={`menge-${p.id}`}
+          onZehntel={(x) => a.menge(p, x)}
+          onMass={(x, mass) => a.mass(p, x, mass)}
+        />
       )}
       {props.spalten.map((s) => (
         <ZuschlagZelle key={s} p={p} b={props.bereich} name={name} spalte={s} zelle={props.ergebnis?.zellen[s]} nurLesen={props.nurLesen} zh={zh} />

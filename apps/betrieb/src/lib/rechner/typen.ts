@@ -7,7 +7,18 @@ export type BereichArt = "geschoss" | "dach" | "aussen" | "wintergarten";
 export type ZuschlagGruppe = "verschmutzung" | "erschwernis" | "erstreinigung";
 export type ZuschlagRef = { gruppe: ZuschlagGruppe; name: string };
 
-export type Bereich = { id: string; art: BereichArt; name: string; ebene: Ebene | null; zuschlaege: ZuschlagRef[]; reihenfolge: number };
+/** Bereich einer Leistung; `reihenfolge` zählt innerhalb der Leistung */
+export type Bereich = {
+  id: string;
+  leistung: LeistungSchluessel;
+  art: BereichArt;
+  name: string;
+  ebene: Ebene | null;
+  zuschlaege: ZuschlagRef[];
+  /** Notiz für die Anlage */
+  notiz: string | null;
+  reihenfolge: number;
+};
 
 export type Position = {
   id: string;
@@ -16,6 +27,8 @@ export type Position = {
   /** Typschlüssel oder „menge“ */
   art: string;
   mengeZehntel: number;
+  /** Maß wie getippt, normiert („10 × 5 + 3 × 2 m“); null ohne Maß */
+  mass: string | null;
   handPreisCent: number | null;
   zuschlaege: ZuschlagRef[];
   hoeheHand: boolean;
