@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="de">
+<!-- Im echten Betrieb: Drawer aus @base-ui/react/drawer (Root, Trigger, Portal, Backdrop, Popup, SwipeArea).
+     Hier nachgebaut in reinem JS/CSS, damit der Entwurf ohne Netz von file:// läuft. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entwurf: Plantafel (Phase 5)</title>
+<script>
+/* Darstellung vor dem ersten Zeichnen setzen: gespeicherte Wahl (hell, dunkel, system), Standard System */
+(function () {
+  let wahl = "system"; try { wahl = localStorage.getItem("plantafel-darstellung") || "system"; } catch {}
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  const setze = () => document.documentElement.dataset.mode = (wahl === "system" ? (mq.matches ? "dunkel" : "hell") : wahl);
+  window.darstellung = { get: () => wahl, set: (w) => { wahl = w; try { localStorage.setItem("plantafel-darstellung", w); } catch {} setze(); window.zeigeDarstellung?.(); } };
+  mq.addEventListener("change", setze); setze();
+})();
+</script>
+<style>
+/* ===== Farben und Grundwerte: wie apps/betrieb/src/styles/innen.css (und der Rechner-Entwurf) ===== */
+:root {
+  --ink:#152030; --ink-2:#3c4859; --muted:#546173; --ground:#f3f5f8; --surface:#fff;
+  --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda; --control-border:#858f9c;
+  --nav:#131c2b; --nav-active:#24324a; --nav-ink:#b6c2d4; --brand:#4a90d9;
+  --accent:#1d5fa8; --accent-hover:#164a84; --accent-ink:#174d8a; --accent-soft:#e4eefa; --accent-fg:#fff;
+  --danger-ink:#9b1c1c; --danger-soft:#fbe4e4; --warn-ink:#8a3f05; --warn-soft:#fbebdd; --warn-dot:#c2610c;
+  --info-ink:#0f5560; --info-soft:#dff1f3; --ok-ink:#1d6b3a; --ok-soft:#e2f3e8;
+  --shadow-xs:0 1px 2px rgb(0 0 0 / .05); --hover:var(--line-soft); --fade:.15s ease;
+  --control-h:40px; --zeile-h:36px; --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --gesperrt:color-mix(in srgb, var(--ink) 4%, var(--ground));
+  /* Schraffur als SVG-Muster (kein Verlauf), für Abwesenheit, Blockiert und ausgefallene Tage */
+  --schraffur:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2l4-4M0 8l8-8M6 10l4-4' stroke='%23152030' stroke-opacity='.13' stroke-width='1.2'/%3E%3C/svg%3E");
+  --punkte:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Ccircle cx='3' cy='3' r='1' fill='%23152030' fill-opacity='.16'/%3E%3C/svg%3E");
+}
+/* Dunkel: per data-mode="dunkel" an <html>; das Skript im Kopf setzt es aus der Wahl „Hell · Dunkel · System“ */
+:root { color-scheme:light; }
+:root[data-mode="dunkel"] { color-scheme:dark; }
+:root[data-mode="dunkel"] { --ink:#f4f4f5; --ink-2:#d4d4d8; --muted:#a1a1aa; --ground:#111113; --surface:#1a1a1d;
+    --line:#2c2c31; --line-soft:#232327; --line-strong:#3f3f46; --control-border:#66666b;
+    --nav:#111113; --nav-active:#232327; --nav-ink:#b4b4bb;
+    --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113;
+    --danger-ink:#f2a8a8; --danger-soft:#371d1e; --warn-ink:#f0bd8c; --warn-soft:#30241a; --warn-dot:#e08a3c;
+    --info-ink:#8fd3dc; --info-soft:#14292c; --ok-ink:#9ad8ae; --ok-soft:#16291d; --shadow-xs:0 1px 2px rgb(0 0 0 / .3);
+    --schraffur:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2l4-4M0 8l8-8M6 10l4-4' stroke='%23ffffff' stroke-opacity='.12' stroke-width='1.2'/%3E%3C/svg%3E");
+    --punkte:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Ccircle cx='3' cy='3' r='1' fill='%23ffffff' fill-opacity='.16'/%3E%3C/svg%3E"); }
+@media (pointer: coarse) { :root { --control-h:44px; --zeile-h:44px; } }
+* { box-sizing:border-box; }
+/* Bildlaufleisten wie in Haben: schmal, Daumen in --ink mit 55 % Deckkraft, Bahn durchsichtig */
+* { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-thumb { border-radius:4px; background:color-mix(in srgb, var(--ink) 55%, transparent); }
+body { margin:0; background:var(--ground); color:var(--ink); font:14px/1.5 var(--sans); }
+h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
+h2 { margin:0; font-size:16px; line-height:24px; font-weight:600; }
+h3 { margin:0; font-size:14px; font-weight:600; }
+p { margin:0; }
+a { color:var(--accent-ink); }
+ol, ul { margin:0; padding:0; list-style:none; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.muted { color:var(--muted); }
+.klein { font-size:13px; }
+.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+svg.i.k { width:14px; height:14px; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
+
+/* ===== Knöpfe (Haben) ===== */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px;
+  border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500;
+  cursor:pointer; box-shadow:var(--shadow-xs); transition:background-color var(--fade); white-space:nowrap; text-decoration:none; }
+.btn:hover:not(:disabled) { background:var(--hover); }
+.btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.btn-primary:hover:not(:disabled) { background:var(--accent-hover); }
+.btn-sm { min-height:32px; padding:0 12px; font-size:13px; }
+.btn-ghost { border-color:transparent; background:transparent; box-shadow:none; }
+.btn-danger { color:var(--danger-ink); }
+.btn-icon { width:var(--zeile-h); min-height:var(--zeile-h); padding:0; }
+.btn-mini { width:28px; min-height:28px; padding:0; border:0; border-radius:6px; background:none; color:var(--muted); display:grid; place-items:center; cursor:pointer; flex:none; }
+.btn-mini:hover { background:var(--hover); color:var(--ink); }
+@media (pointer: coarse) { .btn-sm { min-height:44px; } .btn-mini { width:44px; min-height:44px; } }
+.link { padding:0; border:0; background:none; color:var(--accent-ink); font:inherit; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+
+/* ===== Entwurfs-Leiste und App-Rahmen (wie Rechner-Entwurf) ===== */
+.entwurf { display:flex; align-items:center; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; padding:6px 16px; background:var(--warn-soft); color:var(--warn-ink); font-size:13px; font-weight:500; }
+.segment { display:inline-flex; padding:2px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); }
+.segment button { min-height:32px; padding:0 12px; border:0; border-radius:6px; background:none; color:var(--ink-2); font:inherit; font-weight:500; cursor:pointer; }
+.segment button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); box-shadow:inset 0 0 0 1px var(--accent); }
+@media (pointer: coarse) { .segment button { min-height:40px; } }
+.app { display:grid; grid-template-columns:56px minmax(0,1fr); }
+.rail { display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 0; background:var(--nav); color:var(--nav-ink); }
+.rail .marke { display:grid; place-items:center; width:32px; height:32px; margin-bottom:12px; border-radius:8px; background:var(--brand); color:#fff; font-weight:700; }
+.rail a { display:grid; place-items:center; width:40px; height:40px; border-radius:8px; color:var(--nav-ink); }
+.rail a[aria-current="page"] { background:var(--nav-active); color:#fff; }
+.rail a svg { width:20px; height:20px; }
+.topbar { display:none; }
+.main { min-width:0; padding:12px 16px; }
+
+/* Desktop: App-Layout. Die Seite rollt nicht; jede Spalte rollt für sich */
+@media (min-width: 900px) {
+  html, body { height:100%; overflow:hidden; }
+  body { display:flex; flex-direction:column; }
+  .entwurf { flex:none; }
+  .app { flex:1; min-height:0; }
+  .app > div { display:flex; flex-direction:column; min-height:0; }
+  .main { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #handy { display:none; }
+}
+
+/* ===== Seitenkopf ===== */
+.kopf { flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; margin-bottom:12px; }
+.kopf-titel { display:flex; align-items:baseline; gap:4px 16px; flex-wrap:wrap; }
+.blaettern { display:flex; align-items:center; gap:4px; }
+.kw { min-width:190px; font-weight:500; font-variant-numeric:tabular-nums; }
+.einstellung { font-size:12px; color:var(--muted); }
+
+/* ===== Drei Spalten: Noch einzuplanen | Tafel | Details ===== */
+.plan { position:relative; flex:1; min-height:0; display:grid; grid-template-columns:260px minmax(0,1fr); gap:12px; }
+@media (max-width: 1439px) { .plan { grid-template-columns:228px minmax(0,1fr); } }
+.spalte { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.card { border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); }
+.tray { display:flex; flex-direction:column; gap:8px; padding:12px; }
+.tray-kopf { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.tray.drop-hier { outline:2px dashed var(--accent); outline-offset:-2px; }
+.drawer-kopf { flex:none; display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:12px 12px 8px 16px; border-bottom:1px solid var(--line); }
+.drawer-rumpf { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.drawer-rumpf section { padding:12px 16px; }
+.drawer-rumpf section + section { border-top:1px solid var(--line); }
+.fakten { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 16px; margin:0; font-size:13px; }
+.fakten dt { color:var(--muted); }
+.fakten dd { margin:0; overflow-wrap:anywhere; }
+.rechenweg li { display:flex; justify-content:space-between; gap:12px; font-size:13px; padding:2px 0; }
+.rechenweg li:last-child { border-top:1px solid var(--line); margin-top:4px; padding-top:6px; font-weight:600; }
+
+/* ===== Tafel: nur die Termine sind Kästen. Tage = Spalten mit einer feinen Linie, Blöcke = Bereiche mit kleiner Beschriftung ===== */
+.tafel { border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.raster { display:grid; grid-template-rows:auto auto auto; column-gap:0; row-gap:0; align-items:stretch; }
+/* Tag (2 Wochen): Spalte ohne Rahmen, links eine feine Linie; Unterraster hält Vormittag und Nachmittag auf einer Höhe */
+.tag { grid-row:span 3; display:grid; grid-template-rows:subgrid; grid-template-columns:minmax(0,1fr); min-width:0; border-left:1px solid var(--line); padding-bottom:8px; }
+.tag:first-child { border-left:0; }
+.tag.heute { background:color-mix(in srgb, var(--accent) 3%, var(--surface)); }
+/* Kopfband: läuft über alle Tage, bleibt beim Rollen stehen */
+.tag-kopf { position:sticky; top:0; z-index:6; display:flex; flex-direction:column; gap:2px; min-width:0; padding:8px 6px 8px 10px; background:var(--surface); border-bottom:1px solid var(--line-strong); }
+.tag-kopf.heute, .tag.heute .tag-kopf { background:var(--accent-soft); }
+.tag-zeile { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 4px; min-width:0; }
+.tag-name { font-size:16px; line-height:22px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.we .tag-name, .feiertag .tag-name { color:var(--muted); }
+.heute-marke { padding:0 6px; border:1px solid var(--accent); border-radius:4px; color:var(--accent-ink); font-size:11px; font-weight:600; line-height:18px; }
+.wetter { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.wetter.nass { color:var(--info-ink); font-weight:500; }
+.marke-tag { display:inline-flex; align-items:center; gap:4px; width:fit-content; max-width:100%; padding:0 6px; border-radius:4px; font-size:12px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.marke-tag.feiertag { background:var(--line-soft); color:var(--ink-2); }
+.marke-tag.ausfall { background:var(--info-soft); color:var(--info-ink); }
+/* ⋯ an Tag und Block erst bei Zeiger oder Fokus (mit Touch immer) */
+.leise-menue { opacity:0; transition:opacity var(--fade); }
+.tag-kopf:hover .leise-menue, .block:hover .leise-menue, .leise-menue:focus-visible, .leise-menue[aria-expanded="true"] { opacity:1; }
+@media (pointer: coarse) { .leise-menue { opacity:1; } }
+.btn-mini.leise-menue, .tag-zeile .btn-mini { width:24px; min-height:24px; }
+@media (pointer: coarse) { .btn-mini.leise-menue, .tag-zeile .btn-mini { width:44px; min-height:44px; } }
+
+/* Block (2 Wochen, Handy): Bereich ohne Rahmen; oben eine kleine Zeile mit Name, Zeit und Restzeit */
+.block { position:relative; display:flex; flex-direction:column; gap:6px; min-height:120px; padding:6px; }
+.block + .block, .tag > .block:last-child { border-top:1px solid var(--line-soft); }
+.block.feiertag, .block.ausfall, .block.abwesend { background:var(--schraffur); }
+.block-kopf { display:flex; align-items:center; justify-content:space-between; gap:2px; min-height:24px; font-size:12px; color:var(--muted); }
+.block-name { font-size:12px; color:var(--muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.block-name b { font-weight:600; color:var(--ink-2); }
+.block-name .uhr { font-variant-numeric:tabular-nums; }
+.kap-text { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.kap-text.ueber { color:var(--warn-ink); font-weight:600; }
+.kap-balken { height:3px; border-radius:2px; background:color-mix(in srgb, var(--ink) 10%, transparent); overflow:hidden; }
+.kap-balken span { display:block; height:100%; background:color-mix(in srgb, var(--ink) 40%, var(--surface)); }
+.zustand { padding:0 4px; border:1px solid var(--control-border); border-radius:4px; font-size:11px; font-weight:500; color:var(--ink-2); }
+.kunde { font-size:12px; line-height:1.35; color:var(--muted); }
+.hinweis-nah, .hinweis-passt { display:flex; align-items:center; gap:4px; font-size:12px; line-height:1.35; font-weight:500; }
+.hinweis-nah { color:var(--info-ink); }
+.hinweis-passt { color:var(--ok-ink); }
+/* Hinweise beim Wählen: Tönung des Bereichs plus Text (nicht nur Farbe) */
+.block.nah, .block.nah .fenster { background:color-mix(in srgb, var(--info-soft) 70%, transparent); }
+.block.passt, .block.passt .fenster { background:color-mix(in srgb, var(--ok-soft) 80%, transparent); }
+.block.bereich-wahl, .block.bereich-wahl .fenster { background:var(--accent-soft); box-shadow:inset 0 0 0 2px var(--accent); }
+.block.drop-hier, .block.drop-hier .fenster { background:color-mix(in srgb, var(--accent) 10%, transparent); box-shadow:inset 0 0 0 2px var(--accent); }
+.raster.zeit .block.nah, .raster.zeit .block.passt, .raster.zeit .block.bereich-wahl, .raster.zeit .block.drop-hier { background:none; box-shadow:none; }
+.block-leer { margin:auto 0; padding:8px 4px; color:var(--muted); font-size:12px; text-align:center; }
+.abw { display:flex; justify-content:flex-start; align-items:center; gap:4px; width:100%; padding:4px 6px; border:0; border-radius:6px; background:var(--surface); color:var(--ink-2); font:inherit; font-size:12px; font-weight:600; text-align:left; cursor:pointer; box-shadow:0 0 0 1px var(--line-strong); }
+.abw:hover { background:var(--hover); }
+.tafel.zieht-bereich { user-select:none; cursor:crosshair; }
+
+/* ===== Woche mit Zeitachse: 7–18 Uhr, Karten nach berechneter Uhrzeit, Höhe nach Dauer ===== */
+.raster.zeit { grid-template-rows:auto auto; }
+.achse-ecke { position:sticky; top:0; left:0; z-index:8; background:var(--surface); border-bottom:1px solid var(--line-strong); }
+.achse { position:sticky; left:0; z-index:7; background:var(--surface); border-right:1px solid var(--line); }
+.achse span { position:absolute; right:6px; transform:translateY(-50%); font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.tag-kopf.trenn, .tag-leib { border-left:1px solid var(--line); }
+.tag-leib { position:relative; min-width:0; }
+.tag-leib.heute { background:color-mix(in srgb, var(--accent) 3%, var(--surface)); }
+.stunde { position:absolute; left:0; right:0; height:0; border-top:1px solid var(--line-soft); pointer-events:none; }
+.raster.zeit .block { position:absolute; left:0; right:0; min-height:0; padding:0; border:0; display:block; }
+.fenster { position:absolute; left:0; right:0; background:color-mix(in srgb, var(--ink) 2.5%, transparent); }
+.block.feiertag .fenster, .block.ausfall .fenster, .block.abwesend .fenster { background:var(--schraffur); }
+.raster.zeit .block.feiertag, .raster.zeit .block.ausfall, .raster.zeit .block.abwesend { background:none; }
+.zeit-label { position:absolute; left:6px; right:4px; top:0; height:20px; font-size:12px; line-height:16px; }
+.zeit-label .block-name { color:var(--muted); }
+.zeit-label .block-kopf { position:relative; }
+.zeit-label .summe { margin-left:auto; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.zeit-label .summe.ueber { color:var(--warn-ink); font-weight:600; }
+.zeit-label .leise-menue { position:absolute; right:-2px; top:-2px; background:var(--surface); }
+.zeit-label .block-kopf { min-height:20px; }
+.raster.zeit .block-name .uhr, .dicht .block-name .uhr { display:none; }
+.raster.zeit .fahrt.start .wort { display:none; }
+.block-name .zustand { margin-left:4px; }
+.zeit-label .kap-text { line-height:14px; }
+.fenster-innen { position:absolute; left:6px; right:6px; }
+.raster.zeit .block-leer { position:absolute; left:0; right:0; top:40%; margin:0; }
+.raster.zeit .karten { display:block; }
+.hinweise { position:absolute; left:6px; right:6px; bottom:4px; display:flex; flex-direction:column; gap:2px; }
+.raster.zeit .karte { position:absolute; left:0; right:0; display:block; overflow:hidden; }
+.raster.zeit .karte-knopf { display:flex; flex-direction:column; justify-content:flex-start; gap:0; height:100%; width:100%; padding:4px 6px; font-size:12px; line-height:16px; overflow:hidden; border-radius:7px 7px 0 0; }
+.raster.zeit .k-titel { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; flex:none; }
+.raster.zeit .karte.kurz .k-titel { display:block; white-space:nowrap; text-overflow:ellipsis; }
+.k-start { display:none; font-weight:500; font-variant-numeric:tabular-nums; margin-right:4px; }
+.raster.zeit .karte.kurz .karte-knopf { padding-top:2px; padding-bottom:2px; justify-content:center; }
+.raster.zeit .karte.kurz .k-start { display:inline; }
+.raster.zeit .karte.kurz .k-unter { display:none; }
+.raster.zeit .karte.mittel .k-titel { display:block; white-space:nowrap; text-overflow:ellipsis; }
+.raster.zeit .k-titel svg { vertical-align:-2px; margin-right:3px; }
+.raster.zeit .k-unter { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.raster.zeit .k-art { display:none; }
+.karte.ueber { border-color:var(--warn-dot); }
+/* Fahrt als leichtes, gepunktetes Band ohne Rahmen */
+/* Fahrt als eigene Karte: gleicher Kartenstil, aber neutrale Fläche, Auto-Zeichen, nicht ziehbar, ohne ⋯ */
+.fahrt-karte { position:absolute; z-index:2; left:0; right:0; display:flex; flex-direction:column; justify-content:center; gap:0; padding:1px 6px;
+  border:1px solid var(--line-strong); border-radius:6px; background:color-mix(in srgb, var(--ink) 7%, var(--surface)); box-shadow:0 1px 2px rgb(0 0 0 / .06);
+  color:var(--ink-2); font-size:11px; line-height:14px; overflow:hidden; cursor:default; }
+.fk-text { display:flex; align-items:center; gap:4px; min-width:0; white-space:nowrap; }
+.fk-text > span { overflow:hidden; text-overflow:ellipsis; }
+.fk-text svg { width:12px; height:12px; color:var(--muted); }
+.fk-unter { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-left:16px; }
+.frei-zeile { display:flex; align-items:center; justify-content:center; gap:4px; max-width:100%; white-space:nowrap; overflow:hidden; }
+.frei-zeile .hinweis-passt, .frei-zeile .hinweis-nah { display:inline-flex; }
+/* Beim Ziehen über einen Block nur leicht tönen; das Signal „passt“ bleibt allein am freien Kästchen */
+.raster.zeit .block.drop-hier .fenster { box-shadow:none; background:color-mix(in srgb, var(--accent) 6%, transparent); }
+/* Zeitachse: Teile stapeln lückenlos, eckig; nur Laufanfang oben und Laufende unten mit 4 px; kein Schatten (überlappt sonst) */
+/* Mit Lücke: jedes Rechteck für sich, 3 px Ecken, 2 px Abstand zur Spaltenlinie */
+.raster.zeit .karte, .raster.zeit .fahrt-karte, .raster.zeit .frei { border-radius:3px !important; box-shadow:none; left:2px; right:2px; }
+.raster.zeit .karte.gewaehlt { box-shadow:0 0 0 1px var(--accent); z-index:3; }
+
+.raster.zeit .karte .karte-knopf { border-radius:inherit; }
+.band-text { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.raster.zeit .fahrt.band { background:var(--punkte); color:var(--muted); font-size:11px; border-radius:4px; }
+/* Freie Zeit: gestrichelt, ohne Füllung, anklickbar */
+.frei { position:absolute; left:0; right:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border:1px dashed var(--control-border); border-radius:8px; color:var(--muted); font-size:12px; cursor:pointer; overflow:hidden; text-align:center; }
+.frei:hover { background:var(--hover); color:var(--ink); }
+.frei:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.frei.passt { border:2px dashed var(--ok-ink); color:var(--ok-ink); background:color-mix(in srgb, var(--ok-soft) 60%, transparent); }
+.raster.zeit .block.passt .fenster, .raster.zeit .block.nah .fenster { background:color-mix(in srgb, var(--ink) 2.5%, transparent); }
+.raster.zeit .fahrt { position:absolute; left:6px; right:6px; display:flex; align-items:center; justify-content:center; margin:0; font-size:11px; line-height:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.raster.zeit .fahrt-text { overflow:hidden; text-overflow:ellipsis; }
+
+/* Termin: der einzige Kasten. Zeile 1 Kunde, Ort (fett) mit Zeichen der Art, Zeile 2 Uhrzeit, Leistung */
+.karten { display:flex; flex-direction:column; gap:6px; }
+.karte { position:relative; display:flex; align-items:flex-start; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); box-shadow:0 1px 3px rgb(0 0 0 / .1); }
+.karte[draggable="true"] { cursor:grab; }
+.karte.blockiert { border-style:dashed; box-shadow:none; }
+.karte.gewaehlt { background:var(--accent-soft); border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.karte.drop-vor::before { content:""; position:absolute; left:4px; right:4px; top:-5px; height:2px; border-radius:1px; background:var(--accent); }
+.raster.zeit .karte.drop-vor { box-shadow:0 -3px 0 0 var(--accent); }
+.karte.wird-gezogen { opacity:.45; }
+.karte-knopf { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; padding:8px; border:0; background:none; color:var(--ink); font:inherit; font-size:13px; line-height:1.35; text-align:left; cursor:inherit; border-radius:8px; }
+.karte-knopf:focus-visible { outline-offset:-2px; }
+.karte > .btn-mini { position:absolute; top:2px; right:2px; width:24px; min-height:24px; }
+.k-titel { display:flex; align-items:flex-start; gap:5px; margin-right:20px; font-weight:600; overflow-wrap:break-word; min-width:0; }
+.k-titel svg { margin-top:2px; color:var(--muted); }
+.k-unter { color:var(--muted); font-size:12px; overflow-wrap:break-word; }
+.k-unter .num { white-space:nowrap; }
+.k-art { display:inline-flex; align-items:center; gap:3px; width:fit-content; max-width:calc(100% - 20px); overflow:hidden; white-space:nowrap; padding:0 5px; border-radius:4px; font-size:11px; font-weight:600; }
+.k-art.besichtigung { background:var(--info-soft); color:var(--info-ink); }
+.k-wunsch { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--ink-2); }
+.k-notiz { margin-top:4px; padding:4px 6px; border-radius:6px; background:var(--warn-soft); color:var(--warn-ink); font-size:12px; line-height:1.35; }
+/* Fahrt zwischen den Karten: leise, ohne Rahmen, mittig */
+.fahrt { display:block; margin:-2px 0; font-size:12px; line-height:1.3; color:var(--muted); font-variant-numeric:tabular-nums; text-align:center; text-wrap:balance; }
+.fahrt svg { vertical-align:-2px; margin-right:2px; }
+.fahrt-text > span + span::before { content:" "; }
+/* 2 Wochen: dichter, gleicher Aufbau */
+.dicht .tag-name { font-size:14px; }
+.dicht .block { min-height:100px; padding:4px; gap:4px; }
+.dicht .k-leist, .dicht .kunde, .dicht .k-art span { display:none; }
+.dicht .karte-knopf { padding:6px; font-size:12px; }
+.dicht .karten { gap:4px; }
+.dicht .fahrt { font-size:11px; }
+.dicht .fahrt .wort { display:none; }
+
+/* ===== Zeitleiste: Wochen als Zeilen, je Tag zwei schmale Blockzellen ===== */
+.zl { display:grid; grid-template-columns:56px repeat(7, minmax(96px,1fr)); gap:4px; }
+.zl-kopf { position:sticky; top:0; z-index:2; padding:4px; background:var(--ground); font-size:12px; font-weight:600; color:var(--muted); }
+.zl-kw { padding:8px 4px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.zl-tag { display:flex; flex-direction:column; gap:3px; min-height:84px; padding:4px 6px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+.zl-tag:hover { background:var(--hover); }
+.zl-tag.frei { background:var(--gesperrt); }
+.zl-tag.abwesend, .zl-tag.ausfall { background:var(--schraffur), var(--gesperrt); }
+.zl-oben { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:12px; font-variant-numeric:tabular-nums; }
+.zl-oben b { font-size:13px; }
+.zl-zelle { display:flex; align-items:center; gap:4px; font-size:11px; color:var(--ink-2); min-width:0; }
+.zl-zelle .kap-balken { flex:0 0 32px; }
+.zl-zelle span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.zl-zelle.ueber .kap-balken span { background:var(--warn-dot); }
+.zl-marke { font-size:11px; font-weight:500; color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ===== Menüs (ein schwebendes Menü für alles, wie die ⋯-Menüs im Rechner) ===== */
+#popup { position:fixed; z-index:60; min-width:220px; max-width:300px; display:flex; flex-direction:column; padding:4px;
+  border:1px solid var(--line); border-radius:8px; background:var(--surface); box-shadow:0 8px 24px rgb(0 0 0 / .14); }
+#popup[hidden] { display:none; }
+.menue-punkt { display:flex; align-items:center; gap:8px; min-height:36px; padding:0 12px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+.menue-punkt:hover:not(:disabled), .menue-punkt:focus-visible { background:var(--hover); outline-offset:-2px; }
+.menue-punkt:disabled { color:var(--muted); cursor:default; }
+.menue-punkt[aria-checked="true"]::after { content:""; margin-left:auto; width:10px; height:6px; border:solid currentColor; border-width:0 0 2px 2px; transform:rotate(-45deg) translateY(-2px); }
+.menue-punkt.gefahr { color:var(--danger-ink); }
+.menue-titel { padding:6px 12px 2px; font-size:12px; color:var(--muted); }
+.menue-trenn { height:1px; margin:4px 0; background:var(--line); }
+@media (pointer: coarse) { .menue-punkt { min-height:44px; } }
+
+/* ===== Dialoge und Blätter ===== */
+dialog { padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); width:min(520px, calc(100vw - 32px)); }
+dialog[open] { display:flex; flex-direction:column; max-height:calc(100dvh - 32px); }
+dialog::backdrop { background:rgb(0 0 0 / .45); }
+.dlg-kopf { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px 8px; }
+.dlg-rumpf { overflow:auto; overscroll-behavior:contain; padding:4px 20px 16px; display:flex; flex-direction:column; gap:12px; }
+.dlg-fuss { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px; border-top:1px solid var(--line); }
+.sheet-griff { display:none; }
+.feld { display:flex; flex-direction:column; gap:4px; }
+.feld > span { font-size:13px; font-weight:500; }
+.feld-reihe { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
+select, input[type="text"] { min-height:var(--control-h); padding:0 10px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; min-width:0; }
+.hinweis-text { font-size:13px; color:var(--muted); }
+.ziel-liste { display:flex; flex-direction:column; gap:4px; }
+.ziel-tag { margin-top:8px; font-size:12px; font-weight:600; color:var(--muted); }
+.ziel { display:grid; grid-template-columns:110px minmax(0,1fr); gap:2px 12px; align-items:center; min-height:44px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; text-align:left; cursor:pointer; }
+.ziel:hover:not(:disabled) { background:var(--hover); }
+.ziel:disabled { background:var(--gesperrt); color:var(--muted); cursor:default; }
+.ziel .zeichen { grid-column:2; display:flex; gap:4px 10px; flex-wrap:wrap; }
+.ziel .kap-text { color:inherit; }
+@media (max-width: 640px) {
+  dialog, #blatt { width:100%; max-width:none; margin:auto 0 0; border-radius:16px 16px 0 0; border-width:1px 0 0; max-height:88dvh; }
+  .sheet-griff { display:block; width:36px; height:4px; margin:8px auto 0; border-radius:2px; background:var(--line-strong); touch-action:none; }
+  .dlg-kopf { padding:8px 16px 4px; }
+  .dlg-rumpf { padding:4px 16px 16px; }
+  .dlg-fuss { padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .dlg-fuss .btn { flex:1; min-height:48px; }
+  .ziel { grid-template-columns:92px minmax(0,1fr); }
+}
+
+/* ===== Handy: Tagesliste ===== */
+@media (max-width: 899px) {
+  .app { display:block; }
+  .rail, #desktop { display:none; }
+  .topbar { display:flex; position:sticky; top:0; z-index:30; align-items:center; gap:8px; height:56px; padding:0 8px; background:var(--nav); color:#fff; font-weight:600; }
+  .topbar .btn { color:#fff; width:44px; min-height:44px; }
+  .main { padding:0 0 calc(88px + env(safe-area-inset-bottom)); }
+}
+.h-streifen-kopf { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 16px 0; }
+.h-streifen { display:flex; gap:6px; overflow-x:auto; padding:8px 16px 10px; scroll-snap-type:x proximity; scrollbar-width:none; }
+.h-tag { flex:0 0 52px; display:flex; flex-direction:column; align-items:center; gap:2px; min-height:72px; padding:6px 0; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; font-size:12px; cursor:pointer; scroll-snap-align:start; font-variant-numeric:tabular-nums; }
+.h-tag b { font-size:16px; }
+.h-tag.we { color:var(--muted); background:var(--gesperrt); }
+.h-tag[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); box-shadow:inset 0 0 0 2px var(--accent); border-color:var(--accent); }
+.h-tag .punkt { width:6px; height:6px; border-radius:3px; background:var(--ink-2); }
+.h-tag .punkt.leer { background:transparent; }
+.h-tagkopf { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:4px 16px 8px; }
+.h-bloecke { display:flex; flex-direction:column; padding:0 16px; border-top:1px solid var(--line); }
+.h-bloecke .block { min-height:0; padding:10px 0 14px; }
+.h-bloecke .block-name { font-size:13px; }
+.h-bloecke .karte-knopf { font-size:14px; padding:10px 12px; }
+.h-bloecke .k-unter { font-size:13px; }
+.h-leiste { position:fixed; z-index:30; left:0; right:0; bottom:0; display:flex; gap:8px; padding:12px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  border-top:1px solid var(--line); background:var(--surface); }
+.h-leiste .btn { flex:1; min-height:48px; }
+
+/* ===== Drawer (wie Base UI Drawer): rechts einfahrend, am Handy Blatt von unten =====
+   Zustände wie in Base UI: data-open / data-closed, data-starting-style (beim Öffnen), data-ending-style (beim Schließen),
+   data-swiping (beim Wischen), data-swipe-direction="right" | "down"; die Wischstrecke steht in --drawer-swipe. */
+#drawer { --drawer-swipe:0px; position:fixed; inset:var(--oben, 0px) 0 0 auto; width:min(420px, 100vw); height:auto; max-width:none; max-height:none; margin:0;
+  display:none; flex-direction:column; border-width:0 0 0 1px; border-radius:12px 0 0 0; box-shadow:-8px 0 32px rgb(0 0 0 / .16);
+  transform:translateX(var(--drawer-swipe)); transition:transform .2s ease-out; touch-action:pan-y; }
+#drawer[open] { display:flex; }
+#drawer::backdrop { background:rgb(0 0 0 / .22); transition:opacity .2s ease-out; }
+#drawer[data-starting-style], #drawer[data-ending-style] { transform:translateX(100%); }
+#drawer[data-starting-style]::backdrop, #drawer[data-ending-style]::backdrop { opacity:0; }
+#drawer[data-swiping] { transition:none; }
+#drawer .sheet-griff { display:none; }
+@media (max-width: 640px) {
+  #drawer { inset:auto 0 0 0; width:100%; max-height:85dvh; border-width:1px 0 0; border-radius:16px 16px 0 0; box-shadow:0 -8px 32px rgb(0 0 0 / .16);
+    transform:translateY(var(--drawer-swipe)); touch-action:auto; }
+  #drawer[data-starting-style], #drawer[data-ending-style] { transform:translateY(100%); }
+  #drawer .sheet-griff { display:block; }
+  /* Wischen nur an Griff und Kopf, nie am rollenden Inhalt (DESIGN.md, Blätter am Handy) */
+  #drawer .sheet-griff, #drawer .drawer-kopf { touch-action:none; }
+  #drawer .drawer-kopf { padding-top:8px; }
+}
+
+/* ===== Farben der Tafel: eine Rangfolge statt lauter gleicher Rahmen =====
+   1 Einsatz     volle, ruhige Fläche im Akzentton, ohne Rahmen – das, worum es geht
+   2 Besichtigung eigene, ruhige Fläche (Violett), Auge-Zeichen und Name „Besichtigung“ für Leser
+   3 Blockiert   neutrale graue Fläche mit Schraffur und Schloss
+   4 Fahrt       am leisesten: blasse graue Fläche, kleine graue Schrift, Auto-Zeichen
+   5 Frei        nur gestrichelte Kontur, keine Fläche; „passt“ grün mit Haken
+   Der Block-Hintergrund verschwindet fast; Tageslinien und Kopf tragen die Ordnung.
+   Text auf jeder Fläche: Titel --ink, Zweitzeile --t-*-unter (≥ 4,5 : 1, im Kopf des Berichts gemessen). */
+:root {
+  --t-einsatz:color-mix(in srgb, var(--accent) 17%, var(--surface));
+  --t-einsatz-rand:color-mix(in srgb, var(--accent) 30%, var(--surface));
+  --t-einsatz-zeichen:var(--accent-ink);
+  --t-einsatz-unter:#33475f;
+  --t-besicht:#efe8fa; --t-besicht-rand:#dccff3; --t-besicht-zeichen:#5b3a9a; --t-besicht-unter:#4a3d63;
+  --t-block:color-mix(in srgb, var(--ink) 7%, var(--surface));
+  --t-fahrt:color-mix(in srgb, var(--ink) 4%, var(--surface));
+  --t-frei-rand:color-mix(in srgb, var(--control-border) 75%, var(--surface));
+  --t-fenster:color-mix(in srgb, var(--ink) 1.5%, transparent);
+  --t-we:color-mix(in srgb, var(--ink) 2.5%, var(--surface));
+}
+:root[data-mode="dunkel"] {
+  --t-einsatz:color-mix(in srgb, var(--accent) 22%, var(--surface));
+  --t-einsatz-rand:color-mix(in srgb, var(--accent) 34%, var(--surface));
+  --t-einsatz-unter:#c9d6e6;
+  --t-besicht:#322a42; --t-besicht-rand:#463a5e; --t-besicht-zeichen:#c4a8f5; --t-besicht-unter:#d6cbe8;
+  --t-block:color-mix(in srgb, var(--ink) 8%, var(--surface));
+  --t-fahrt:color-mix(in srgb, var(--ink) 4%, var(--surface));
+  --t-frei-rand:color-mix(in srgb, var(--control-border) 85%, var(--surface));
+  --t-fenster:color-mix(in srgb, var(--ink) 2%, transparent);
+  --t-we:color-mix(in srgb, var(--ink) 2.5%, var(--surface));
+}
+/* Block-Fenster fast unsichtbar; Wochenende als ganz leise Spaltentönung */
+.fenster, .raster.zeit .block.passt .fenster, .raster.zeit .block.nah .fenster { background:var(--t-fenster); }
+.tag-leib.we { background:var(--t-we); }
+/* Termine auf Tafel und Handy-Tagesliste (die Liste „Noch einzuplanen“ bleibt weiß) */
+:is(.raster, .h-bloecke) .karte { box-shadow:none; }
+:is(.raster, .h-bloecke) .karte.einsatz { background:var(--t-einsatz); border-color:var(--t-einsatz-rand); }
+:is(.raster, .h-bloecke) .karte.besichtigung { background:var(--t-besicht); border-color:var(--t-besicht-rand); }
+:is(.raster, .h-bloecke) .karte.blockiert { background:var(--schraffur), var(--t-block); border:1px solid transparent; }
+:is(.raster, .h-bloecke) .karte .k-titel { color:var(--ink); font-weight:600; }
+:is(.raster, .h-bloecke) .karte.einsatz .k-titel svg { color:var(--t-einsatz-zeichen); }
+:is(.raster, .h-bloecke) .karte.besichtigung .k-titel svg { color:var(--t-besicht-zeichen); }
+:is(.raster, .h-bloecke) .karte.blockiert .k-titel svg { color:var(--ink-2); }
+:is(.raster, .h-bloecke) .karte.einsatz .k-unter { color:var(--t-einsatz-unter); }
+:is(.raster, .h-bloecke) .karte.besichtigung .k-unter { color:var(--t-besicht-unter); }
+:is(.raster, .h-bloecke) .karte.blockiert .k-unter { color:var(--ink-2); }
+:is(.raster, .h-bloecke) .karte .btn-mini { color:inherit; }
+.raster.zeit .k-start { font-weight:600; }
+/* Gewählt: kräftigere Tönung der eigenen Art plus 2 px Kontur im Akzent (Form, nicht nur Farbe) */
+:is(.raster, .h-bloecke) .karte.gewaehlt, .raster.zeit .karte.gewaehlt { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+:is(.raster, .h-bloecke) .karte.einsatz.gewaehlt { background:color-mix(in srgb, var(--accent) 26%, var(--surface)); }
+/* Überbucht: Kontur in Warnfarbe, dazu „über …“ in der Blockzeile */
+:is(.raster, .h-bloecke) .karte.ueber { border-color:var(--warn-dot); box-shadow:0 0 0 1px var(--warn-dot); }
+/* Besichtigung-Marke überall im selben Violett */
+.k-art.besichtigung { background:var(--t-besicht); color:var(--t-besicht-zeichen); }
+.k-art.blockiert { background:var(--t-block); color:var(--ink-2); }
+.abw { background:var(--t-block); }
+/* Fahrt: am leisesten, keine Kontur */
+.fahrt-karte, .raster.zeit .fahrt-karte { border:0; background:var(--t-fahrt); color:var(--muted); font-size:11px; }
+.fahrt-karte .fk-text svg { color:var(--muted); }
+/* Frei: nur Kontur, keine Fläche */
+.frei { background:none; border-color:var(--t-frei-rand); }
+.frei.passt { border:2px dashed var(--ok-ink); background:color-mix(in srgb, var(--ok-soft) 70%, transparent); color:var(--ok-ink); font-weight:500; }
+
+/* ===== Mittagspause: ruhiger Eintrag, weiße Fläche mit durchgezogener feiner Kontur und Tassen-Zeichen
+   (anders als Termin = Fläche, Blockiert = Schraffur, Fahrt = blasses Band ohne Kontur, frei = gestrichelt) ===== */
+.mittag-karte, .mittag-zeile { display:flex; align-items:center; justify-content:space-between; gap:4px; min-width:0; padding:0 2px 0 6px;
+  border:1px solid var(--line-strong); border-radius:3px; background:var(--surface); color:var(--ink-2); }
+.mittag-karte { position:absolute; left:2px; right:2px; z-index:2; overflow:hidden; cursor:grab; touch-action:none; user-select:none; }
+/* Auf der Zeitachse wie ein Termin: oben bündig, Name und Uhrzeit untereinander, wenn Platz ist */
+.mittag-karte { align-items:flex-start; padding-top:3px; }
+.mittag-karte .mk-text { align-items:flex-start; line-height:16px; }
+.mittag-karte .mk-text svg { margin-top:2px; }
+.mittag-karte .mk-text > span { display:flex; flex-direction:column; }
+.mittag-karte .btn-mini { margin-top:-2px; }
+.mittag-karte.zieht { cursor:grabbing; z-index:6; box-shadow:0 4px 12px rgb(0 0 0 / .18); }
+.mittag-zeile { min-height:28px; margin-top:2px; }
+.mk-text { display:flex; align-items:center; gap:4px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; }
+.mk-text > span { overflow:hidden; text-overflow:ellipsis; }
+.mk-text b { font-weight:600; color:var(--ink); }
+.mk-text svg { color:var(--muted); }
+.mittag-karte .btn-mini, .mittag-zeile .btn-mini { width:24px; min-height:24px; color:var(--muted); }
+.dicht .mittag-zeile .num { display:none; }
+.mk-kurz { display:none; }
+.dicht .mk-lang { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+.dicht .mk-kurz { display:inline; }
+.h-bloecke .mittag-zeile { min-height:44px; margin:4px 0 8px; padding-left:12px; }
+.h-bloecke .mittag-zeile .mk-text { font-size:13px; }
+@media (pointer: coarse) { .mittag-karte .btn-mini, .mittag-zeile .btn-mini { width:44px; min-height:44px; } }
+.zustand-marke { display:inline-flex; align-items:center; gap:3px; padding:0 5px; border:1px solid var(--control-border); border-radius:4px;
+  background:var(--surface); color:var(--ink-2); font-size:11px; font-weight:600; line-height:16px; white-space:nowrap; }
+.zustand-marke svg { width:11px; height:11px; }
+.frei .zustand-marke { margin-bottom:2px; }
+.zustand-unten { position:absolute; right:4px; bottom:6px; z-index:2; pointer-events:none; }
+.status-zeile { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; }
+
+/* ===== Auswahl- und Fokusringe immer ganz sichtbar =====
+   Ringe liegen innen (inset bzw. negativer Abstand), damit weder Rollbereich noch Nachbarn sie abschneiden.
+   Gewählter Block: Ring als Deckschicht über den ganzen Block (Beschriftung bis Blockende), über Karten und Fahrten,
+   aber unter dem stehenden Tageskopf (z-index 6). */
+.block.bereich-wahl, .block.bereich-wahl .fenster { box-shadow:none; }
+.block.bereich-wahl::after { content:""; position:absolute; inset:0; z-index:5; border:2px solid var(--accent); border-radius:4px; pointer-events:none; }
+.raster.zeit .block.bereich-wahl .fenster { background:color-mix(in srgb, var(--accent) 10%, transparent); }
+.raster.zeit .block.bereich-wahl { background:color-mix(in srgb, var(--accent) 5%, transparent); }
+:is(.raster, .h-bloecke) .karte.gewaehlt, .raster.zeit .karte.gewaehlt { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); z-index:4; }
+:is(.raster, .h-bloecke) .karte.ueber { box-shadow:inset 0 0 0 1px var(--warn-dot); }
+:is(.raster, .h-bloecke) .karte.ueber.gewaehlt { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.karte:has(.karte-knopf:focus-visible) { z-index:4; }
+.frei:focus-visible { outline-offset:-2px; }
+.tag-kopf .btn-mini:focus-visible, .zeit-label .btn-mini:focus-visible { outline-offset:-2px; }
+</style>
+</head>
+<body>
+<div class="entwurf"><span role="note">Entwurf zum Ausprobieren – nichts wird gespeichert. Beispiel: heute ist Mo 14.12.2026; Fahrzeiten, Wetter und Kunden sind erfunden.</span>
+  <div class="actions"><button class="btn btn-sm" data-akt="einst-auf" data-k="einst-auf">Einstellungen (Beispiel)</button><div class="segment" role="group" aria-label="Darstellung" id="darstellung"></div></div></div>
+
+<div class="app">
+  <nav class="rail" aria-label="Hauptnavigation">
+    <span class="marke" aria-hidden="true">B</span>
+    <a href="#" aria-label="Eingang"><svg class="i" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg></a>
+    <a href="#" aria-current="page" aria-label="Plantafel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></a>
+    <a href="#" aria-label="Kunden"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-4-5.5"/></svg></a>
+    <a href="#" aria-label="Einstellungen"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></a>
+  </nav>
+  <div>
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon" aria-label="Menü (im Entwurf ohne Funktion)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <span>Plantafel</span>
+    </header>
+    <main class="main">
+      <div id="desktop" style="display:contents"></div>
+      <div id="handy"></div>
+    </main>
+  </div>
+</div>
+
+<div id="popup" role="menu" hidden></div>
+<div id="ansage" class="sr-only" aria-live="polite"></div>
+
+<!-- Einplanen in … / Verschieben nach … / Auftrag für einen Block wählen -->
+<dialog id="ziel" aria-labelledby="ziel-titel">
+  <div class="sheet-griff" aria-hidden="true"></div>
+  <div class="dlg-kopf"><h2 id="ziel-titel"></h2><button class="btn btn-sm" data-akt="dlg-zu">Schließen</button></div>
+  <div class="dlg-rumpf" id="ziel-rumpf"></div>
+</dialog>
+<!-- Blockiert / Abwesenheit / Tag fällt aus -->
+<dialog id="eintragen" aria-labelledby="ein-titel">
+  <div class="sheet-griff" aria-hidden="true"></div>
+  <div class="dlg-kopf"><h2 id="ein-titel">Eintragen</h2></div>
+  <div class="dlg-rumpf" id="ein-rumpf"></div>
+  <div class="dlg-fuss"><button class="btn" data-akt="dlg-zu">Abbrechen</button><button class="btn btn-primary" data-akt="ein-ok">Eintragen</button></div>
+</dialog>
+<!-- Details eines Termins: Drawer (Base UI: Drawer.Popup mit Drawer.Backdrop; hier ein modales <dialog>) -->
+<dialog id="drawer" aria-labelledby="drawer-titel" data-closed>
+  <div class="sheet-griff" aria-hidden="true"></div>
+  <div class="drawer-kopf" id="drawer-kopf"></div>
+  <div class="drawer-rumpf" id="drawer-rumpf"></div>
+</dialog>
+<!-- Einstellungen (Beispiel): ändern rechnet sofort alles neu -->
+<dialog id="einst" aria-labelledby="einst-titel">
+  <div class="sheet-griff" aria-hidden="true"></div>
+  <div class="dlg-kopf"><h2 id="einst-titel">Einstellungen (Beispiel)</h2><button class="btn btn-sm" data-akt="dlg-zu">Fertig</button></div>
+  <div class="dlg-rumpf" id="einst-rumpf"></div>
+</dialog>
+<!-- Handy: „Noch einzuplanen“ als Blatt -->
+<dialog id="blatt" aria-labelledby="blatt-titel">
+  <div class="sheet-griff" aria-hidden="true"></div>
+  <div class="dlg-kopf"><h2 id="blatt-titel"></h2><button class="btn btn-sm" data-akt="dlg-zu">Fertig</button></div>
+  <div class="dlg-rumpf" id="blatt-rumpf"></div>
+</dialog>
+
+<script>
+"use strict";
+/* ===== Einstellungen (Beispielwerte, im Entwurf über „Einstellungen (Beispiel)“ änderbar) =====
+   bezug „ankunft“: die Uhrzeit des Blocks ist die Ankunft beim ersten Kunden, die Fahrt davor zählt nicht zum Block.
+   bezug „abfahrt“: zur Uhrzeit des Blocks fährst du in Hausham los, die Fahrt zählt zum Block. */
+const EIN = { vorm: 480, nachm: 780, block: 240, abbau: 20, puffer: 30, bezug: "ankunft", mittagAn: 1, mittagVon: 720, mittagDauer: 60 };
+let BLOCK_MIN = 240, ABBAU = 20, PUFFER = 30;   // aus EIN übernommen (siehe einstellungenAnwenden)
+let ACHSE_VON = 420, ACHSE_BIS = 1080;          // Zeitachse, passt sich den Blockzeiten an
+const PPM = 1.2;                                // 1,2 px je Minute
+function fenster(h) { const s = h ? EIN.nachm : EIN.vorm; return [s, s + EIN.block]; }
+function einstellungenAnwenden() {
+  BLOCK_MIN = EIN.block; ABBAU = EIN.abbau; PUFFER = EIN.puffer;
+  ACHSE_VON = Math.min(420, Math.floor((EIN.vorm - 60) / 60) * 60);
+  ACHSE_BIS = Math.max(1080, Math.ceil((EIN.nachm + EIN.block + 60) / 60) * 60);
+}
+/* Rüstzeit (Aufbau) je Leistung aus Einstellungen › Leistungen (Beispielwerte); Putzen = Rest der Schätzung aus dem Angebot */
+const RUEST = { Fenster: 15, Solar: 20, Dachrinne: 15, Stein: 20, Wintergarten: 15, "Glasgeländer": 10 };
+function aufbauVon(x) {
+  if (x.art !== "einsatz") return 0;
+  let a = 0; for (const [k, v] of Object.entries(RUEST)) if (x.leist.includes(k)) a += v;
+  return Math.max(10, Math.min(a || 15, x.min - 15));
+}
+const HALB = ["Vormittag", "Nachmittag"], HALB_ADV = ["vormittags", "nachmittags"];
+const BASIS = "Hausham";          // Firmensitz: hier beginnt jeder Block
+const ERSTER = new Date(2026, 11, 14); // Mo 14.12.2026 = Tag 0
+const TAGE = 56, HEUTE = 0;       // acht Wochen
+
+/* Orte mit groben Lagen (km) – in der App kommen Fahrzeiten von openrouteservice */
+const ORTE = { Hausham: [0, 0], Miesbach: [4, 5], Schliersee: [2, -4], Fischbachau: [9, -5], Gmund: [-7, 2], Tegernsee: [-9, -4],
+  "Rottach-Egern": [-9, -7], "Bad Wiessee": [-12, -3], Holzkirchen: [-9, 14], Bayrischzell: [9, -15] };
+function fahrt(a, b) {
+  if (a === b) return { km: 2, min: 5 };
+  const [x1, y1] = ORTE[a], [x2, y2] = ORTE[b];
+  const km = Math.round(Math.hypot(x1 - x2, y1 - y2) * 1.35 + 1);
+  return { km, min: Math.round(km * 1.2 + 3) };
+}
+
+/* Feiertage Bayern im Zeitraum, Wetter (nur 10 Tage Vorhersage) */
+const FEIERTAGE = { 11: "1. Weihnachtstag", 12: "2. Weihnachtstag", 18: "Neujahr", 23: "Heilige Drei Könige" };
+const WETTER = [["wolke", 20, 10], ["sonne", 5, 8], ["wolke", 30, 12], ["regen", 80, 25], ["regen", 60, 30], ["wolke", 20, 10],
+  ["sonne", 0, 5], ["regen", 70, 20], ["wolke", 40, 45], ["schnee", 50, 15]];
+const WETTER_WORT = { sonne: "sonnig", wolke: "bewölkt", regen: "Regen", schnee: "Schnee" };
+
+/* ===== Einträge: Einsätze aus Aufträgen, Besichtigungen, Blockiert ===== */
+let nr = 0;
+function e(art, kunde, ort, min, extra = {}) {
+  const id = "e" + ++nr;
+  return { id, art, kunde, ort, min, auftrag: art === "einsatz" ? `A-2026-${String(30 + nr).padStart(3, "0")}` : null,
+    leist: "", strasse: "", notiz: "", wunsch: "", ...extra };
+}
+const E = [
+  e("einsatz", "Hofer", "Hausham", 75, { leist: "Fenster", strasse: "Tegernseer Str. 12", notiz: "Schlüssel beim Nachbarn" }),
+  e("besichtigung", "Rieder", "Miesbach", 30, { leist: "Solar, Dachrinne ansehen", strasse: "Rosenheimer Str. 4" }),
+  e("einsatz", "Bichler", "Schliersee", 150, { leist: "Steinreinigung Terrasse", strasse: "Seestr. 21", notiz: "Wasser vom Gartenhahn" }),
+  e("einsatz", "Kandler", "Gmund", 45, { leist: "Dachrinne", strasse: "Kaltenbrunner Str. 3" }),
+  e("einsatz", "Mayr", "Tegernsee", 60, { leist: "Solar 24 Module", strasse: "Hauptstr. 40", notiz: "Leiter an der Garage" }),
+  e("blockiert", "Arzt", null, 120),
+  e("einsatz", "Wimmer", "Rottach-Egern", 120, { leist: "Fenster, Glasgeländer", strasse: "Seestr. 7" }),
+  e("besichtigung", "Zehetmair", "Tegernsee", 30, { leist: "Wintergarten ansehen", strasse: "Neureuthstr. 2" }),
+  e("einsatz", "Ostler", "Bad Wiessee", 90, { leist: "Wintergarten", strasse: "Sanktjohanser Weg 5" }),
+  e("einsatz", "Gruber", "Miesbach", 150, { leist: "Fenster, Dachrinne", strasse: "Stadtplatz 9", notiz: "Tor, Hund" }),
+  e("einsatz", "Moser", "Hausham", 60, { leist: "Fenster", strasse: "Schlierseer Str. 30" }),
+  e("einsatz", "Bauer", "Schliersee", 90, { leist: "Fenster", strasse: "Perfallstr. 6" }),
+  e("einsatz", "Kirchner", "Miesbach", 120, { leist: "Solar 30 Module", strasse: "Harzbergstr. 11" }),
+  e("einsatz", "Sedlmair", "Gmund", 40, { leist: "Fenster", strasse: "Tölzer Str. 18" }),
+  e("einsatz", "Doll", "Fischbachau", 100, { leist: "Steinreinigung Einfahrt", strasse: "Kirchplatz 2" }),
+  e("einsatz", "Ott", "Holzkirchen", 60, { leist: "Fenster", strasse: "Marktplatz 15" }),
+  e("einsatz", "Reiter", "Schliersee", 120, { leist: "Fenster, Wintergarten", strasse: "Lautererstr. 8" }),
+  e("einsatz", "Fuchs", "Miesbach", 90, { leist: "Dachrinne", strasse: "Bahnhofstr. 3" }),
+  e("einsatz", "Kaiser", "Tegernsee", 150, { leist: "Solar 40 Module", strasse: "Olaf-Gulbransson-Str. 1" }),
+  e("einsatz", "Lindner", "Gmund", 100, { leist: "Fenster", strasse: "Seeglasstr. 4" }),
+  e("einsatz", "Vogl", "Miesbach", 80, { leist: "Steinreinigung", strasse: "Waldecker Str. 2" }),
+  // Noch einzuplanen
+  e("einsatz", "Huber", "Gmund", 105, { leist: "Fenster, Wintergarten", strasse: "Am Mühlbach 3", notiz: "Tor, Hund", wunsch: "KW 51, vormittags" }),
+  e("einsatz", "Lechner", "Holzkirchen", 140, { leist: "Solar 40 Module", strasse: "Münchner Str. 50", wunsch: "ab 7.1." }),
+  e("einsatz", "Brandl", "Bayrischzell", 160, { leist: "Fenster, Glasgeländer", strasse: "Sudelfeldstr. 9", wunsch: "Sofort beginnen" }),
+  e("einsatz", "Pfaffinger", "Fischbachau", 60, { leist: "Dachrinne", strasse: "Birkensteinstr. 1", wunsch: "nach 14 Tagen ab 22.12." }),
+  e("einsatz", "Steiner", "Bad Wiessee", 100, { leist: "Wintergarten", strasse: "Adrian-Stoop-Str. 20", wunsch: "KW 52 oder KW 1, nachmittags" }),
+  e("besichtigung", "Fischer", "Miesbach", 30, { leist: "Fenster und Solar ansehen", strasse: "Am Windfeld 6", wunsch: "diese Woche" }),
+];
+const EI = Object.fromEntries(E.map((x) => [x.id, x]));
+
+/* Zustand. Block-Nummer = Tag × 2 + (0 Vormittag, 1 Nachmittag); Reihenfolge im Block = Tour */
+const S = {
+  plan: { 0: ["e1", "e2"], 1: ["e3"], 2: ["e4", "e5"], 3: ["e6"], 4: ["e14"], 5: ["e8", "e9"], 6: ["e10"], 7: ["e11"],
+    14: ["e12"], 15: ["e13"], 16: ["e7"], 19: ["e15"], 20: ["e16"], 42: ["e17"], 44: ["e18"], 49: ["e19"], 56: ["e20"], 61: ["e21"] },
+  offen: ["e22", "e23", "e24", "e25", "e26", "e27"],
+  marken: [{ id: "m1", art: "blockiert", titel: "Werkstatt (Transporter)", von: 8, bis: 9 }, { id: "m2", art: "urlaub", titel: "Urlaub", von: 28, bis: 35 }],
+  ausfall: new Set(), zustand: { 2: "offen" },
+  mittagAus: new Set(), mittagVon: {}, mittagDauer: {}, // Mittagspause je Tag: gelöscht, verschoben, andere Dauer
+  ansicht: "woche", start: 0, auswahl: null, handyTag: 0, blatt: null, eintrag: null, ziel: null,
+};
+
+/* ===== Symbole ===== */
+const P = (d, k = "") => `<svg class="i ${k}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  sonne: P('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>', "k"),
+  wolke: P('<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/>', "k"),
+  regen: P('<path d="M7 15h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 6.5 4.3 4.3 0 0 0 7 15zM8 18l-1 3M12 18l-1 3M16 18l-1 3"/>', "k"),
+  schnee: P('<path d="M7 15h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 6.5 4.3 4.3 0 0 0 7 15zM8 19h.01M12 21h.01M16 19h.01"/>', "k"),
+  wind: P('<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>', "k"),
+  auto: P('<path d="M5 16V11l2-5h10l2 5v5M3 16h18M7 19v-3M17 19v-3M5 11h14"/>', "k"),
+  mehr: P('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
+  schloss: P('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', "k"),
+  auge: P('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', "k"),
+  koffer: P('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>', "k"),
+  stern: P('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', "k"),
+  pin: P('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', "k"),
+  haken: P('<path d="m5 12 5 5 9-10"/>', "k"),
+  kal: P('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', "k"),
+  links: P('<path d="m15 6-6 6 6 6"/>'), rechts: P('<path d="m9 6 6 6-6 6"/>'), runter: P('<path d="m6 9 6 6 6-6"/>', "k"),
+  haus: P('<path d="M4 11l8-6 8 6M6 10v9h12v-9"/>', "k"),
+  tasse: P('<path d="M4 9h12v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>', "k"),
+  pfeil: P('<path d="M12 5v14M7 14l5 5 5-5"/>', "k"),
+  zu: P('<path d="M6 6l12 12M18 6 6 18"/>'), plus: P('<path d="M12 5v14M5 12h14"/>'),
+};
+
+/* ===== Hilfen: Datum, Dauer, Texte ===== */
+const WT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], WT_LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+const MON = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const datum = (d) => new Date(2026, 11, 14 + d);
+const wt = (d) => d % 7; // Tag 0 ist ein Montag
+const tagKurz = (d) => { const x = datum(d); return `${WT[wt(d)]} ${x.getDate()}.${x.getMonth() + 1}.`; };
+const tagLang = (d) => { const x = datum(d); return `${WT_LANG[wt(d)]}, ${x.getDate()}. ${MON[x.getMonth()]}`; };
+const blockName = (b) => `${tagKurz(b >> 1)} ${HALB_ADV[b & 1]}`;
+function kw(d) { const x = datum(d), t = new Date(x); t.setDate(x.getDate() + 3 - ((x.getDay() + 6) % 7)); const j = new Date(t.getFullYear(), 0, 4);
+  return 1 + Math.round(((t - j) / 864e5 - 3 + ((j.getDay() + 6) % 7)) / 7); }
+function dauer(m) { const h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h} Std. ${r} Min.` : `${h} Std.`) : `${r} Min.`; }
+function halbeStunden(m) { const h = Math.floor(m / 30) / 2; return h < 1 ? "30 Min." : `${String(h).replace(".", ",")} Std.`; }
+function ansage(t) { const a = document.getElementById("ansage"); a.textContent = ""; setTimeout(() => (a.textContent = t), 30); }
+const kartenName = (x) => x.art === "blockiert" ? x.kunde : `${x.kunde}, ${x.ort}`;
+const einsatzMin = (x) => x.art === "einsatz" ? x.min + ABBAU : x.min; // Besichtigung und Blockiert ohne Abbau
+function wetterHtml(d, lang) {
+  const w = WETTER[d]; if (!w) return lang ? '<span class="wetter">noch keine Vorhersage</span>' : "";
+  const nass = w[0] === "regen" || w[0] === "schnee" || w[2] >= 40;
+  const text = `${WETTER_WORT[w[0]]}, Regen ${w[1]} %, Wind ${w[2]} km/h`;
+  return `<span class="wetter${nass ? " nass" : ""}" title="${text}. Quelle: Wetterdienst (Beispiel)">${I[w[0]]}<span aria-hidden="true">${w[1]} %${w[2] >= 20 ? ` · ${I.wind} ${w[2]}` : ""}</span>${lang ? ` <span class="sr-only">${text}</span>` : `<span class="sr-only">${text}</span>`}</span>`;
+}
+
+/* ===== Rechnen: Was ist mit dem Block los, wie viel Zeit bleibt? ===== */
+function marke(b) { return S.marken.find((m) => b >= m.von && b <= m.bis); }
+/** Warum der Block nicht belegt werden kann (oder null) */
+function sperre(b) {
+  const d = b >> 1, m = marke(b);
+  if (FEIERTAGE[d]) return "Feiertag";
+  if (S.ausfall.has(d)) return "Tag fällt aus";
+  if (m) return m.art === "blockiert" ? `Blockiert: ${m.titel}` : m.titel;
+  return null;
+}
+/** Mittagspause eines Tages (oder null): ein Eintrag wie ein Termin, aber kein Ort. Nicht sonntags, an Feiertagen,
+    bei Abwesenheit oder wenn der Tag ausfällt; je Tag verschiebbar, in der Dauer änderbar und löschbar. */
+function mittagMoeglich(d) {
+  if (!EIN.mittagAn || wt(d) === 6 || FEIERTAGE[d] || S.ausfall.has(d)) return false;
+  return ![d * 2, d * 2 + 1].some((b) => { const m = marke(b); return m && m.art !== "blockiert"; });
+}
+function mittag(d) {
+  if (!mittagMoeglich(d) || S.mittagAus.has(d)) return null;
+  const von = S.mittagVon[d] ?? EIN.mittagVon, dauer = S.mittagDauer[d] ?? EIN.mittagDauer;
+  return { von, bis: von + dauer, dauer };
+}
+/** Tagesplan: Uhrzeiten aller Einträge und Restzeit je Block – Zeitachse und Restzeit kommen aus derselben Rechnung.
+    Vormittag beginnt in Hausham; der Nachmittag beim letzten Einsatz des Vormittags (direkt weiter),
+    ohne Einsatz am Vormittag in Hausham. Blockiertes nimmt seinen Platz ein, ist aber kein Ort.
+    Erster Eintrag eines Blocks: „ankunft“ → Beginn = max(Blockstart, Ende davor + Fahrt), die Fahrt vor dem Blockstart zählt nicht;
+    „abfahrt“ → Beginn = max(Blockstart, Ende davor) + Fahrt. Danach: Ende + Fahrt. Restzeit = Blockende − Puffer − letztes Ende.
+    Mittagspause: belegt ihre Zeit, ist aber kein Ort. Würde ein Eintrag (mit Fahrt) sie überschneiden, fährt man vorher
+    (Fahrt endet zu Beginn der Pause, Termin danach) oder – wenn das nicht mehr geht – nach der Pause. In einem Block
+    nimmt sie Restzeit weg, zwischen den Blöcken kostet sie nichts.
+    ersatz: andere Reihenfolge für einen Block, zum Ausprobieren (passt?). ohneMittag: zum Prüfen, wohin die Pause darf. */
+function planTag(d, ersatz = {}, ohneMittag = false) {
+  const zeiten = {}, bloecke = [], L = ohneMittag ? null : mittag(d);
+  let t = -Infinity, ort = BASIS, von = BASIS;
+  for (const h of [0, 1]) {
+    const b = d * 2 + h, [ws, we] = fenster(h), ids = ersatz[b] ?? S.plan[b] ?? [], fahrten = [];
+    let ende = null;
+    ids.forEach((id, i) => {
+      const x = EI[id], f = x.ort ? { ...fahrt(ort, x.ort), von } : null, fm = f ? f.min : 0;
+      let ab = i > 0 ? t : EIN.bezug === "ankunft" ? Math.max(ws - fm, t) : Math.max(ws, t), start = ab + fm;
+      if (L && ab < L.bis && start + einsatzMin(x) > L.von) {
+        const vorher = L.von - fm >= t && (EIN.bezug === "ankunft" || i > 0 || L.von - fm >= ws);
+        if (vorher) { ab = L.von - fm; start = Math.max(start, L.bis); } else { ab = Math.max(ab, L.bis); start = ab + fm; }
+      }
+      const a = aufbauVon(x), e = start + einsatzMin(x);
+      zeiten[id] = { start, ende: e, aufbau: a, putzen: x.min - a, abbau: x.art === "einsatz" ? ABBAU : 0, f, los: f ? ab : null, ueber: e > we, h };
+      fahrten.push(f); t = e; ende = e; if (x.ort) { ort = x.ort; von = kartenName(x); }
+    });
+    const ab = ids.length ? ende : ws, bis = ids.length ? we - PUFFER : we;
+    const rest = bis - ab - (L ? Math.max(0, Math.min(L.bis, bis) - Math.max(L.von, ab)) : 0);
+    bloecke.push({ b, ws, we, ids, rest, leer: !ids.length, fahrten, ende, belegt: BLOCK_MIN - rest });
+  }
+  return { zeiten, bloecke };
+}
+/** Restzeit eines Blocks (optional mit anderer Liste zum Ausprobieren) */
+function rechne(b, liste) { return planTag(b >> 1, liste ? { [b]: liste } : {}).bloecke[b & 1]; }
+function kapazitaet(b) {
+  const r = rechne(b), z = S.zustand[b];
+  let text, ueber = false, kunde;
+  if (r.leer) text = `frei · ${dauer(r.rest)}`; // ohne Termine: Block minus Mittagspause, falls sie darin liegt
+  else if (r.rest < 0) { text = `überbucht ${dauer(-r.rest)}`; ueber = true; }
+  else if (r.rest < 15) text = "voll";
+  else text = `noch ${dauer(r.rest)} frei`;
+  const max = (r.leer ? r.rest - PUFFER : r.rest) - ABBAU - 10; // Platz für einen neuen Kundenauftrag (Anfahrt geschätzt)
+  if (z === "voll") kunde = "für Kunden: geschlossen (von dir)";
+  else if (z === "offen") kunde = "für Kunden: offen (von dir)";
+  else if (wt(b >> 1) >= 5) kunde = "für Kunden: nicht angeboten (Wochenende)";
+  else kunde = max >= 30 ? `für Kunden: offen bis ${halbeStunden(max)}` : "für Kunden: geschlossen";
+  return { r, text, ueber, kunde, z };
+}
+/** In der Nähe: anderer Einsatz im Block, höchstens 10 Min. entfernt */
+function nah(x, b) {
+  if (!x.ort) return null;
+  let best = null;
+  for (const id of S.plan[b] || []) {
+    const y = EI[id]; if (id === x.id || !y.ort) continue;
+    const f = fahrt(y.ort, x.ort);
+    if (f.min <= 10 && (!best || f.min < best.min)) best = { ort: y.ort, min: f.min, gleich: y.ort === x.ort };
+  }
+  return best;
+}
+/** Passt der Eintrag hinten an den Block? Gibt die Restzeit danach zurück (oder null) */
+function passt(x, b) {
+  if (sperre(b) || S.zustand[b] === "voll") return null;
+  const liste = (S.plan[b] || []).filter((id) => id !== x.id).concat(x.id);
+  const r = rechne(b, liste); return r.rest >= 0 ? r.rest : null;
+}
+function wo(id) { for (const b in S.plan) if (S.plan[b].includes(id)) return +b; return null; }
+
+/* ===== Verändern ===== */
+function entferne(id) {
+  for (const b in S.plan) { S.plan[b] = S.plan[b].filter((x) => x !== id); if (!S.plan[b].length) delete S.plan[b]; }
+  S.offen = S.offen.filter((x) => x !== id);
+}
+function einplanen(id, b, index) {
+  const x = EI[id], grund = sperre(b);
+  if (grund) return ansage(`${blockName(b)} geht nicht: ${grund}`);
+  const vorher = wo(id);
+  entferne(id); delete x.ausgefallen;
+  const liste = (S.plan[b] = S.plan[b] || []);
+  liste.splice(index ?? liste.length, 0, id);
+  const k = kapazitaet(b);
+  ansage(vorher === b ? `${kartenName(x)} ist jetzt ${liste.indexOf(id) + 1}. von ${liste.length} in ${blockName(b)} – ${k.text}`
+    : `${kartenName(x)} nach ${blockName(b)} ${vorher === null ? "eingeplant" : "verschoben"} – ${k.text}`);
+  zeige();
+}
+function zurueck(id) {
+  const x = EI[id]; entferne(id); S.offen.unshift(id);
+  if (x.art === "blockiert") { S.offen = S.offen.filter((y) => y !== id); if (S.auswahl === id) S.auswahl = null; ansage(`${x.kunde} entfernt`); }
+  else ansage(`${kartenName(x)} zurück in „Noch einzuplanen“`);
+  zeige();
+}
+function tagFaelltAus(d) {
+  let n = 0;
+  for (const b of [d * 2, d * 2 + 1]) for (const id of [...(S.plan[b] || [])]) {
+    const x = EI[id]; if (x.art === "blockiert") continue;
+    entferne(id); x.ausgefallen = tagKurz(d); S.offen.unshift(id); n++;
+  }
+  S.ausfall.add(d);
+  ansage(`${tagKurz(d)} fällt aus. ${n} ${n === 1 ? "Eintrag" : "Einträge"} zurück in „Noch einzuplanen“, die Kunden bekommen neue Terminvorschläge.`);
+  zeige();
+}
+
+function uhr(m) { m = Math.round(m / 5) * 5; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; }
+const zeitenTag = (d) => planTag(d).zeiten;
+const zeitText = (z) => z ? `ca. ${uhr(z.start)}–${uhr(z.ende)}` : "";
+
+/* ===== Darstellen: Karten und Blöcke ===== */
+function karteHtml(x, ort, z, stil = "") {
+  const sel = S.auswahl === x.id, zieh = istDesktop(), tray = ort === "tray", zeit = ort === "zeit";
+  // Art vorn: Einsatz mit Haus-Zeichen, Besichtigung mit Marke, Blockiert mit Schloss (Karte gestrichelt)
+  const zeichen = x.art === "blockiert" ? I.schloss : x.art === "besichtigung" ? I.auge : I.haus;
+  const marke = x.art === "besichtigung" ? `<span class="k-art besichtigung">${I.auge}<span>Besichtigung</span></span>` : "";
+  const titel = x.art === "blockiert" ? esc(x.kunde) : `${esc(x.kunde)}, ${esc(x.ort)}`;
+  const was = x.art === "blockiert" ? "privat" : esc(x.leist);
+  const unter = z ? `<span class="num">${zeitText(z)}</span>${was ? `<span class="k-leist"> · ${was}</span>` : ""}`
+    : `${was ? `<span class="k-leist">${was} · </span>` : ""}<span class="num">${x.art === "blockiert" ? "" : "ca. "}${dauer(einsatzMin(x))}</span>`;
+  const artName = { einsatz: "Einsatz", besichtigung: "Besichtigung", blockiert: "Blockiert" }[x.art];
+  // Auf der Tafel ist ein Einsatz ein Rechteck über die ganze belegte Zeit; Aufbau/Putzen/Abbau stehen im Tooltip und im Drawer
+  return `<li class="karte ${x.art}${sel ? " gewaehlt" : ""}${z && z.ueber ? " ueber" : ""}" data-e="${x.id}" ${zieh ? 'draggable="true"' : ""} ${stil ? `style="${stil}"` : ""}>
+    <button class="karte-knopf" data-akt="waehle" data-e="${x.id}" data-k="k-${x.id}" aria-pressed="${sel}" ${zieh ? `title="${z && x.art === "einsatz" ? `Aufbau ${dauer(z.aufbau)} · Putzen ${dauer(z.putzen)} · Abbau ${dauer(z.abbau)}&#10;` : ""}Klick: wählen/abwählen · Doppelklick: Details" aria-keyshortcuts="Alt+Enter"` : ""}>
+      ${zeit ? "" : marke}<span class="k-titel">${zeit && z ? `<span class="k-start">${uhr(z.start)}</span>` : ""}${x.art === "besichtigung" && !zeit ? "" : zeichen}<span><span class="sr-only">${artName}: </span>${titel}</span></span>
+      <span class="k-unter">${unter}${z && z.ueber ? '<span class="sr-only">, über das Blockende hinaus</span>' : ""}</span>
+      ${tray && x.wunsch ? `<span class="k-wunsch">${I.kal} Wunsch: ${esc(x.wunsch)}</span>` : ""}
+      ${tray && x.ausgefallen ? `<span class="k-notiz">Ausgefallen am ${x.ausgefallen} (Regen) – Kunde bekommt neue Terminvorschläge</span>` : ""}
+    </button>
+    <button class="btn-mini" data-akt="karten-menue" data-e="${x.id}" data-k="m-${x.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(kartenName(x))}">${I.mehr}</button>
+  </li>`;
+}
+function fahrtHtml(f, erste, stil = "", kurz = false) {
+  const voll = `${f.min} Minuten Fahrt, ${f.km} Kilometer${erste ? `, ab ${esc(f.von)}` : ""}`;
+  return `<li class="fahrt${erste ? " start" : ""}" aria-label="${voll}" title="${voll}" ${stil ? `style="${stil}"` : ""}>${I.pfeil}<span aria-hidden="true" class="fahrt-text"><span>${f.min} Min.<span class="wort"> · ${f.km} km</span></span>${erste ? `<span>ab ${esc(kurz ? f.von.split(",")[0] : f.von)}</span>` : ""}</span></li>`;
+}
+/** Gemeinsame Teile eines Blocks: Zustand, Kopfzeile (Name, Zeit, Restzeit, leises ⋯), Hinweise beim Wählen */
+function blockTeile(b) {
+  const d = b >> 1, h = b & 1, grund = sperre(b), m = marke(b), liste = S.plan[b] || [];
+  const k = kapazitaet(b), x = S.auswahl && EI[S.auswahl];
+  const n = x && !grund ? nah(x, b) : null, p = x && !grund && wo(x.id) !== b ? passt(x, b) : null;
+  const cls = ["block", FEIERTAGE[d] ? "feiertag" : "", S.ausfall.has(d) ? "ausfall" : "", m ? "abwesend" : "", n ? "nah" : "", p !== null ? "passt" : ""].join(" ");
+  const chip = k.z && !grund ? `<span class="zustand" title="von dir gesetzt">${k.z === "voll" ? "voll" : "offen"}<span class="sr-only"> (von dir gesetzt)</span></span>` : "";
+  const kopf = `<div class="block-kopf"><span class="block-name"><b>${HALB[h]}</b> <span class="uhr">${uhr(fenster(h)[0])}–${uhr(fenster(h)[1])}</span>${chip}</span>
+    <button class="btn-mini leise-menue" data-akt="block-menue" data-b="${b}" data-k="bm-${b}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${blockName(b)}">${I.mehr}</button></div>`;
+  let status;
+  if (grund) {
+    status = m ? `<button class="abw" data-akt="marke-menue" data-m="${m.id}" data-k="mk-${m.id}-${b}">${m.art === "blockiert" ? I.schloss : I.koffer} ${esc(grund)}</button>`
+      : `<span class="kap-text">${FEIERTAGE[d] ? `${I.stern} ${FEIERTAGE[d]}` : S.ausfall.has(d) ? `${I.regen} Fällt aus (Regen)` : esc(grund)}</span>`;
+    if (liste.length) status += `<span class="kap-text ueber">Trotzdem eingeplant – bitte verschieben</span>`;
+  } else status = `<span class="kap-text${k.ueber ? " ueber" : ""}" title="${esc(k.kunde)}">${esc(k.text)}<span class="sr-only">, ${esc(k.kunde)}</span></span>`;
+  let hinweise = "";
+  if (n) hinweise += `<span class="hinweis-nah">${I.pin} ${n.gleich ? `Auch in ${esc(n.ort)}` : `${esc(n.ort)} ist ${n.min} Min. entfernt`}</span>`;
+  if (p !== null) hinweise += `<span class="hinweis-passt">${I.haken} Passt, danach ${p < 15 ? "voll" : `noch ${dauer(p)}`}</span>`;
+  const leer = !liste.length && !grund ? `<p class="block-leer">${x ? "Hier einplanen: klicken" : "Frei – hierher ziehen"}</p>` : "";
+  const hinweisNah = n ? (n.gleich ? `Auch in ${n.ort}` : `${n.ort} ${n.min} Min.`) : "";
+  return { d, h, grund, liste, k, x, cls, kopf, status, hinweise, leer, hinweisNah };
+}
+/** Block ohne Zeitachse (2 Wochen, Handy): Bereich mit kleiner Kopfzeile, Karten untereinander */
+function blockHtml(b) {
+  const t = blockTeile(b), zt = zeitenTag(t.d);
+  let rumpf = "";
+  t.liste.forEach((id, i) => {
+    const f = t.k.r.fahrten[i];
+    if (f) rumpf += fahrtHtml(f, i === 0 || !t.liste.slice(0, i).some((y) => EI[y].ort));
+    rumpf += karteHtml(EI[id], "block", zt[id]);
+  });
+  const kunde = !t.grund && !istDesktop() ? `<span class="kunde">${esc(t.k.kunde)}</span>` : "";
+  const ohneKopf = istDesktop(), zm = ohneKopf && t.k.z && !t.grund ? `<span class="zustand-marke">${t.k.z === "voll" ? `${I.schloss} voll` : "offen"}<span class="sr-only"> (von dir gesetzt)</span></span>` : "";
+  const kopf = ohneKopf ? `<span class="sr-only">${blockName(b)}</span>` : t.kopf;
+  const status = zm ? `<div class="status-zeile">${t.status}${zm}</div>` : t.status;
+  const L = ohneKopf ? mittag(t.d) : null, pauseHier = L && (t.h === 0) === (L.von < EIN.nachm) ? mittagZeileHtml(t.d) : "";
+  const karten = t.liste.length ? `<ol class="karten" aria-label="Tour ${blockName(b)}">${rumpf}</ol>` : "";
+  return `<section class="${t.cls}" data-b="${b}" aria-label="${blockName(b)}">${kopf}${status}${kunde}${t.hinweise}${t.h === 1 ? pauseHier : ""}${karten}${t.h === 0 ? pauseHier : ""}${t.leer}</section>`;
+}
+/** Block auf der Zeitachse (Woche). Beschriftung in eigener Zeile über dem Fenster (und über einer Fahrt davor),
+    Fahrten als leichte, gepunktete Bänder ohne Rahmen, freie Zeit als gestrichelte Kästchen (ab 15 Min.), Termine als Karten. */
+const py = (m) => (m - ACHSE_VON) * PPM;
+/** Höhe einer Fahrt-Karte: nach Dauer, mindestens 16 px (kurze Fahrten einzeilig) */
+const fahrtHoehe = (min) => Math.max(min * PPM, 16);
+/** Sichtbare Lücke zwischen gestapelten Rechtecken: wird von der gezeichneten Höhe abgezogen, der Beginn bleibt auf der Achse */
+const LUECKE = 3, gezeichnet = (h) => h < 6 ? Math.max(h - 1, 2) : h - LUECKE;
+function zeitBlockHtml(b, plan, reserve = 0) {
+  const t = blockTeile(b), info = plan.bloecke[t.h], { ws, we } = info, x = t.x;
+  const oben = py(ws) - reserve; // ohne Beschriftung: der Block beginnt dort, wo die früheste Fahrt der Woche hinaufreicht
+  const rel = (m) => py(m) - oben;
+  // Alles auf der Zeitachse wird erst gesammelt (oben, Höhe, HTML) und danach als lückenloser Stapel gerundet:
+  // Ecken nur oben am ersten und unten am letzten Teil eines zusammenhängenden Laufs (siehe stapel unten)
+  const teile = [], frei = [];
+  const zMarke = t.k.z && !t.grund ? `<span class="zustand-marke">${t.k.z === "voll" ? `${I.schloss} voll` : "offen"}<span class="sr-only"> (von dir gesetzt)</span></span>` : "";
+  let zMarkeDa = false;
+  info.ids.forEach((id, i) => {
+    const e = EI[id], z = plan.zeiten[id];
+    if (z.f) { // Fahrt als eigene Karte (Auto-Zeichen, neutrale Fläche), Höhe nach Dauer, direkt vor dem Termin
+      // Höhe genau nach Dauer, damit der Stapel lückenlos bleibt; nur vor dem ersten Termin mindestens 16 px (nach oben verlängert)
+      const hoehe = i === 0 ? fahrtHoehe(z.f.min) : z.f.min * PPM, start = i === 0 && t.h === 0 && z.f.von === BASIS;
+      const top = rel(z.los + z.f.min) - hoehe; // endet bei Ankunft; vor einer Mittagspause endet sie zu Beginn der Pause
+      const zeile1 = `${start ? `los ${uhr(z.los)} · ` : ""}Fahrt ${z.f.min} Min.<span class="wort"> · ${z.f.km} km</span>`;
+      const zeile2 = i === 0 ? `ab ${esc(z.f.von)}` : `nach ${esc(kartenName(e))}`;
+      const voll = `Fahrt ${z.f.min} Min., ${z.f.km} km: ${z.f.von} → ${kartenName(e)}${start ? `, los ${uhr(z.los)}` : ""}`;
+      teile.push({ top, h: hoehe, html: (rund) => `<li class="fahrt-karte${rund}" style="top:${top}px;height:${gezeichnet(hoehe)}px" title="${esc(voll)}" aria-label="${esc(voll)}">
+        ${hoehe >= 16 ? `<span aria-hidden="true" class="fk-text">${I.auto}<span>${zeile1}</span></span>` : ""}${hoehe >= 30 ? `<span aria-hidden="true" class="fk-unter">${zeile2}</span>` : ""}</li>` });
+    }
+    // Höhe der Textfläche entscheidet: kurz = eine Zeile „8:00 Name“, mittel = Name einzeilig + Uhrzeit, sonst Name bis zwei Zeilen
+    const hoehe = Math.max(einsatzMin(e) * PPM, 20), text = hoehe;
+    const gr = text < 46 ? "kurz " : text < 66 ? "mittel " : "";
+    const top = rel(z.start);
+    teile.push({ top, h: hoehe, html: (rund) => karteHtml(e, "zeit", z, `top:${top}px;height:${gezeichnet(hoehe)}px`).replace('class="karte ', `class="karte ${gr}${rund} `) });
+  });
+  // Freie Zeit: Lücken ab 15 Min. zwischen Blockstart, Terminen (mit ihrer Fahrt) und Blockende − Puffer
+  if (!t.grund) {
+    const bis = info.leer ? we : we - PUFFER, belegt = info.ids.map((id) => { const z = plan.zeiten[id]; return [z.los ?? z.start, z.ende]; });
+    const L = mittag(t.d); if (L && L.bis > ws && L.von < bis) belegt.push([L.von, L.bis]);
+    belegt.sort((p, q) => p[0] - q[0]);
+    let cur = ws; const luecken = [];
+    for (const [a, e] of belegt) { if (a - cur >= 15) luecken.push([cur, a]); cur = Math.max(cur, e); }
+    if (bis - cur >= 15) luecken.push([cur, bis]);
+    luecken.forEach(([a, e], i) => {
+      const letzte = i === luecken.length - 1 && e === bis, p = x && letzte && t.cls.includes("passt"), n = x && letzte && t.cls.includes("nah");
+      // Inhalt nach Höhe: hoch = drei Zeilen, mittel = eine Zeile mit Zeichen, klein = nur Dauer und Zeichen; nie überlaufen
+      const hh = (e - a) * PPM; let voll = `frei ${dauer(e - a)}${p ? ", passt" : ""}${n ? `, ${t.hinweisNah}` : ""}`;
+      let inhalt = hh >= 58 ? `<span>frei ${dauer(e - a)}</span>${p ? `<span class="hinweis-passt">${I.haken} passt</span>` : ""}${n ? `<span class="hinweis-nah">${I.pin} ${esc(t.hinweisNah)}</span>` : ""}`
+        : hh >= 30 ? `<span class="frei-zeile">frei ${dauer(e - a)}${p ? ` · <span class="hinweis-passt">${I.haken} passt</span>` : ""}${n ? ` <span class="hinweis-nah">${I.pin}</span>` : ""}</span>`
+        : `<span class="frei-zeile">${dauer(e - a)}${p ? ` <span class="hinweis-passt">${I.haken}</span>` : ""}${n ? ` <span class="hinweis-nah">${I.pin}</span>` : ""}</span>`;
+      const top = rel(a);
+      if (!frei.length && zMarke) { inhalt = zMarke + inhalt; voll += t.k.z === "voll" ? ", für Kunden als voll markiert" : ", für Kunden offen gehalten"; zMarkeDa = true; }
+      frei.push({ top, h: hh, html: (rund) => `<div class="frei${p ? " passt" : ""}${rund}" role="button" tabindex="0" data-akt="frei" data-b="${b}" data-k="fr-${b}-${i}" style="top:${top}px;height:${gezeichnet(hh)}px"
+        title="${esc(voll)}" aria-label="${blockName(b)}: ${esc(voll)}">${inhalt}</div>` });
+    });
+  }
+  // Stapel: Teile, die bündig aneinanderstoßen, bilden einen Lauf; r-oben/r-unten runden nur dessen Enden, anschluss spart die doppelte Linie
+  const alle = [...teile, ...frei].sort((p, q) => p.top - q.top), buendig = (p, q) => p && q && Math.abs(p.top + p.h - q.top) < 1.5;
+  const html = alle.map((it, i) => ({ frei: frei.includes(it), s: it.html(`${buendig(alle[i - 1], it) ? " anschluss" : " r-oben"}${buendig(it, alle[i + 1]) ? "" : " r-unten"}`) }));
+  const rumpf = html.filter((h) => !h.frei).map((h) => h.s).join(""), freiHtml = html.filter((h) => h.frei).map((h) => h.s).join("");
+  const hinweise = t.hinweise && !freiHtml.includes("hinweis-passt") && !freiHtml.includes("hinweis-nah") ? `<div class="hinweise">${t.hinweise}</div>` : "";
+  // Keine Blockzeile mehr (Vormittag/Nachmittag zeigt die Mittagsleiste); Restzeit steht in den freien Kästen,
+  // für Screenreader als Satz am Block. Von dir gesetztes „voll“/„offen“: im ersten freien Kasten, sonst unten im Puffer.
+  const zFallback = zMarke && !zMarkeDa ? `<div class="zustand-unten">${zMarke}</div>` : "";
+  const label = `<span class="sr-only">${blockName(b)}: ${esc(t.grund ? t.grund : `${t.k.text}, ${t.k.kunde}`)}</span>`;
+  return `<section class="${t.cls}" data-b="${b}" aria-label="${blockName(b)}" style="top:${oben}px;height:${py(we) - oben}px">
+    <div class="fenster" style="top:${py(ws) - oben}px;bottom:0"></div>${label}${zFallback}
+    ${t.grund ? `<div class="fenster-innen" style="top:${py(ws) - oben + 4}px">${t.status}</div>` : ""}
+    ${freiHtml}${info.ids.length ? `<ol class="karten" aria-label="Tour ${blockName(b)}">${rumpf}</ol>` : ""}${hinweise}</section>`;
+}
+/** Mittagspause auf der Zeitachse: eigenes Rechteck (gleiche Lücke und Ecken), ziehen verschiebt sie innerhalb des Tags */
+function mittagZeitHtml(d) {
+  const L = mittag(d); if (!L) return "";
+  return `<div class="mittag-karte" data-d="${d}" style="top:${py(L.von)}px;height:${gezeichnet(L.dauer * PPM)}px" title="Mittagspause ${uhr(L.von)}–${uhr(L.bis)} · ziehen zum Verschieben">
+    <span class="mk-text">${I.tasse}<span><b>Mittagspause</b> <span class="num mk-zeit">${uhr(L.von)}–${uhr(L.bis)}</span></span></span>
+    <button class="btn-mini" data-akt="mittag-menue" data-d="${d}" data-k="mm-${d}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für die Mittagspause am ${tagLang(d)}">${I.mehr}</button></div>`;
+}
+/** Mittagspause als schmale Zeile (2 Wochen, Handy) */
+function mittagZeileHtml(d) {
+  const L = mittag(d); if (!L) return "";
+  return `<div class="mittag-zeile" title="Mittagspause ${uhr(L.von)}–${uhr(L.bis)}"><span class="mk-text">${I.tasse}<span><b><span class="mk-lang">Mittagspause</span><span class="mk-kurz" aria-hidden="true">Mittag</span></b> <span class="num">${uhr(L.von)}–${uhr(L.bis)}</span></span></span>
+    <button class="btn-mini" data-akt="mittag-menue" data-d="${d}" data-k="mm-${d}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für die Mittagspause am ${tagLang(d)}">${I.mehr}</button></div>`;
+}
+function tagKopfHtml(d, zusatz = "") {
+  const cls = ["tag-kopf", zusatz, d === HEUTE ? "heute" : "", wt(d) >= 5 ? "we" : "", FEIERTAGE[d] ? "feiertag" : ""].join(" ");
+  return `<div class="${cls}">
+    <div class="tag-zeile"><span class="tag-name">${tagKurz(d)}</span>
+      <button class="btn-mini leise-menue" data-akt="tag-menue" data-d="${d}" data-k="tm-${d}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${tagLang(d)}" style="margin-left:auto">${I.mehr}</button></div>
+    <div class="tag-zeile">${wetterHtml(d)}${d === HEUTE ? '<span class="heute-marke">Heute</span>' : ""}${wt(d) >= 5 ? '<span class="muted" style="font-size:12px">nur nach Absprache</span>' : ""}</div>
+    ${FEIERTAGE[d] ? `<span class="marke-tag feiertag">${I.stern} ${FEIERTAGE[d]}</span>` : ""}
+    ${S.ausfall.has(d) ? `<span class="marke-tag ausfall">${I.regen} Fällt aus (Regen)</span>` : ""}</div>`;
+}
+/** Tag (2 Wochen): Spalte mit Kopf, darunter Vormittag und Nachmittag */
+function tagHtml(d) {
+  const cls = ["tag", d === HEUTE ? "heute" : "", wt(d) >= 5 ? "we" : "", FEIERTAGE[d] ? "feiertag" : ""].join(" ");
+  return `<section class="${cls}" aria-label="${tagLang(d)}${d === HEUTE ? ", heute" : ""}">${tagKopfHtml(d)}${blockHtml(d * 2)}${blockHtml(d * 2 + 1)}</section>`;
+}
+/** Woche: links die Zeitachse (bleibt beim waagrechten Rollen stehen), je Tag Kopf und Leib mit Stundenlinien */
+function wocheZeitHtml(tage) {
+  const H = (ACHSE_BIS - ACHSE_VON) * PPM, stunden = [];
+  for (let m = ACHSE_VON; m <= ACHSE_BIS; m += 60) stunden.push(m);
+  const linien = stunden.map((m) => `<div class="stunde" style="top:${py(m)}px"></div>`).join("");
+  const koepfe = tage.map((d) => tagKopfHtml(d, "trenn")).join("");
+  // Reserve je Block: wie weit Fahrten vor dem Blockstart in dieser Woche höchstens hinaufreichen (in px), damit jede Blockzeile
+  // an allen Tagen auf derselben Höhe direkt darüber steht und keine Fahrt sie verdeckt
+  // über alle acht Wochen gerechnet, damit die Blockzeile auch beim Blättern an derselben Stelle bleibt
+  const plaene = tage.map((d) => planTag(d)), reserve = [0, 0];
+  [...Array(TAGE)].map((_, d) => planTag(d)).forEach((plan) => plan.bloecke.forEach((bl, h) => {
+    const z = bl.ids.length ? plan.zeiten[bl.ids[0]] : null;
+    if (z && z.f) reserve[h] = Math.max(reserve[h], fahrtHoehe(z.f.min) - (z.los + z.f.min - bl.ws) * PPM);
+  }));
+  reserve[1] = Math.min(reserve[1], (EIN.nachm - EIN.vorm - EIN.block) * PPM); // nie in den Vormittag hinein
+  const achse = `<div class="achse" style="height:${H}px" aria-hidden="true">${stunden.slice(0, -1).map((m) => `<span style="top:${py(m)}px;${m === ACHSE_VON ? "transform:none" : ""}">${uhr(m)}</span>`).join("")}</div>`;
+  const leiber = tage.map((d, i) => { const plan = plaene[i];
+    return `<div class="tag-leib${d === HEUTE ? " heute" : ""}${wt(d) >= 5 ? " we" : ""}" style="height:${H}px" role="group" aria-label="${tagLang(d)}">${linien}${zeitBlockHtml(d * 2, plan, reserve[0])}${zeitBlockHtml(d * 2 + 1, plan, reserve[1])}${mittagZeitHtml(d)}</div>`; }).join("");
+  return `<div class="raster zeit" style="grid-template-columns:48px repeat(${tage.length}, minmax(148px,1fr))"><div class="achse-ecke"></div>${koepfe}${achse}${leiber}</div>`;
+}
+function tafelHtml() {
+  if (S.ansicht === "zeitleiste") return zeitleisteHtml();
+  const n = S.ansicht === "woche" ? 7 : 14, tage = [...Array(n)].map((_, i) => S.start + i).filter((d) => d < TAGE);
+  if (S.ansicht === "woche") return wocheZeitHtml(tage); // unter etwa 1440 px rollt die Woche waagrecht, die Achse bleibt stehen
+  return `<div class="raster dicht" style="grid-template-columns:repeat(${tage.length}, minmax(124px,1fr))">${tage.map(tagHtml).join("")}</div>`;
+}
+function zeitleisteHtml() {
+  let h = `<div class="zl" role="grid" aria-label="Zeitleiste, acht Wochen"><div class="zl-kopf"></div>${WT.map((w) => `<div class="zl-kopf">${w}</div>`).join("")}`;
+  for (let w = 0; w < TAGE / 7; w++) {
+    h += `<div class="zl-kw">KW ${kw(w * 7)}</div>`;
+    for (let i = 0; i < 7; i++) {
+      const d = w * 7 + i, m = marke(d * 2) || marke(d * 2 + 1), frei = FEIERTAGE[d];
+      const cls = ["zl-tag", frei ? "frei" : "", m ? "abwesend" : "", S.ausfall.has(d) ? "ausfall" : ""].join(" ");
+      let zellen = "";
+      if (!FEIERTAGE[d] && !S.ausfall.has(d)) for (const b of [d * 2, d * 2 + 1]) {
+        if (marke(b)) continue;
+        const k = kapazitaet(b), orte = (S.plan[b] || []).map((id) => EI[id].ort || EI[id].kunde);
+        zellen += `<span class="zl-zelle${k.ueber ? " ueber" : ""}" title="${HALB[b & 1]}: ${esc(k.text)}"><span class="kap-balken"><span style="width:${k.r.leer ? 0 : Math.min(100, Math.round((k.r.belegt / BLOCK_MIN) * 100))}%"></span></span><span>${orte.length ? esc(orte.join(", ")) : '<span class="muted">frei</span>'}</span></span>`;
+      }
+      const label = FEIERTAGE[d] ? `${I.stern} ${FEIERTAGE[d]}` : S.ausfall.has(d) ? `${I.regen} Fällt aus` : m ? `${m.art === "blockiert" ? I.schloss : I.koffer} ${esc(m.titel)}` : "";
+      h += `<button class="${cls}" data-akt="zl-tag" data-d="${d}" data-k="zl-${d}" aria-label="${tagLang(d)}, in der Woche öffnen">
+        <span class="zl-oben"><b>${datum(d).getDate()}.${datum(d).getDate() === 1 || d === 0 ? ` ${MON[datum(d).getMonth()].slice(0, 3)}` : ""}</b>${wetterHtml(d)}</span>
+        ${label ? `<span class="zl-marke">${label}</span>` : ""}${zellen}</button>`;
+    }
+  }
+  return h + "</div>";
+}
+function trayHtml() {
+  return `<div class="tray-kopf"><h2 id="h-tray">Noch einzuplanen</h2><span class="muted klein">${S.offen.length}</span></div>
+    <p class="muted klein">Auf einen Block ziehen – oder wählen und den Block anklicken.</p>
+    <ul class="karten" style="gap:8px" aria-labelledby="h-tray">${S.offen.map((id) => karteHtml(EI[id], "tray")).join("")}</ul>
+    ${S.offen.length ? "" : '<p class="block-leer">Alles eingeplant.</p>'}`;
+}
+/** Details: Adresse, Leistungen, Schätzung mit Rechenweg, Hinweise */
+function detailsHtml(x, handy) {
+  const b = wo(x.id), k = b !== null ? kapazitaet(b) : null, i = b !== null ? S.plan[b].indexOf(x.id) : -1, f = k && k.r.fahrten[i];
+  if (x.art === "blockiert") return `<section><dl class="fakten"><dt>Wann</dt><dd>${b !== null ? blockName(b) : "–"}</dd><dt>Dauer</dt><dd>${dauer(x.min)}</dd></dl>
+    <p class="hinweis-text" style="margin-top:8px">Privat. Kunden sehen nur, dass die Zeit belegt ist.</p></section>
+    <section class="actions"><button class="btn btn-danger" data-akt="zurueck" data-e="${x.id}">Entfernen</button>${b !== null ? `<button class="btn" data-akt="verschieben" data-e="${x.id}">Verschieben nach …</button>` : ""}</section>`;
+  const z = b !== null ? zeitenTag(b >> 1)[x.id] : null;
+  // Fahrt danach: nächster Eintrag mit Ort am selben Tag (auch vom Vormittag in den Nachmittag)
+  let danach = null;
+  if (b !== null) { const zt = zeitenTag(b >> 1), folge = [...(S.plan[(b >> 1) * 2] || []), ...(S.plan[(b >> 1) * 2 + 1] || [])];
+    const j = folge.indexOf(x.id); const n = folge.slice(j + 1).find((id) => EI[id].ort); if (n && x.ort) danach = { id: n, f: zt[n].f }; }
+  const wann = b !== null ? `${blockName(b)}, ${i + 1}. von ${S.plan[b].length}<br>${zeitText(z)}${z.los !== null && i === 0 && !(b & 1) ? `, los ${uhr(z.los)}` : ""}` : "noch nicht eingeplant";
+  return `<section><dl class="fakten">
+      <dt>Adresse</dt><dd>${esc(x.strasse)}, ${esc(x.ort)}</dd>
+      <dt>Leistung</dt><dd>${esc(x.leist)}</dd>
+      <dt>Termin</dt><dd>${wann}</dd>
+      ${x.wunsch ? `<dt>Wunsch</dt><dd>${esc(x.wunsch)}</dd>` : ""}
+      ${x.auftrag ? `<dt>Auftrag</dt><dd>${x.auftrag}</dd>` : ""}
+    </dl>${x.ausgefallen ? `<p class="k-notiz">Ausgefallen am ${x.ausgefallen} (Regen) – Kunde bekommt neue Terminvorschläge. Senden kommt später.</p>` : ""}</section>
+    <section><h3 style="margin-bottom:4px">Geschätzte Zeit</h3><ul class="rechenweg">
+      ${x.art === "einsatz" ? `<li><span>Aufbau</span><span class="num">${dauer(aufbauVon(x))}</span></li><li><span>Putzen</span><span class="num">${dauer(x.min - aufbauVon(x))}</span></li><li><span>Abbau und Geräte reinigen</span><span class="num">${dauer(ABBAU)}</span></li>`
+        : `<li><span>Besichtigung</span><span class="num">${dauer(x.min)}</span></li>`}
+      ${f ? `<li><span>Fahrt hierher ab ${esc(f.von)} (${f.km} km)</span><span class="num">${dauer(f.min)}</span></li>` : `<li><span class="muted">Fahrt: steht fest, sobald eingeplant</span><span></span></li>`}
+      ${danach ? `<li><span>Fahrt danach zu ${esc(kartenName(EI[danach.id]))} (${danach.f.km} km)</span><span class="num">${dauer(danach.f.min)}</span></li>` : ""}
+      <li><span>Zusammen (mit Fahrt hierher)</span><span class="num">${dauer(einsatzMin(x) + (f ? f.min : 0))}</span></li></ul>
+      <p class="hinweis-text" style="margin-top:6px;font-size:12px">Zeiten aus Einstellungen › Leistungen (Beispielwerte)</p></section>
+    ${x.notiz ? `<section><h3 style="margin-bottom:4px">Hinweise zum Objekt</h3><p class="klein">${esc(x.notiz)}</p></section>` : ""}
+    <section class="actions">
+      ${b === null ? `<button class="btn btn-primary" data-akt="verschieben" data-e="${x.id}">Einplanen in …</button>`
+        : `<button class="btn" data-akt="zurueck" data-e="${x.id}">Zurück zu „Noch einzuplanen“</button><button class="btn btn-primary" data-akt="verschieben" data-e="${x.id}">Verschieben nach …</button>`}
+      <a class="link klein" href="#" data-akt="nichts">Zur Anfrage</a></section>`;
+}
+function drawerKopfHtml(x) {
+  const titel = x.art === "blockiert" ? `${esc(x.kunde)} <span class="k-art blockiert">${I.schloss} Blockiert</span>` : `${esc(x.kunde)}${x.art === "besichtigung" ? ` <span class="k-art besichtigung">${I.auge} Besichtigung</span>` : ""}`;
+  return `<div><h2 id="drawer-titel">${titel}</h2><p class="muted klein">${esc(x.ort || "privat")}</p></div>
+    <button class="btn btn-ghost btn-icon" data-akt="drawer-zu" aria-label="Details schließen">${I.zu}</button>`;
+}
+
+/* ===== Desktop zeichnen ===== */
+function kopfText() {
+  if (S.ansicht === "zeitleiste") return `KW ${kw(0)}–${kw(TAGE - 1)} · ${tagKurz(0)} bis ${tagKurz(TAGE - 1)}`;
+  const n = S.ansicht === "woche" ? 6 : 13, bis = Math.min(TAGE - 1, S.start + n);
+  return `KW ${kw(S.start)}${n > 6 ? `–${kw(bis)}` : ""} · ${tagKurz(S.start)} bis ${tagKurz(bis)}`;
+}
+function zeigeDesktop() {
+  const x = S.auswahl && EI[S.auswahl], zl = S.ansicht === "zeitleiste";
+  document.getElementById("desktop").innerHTML = `
+    <header class="kopf">
+      <div class="kopf-titel"><h1>Plantafel</h1>
+        <div class="blaettern">
+          <button class="btn btn-ghost btn-icon" data-akt="blaettern" data-r="-1" data-k="zurueck" aria-label="Woche zurück" ${zl || S.start === 0 ? "disabled" : ""}>${I.links}</button>
+          <button class="btn btn-sm" data-akt="heute" data-k="heute">Heute</button>
+          <button class="btn btn-ghost btn-icon" data-akt="blaettern" data-r="1" data-k="vor" aria-label="Woche vor" ${zl || S.start >= TAGE - 7 ? "disabled" : ""}>${I.rechts}</button>
+          <span class="kw" aria-live="polite">${kopfText()}</span></div></div>
+      <div class="actions">
+        <span class="einstellung">Block ${dauer(BLOCK_MIN)} · Puffer ${PUFFER} Min. · Abbau ${ABBAU} Min. · Uhrzeit = ${EIN.bezug === "ankunft" ? "Ankunft beim ersten Kunden" : "Abfahrt in Hausham"}</span>
+        <div class="segment" role="group" aria-label="Ansicht">${[["woche", "Woche"], ["2wochen", "2 Wochen"], ["zeitleiste", "Zeitleiste"]].map(([v, t]) =>
+          `<button data-akt="ansicht" data-v="${v}" data-k="a-${v}" aria-pressed="${S.ansicht === v}">${t}</button>`).join("")}</div>
+        <button class="btn" data-akt="eintragen-menue" data-k="eintragen" aria-haspopup="menu" aria-expanded="false">Eintragen ${I.runter}</button>
+      </div>
+    </header>
+    <div class="plan">
+      <aside class="spalte card tray" id="tray" aria-labelledby="h-tray">${trayHtml()}</aside>
+      <div class="spalte tafel" id="tafel" ${zl ? "" : 'aria-label="Tafel"'}>${tafelHtml()}</div>
+    </div>`;
+}
+
+/* ===== Handy zeichnen: Tagesliste ===== */
+function zeigeHandy() {
+  const d = S.handyTag;
+  const streifen = [...Array(TAGE)].map((_, i) => {
+    const leer = !(S.plan[i * 2] || S.plan[i * 2 + 1]), w = WETTER[i];
+    return `<button class="h-tag${wt(i) >= 5 || FEIERTAGE[i] ? " we" : ""}" data-akt="h-tag" data-d="${i}" data-k="ht-${i}" aria-pressed="${i === d}" aria-label="${tagLang(i)}${leer ? ", frei" : ""}">
+      <span>${WT[wt(i)]}</span><b>${datum(i).getDate()}</b>${w ? I[w[0]] : '<span class="punkt leer"></span>'}<span class="punkt${leer ? " leer" : ""}" aria-hidden="true"></span></button>`;
+  }).join("");
+  const marken = [FEIERTAGE[d] ? `<span class="marke-tag feiertag">${I.stern} Feiertag: ${FEIERTAGE[d]}</span>` : "", S.ausfall.has(d) ? `<span class="marke-tag ausfall">${I.regen} Fällt aus (Regen)</span>` : ""].join("");
+  document.getElementById("handy").innerHTML = `
+    <div class="h-streifen-kopf"><span class="klein" style="font-weight:500">KW ${kw(d)} · ${MON[datum(d).getMonth()]} ${datum(d).getFullYear()}</span>
+      <button class="btn btn-sm" data-akt="h-heute">Heute</button></div>
+    <div class="h-streifen" id="h-streifen" role="group" aria-label="Tag wählen">${streifen}</div>
+    <div class="h-tagkopf"><div><h1 style="font-size:18px;line-height:24px">${tagLang(d)}</h1>${wetterHtml(d, true)}<div class="actions" style="gap:4px;margin-top:4px">${marken}</div></div>
+      <button class="btn btn-ghost btn-icon" data-akt="tag-menue" data-d="${d}" data-k="tm-${d}" aria-haspopup="menu" aria-label="Aktionen für ${tagLang(d)}">${I.mehr}</button></div>
+    <div class="h-bloecke">${blockHtml(d * 2) + mittagZeileHtml(d) + blockHtml(d * 2 + 1)}</div>
+    <div class="h-leiste"><button class="btn" data-akt="h-offen">Noch einzuplanen (${S.offen.length})</button><button class="btn" data-akt="eintragen-menue" data-k="h-eintragen" aria-haspopup="menu">Eintragen ${I.runter}</button></div>`;
+  document.querySelector(`[data-k="ht-${d}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+function zeigeBlatt() {
+  const r = document.getElementById("blatt-rumpf"), t = document.getElementById("blatt-titel");
+  if (S.blatt === "offen") { t.textContent = `Noch einzuplanen (${S.offen.length})`; r.innerHTML = `<ul class="karten" style="gap:8px">${S.offen.map((id) => karteHtml(EI[id], "tray")).join("")}</ul>${S.offen.length ? "" : '<p class="block-leer">Alles eingeplant.</p>'}`; }
+}
+
+/* ===== Alles zeichnen, Fokus halten ===== */
+const mqDesktop = matchMedia("(min-width: 900px)");
+const istDesktop = () => mqDesktop.matches;
+function zeige() {
+  const k = document.activeElement?.dataset?.k;
+  const tafel = document.getElementById("tafel"), pos = tafel ? [tafel.scrollLeft, tafel.scrollTop] : null;
+  const tray = document.getElementById("tray"), tpos = tray?.scrollTop;
+  if (istDesktop()) { zeigeDesktop(); document.getElementById("handy").innerHTML = ""; }
+  else { zeigeHandy(); document.getElementById("desktop").innerHTML = ""; }
+  if (document.getElementById("blatt").open) zeigeBlatt();
+  if (drawer.id && EI[drawer.id]) zeigeDrawer();
+  const t2 = document.getElementById("tafel"); if (t2 && pos) [t2.scrollLeft, t2.scrollTop] = pos;
+  const tr2 = document.getElementById("tray"); if (tr2 && tpos) tr2.scrollTop = tpos;
+  if (k) fokus(k);
+}
+function fokus(k) { document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); }
+
+/* ===== Ein schwebendes Menü für Karten, Blöcke, Tage, Bereiche ===== */
+let popupVon = null;
+function oeffneMenue(punkte, anker, label) {
+  const p = document.getElementById("popup");
+  p.innerHTML = punkte.map((q) => q.titel ? `<div class="menue-titel">${q.titel}</div>` : q.trenn ? '<div class="menue-trenn" role="separator"></div>'
+    : `<button class="menue-punkt${q.gefahr ? " gefahr" : ""}" role="${q.radio !== undefined ? "menuitemradio" : "menuitem"}" ${q.radio !== undefined ? `aria-checked="${q.radio}"` : ""} data-akt="${q.akt}" ${q.daten || ""} ${q.aus ? "disabled" : ""}>${q.text}</button>`).join("");
+  p.setAttribute("aria-label", label || "Aktionen");
+  p.hidden = false;
+  let x, y;
+  if (anker.nodeType) { const r = anker.getBoundingClientRect(); x = r.right - p.offsetWidth; y = r.bottom + 4; popupVon = anker.dataset.k; anker.setAttribute("aria-expanded", "true"); if (x < 8) x = r.left; }
+  else { x = anker.x; y = anker.y; popupVon = anker.k || null; }
+  x = Math.max(8, Math.min(x, innerWidth - p.offsetWidth - 8)); y = Math.max(8, Math.min(y, innerHeight - p.offsetHeight - 8));
+  p.style.left = x + "px"; p.style.top = y + "px";
+  p.querySelector(".menue-punkt:not(:disabled)")?.focus();
+}
+function schliesseMenue(zurueckFokus) {
+  const p = document.getElementById("popup"); if (p.hidden) return;
+  p.hidden = true; document.querySelectorAll('[aria-expanded="true"]').forEach((n) => n.setAttribute("aria-expanded", "false"));
+  if (zurueckFokus && popupVon) fokus(popupVon);
+  popupVon = null; S.bereich = null; document.querySelectorAll(".bereich-wahl").forEach((n) => n.classList.remove("bereich-wahl"));
+}
+function blockPunkte(b) {
+  const x = S.auswahl && EI[S.auswahl], grund = sperre(b), z = S.zustand[b];
+  const p = [{ titel: blockName(b) }];
+  if (x && !grund) p.push({ akt: "hierher", daten: `data-b="${b}"`, text: `<b>${esc(kartenName(x))}</b>&nbsp;hier einplanen` }, { trenn: 1 });
+  p.push({ akt: "auftrag-waehlen", daten: `data-b="${b}" data-art="einsatz"`, text: "Auftrag einplanen …", aus: grund },
+    { akt: "auftrag-waehlen", daten: `data-b="${b}" data-art="besichtigung"`, text: "Besichtigung …", aus: grund },
+    { akt: "eintragen", daten: `data-art="blockiert" data-von="${b}" data-bis="${b}"`, text: "Blockiert …" });
+  if (!grund) p.push({ trenn: 1 }, { titel: "Für Kunden" },
+    { akt: "zustand", daten: `data-b="${b}" data-z=""`, radio: !z, text: "Automatisch nach Restzeit" },
+    { akt: "zustand", daten: `data-b="${b}" data-z="voll"`, radio: z === "voll", text: "Als voll markieren" },
+    { akt: "zustand", daten: `data-b="${b}" data-z="offen"`, radio: z === "offen", text: "Offen halten" });
+  return p;
+}
+function tagPunkte(d) {
+  const zustaende = [0, 1].flatMap((h) => { const b = d * 2 + h, z = S.zustand[b];
+    if (sperre(b)) return [];
+    return [{ trenn: 1 }, { titel: `${HALB[h]} für Kunden` },
+      { akt: "zustand", daten: `data-b="${b}" data-z=""`, radio: !z, text: `${HALB[h]}: automatisch` },
+      { akt: "zustand", daten: `data-b="${b}" data-z="voll"`, radio: z === "voll", text: `${HALB[h]}: voll` },
+      { akt: "zustand", daten: `data-b="${b}" data-z="offen"`, radio: z === "offen", text: `${HALB[h]}: offen` }]; });
+  return [{ titel: tagLang(d) },
+    S.ausfall.has(d) ? { akt: "tag-doch", daten: `data-d="${d}"`, text: "Tag findet doch statt" } : { akt: "eintragen", daten: `data-art="ausfall" data-von="${d * 2}" data-bis="${d * 2 + 1}"`, text: "Tag fällt aus (Regen) …" },
+    { akt: "eintragen", daten: `data-art="blockiert" data-von="${d * 2}" data-bis="${d * 2 + 1}"`, text: "Ganzen Tag blockieren …" },
+    { akt: "eintragen", daten: `data-art="abwesend" data-von="${d * 2}" data-bis="${d * 2 + 1}"`, text: "Abwesenheit eintragen …" },
+    ...(mittagMoeglich(d) && S.mittagAus.has(d) ? [{ akt: "mittag-ein", daten: `data-d="${d}"`, text: "Mittagspause einfügen" }] : []), ...zustaende];
+}
+function mittagPunkte(d) {
+  const L = mittag(d);
+  return [{ titel: `Mittagspause ${uhr(L.von)}–${uhr(L.bis)}` },
+    { akt: "mittag-schieben", daten: `data-d="${d}" data-m="-15"`, text: "15 Min. früher" },
+    { akt: "mittag-schieben", daten: `data-d="${d}" data-m="15"`, text: "15 Min. später" },
+    { trenn: 1 }, { titel: "Dauer ändern" },
+    ...[30, 45, 60, 90].map((m) => ({ akt: "mittag-dauer", daten: `data-d="${d}" data-m="${m}"`, radio: L.dauer === m, text: dauer(m) })),
+    { trenn: 1 },
+    { akt: "mittag-ersetzen", daten: `data-d="${d}"`, text: "Durch Termin ersetzen …" },
+    { akt: "mittag-weg", daten: `data-d="${d}"`, text: "Löschen", gefahr: true }];
+}
+/** Pause verschieben oder ändern – nur, wenn sie keinen Termin überschneidet (Termine bleiben, wo sie sind) */
+function setzeMittag(d, von, dauerM) {
+  von = Math.max(ACHSE_VON, Math.min(von, ACHSE_BIS - dauerM));
+  const z = planTag(d, {}, true).zeiten, im = Object.keys(z).find((id) => z[id].start < von + dauerM && z[id].ende > von);
+  if (im) { ansage(`Geht nicht: Die Mittagspause würde ${kartenName(EI[im])} überschneiden.`); return false; }
+  S.mittagVon[d] = von; S.mittagDauer[d] = dauerM; zeige();
+  ansage(`Mittagspause ${tagKurz(d)}: ${uhr(von)}–${uhr(von + dauerM)}`); return true;
+}
+function bereichPunkte(von, bis) {
+  const einTag = von >> 1 === bis >> 1;
+  return [{ titel: von === bis ? blockName(von) : `${blockName(von)} bis ${blockName(bis)}` },
+    { akt: "eintragen", daten: `data-art="blockiert" data-von="${von}" data-bis="${bis}"`, text: "Blockiert eintragen …" },
+    { akt: "eintragen", daten: `data-art="abwesend" data-von="${von}" data-bis="${bis}"`, text: "Abwesenheit eintragen …" },
+    { akt: "eintragen", daten: `data-art="ausfall" data-von="${von}" data-bis="${bis}"`, text: "Tag fällt aus (Regen) …", aus: !einTag },
+    ...(einTag ? [] : [{ titel: "„Tag fällt aus“ geht nur für einen Tag" }])];
+}
+
+/* ===== Dialog: Ziel wählen (Einplanen in … / Verschieben nach …) oder Auftrag für einen Block ===== */
+function zielZeile(x, b) {
+  const grund = sperre(b), k = kapazitaet(b), p = grund ? null : passt(x, b), n = grund ? null : nah(x, b), hier = wo(x.id) === b;
+  const zeichen = grund ? `<span>${esc(grund)}</span>` : `<span class="kap-text">${esc(k.text)}${k.z === "voll" ? " · voll gesetzt" : ""}</span>
+    ${p !== null ? `<span class="hinweis-passt">${I.haken} passt</span>` : ""}${n ? `<span class="hinweis-nah">${I.pin} ${n.gleich ? `auch in ${esc(n.ort)}` : `${esc(n.ort)} ${n.min} Min.`}</span>` : ""}`;
+  return `<button class="ziel" data-akt="ziel-ok" data-e="${x.id}" data-b="${b}" ${grund || hier ? "disabled" : ""}><b>${HALB[b & 1]}</b><span class="zeichen">${hier ? "<span>schon hier</span>" : zeichen}</span></button>`;
+}
+function oeffneZiel(id) {
+  const x = EI[id], von = Math.max(HEUTE, wo(id) !== null ? (wo(id) >> 1) - 3 : HEUTE);
+  document.getElementById("ziel-titel").textContent = `${kartenName(x)}: ${wo(id) !== null ? "Verschieben nach …" : "Einplanen in …"}`;
+  let h = `<p class="hinweis-text">Nächste zwei Wochen. ${I.haken} passt = Restzeit reicht, ${I.pin} = du bist dort schon in der Nähe.</p><div class="ziel-liste">`;
+  for (let d = von; d < Math.min(TAGE, von + 14); d++) if (wt(d) !== 6) h += `<div class="ziel-tag">${tagLang(d)} ${wetterHtml(d)}</div>${zielZeile(x, d * 2)}${zielZeile(x, d * 2 + 1)}`;
+  document.getElementById("ziel-rumpf").innerHTML = h + "</div>";
+  oeffneDialog("ziel");
+}
+let ersetzeMittag = null; // Tag, dessen Mittagspause beim Einplanen aus dem offenen Dialog ersetzt wird
+function oeffneAuftragWahl(b, art, nurPassend) {
+  ersetzeMittag = null;
+  document.getElementById("ziel-titel").textContent = `${blockName(b)}: ${art === "besichtigung" ? "Besichtigung" : "Auftrag"} einplanen`;
+  const alle = S.offen.filter((id) => EI[id].art === art);
+  const liste = nurPassend ? alle.filter((id) => passt(EI[id], b) !== null) : alle;
+  document.getElementById("ziel-rumpf").innerHTML = `<p class="hinweis-text">Aus „Noch einzuplanen“. Restzeit im Block: ${esc(kapazitaet(b).text)}.${nurPassend ? ` Nur, was hineinpasst${alle.length > liste.length ? ` (${alle.length - liste.length} passen nicht)` : ""}.` : ""}</p><div class="ziel-liste">${liste.map((id) => {
+    const x = EI[id], p = passt(x, b), n = nah(x, b);
+    return `<button class="ziel" style="grid-template-columns:minmax(0,1fr)" data-akt="ziel-ok" data-e="${id}" data-b="${b}"><b>${esc(kartenName(x))} · ca. ${dauer(einsatzMin(x))}</b>
+      <span class="zeichen" style="grid-column:1"><span class="muted">${esc(x.wunsch ? "Wunsch: " + x.wunsch : x.leist)}</span>${p !== null ? `<span class="hinweis-passt">${I.haken} passt</span>` : '<span class="kap-text">passt nicht ganz</span>'}${n ? `<span class="hinweis-nah">${I.pin} ${esc(n.ort)} ${n.min} Min.</span>` : ""}</span></button>`;
+  }).join("") || '<p class="block-leer">Nichts offen.</p>'}${art === "besichtigung" ? '<button class="btn btn-sm" data-akt="nichts" style="align-self:flex-start">Neue Besichtigung anlegen (im Entwurf ohne Funktion)</button>' : ""}</div>`;
+  oeffneDialog("ziel");
+}
+let dialogVon = null;
+function oeffneDialog(id) {
+  for (const d of document.querySelectorAll("dialog[open]")) if (d.id !== id) d.close();
+  const dl = document.getElementById(id);
+  if (!dl.open) { dialogVon = dialogVon || document.activeElement?.dataset?.k; dl.showModal(); }
+  dl.querySelector(".ziel:not(:disabled), input, select, .dlg-kopf .btn")?.focus();
+}
+function schliesseDialoge() { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); }
+
+/* ===== Dialog: Blockiert / Abwesenheit / Tag fällt aus ===== */
+function tagOptionen(sel) { return [...Array(TAGE)].map((_, d) => `<option value="${d}" ${d === sel ? "selected" : ""}>${tagKurz(d)}${FEIERTAGE[d] ? " (Feiertag)" : ""}</option>`).join(""); }
+function halbOptionen(sel) { return HALB.map((t, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${t}</option>`).join(""); }
+function zeigeEintragen() {
+  const s = S.eintrag, ein = s.von === s.bis;
+  const arten = [["blockiert", "Blockiert"], ["abwesend", "Abwesenheit"], ["ausfall", "Tag fällt aus"]];
+  let h = `<div class="segment" role="group" aria-label="Was eintragen">${arten.map(([a, t]) => `<button data-akt="ein-art" data-art="${a}" aria-pressed="${s.art === a}">${t}</button>`).join("")}</div>`;
+  if (s.art === "ausfall") {
+    h += `<label class="feld"><span>Tag</span><select id="ein-tag">${tagOptionen(s.von >> 1)}</select></label>
+      <p class="hinweis-text">Einsätze und Besichtigungen an dem Tag gehen zurück in „Noch einzuplanen“. Die Kunden bekommen neue Terminvorschläge (Senden kommt später). Blockiertes bleibt stehen.</p>`;
+  } else {
+    if (s.art === "abwesend") h += `<label class="feld"><span>Grund</span><select id="ein-grund">${["Urlaub", "Krank", "Sonstiges"].map((g) => `<option ${g === s.titel ? "selected" : ""}>${g}</option>`).join("")}</select></label>`;
+    else h += `<label class="feld"><span>Was</span><input type="text" id="ein-titel" value="${esc(s.titel)}" placeholder="z. B. Arzt, Werkstatt"></label>`;
+    h += `<div class="feld-reihe"><label class="feld"><span>Von</span><select id="ein-von-tag">${tagOptionen(s.von >> 1)}</select></label><label class="feld"><span>&nbsp;</span><select id="ein-von-h" aria-label="Von: Block">${halbOptionen(s.von & 1)}</select></label></div>
+      <div class="feld-reihe"><label class="feld"><span>Bis</span><select id="ein-bis-tag">${tagOptionen(s.bis >> 1)}</select></label><label class="feld"><span>&nbsp;</span><select id="ein-bis-h" aria-label="Bis: Block">${halbOptionen(s.bis & 1)}</select></label></div>`;
+    if (s.art === "blockiert" && ein) h += `<label class="feld"><span>Dauer</span><select id="ein-dauer">${[[0, "Ganzer Block"], [60, "1 Std."], [120, "2 Std."], [180, "3 Std."]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>
+      <p class="hinweis-text">Mit Dauer bleibt der Rest des Blocks für Einsätze frei. Privat: Kunden sehen nur, dass die Zeit belegt ist.</p>`;
+  }
+  document.getElementById("ein-rumpf").innerHTML = h;
+  document.getElementById("ein-titel-h")?.remove();
+}
+function oeffneEintragen(art, von, bis) {
+  S.eintrag = { art, von: Math.min(von, bis), bis: Math.max(von, bis), titel: art === "abwesend" ? "Urlaub" : "" };
+  zeigeEintragen(); oeffneDialog("eintragen");
+}
+function eintragenOk() {
+  const s = S.eintrag, v = (id) => document.getElementById(id)?.value;
+  if (s.art === "ausfall") { schliesseDialoge(); return tagFaelltAus(+v("ein-tag")); }
+  let von = +v("ein-von-tag") * 2 + +v("ein-von-h"), bis = +v("ein-bis-tag") * 2 + +v("ein-bis-h");
+  if (bis < von) [von, bis] = [bis, von];
+  const titel = s.art === "abwesend" ? v("ein-grund") : (v("ein-titel") || "").trim() || "Blockiert", dauerMin = +(v("ein-dauer") || 0);
+  schliesseDialoge();
+  if (s.art === "blockiert" && von === bis && dauerMin) {
+    const x = e("blockiert", titel, null, dauerMin); E.push(x); EI[x.id] = x;
+    (S.plan[von] = S.plan[von] || []).push(x.id);
+    ansage(`${titel}, ${dauer(dauerMin)} in ${blockName(von)} eingetragen – ${kapazitaet(von).text}`);
+  } else {
+    S.marken.push({ id: "m" + Date.now(), art: s.art === "abwesend" ? titel.toLowerCase() : "blockiert", titel, von, bis });
+    ansage(`${titel} eingetragen: ${von === bis ? blockName(von) : `${blockName(von)} bis ${blockName(bis)}`}`);
+  }
+  zeige();
+}
+
+/* ===== Aktionen ===== */
+const A = {
+  nichts() { schliesseMenue(); ansage("Im Entwurf ohne Funktion"); },
+  ansicht(el) { S.ansicht = el.dataset.v; if (S.ansicht !== "zeitleiste") S.start = Math.min(S.start, TAGE - 7); zeige(); ansage(`Ansicht: ${el.textContent}`); },
+  blaettern(el) { S.start = Math.max(0, Math.min(TAGE - 7, S.start + 7 * +el.dataset.r)); zeige(); },
+  heute() { S.start = HEUTE - wt(HEUTE); if (S.ansicht === "zeitleiste") S.ansicht = "woche"; zeige(); },
+  "zl-tag"(el) { const d = +el.dataset.d; S.start = d - wt(d); S.ansicht = "woche"; zeige(); fokus("tm-" + d); ansage(`Woche ab ${tagKurz(S.start)}`); },
+  waehle(el) {
+    const id = el.dataset.e;
+    if (!istDesktop()) return oeffneDrawer(id, "k-" + id); // Handy: ein Tipp öffnet das Blatt
+    // Desktop: ein Klick wählt bzw. wählt ab (Nähe und „passt“ auf der Tafel); Details per Doppelklick, Alt+Enter oder ⋯ › Details.
+    // Abwählen wartet die Zeit eines Doppelklicks ab (250 ms), damit ein Doppelklick die Wahl nicht aus- und wieder einschaltet.
+    if (S.auswahl === id) {
+      if (klickZahl === 2) return; // zweiter Klick eines Doppelklicks
+      clearTimeout(abwahlTimer);
+      if (klickZahl === 0) return A.abwaehlen(); // Tastatur: sofort
+      abwahlTimer = setTimeout(() => { if (S.auswahl === id) { A.abwaehlen(); ansage(`${kartenName(EI[id])} abgewählt`); } }, 250);
+      return;
+    }
+    S.auswahl = id; zeige();
+    const x = EI[id];
+    if (x.art === "blockiert") return ansage(`${x.kunde} gewählt`);
+    const gut = []; for (let b = S.start * 2; b < (S.start + 14) * 2; b++) if (passt(x, b) !== null) gut.push(blockName(b) + (nah(x, b) ? " (in der Nähe)" : ""));
+    ansage(`${kartenName(x)} gewählt. ${gut.length ? `Passt in: ${gut.slice(0, 3).join(", ")}.` : "Passt in keinen Block der nächsten zwei Wochen."} Block anklicken zum Einplanen, Alt+Enter für Details, Escape hebt die Wahl auf.`);
+  },
+  abwaehlen() { schliesseMenue(); const id = S.auswahl; S.auswahl = null; zeige(); if (id) fokus("k-" + id); },
+  "karten-menue"(el) {
+    const x = EI[el.dataset.e], b = wo(x.id), liste = b !== null ? S.plan[b] : null, i = liste ? liste.indexOf(x.id) : -1;
+    oeffneMenue([
+      { akt: "verschieben", daten: `data-e="${x.id}"`, text: b !== null ? "Verschieben nach …" : "Einplanen in …" },
+      ...(b !== null ? [{ akt: "reihe", daten: `data-e="${x.id}" data-r="-1"`, text: "Nach oben", aus: i === 0 }, { akt: "reihe", daten: `data-e="${x.id}" data-r="1"`, text: "Nach unten", aus: i === liste.length - 1 },
+        { akt: "zurueck", daten: `data-e="${x.id}"`, text: x.art === "blockiert" ? "Entfernen" : "Zurück zu „Noch einzuplanen“", gefahr: x.art === "blockiert" }] : []),
+      { trenn: 1 }, { akt: "details", daten: `data-e="${x.id}"`, text: "Details" },
+      ...(S.auswahl === x.id && istDesktop() ? [{ akt: "abwaehlen", text: "Wahl aufheben" }] : [])], el, `Aktionen für ${kartenName(x)}`);
+  },
+  "block-menue"(el) { oeffneMenue(blockPunkte(+el.dataset.b), el, `Aktionen für ${blockName(+el.dataset.b)}`); },
+  "tag-menue"(el) { oeffneMenue(tagPunkte(+el.dataset.d), el, `Aktionen für ${tagLang(+el.dataset.d)}`); },
+  "marke-menue"(el) {
+    const m = S.marken.find((q) => q.id === el.dataset.m);
+    oeffneMenue([{ titel: `${m.titel}: ${blockName(m.von)} bis ${blockName(m.bis)}` }, { akt: "marke-weg", daten: `data-m="${m.id}"`, text: "Entfernen", gefahr: true }], el);
+  },
+  "eintragen-menue"(el) {
+    const b = istDesktop() ? S.start * 2 : S.handyTag * 2;
+    oeffneMenue([{ akt: "eintragen", daten: `data-art="blockiert" data-von="${b}" data-bis="${b}"`, text: "Blockiert …" },
+      { akt: "eintragen", daten: `data-art="abwesend" data-von="${b}" data-bis="${b + 1}"`, text: "Abwesenheit …" },
+      { akt: "eintragen", daten: `data-art="ausfall" data-von="${b}" data-bis="${b + 1}"`, text: "Tag fällt aus (Regen) …" }], el, "Eintragen");
+  },
+  verschieben(el) { schliesseMenue(); if (drawer.id) { dialogVon = drawer.von; schliesseDrawer(true); } oeffneZiel(el.dataset.e); },
+  details(el) { const k = popupVon; schliesseMenue(); if (istDesktop()) { S.auswahl = el.dataset.e; zeige(); } oeffneDrawer(el.dataset.e, k); },
+  "drawer-zu"() { schliesseDrawer(); },
+  reihe(el) {
+    const id = el.dataset.e, b = wo(id), l = S.plan[b], i = l.indexOf(id), j = i + +el.dataset.r;
+    schliesseMenue(); [l[i], l[j]] = [l[j], l[i]];
+    ansage(`${kartenName(EI[id])} ist jetzt ${j + 1}. von ${l.length} in ${blockName(b)} – ${kapazitaet(b).text}`); zeige(); fokus("m-" + id);
+  },
+  zurueck(el) { schliesseMenue(); if (drawer.id) schliesseDrawer(true); schliesseDialoge(); zurueck(el.dataset.e); },
+  hierher(el) { schliesseMenue(); einplanen(S.auswahl, +el.dataset.b); },
+  frei(el) { const b = +el.dataset.b; if (S.auswahl && !sperre(b)) return einplanen(S.auswahl, b); oeffneAuftragWahl(b, "einsatz", true); },
+  "auftrag-waehlen"(el) { schliesseMenue(); oeffneAuftragWahl(+el.dataset.b, el.dataset.art); },
+  "ziel-ok"(el) { schliesseDialoge(); const id = el.dataset.e; if (ersetzeMittag === +el.dataset.b >> 1) S.mittagAus.add(ersetzeMittag); ersetzeMittag = null; einplanen(id, +el.dataset.b); if (istDesktop()) fokus("k-" + id); },
+  "mittag-menue"(el) { const d = +el.dataset.d; oeffneMenue(mittagPunkte(d), el, `Mittagspause am ${tagLang(d)}`); },
+  "mittag-schieben"(el) { const d = +el.dataset.d, L = mittag(d); schliesseMenue(); if (setzeMittag(d, L.von + +el.dataset.m, L.dauer)) fokus("mm-" + d); },
+  "mittag-dauer"(el) { const d = +el.dataset.d, L = mittag(d); schliesseMenue(); if (setzeMittag(d, L.von, +el.dataset.m)) fokus("mm-" + d); },
+  "mittag-weg"(el) { const d = +el.dataset.d; schliesseMenue(); S.mittagAus.add(d); zeige(); fokus("tm-" + d); ansage(`Mittagspause am ${tagKurz(d)} gelöscht. Einfügen über das Menü des Tags.`); },
+  "mittag-ein"(el) { const d = +el.dataset.d; schliesseMenue(); S.mittagAus.delete(d); delete S.mittagVon[d]; delete S.mittagDauer[d]; zeige(); fokus("mm-" + d); ansage(`Mittagspause am ${tagKurz(d)} eingefügt`); },
+  "mittag-ersetzen"(el) {
+    const d = +el.dataset.d, L = mittag(d); schliesseMenue();
+    const teil = (h) => { const [a, e] = fenster(h); return Math.max(0, Math.min(e, L.bis) - Math.max(a, L.von)); };
+    const b = d * 2 + (teil(1) > teil(0) || (!teil(0) && L.von >= EIN.nachm) ? 1 : 0);
+    // Liste so berechnen, als wäre die Pause weg; gelöscht wird sie erst, wenn wirklich ein Auftrag eingeplant wird
+    S.mittagAus.add(d); oeffneAuftragWahl(b, "einsatz", true); S.mittagAus.delete(d); ersetzeMittag = d;
+  },
+  zustand(el) {
+    const b = +el.dataset.b; schliesseMenue();
+    if (el.dataset.z) S.zustand[b] = el.dataset.z; else delete S.zustand[b];
+    zeige(); fokus(document.querySelector(`[data-k="bm-${b}"]`) ? "bm-" + b : "tm-" + (b >> 1)); ansage(`${blockName(b)}: ${kapazitaet(b).kunde}`);
+  },
+  eintragen(el) { schliesseMenue(); oeffneEintragen(el.dataset.art, +el.dataset.von, +el.dataset.bis); },
+  "ein-art"(el) { S.eintrag.art = el.dataset.art; if (el.dataset.art === "abwesend") S.eintrag.titel = "Urlaub"; else S.eintrag.titel = ""; zeigeEintragen(); document.querySelector(`[data-akt="ein-art"][data-art="${el.dataset.art}"]`).focus(); },
+  "ein-ok"() { eintragenOk(); },
+  "tag-doch"(el) { const d = +el.dataset.d; schliesseMenue(); S.ausfall.delete(d); zeige(); ansage(`${tagKurz(d)} findet doch statt. Verschobenes bleibt in „Noch einzuplanen“.`); },
+  "marke-weg"(el) { const m = S.marken.find((q) => q.id === el.dataset.m); schliesseMenue(); S.marken = S.marken.filter((q) => q !== m); zeige(); ansage(`${m.titel} entfernt`); },
+  "dlg-zu"() { schliesseDialoge(); },
+  "h-tag"(el) { S.handyTag = +el.dataset.d; zeige(); fokus("ht-" + S.handyTag); },
+  "h-heute"() { S.handyTag = HEUTE; zeige(); },
+  "h-offen"() { S.blatt = "offen"; zeigeBlatt(); oeffneDialog("blatt"); },
+};
+
+/* ===== Drawer (Nachbau von @base-ui/react/drawer) =====
+   Base UI: Drawer.Root (open, onOpenChange), Drawer.Popup (modal, Fokus gefangen), Drawer.Backdrop (Klick schließt),
+   Esc schließt, Fokus zurück auf den Auslöser (Drawer.Trigger), Wischen in Schließrichtung (swipeDirection) schließt. */
+const drawer = { el: document.getElementById("drawer"), id: null, von: null };
+const ohneBewegung = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const istBlatt = () => matchMedia("(max-width: 640px)").matches;
+function zeigeDrawer() {
+  const x = EI[drawer.id];
+  document.getElementById("drawer-kopf").innerHTML = drawerKopfHtml(x);
+  document.getElementById("drawer-rumpf").innerHTML = detailsHtml(x);
+}
+function oeffneDrawer(id, von) {
+  const el = drawer.el; document.querySelectorAll("dialog[open]:not(#drawer)").forEach((d) => d.close());
+  drawer.id = id; drawer.von = von || null; zeigeDrawer();
+  document.documentElement.style.setProperty("--oben", document.querySelector(".entwurf").offsetHeight + "px");
+  el.dataset.swipeDirection = istBlatt() ? "down" : "right";
+  el.style.setProperty("--drawer-swipe", "0px");
+  if (!el.open) {
+    el.toggleAttribute("data-starting-style", !ohneBewegung()); el.removeAttribute("data-ending-style");
+    el.showModal(); el.removeAttribute("data-closed"); el.setAttribute("data-open", "");
+    requestAnimationFrame(() => requestAnimationFrame(() => el.removeAttribute("data-starting-style")));
+  }
+  el.querySelector('[data-akt="drawer-zu"]').focus();
+  const x = EI[id]; ansage(`Details: ${kartenName(x)}`);
+}
+/** Schließen mit Animation; sofort, wenn gleich ein anderer Dialog folgt oder Bewegung reduziert ist */
+function schliesseDrawer(sofort) {
+  const el = drawer.el; if (!el.open) return;
+  const fertig = () => {
+    el.removeAttribute("data-ending-style"); el.removeAttribute("data-open"); el.setAttribute("data-closed", "");
+    el.style.setProperty("--drawer-swipe", "0px"); if (el.open) el.close();
+    const von = drawer.von; drawer.id = null; drawer.von = null;
+    if (!sofort && von) fokus(von); // Fokus zurück auf die Karte
+  };
+  if (sofort || ohneBewegung()) return fertig();
+  el.setAttribute("data-ending-style", ""); setTimeout(fertig, 200);
+}
+// Esc: Base UI schließt mit Animation; das native „cancel“ würde sofort schließen
+drawer.el.addEventListener("cancel", (ev) => { ev.preventDefault(); schliesseDrawer(); });
+// Klick auf den Hintergrund (::backdrop trifft das <dialog> selbst, außerhalb seiner Fläche)
+drawer.el.addEventListener("click", (ev) => {
+  if (ev.target !== drawer.el) return;
+  const r = drawer.el.getBoundingClientRect();
+  if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) schliesseDrawer();
+});
+// Fokus bleibt im Drawer: Tab und Umschalt+Tab laufen im Kreis
+drawer.el.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Tab") return;
+  const f = [...drawer.el.querySelectorAll("button:not(:disabled), a[href], select, input")].filter((n) => n.offsetParent !== null);
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if (ev.shiftKey && i <= 0) { ev.preventDefault(); f[f.length - 1].focus(); }
+  else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
+});
+// Wischen zum Schließen (Touch): rechts am Desktop-Drawer, nach unten am Blatt (nur an Griff und Kopf)
+let wisch = null;
+drawer.el.addEventListener("pointerdown", (ev) => {
+  if (ev.pointerType !== "touch") return;
+  const blatt = istBlatt();
+  if (blatt && !ev.target.closest(".sheet-griff, .drawer-kopf")) return;
+  wisch = { x: ev.clientX, y: ev.clientY, t: Date.now(), blatt, d: 0, aktiv: false, id: ev.pointerId };
+});
+drawer.el.addEventListener("pointermove", (ev) => {
+  if (!wisch || ev.pointerId !== wisch.id) return;
+  const d = wisch.blatt ? ev.clientY - wisch.y : ev.clientX - wisch.x, quer = wisch.blatt ? ev.clientX - wisch.x : ev.clientY - wisch.y;
+  if (!wisch.aktiv) { if (Math.abs(quer) > Math.abs(d) && Math.abs(quer) > 8) { wisch = null; return; } if (d < 8) return; wisch.aktiv = true; drawer.el.setAttribute("data-swiping", ""); try { drawer.el.setPointerCapture(ev.pointerId); } catch {} }
+  wisch.d = Math.max(0, d); drawer.el.style.setProperty("--drawer-swipe", wisch.d + "px");
+});
+function wischEnde() {
+  if (!wisch) return; const w = wisch; wisch = null;
+  drawer.el.removeAttribute("data-swiping");
+  if (!w.aktiv) return;
+  const schnell = w.d / Math.max(1, Date.now() - w.t) > 0.5;
+  if (w.d > 80 || schnell) { drawer.el.style.setProperty("--drawer-swipe", "0px"); schliesseDrawer(); }
+  else drawer.el.style.setProperty("--drawer-swipe", "0px"); // zurückspringen
+}
+drawer.el.addEventListener("pointerup", wischEnde);
+drawer.el.addEventListener("pointercancel", wischEnde);
+
+/* ===== Ereignisse ===== */
+let klickIgnorieren = false, klickZahl = 0, abwahlTimer = null;
+document.addEventListener("click", (ev) => {
+  if (klickIgnorieren) { klickIgnorieren = false; return; }
+  const el = ev.target.closest("[data-akt]");
+  const popup = document.getElementById("popup");
+  if (!popup.hidden && !ev.target.closest("#popup")) { const gleich = el && el.dataset.k === popupVon; schliesseMenue(); if (gleich) return; }
+  klickZahl = ev.detail; // 0 = Tastatur, 1 = Klick, 2 = zweiter Klick eines Doppelklicks
+  if (el && A[el.dataset.akt]) { ev.preventDefault(); A[el.dataset.akt](el); }
+});
+document.addEventListener("keydown", (ev) => {
+  const el = ev.target, menu = el.closest?.("#popup");
+  if (menu && ["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) {
+    ev.preventDefault();
+    const p = [...menu.querySelectorAll(".menue-punkt:not(:disabled)")], i = p.indexOf(el);
+    const j = ev.key === "Home" ? 0 : ev.key === "End" ? p.length - 1 : (i + (ev.key === "ArrowDown" ? 1 : -1) + p.length) % p.length;
+    p[j]?.focus();
+  }
+  if (menu && ev.key === "Tab") schliesseMenue(true);
+  if (ev.key === "Escape" && !document.querySelector("dialog[open]")) {
+    if (!document.getElementById("popup").hidden) return schliesseMenue(true);
+    if (S.auswahl) A.abwaehlen();
+  }
+});
+document.getElementById("eintragen").addEventListener("change", (ev) => {
+  // Bei genau einem Block erscheint das Feld „Dauer“: nach Änderung von/bis neu zeichnen
+  if (!/^ein-(von|bis)/.test(ev.target.id)) return;
+  const v = (id) => +document.getElementById(id).value, t = document.getElementById("ein-titel")?.value;
+  S.eintrag.von = v("ein-von-tag") * 2 + v("ein-von-h"); S.eintrag.bis = v("ein-bis-tag") * 2 + v("ein-bis-h");
+  if (t !== undefined) S.eintrag.titel = t;
+  const fid = ev.target.id; zeigeEintragen(); document.getElementById(fid)?.focus();
+});
+document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", () => {
+  if (d.id === "blatt") S.blatt = null;
+  if (d.id === "drawer") { // auch wenn ein anderer Dialog ihn direkt schließt
+    d.removeAttribute("data-open"); d.removeAttribute("data-ending-style"); d.setAttribute("data-closed", ""); drawer.id = null; return; }
+  if (!document.querySelector("dialog[open]") && dialogVon) { setTimeout(() => fokus(dialogVon) || (dialogVon = null)); }
+}));
+
+/* Doppelklick auf eine Karte (Desktop): Details im Drawer. Nach dem Ziehen gibt es keinen Doppelklick */
+document.addEventListener("dblclick", (ev) => {
+  const k = ev.target.closest?.(".karte-knopf"); if (!k || !istDesktop() || ziehen) return;
+  ev.preventDefault(); clearTimeout(abwahlTimer);
+  if (S.auswahl !== k.dataset.e) { S.auswahl = k.dataset.e; zeige(); } // Doppelklick lässt die Karte gewählt
+  oeffneDrawer(k.dataset.e, "k-" + k.dataset.e);
+});
+document.addEventListener("keydown", (ev) => {
+  const k = ev.target.closest?.(".karte-knopf");
+  const fr = ev.target.closest?.(".frei");
+  if (fr && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); A.frei(fr); return; }
+  if (k && ev.key === "Enter" && ev.altKey && istDesktop()) { ev.preventDefault(); oeffneDrawer(k.dataset.e, "k-" + k.dataset.e); }
+});
+
+/* ===== Ziehen von Karten (Desktop): auf Block, an eine Stelle im Block, zurück in die Spalte links ===== */
+let ziehen = null, ziel = null, vorKarte = null;
+function markiereZiel(z, vor) {
+  if (ziel !== z) { ziel?.classList.remove("drop-hier"); ziel = z; z?.classList.add("drop-hier"); }
+  if (vorKarte !== vor) { vorKarte?.classList.remove("drop-vor"); vorKarte = vor; vor?.classList.add("drop-vor"); }
+}
+document.addEventListener("dragstart", (ev) => {
+  const k = ev.target.closest?.(".karte[draggable]"); if (!k) return;
+  ziehen = k.dataset.e; schliesseMenue();
+  ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", ziehen);
+  setTimeout(() => k.classList.add("wird-gezogen"));
+});
+function dropZiel(ev) {
+  if (!ziehen) return null;
+  const tray = ev.target.closest?.("#tray");
+  if (tray) return wo(ziehen) !== null && EI[ziehen].art !== "blockiert" ? { el: tray } : null;
+  const b = ev.target.closest?.(".block[data-b]"); if (!b || sperre(+b.dataset.b)) return null;
+  const karten = [...b.querySelectorAll(".karte")].filter((k) => k.dataset.e !== ziehen);
+  const i = karten.findIndex((k) => { const r = k.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+  return { el: b, b: +b.dataset.b, index: i < 0 ? karten.length : i, vor: karten[i] || null };
+}
+document.addEventListener("dragover", (ev) => { const z = dropZiel(ev); if (z) { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; } markiereZiel(z?.el || null, z?.vor || null); });
+document.addEventListener("drop", (ev) => {
+  const z = dropZiel(ev); if (!z) return; ev.preventDefault();
+  const id = ziehen; ziehen = null; markiereZiel(null, null);
+  if (z.b === undefined) return zurueck(id);
+  einplanen(id, z.b, z.index);
+});
+document.addEventListener("dragend", () => { ziehen = null; markiereZiel(null, null); document.querySelectorAll(".wird-gezogen").forEach((n) => n.classList.remove("wird-gezogen")); });
+
+/* ===== Bereich markieren (Desktop, Maus): gedrückt halten und über leere Blöcke ziehen ===== */
+let bereich = null;
+function zeigeBereich() {
+  const [a, z] = [Math.min(bereich.von, bereich.bis), Math.max(bereich.von, bereich.bis)];
+  document.querySelectorAll(".tafel .block[data-b]").forEach((n) => n.classList.toggle("bereich-wahl", +n.dataset.b >= a && +n.dataset.b <= z));
+}
+document.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0 || ev.pointerType === "touch") return;
+  const b = ev.target.closest?.(".tafel .block[data-b]");
+  if (!b || ev.target.closest(".karte, button, a")) return;
+  bereich = { von: +b.dataset.b, bis: +b.dataset.b, bewegt: false, x: ev.clientX, y: ev.clientY, frei: !!ev.target.closest(".frei") };
+  document.getElementById("tafel").classList.add("zieht-bereich");
+});
+document.addEventListener("pointermove", (ev) => {
+  if (!bereich) return;
+  const b = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.(".tafel .block[data-b]");
+  if (b && +b.dataset.b !== bereich.bis) { bereich.bis = +b.dataset.b; bereich.bewegt = true; zeigeBereich(); }
+  else if (!bereich.bewegt && Math.hypot(ev.clientX - bereich.x, ev.clientY - bereich.y) > 6) { bereich.bewegt = true; zeigeBereich(); }
+});
+document.addEventListener("pointerup", (ev) => {
+  if (!bereich) return;
+  const w = bereich; bereich = null; document.getElementById("tafel")?.classList.remove("zieht-bereich");
+  const von = Math.min(w.von, w.bis), bis = Math.max(w.von, w.bis);
+  klickIgnorieren = true; setTimeout(() => (klickIgnorieren = false), 0);
+  schliesseMenue();
+  if (von === bis) {
+    // Ein Klick auf einen Block: gewählte Karte einplanen, sonst Menü des Blocks
+    if (S.auswahl && !sperre(von) && wo(S.auswahl) !== von) return einplanen(S.auswahl, von);
+    bereich = { von, bis }; zeigeBereich(); bereich = null;
+    if (w.frei) { bereich = null; document.querySelectorAll(".bereich-wahl").forEach((n) => n.classList.remove("bereich-wahl")); return oeffneAuftragWahl(von, "einsatz", true); }
+    return oeffneMenue(blockPunkte(von), { x: ev.clientX, y: ev.clientY, k: "bm-" + von }, `Aktionen für ${blockName(von)}`);
+  }
+  bereich = { von, bis }; zeigeBereich(); bereich = null;
+  oeffneMenue(bereichPunkte(von, bis), { x: ev.clientX, y: ev.clientY, k: "bm-" + von }, "Markierten Bereich eintragen");
+});
+
+/* ===== Mittagspause ziehen (Woche): in 15-Minuten-Schritten innerhalb des Tags ===== */
+let mz = null;
+document.addEventListener("pointerdown", (ev) => {
+  const k = ev.target.closest?.(".raster.zeit .mittag-karte");
+  if (!k || ev.button !== 0 || ev.target.closest("button")) return;
+  ev.preventDefault(); const d = +k.dataset.d;
+  mz = { k, d, y: ev.clientY, von: mittag(d).von, dauer: mittag(d).dauer, neu: null };
+  k.setPointerCapture?.(ev.pointerId); k.classList.add("zieht");
+});
+document.addEventListener("pointermove", (ev) => {
+  if (!mz) return;
+  const dm = Math.round((ev.clientY - mz.y) / PPM / 15) * 15;
+  mz.neu = Math.max(ACHSE_VON, Math.min(mz.von + dm, ACHSE_BIS - mz.dauer));
+  mz.k.style.top = py(mz.neu) + "px"; mz.k.querySelector(".mk-zeit").textContent = `${uhr(mz.neu)}–${uhr(mz.neu + mz.dauer)}`;
+});
+document.addEventListener("pointerup", () => {
+  if (!mz) return;
+  const w = mz; mz = null; w.k.classList.remove("zieht");
+  if (w.neu === null || w.neu === w.von || !setzeMittag(w.d, w.neu, w.dauer)) zeige();
+});
+
+/* Umschalten zwischen Handy und Desktop */
+mqDesktop.addEventListener("change", () => { schliesseMenue(); schliesseDialoge(); zeige(); });
+/* Einstellungen (Beispiel): Blockzeiten, Abbau, Puffer und worauf sich die Uhrzeit bezieht */
+function zeigeEinst() {
+  const opt = (werte, wert, text) => werte.map((v) => `<option value="${v}" ${v === wert ? "selected" : ""}>${text(v)}</option>`).join("");
+  const reihe = (a, b, s) => { const r = []; for (let v = a; v <= b; v += s) r.push(v); return r; };
+  document.getElementById("einst-rumpf").innerHTML = `
+    <div class="feld-reihe"><label class="feld"><span>Vormittag ab</span><select data-ein="vorm">${opt(reihe(360, 600, 30), EIN.vorm, uhr)}</select></label>
+      <label class="feld"><span>Nachmittag ab</span><select data-ein="nachm">${opt(reihe(660, 900, 30), EIN.nachm, uhr)}</select></label></div>
+    <div class="feld-reihe"><label class="feld"><span>Blocklänge</span><select data-ein="block">${opt(reihe(180, 300, 30), EIN.block, dauer)}</select></label>
+      <label class="feld"><span>Abbau je Einsatz</span><select data-ein="abbau">${opt([10, 15, 20, 30], EIN.abbau, dauer)}</select></label></div>
+    <label class="feld"><span>Puffer je Block</span><select data-ein="puffer">${opt([0, 15, 30, 45, 60], EIN.puffer, (v) => v ? dauer(v) : "kein Puffer")}</select></label>
+    <fieldset class="feld" style="border:0;padding:0;margin:0"><legend style="font-size:13px;font-weight:500;margin-bottom:4px">Die Uhrzeit gilt für</legend>
+      <label style="display:flex;gap:8px;align-items:center;min-height:32px"><input type="radio" name="bezug" value="ankunft" ${EIN.bezug === "ankunft" ? "checked" : ""}> Ankunft beim ersten Kunden</label>
+      <label style="display:flex;gap:8px;align-items:center;min-height:32px"><input type="radio" name="bezug" value="abfahrt" ${EIN.bezug === "abfahrt" ? "checked" : ""}> Abfahrt in Hausham</label>
+      <p class="hinweis-text" style="font-size:12px">Ankunft: der erste Termin beginnt zur Blockzeit, die Fahrt liegt davor und zählt nicht zum Block. Abfahrt: die Fahrt beginnt zur Blockzeit und zählt mit.</p></fieldset>
+    <fieldset class="feld" style="border:0;padding:0;margin:0"><legend style="font-size:13px;font-weight:500;margin-bottom:4px">Mittagspause</legend>
+      <label style="display:flex;gap:8px;align-items:center;min-height:32px"><input type="checkbox" data-ein="mittagAn" ${EIN.mittagAn ? "checked" : ""}> An jedem Arbeitstag eintragen (nicht sonntags)</label>
+      <div class="feld-reihe"><label class="feld"><span>ab</span><select data-ein="mittagVon" ${EIN.mittagAn ? "" : "disabled"}>${opt(reihe(660, 840, 15), EIN.mittagVon, uhr)}</select></label>
+        <label class="feld"><span>Dauer</span><select data-ein="mittagDauer" ${EIN.mittagAn ? "" : "disabled"}>${opt([30, 45, 60, 90], EIN.mittagDauer, dauer)}</select></label></div>
+      <p class="hinweis-text" style="font-size:12px">Liegt sie in einem Block, nimmt sie dort Zeit weg; zwischen den Blöcken kostet sie nichts. Je Tag verschieben, ändern oder löschen über ihr ⋯.</p></fieldset>`;
+}
+A["einst-auf"] = () => { zeigeEinst(); oeffneDialog("einst"); };
+document.getElementById("einst").addEventListener("change", (ev) => {
+  const el = ev.target;
+  if (el.dataset.ein) EIN[el.dataset.ein] = el.type === "checkbox" ? (el.checked ? 1 : 0) : +el.value;
+  if (el.name === "bezug") EIN.bezug = el.value;
+  if (EIN.nachm < EIN.vorm + EIN.block) EIN.nachm = Math.min(900, Math.ceil((EIN.vorm + EIN.block) / 30) * 30);
+  einstellungenAnwenden(); zeige(); zeigeEinst();
+  (document.querySelector(`#einst [data-ein="${el.dataset.ein}"]`) || document.querySelector(`#einst input[value="${EIN.bezug}"]`))?.focus();
+  ansage(`Neu gerechnet: Vormittag ab ${uhr(EIN.vorm)}, Nachmittag ab ${uhr(EIN.nachm)}, Uhrzeit = ${EIN.bezug === "ankunft" ? "Ankunft" : "Abfahrt"}`);
+});
+
+/* Schalter „Hell · Dunkel · System“ in der Entwurfs-Leiste (auch am Handy sichtbar) */
+function zeigeDarstellung() {
+  document.getElementById("darstellung").innerHTML = [["hell", "Hell"], ["dunkel", "Dunkel"], ["system", "System"]]
+    .map(([w, t]) => `<button data-akt="darstellung" data-w="${w}" aria-pressed="${darstellung.get() === w}">${t}</button>`).join("");
+}
+window.zeigeDarstellung = zeigeDarstellung;
+/* Wahl in einem anderen Tab geändert: übernehmen und Schalter nachziehen */
+addEventListener("storage", (ev) => { if (ev.key === "plantafel-darstellung") darstellung.set(ev.newValue || "system"); });
+A.darstellung = (el) => { darstellung.set(el.dataset.w); document.querySelector(`[data-akt="darstellung"][data-w="${el.dataset.w}"]`).focus(); ansage(`Darstellung: ${el.textContent}`); };
+zeigeDarstellung();
+zeige();
+</script>
+</body>
+</html>

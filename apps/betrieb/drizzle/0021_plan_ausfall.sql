@@ -1,0 +1,1 @@
+ALTER TABLE "innen"."auftrag" ADD COLUMN "ausgefallen_am" date;

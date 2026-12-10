@@ -41,6 +41,8 @@ export interface LeistenProps {
 const START = { to: "/", label: "Start", icon: "overview" } as const;
 /** Haben hat kein Symbol „Posteingang“; das nächstliegende ist „mail“. Einen Zähler gibt es nicht, Haben zeigt in der Navigation keine Zahlen */
 const EINGANG = { to: "/eingang", label: "Eingang", icon: "mail" } as const;
+/** Plantafel direkt unter Eingang, wie im Entwurf (tectovia/docs/entwuerfe/phase-5-plantafel.html) */
+const PLANTAFEL = { to: "/plan", label: "Plantafel", icon: "calendar" } as const;
 export interface NavGruppe {
   label: string;
   icon: IconName;
@@ -56,6 +58,7 @@ export const NAV_GRUPPEN: readonly NavGruppe[] = [
       { to: "/einstellungen?bereich=verbindung", label: "Verbindung", bereich: "verbindung" },
       { to: "/einstellungen?bereich=leistungen", label: "Leistungen", bereich: "leistungen" },
       { to: "/einstellungen?bereich=hoehe", label: "Höhe", bereich: "hoehe" },
+      { to: "/einstellungen?bereich=planung", label: "Planung", bereich: "planung" },
       { to: "/einstellungen?bereich=anfahrt", label: "Anfahrt", bereich: "anfahrt" },
       { to: "/einstellungen?bereich=konto", label: "Konto", bereich: "konto" },
     ],
@@ -70,6 +73,11 @@ export function startAktiv(pfad: string): boolean {
 /** Eingang ist auf der Liste und auf jeder Seite einer Anfrage aktiv (auch „Neue Anfrage“) */
 export function eingangAktiv(pfad: string): boolean {
   return pfad === "/eingang" || pfad.startsWith("/anfragen/");
+}
+
+/** Plantafel ist auf /plan aktiv (mit jeder Woche) und auf jeder Seite darunter */
+export function plantafelAktiv(pfad: string): boolean {
+  return pfad === "/plan" || pfad.startsWith("/plan/");
 }
 
 /**
@@ -253,6 +261,7 @@ export function NavVarianten(props: LeistenProps) {
       <div className="nav-variante nav-variante-voll">
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} />
         <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} />
+        <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} />
         {NAV_GRUPPEN.map((gruppe) => (
           <GruppeVoll key={gruppe.label} gruppe={gruppe} aktivBereich={bereich} Verweis={Verweis} />
         ))}
@@ -266,6 +275,7 @@ export function NavVarianten(props: LeistenProps) {
       <div className="nav-variante nav-variante-rail">
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} rail />
         <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} rail />
+        <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} rail />
         {NAV_GRUPPEN.map((gruppe) => (
           <NavFlyout key={gruppe.label} label={gruppe.label} icon={gruppe.icon} active={bereich !== null} {...flyout(gruppe.label)}>
             {gruppe.links.map((link) => (

@@ -135,6 +135,48 @@ aus dem Browser gilt nur, wenn der Inhaber ihn bewusst überschreibt (dann stehe
   oder in Haben. Kontakte lassen sich über die API weder archivieren noch löschen; sie archiviert man in Haben von Hand
   (der Testkontakt der Entwicklung heißt „ZZ Test Betrieb (bitte archivieren)“).
 
+## Plantafel
+
+Die Plantafel liegt unter `/plan` (Navigation „Plantafel“). Sie zeigt, wann welcher Einsatz stattfindet, und plant Besichtigungen,
+Blockiert-Zeiten, Abwesenheiten und Ausfälle.
+
+**Ansichten** (in der Adresse: `?ansicht=2wochen|zeitleiste`, `?woche=<Montag>`, am Handy `?tag=`):
+- **Woche** (Standard) und **2 Wochen** mit Zeitachse; die 2 Wochen rollen per Ziehen an der Kopfzeile.
+- **Zeitleiste** (acht Wochen): Raster mit Tageshälften Vormittag/Nachmittag, gefüllt nach Belegung; Klick springt in die Woche, Doppelklick öffnet den Tag im Drawer, Ziehen aus „Noch einzuplanen“ auf eine Hälfte plant ein.
+- **Handy** (< 900 px): Tagesliste mit wischbarem Tagesstreifen. Ziehen gibt es dort nicht; eingeplant wird über das Blatt
+  „Noch einzuplanen“ › Details › „Einplanen in …“.
+
+**Bedienung:** Klick wählt einen Auftrag oder Eintrag, dann zeigt die Tafel „passt“ und „in der Nähe“. Doppelklick, Alt+Enter oder ⋯ › Details
+öffnet den Drawer. Ziehen verschiebt; ohne Ziehen geht es über ⋯ › „Verschieben nach …“. Durch Ziehen über freie Bereiche markiert man
+Zeiten für Blockiert, Abwesenheit (nur ganze Tage) oder „Tag fällt aus“. Ein Auftrag, der länger als einen Tag dauert, lässt sich teilen.
+Von der Seite einer Anfrage mit Status „Besichtigung nötig“ führt „Einplanen“ mit dieser Anfrage als gewähltem Kandidaten auf die Tafel
+(`/plan?besichtigung=<anfrageId>`; eine unbekannte oder schon eingeplante Anfrage wird übergangen). Am Handy öffnet derselbe Link
+die Details des Kandidaten im Blatt „Noch einzuplanen“.
+
+**Einstellungen › Planung** (`/einstellungen?bereich=planung`): Blockzeiten (Vormittag ab, Nachmittag ab, Länge), Puffer, Abbau je Einsatz,
+Dauer einer Besichtigung, ob die Uhrzeit für Ankunft oder Abfahrt gilt, Mittagspause. Die Zeiten der Leistungen stehen unter Einstellungen › Leistungen.
+Der Startort ist der Text `startort` unter Einstellungen › Anfahrt; er wird geokodiert.
+
+**Dienste von außen** (nur im Innenteil; die Adressen der Kunden gehen dorthin):
+- **openrouteservice** (HeiGIT, `https://api.heigit.org`): Orte, Fahrzeiten und -strecken, km-Vorschlag im Rechner. Schlüssel `ORS_API_KEY`.
+  Nach einem Ausfall (kein Netz, Zeitlimit 3 s, HTTP 429, 401/403, 5xx) ruht der Dienst 5 Minuten für den ganzen Prozess.
+  Ohne Schlüssel oder bei Ausfall schätzt Betrieb aus der Luftlinie (× 1,3 bei 50 km/h, als „geschätzt“ gekennzeichnet; geschätzte Fahrten
+  werden nicht gespeichert, Orte und Fahrten sonst schon). Ohne geokodierten Startort gibt es auch kein Wetter und keinen km-Vorschlag.
+- **Bright Sky** (`https://api.brightsky.dev`, Daten des Deutschen Wetterdienstes): Wetter am Startort, höchstens etwa 10 Tage voraus. Kein Schlüssel nötig.
+  Fällt der Dienst aus, fehlt das Wetter, und die Tafel funktioniert weiter.
+
+**Hintergrundlauf** (Nitro-Plugin `src/server/plugins/hintergrund.ts`, nur im Innenteil, nie unter vitest): stündlich der Wetterlauf; jede
+Minute Benachrichtigungen, Foto-Erinnerungen an Kunden und das Erneuern der Foto-Links, aber nur mit `BETRIEB_ANFRAGEN_LAUF=an` (ab Werk aus). Die Plugins müssen in `vite.config.ts` unter `nitro.plugins` stehen (Test `plugins.test.ts`).
+
+**Testdaten** (nur Entwicklung; legt Testkunden mit Angebot, Auftrag und zwei Besichtigungs-Anfragen an, `loeschen` entfernt nur sie):
+
+```sh
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/plan-testdaten.ts anlegen
+docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/plan-testdaten.ts loeschen
+```
+
+Abweichungen, Aufgaben und offene Punkte: `tectovia/docs/plans/2026-12-09-plantafel-offen.md` (dort auch die Warnung vor dem ersten Start des Hintergrundlaufs in Produktion).
+
 ## Token-Rechte in Haben
 
 Unter Einstellungen › API-Token in Haben ein Token anlegen und in `apps/betrieb/.env` als `HABEN_API_TOKEN` eintragen. Nötige Rechte:
@@ -182,11 +224,13 @@ Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_ve
 | `BETRIEB_SMTP_BENUTZER`, `BETRIEB_SMTP_PASSWORT` | nur innen, optional | Zugangsdaten, nur zusammen |
 | `BETRIEB_MAIL_ABSENDER` | nur innen, Pflicht mit `BETRIEB_SMTP_HOST` | Absender, z. B. `Tectovia <info@tectovia.de>` |
 | `BETRIEB_MAIL_INHABER` | nur innen, optional | Empfänger der Benachrichtigungen; ohne Angabe die E-Mail des Kontos |
+| `BETRIEB_ANFRAGEN_LAUF` | nur innen, optional | `an` schaltet den Anfragen-Hintergrundlauf ein (Benachrichtigungen an den Inhaber, Erinnerungen an Kunden, Erneuern der Foto-Links); ohne Angabe oder `aus`: aus. Erst nach dem Aufräumen alter Anfragen einschalten |
+| `ORS_API_KEY` | nur innen, optional | Schlüssel für openrouteservice (Orte, Fahrzeiten, km-Vorschlag der Plantafel); ohne ihn oder bei Ausfall schätzt Betrieb aus der Luftlinie (× 1,3 bei 50 km/h, „geschätzt“). Die Adressen der Kunden gehen dabei an openrouteservice. Geschätzte Fahrten werden nicht gespeichert |
 | `BETRIEB_FORMULAR_HERKUNFT` | nur kunde, optional | Erlaubte Origin des Website-Formulars (z. B. `https://tectovia.de`, ohne Pfad); ohne Angabe ist `/api/kunde/anfrage` aus (404) |
 | `BETRIEB_TURNSTILE_SECRET` | nur kunde | Cloudflare-Turnstile-Secret; Pflicht, sobald `BETRIEB_FORMULAR_HERKUNFT` gesetzt ist |
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
-Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
+Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET`, `ORS_API_KEY`, `BETRIEB_ANFRAGEN_LAUF` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
 deutschen Meldung ab. **Keine `.env` im Kundenteil.** `apps/betrieb/.env` (Geheimnisse des Innenteils) darf der Kundenteil nie laden. In der Entwicklung
 verhindern das drei Dinge: Der Dienst `betrieb-kunde` legt in `compose.override.yml` eine leere Datei (`tectovia/leere.env`) über
 die `.env` (Nitro lädt sie im Dev-Server selbst), `bunfig.toml` schaltet Buns Laden von `.env` ab, und `bun run start` ruft

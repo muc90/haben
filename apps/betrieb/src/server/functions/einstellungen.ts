@@ -4,6 +4,7 @@ import { habenClient, type HabenArtikel } from "../haben/client.ts";
 import { grundAus } from "../haben/grund.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
 import { db } from "../db/index.ts";
+import { type PlanungEingabe, planungLaden, planungSpeichern } from "../einstellungen/planung.ts";
 import { type Hoehen, favoritenLaden, favoritSetzen, hoehenLaden, hoeheSpeichern } from "../einstellungen/hoehen.ts";
 import { type Anfahrt, anfahrtLaden, anfahrtSpeichern } from "../einstellungen/anfahrt.ts";
 import {
@@ -30,8 +31,20 @@ const durchreichen = <T>(daten: T) => daten;
 export const einstellungenUebersicht = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .handler(async () => {
-    const [haben, leistungen, anfahrt, hoehen] = await Promise.all([habenClient().pruefen(), leistungenLaden(), anfahrtLaden(), hoehenLaden(db)]);
-    return { haben, leistungen, anfahrt, hoehen } satisfies { haben: unknown; leistungen: LeistungMitArtikel[]; anfahrt: Anfahrt; hoehen: Hoehen };
+    const [haben, leistungen, anfahrt, hoehen, planung] = await Promise.all([
+      habenClient().pruefen(),
+      leistungenLaden(),
+      anfahrtLaden(),
+      hoehenLaden(db),
+      planungLaden(db),
+    ]);
+    return { haben, leistungen, anfahrt, hoehen, planung } satisfies {
+      haben: unknown;
+      leistungen: LeistungMitArtikel[];
+      anfahrt: Anfahrt;
+      hoehen: Hoehen;
+      planung: PlanungEingabe;
+    };
   });
 
 /** Eine Leistung samt der Artikel zur Auswahl; `artikelListe` ist null, wenn Haben nicht antwortet */
@@ -86,6 +99,11 @@ export const hoeheSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(durchreichen<{ schluessel: string; prozent: number }>)
   .handler(async ({ data }) => hoeheSpeichern(db, data.schluessel, data.prozent));
+
+export const planungSpeichernFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(durchreichen<PlanungEingabe>)
+  .handler(async ({ data }) => planungSpeichern(db, data));
 
 export const favoritenFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)

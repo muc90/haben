@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { dauerText } from "../../lib/angebot-summe.ts";
 import type { ArtikelJeLeistung } from "../../lib/angebot-zeilen.ts";
 import { basispunkteZuProzent, centZuEuro, euroZuCent } from "../../lib/geld.ts";
+import { kmVorschlagAnzeige, kmVorschlagText } from "../../lib/rechner/km-vorschlag.ts";
 import { type VorschauZeile, vorschau } from "../../lib/rechner/vorschau.ts";
 import { euroText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
-import { vorschauArtikelFn } from "../../server/functions/angebote.ts";
+import { kmVorschlagFn, vorschauArtikelFn } from "../../server/functions/angebote.ts";
 import { Field } from "../Field.tsx";
 import { MitEinheit } from "../einstellungen/felder.tsx";
 import { Zusatzzeilen } from "../angebot/Zusatzzeilen.tsx";
@@ -31,8 +32,25 @@ function useVorschauArtikel(): { artikel: ArtikelJeLeistung; verfuegbar: boolean
   return stand;
 }
 
-/** Entfernung ab Hausham über dem Blatt; der Betrag steht im Blatt als Zeile „Anfahrt“ */
-function AnfahrtFeld({ anf }: { anf: ReturnType<typeof useAnfahrtAmStand> }) {
+/** Fahrstrecke Startort → Einsatzort in km (geschätzt bei Luftlinie), einmal je Seite; null, solange nichts da ist oder der Ort fehlt */
+function useKmVorschlag(angebotId: string): { km: number; geschaetzt: boolean } | null {
+  const [km, setKm] = useState<{ km: number; geschaetzt: boolean } | null>(null);
+  useEffect(() => {
+    let aktiv = true;
+    kmVorschlagFn({ data: angebotId })
+      .then((v) => aktiv && setKm(v))
+      .catch(() => aktiv && setKm(null));
+    return () => {
+      aktiv = false;
+    };
+  }, [angebotId]);
+  return km;
+}
+
+/** Entfernung ab Hausham über dem Blatt; der Betrag steht im Blatt als Zeile „Anfahrt“, darunter der Vorschlag aus der Fahrstrecke */
+function AnfahrtFeld({ anf, angebotId }: { anf: ReturnType<typeof useAnfahrtAmStand>; angebotId: string }) {
+  const vorschlag = useKmVorschlag(angebotId);
+  const anzeige = kmVorschlagAnzeige(vorschlag?.km ?? null, anf.km);
   return (
     <div className="rk-anfahrt-zeile">
       <Field label="Anfahrt ab Hausham" error={anf.km === "ungueltig" ? "Bitte eine ganze Zahl von 0 bis 2000 eingeben" : undefined}>
@@ -44,6 +62,16 @@ function AnfahrtFeld({ anf }: { anf: ReturnType<typeof useAnfahrtAmStand> }) {
       </Field>
       <span className="muted rk-klein">{anf.betrag ? anf.betrag.text : "Ohne Entfernung keine Anfahrt im Angebot."}</span>
       <SpeicherHinweis status={anf.status} />
+      {anzeige === "vorschlagen" && vorschlag ? (
+        <span className="muted rk-klein rk-km-vorschlag">
+          {kmVorschlagText(vorschlag.km, vorschlag.geschaetzt)} ·{" "}
+          <button type="button" className="link-knopf" onClick={() => anf.aendern(String(vorschlag.km))}>
+            übernehmen
+          </button>
+        </span>
+      ) : anzeige === "gleich" ? (
+        <span className="muted rk-klein rk-km-vorschlag">= Vorschlag</span>
+      ) : null}
     </div>
   );
 }
@@ -170,7 +198,7 @@ export function Vorschau(props: { r: RechnerStand; anf: ReturnType<typeof useAnf
       <h2 id="rk-vorschau-titel">Angebot</h2>
       {nurLesen ? null : (
         <div className="rk-vorschau-eingaben">
-          <AnfahrtFeld anf={props.anf} />
+          <AnfahrtFeld anf={props.anf} angebotId={stand.angebot.id} />
           <Zusatzzeilen
             angebotId={stand.angebot.id}
             zeilen={stand.zeilen}

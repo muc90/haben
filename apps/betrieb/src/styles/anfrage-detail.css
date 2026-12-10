@@ -106,3 +106,7 @@
   .bildansicht-fuss { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .bildansicht-fuss .btn { flex: 1 1 0; }
 }
+
+/* Besichtigung: Termin oder „Einplanen“ (auch am Handy: dort öffnet die Plantafel die Details des Kandidaten) */
+.besichtigung-termin { margin: 0; font-weight: 600; }
+.besichtigung-einplanen { align-self: flex-start; }

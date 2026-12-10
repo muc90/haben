@@ -33,6 +33,7 @@ import { angebotStand } from "../angebote/stand.ts";
 import { vorschauArtikel } from "../angebote/vorschau-artikel.ts";
 import { db } from "../db/index.ts";
 import { pruefe } from "../einstellungen/schema.ts";
+import { kmVorschlag } from "../plan/orte.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
 
 /** Zuerst die Sitzung, dann übersetzt fehlerMiddleware jeden Fehler für den Browser (wie in Haben) */
@@ -154,6 +155,12 @@ export const angebotKmSetzenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator((d: { angebotId: string; km: number | null }) => ({ angebotId: pruefe(id, d.angebotId), km: pruefe(kmEingabe, d.km) }))
   .handler(async ({ data }) => angebotKmSetzen(db, data.angebotId, data.km));
+
+/** Vorschlag für die Anfahrt-km: Fahrstrecke Startort → Einsatzort in km; null, wenn ein Ort fehlt oder der Dienst nicht antwortet (nur lesen) */
+export const kmVorschlagFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => kmVorschlag(db, data).catch(() => null));
 
 const kundeDaten = z.object({
   name: z.string().max(1000),

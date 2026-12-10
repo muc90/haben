@@ -38,6 +38,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     expect(await testDb.sql("innen")`select schluessel from innen.hoehe where schluessel = 'eg'`).toHaveLength(1);
   });
 
+  it("Kunde hat kein Recht auf die Tabellen der Plantafel", async () => {
+    for (const tabelle of ["planung", "auftrag", "planeintrag", "abwesenheit", "tagstatus", "ort", "fahrt", "wetter"]) {
+      expect(await fehler(testDb.sql("kunde").unsafe(`select * from innen.${tabelle}`))).toContain("permission denied");
+      expect(await fehler(testDb.sql("kunde").unsafe(`delete from innen.${tabelle}`))).toContain("permission denied");
+    }
+    expect(await testDb.sql("innen")`select id from innen.planung`).toHaveLength(1);
+  });
+
   it("Kunde darf kunde.link lesen und anlegen, aber nicht löschen", async () => {
     await testDb.sql("innen")`insert into kunde.link (token_hash, zweck, gueltig_bis) values ('hash-1', 'angebot', now() + interval '1 day')`;
     const sql = testDb.sql("kunde");
