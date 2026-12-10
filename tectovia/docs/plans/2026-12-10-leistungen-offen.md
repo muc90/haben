@@ -1,6 +1,6 @@
 # Leistungen selbst anlegen (Plan 2): offene Punkte und Ergebnisse
 
-## Geprüft am 11.12.2026 (Browser, Desktop 1516 px, hell)
+## Geprüft am 11.12.2026 (Browser: Desktop 1516 und 1280 px, Handy 390 px, hell und dunkel)
 
 Testanfrage „Prüfung Plan 2“ mit Steinreinigung 40 m², Fugen füllen (Polymersand) 40 m², Imprägnierung 40 m², Anfahrt 30 km:
 
@@ -18,13 +18,16 @@ Testanfrage „Prüfung Plan 2“ mit Steinreinigung 40 m², Fugen füllen (Poly
   Das stammt aus Plan 1. Mit dem Inhaber klären, ob die 45 € immer gelten sollen.
 - **Anzeigetexte festgeschriebener Angebote:** Die Gruppe ist eingefroren, Namen und Gruppenüberschrift kommen aber aus den heutigen
   Einstellungen. Benennt man eine Leistung um, zeigt Betrieb bei alten Angeboten den neuen Namen; maßgeblich bleibt das PDF aus Haben.
-- **Browser nicht geprüft:** Handy-Ansicht der Stammdaten und der Gruppenzeilen, dunkles Design, 1280 px.
 - **Kleinkram aus den Reviews:** Schlüssel-Kollision beim gleichzeitigen Anlegen zweier gleichnamiger Leistungen (23505 statt deutscher
   Meldung); Haben-Abfragen unter offener Zeilensperre bei L-MAT (wartet bei langsamem Haben); Kürzel-Prüfung nur gegen aktive Artikel;
   beim ersten Abgleich mit Gruppe ein überflüssiges PATCH.
 - **Test `anfragen/eingang.test.ts`** läuft auch allein rot („too many clients“, Zeitüberschreitung im Setup). War schon vor Plan 2 so.
 
 ## Entscheidungen beim Bauen
+
+- **Unterleistung übernimmt die Menge** (Wunsch des Inhabers, 11.12.): Die erste Position einer Unterleistung startet mit der Menge
+  ihrer Hauptleistung in derselben Einheit (Steinreinigung 40 m² → Fugen füllen 40 m²). Sonst, und für jede weitere Art, wie bisher.
+- **Seite „Angebot in Haben“ zeigt „1.“** wie das Blatt in Betrieb; das PDF von Haben druckt „1“.
 
 - **Fork-Endpunkt ist `POST /angebote/{id}/gliederung`**, nicht PUT: Der Router von Haben nimmt einen Body nur bei POST und PATCH; so bleibt
   es bei einer eigenen Fork-Datei.
