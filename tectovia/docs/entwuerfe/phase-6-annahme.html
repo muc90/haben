@@ -51,7 +51,7 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde .tun .unterschrift { height:6.5rem; margin-top:.5rem; transition:height 220ms var(--ease-out), border-color 160ms var(--ease-out); }
 .kunde .tun .unterschrift.offen { height:11rem; border-style:solid; border-color:var(--lake); }
 .kunde .unterschrift .sign-neu { position:absolute; z-index:2; top:.35rem; right:.7rem; min-height:2rem; font-size:.85rem; }
-.kunde .tun .unterschrift::after { bottom:1.9rem; }
+.kunde .tun .unterschrift::after { bottom:1.9rem; left:2.1rem; }
 .kunde .tun .unter-zeile h2 { margin-bottom:.6rem; }
 .kunde .abschnitt > .meta { margin-bottom:.75rem; }
 .kunde .karte { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem; }
@@ -145,7 +145,41 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde .dialog-kopf { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:.5rem; }
 .kunde .dialog-kopf h2 { margin:0; }
 
-@media (min-width:700px) { .kunde .knoepfe { grid-template-columns:1fr 1fr; } .kunde h1 { font-size:2.5rem; } }
+/* Der Auftragsschein: eine Fläche als Gegenstück zum Blatt */
+.kunde .schein { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem 1.1rem 0; overflow:hidden; --rand:1.1rem; }
+.kunde .schein-titel { font:700 1.4rem/1.2 var(--titel); letter-spacing:-.02em; margin:0 0 1.1rem; }
+.kunde .schein h3 { font:600 1rem/1.3 var(--sans); margin:0 0 .6rem; }
+.kunde .schein .abschnitt { padding:0 0 1.4rem; border-top:0; }
+.kunde .schein .abschnitt + .abschnitt { border-top:1px solid var(--line); padding-top:1.4rem; }
+.kunde .schein .wahl, .kunde .schein input[type=text] { border:1.5px solid #8496a3; }
+.kunde .schein .wahl:has(input:checked) { border-color:var(--lake); }
+.kunde .schein .chips.drei { grid-template-columns:repeat(auto-fit, minmax(6rem, 1fr)); }
+.kunde .schein .chip.gesperrt { background:var(--snow); border-color:var(--line); color:var(--leise); cursor:not-allowed; }
+.kunde .schein .chip .grund { color:var(--warn); }
+.kunde .sofort { margin-top:.6rem; transition:border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 300ms var(--ease-out); }
+.kunde .sofort b { font-weight:600; }
+.kunde .sofort small { font-size:.9rem; color:var(--ink-2); margin-top:.25rem; }
+.kunde .sofort.zeig { border-color:var(--lake); box-shadow:0 0 0 4px var(--mist); }
+.kunde .fehler { color:var(--warn); font-weight:600; font-size:.9rem; margin:.5rem 0 0; }
+.kunde .feld-klein { display:block; font-size:.85rem; color:var(--leise); margin:.75rem 0 .3rem; }
+.kunde .schein .unterschrift { margin-top:0; }
+.kunde .unterschrift .kreuz { position:absolute; left:1rem; bottom:2.15rem; width:.7rem; height:.7rem; stroke:var(--leise); stroke-width:1.4; stroke-linecap:round; fill:none; pointer-events:none; }
+.kunde .schein .abschluss { margin:0 calc(var(--rand) * -1); border-radius:0; padding:1.25rem var(--rand) 1.4rem; }
+.kunde .abschluss .was { font-weight:600; margin:0 0 .6rem; line-height:1.35; }
+.kunde .abschluss .was span { display:block; font-weight:400; font-size:.9rem; color:var(--ink-2); }
+.kunde .abschluss dd.offen { color:var(--warn); font-weight:600; }
+.kunde .schein .abschluss .preis { border-top:1.5px solid var(--ink); }
+.kunde .abschluss .textlink { min-height:0; padding:.15rem 0; }
+.kunde .frage { text-align:center; font-size:.9rem; color:var(--ink-2); margin:1rem 0 0; }
+.kunde .frage a { font-weight:600; white-space:nowrap; }
+.kunde .wunsch-titel { font-weight:600; color:var(--lake); margin:1rem 0 .1rem; font-size:.95rem; }
+.kunde .haken-zeile { display:flex; gap:.7rem; align-items:flex-start; padding:.65rem 0; border-bottom:1px solid var(--mist); cursor:pointer; }
+.kunde .haken-zeile input { width:1.3rem; height:1.3rem; margin:.15rem 0 0; flex:none; }
+.kunde .haken-zeile > span:first-of-type { flex:1; min-width:0; }
+.kunde .haken-zeile small { display:block; color:var(--leise); font-size:.85rem; }
+.kunde .haken-zeile + .summe { border-top:0; margin-top:0; }
+
+@media (min-width:700px) { .kunde .knoepfe { grid-template-columns:1fr 1fr; } .kunde h1 { font-size:2.5rem; } .kunde .schein { padding:1.5rem 1.5rem 0; --rand:1.5rem; } }
 
 /* Desktop: links das Angebot als Blatt, rechts annehmen */
 @media (min-width:1040px) {
@@ -329,55 +363,57 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
         <h2>Leistungen</h2>
         <div class="zeile"><span>Fensterreinigung<small>14 Fenster, außen, mit Rahmen und Fensterbänken</small></span><span class="betrag">189,00 €</span></div>
         <div class="zeile"><span>Wintergartenreinigung<small>ca. 22 m² Glas, außen</small></span><span class="betrag">132,00 €</span></div>
-        <h2 style="margin:1rem 0 .5rem;font-size:1.05rem">Auf Wunsch dazu</h2>
-        <div class="wahlen">
-          <label class="wahl"><input type="checkbox" class="option" data-key="schienen" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span><span class="betrag">+ 35,00 €</span></label>
-          <label class="wahl"><input type="checkbox" class="option" data-key="rinne" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span><span class="betrag">+ 28,00 €</span></label>
-        </div>
-        <div class="summe" style="margin-top:.9rem"><span>Ihr Festpreis inkl. USt</span><span class="betrag" data-summe>321,00 €</span></div>
+        <p class="wunsch-titel">Auf Wunsch dazu: einfach ankreuzen</p>
+        <label class="haken-zeile"><input type="checkbox" class="option" data-key="schienen" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span><span class="betrag">+ 35,00 €</span></label>
+        <label class="haken-zeile"><input type="checkbox" class="option" data-key="rinne" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span><span class="betrag">+ 28,00 €</span></label>
+        <div class="summe"><span>Ihr Festpreis inkl. USt</span><span class="betrag" data-summe>321,00 €</span></div>
       </div>
 
-      <div class="hinweis warn" data-nur="k-vergeben" role="alert">Dieser Termin wurde gerade vergeben. Bitte wählen Sie einen anderen. Ihre übrigen Angaben sind noch da.</div>
+      <div class="schein">
+        <h2 class="schein-titel">Angebot annehmen</h2>
 
-      <section class="abschnitt" data-nicht="k-firma" aria-labelledby="h-beginn">
-        <h2 id="h-beginn">Wann dürfen wir beginnen?</h2>
-        <label class="wahl"><input type="checkbox" name="beginn" value="sofort"><span>Sofort beginnen<small>Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</small></span></label>
-        <p class="klein">Sie haben 14 Tage Widerrufsrecht. Ohne Haken beginnen wir frühestens am 25. Dezember.</p>
-      </section>
+        <section class="abschnitt" aria-labelledby="h-wann">
+          <h3 id="h-wann">Wann sollen wir kommen?</h3>
+          <div class="hinweis warn" data-nur="k-vergeben" role="alert">Fr 18.12. nachmittags wurde gerade vergeben. Bitte wählen Sie einen anderen Termin.</div>
+          <div class="wahlen chips drei" data-nicht="k-alle-weg" role="radiogroup" aria-labelledby="h-wann">
+            <label class="wahl chip"><input type="radio" name="termin" data-frueh data-text="Mi 16.12., vormittags"><span>Mi 16.12.<small>vormittags</small><small class="grund" hidden>mit Haken</small></span></label>
+            <label class="wahl chip" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh data-text="Fr 18.12., nachmittags"><span>Fr 18.12.<small>nachmittags</small><small class="grund" hidden>mit Haken</small></span></label>
+            <label class="wahl chip"><input type="radio" name="termin" data-text="Di 12.01., vormittags"><span>Di 12.01.<small>vormittags</small></span></label>
+          </div>
+          <p class="klein" data-nur="k-alle-weg" style="margin-top:0">Die vorgeschlagenen Termine sind inzwischen alle vergeben. Sie können trotzdem annehmen; ich schicke Ihnen dann neue Termine zur Auswahl.</p>
+          <p class="fehler" data-fehler="termin" role="alert" hidden></p>
+          <label class="wahl sofort" id="sofort-kasten" data-nicht="k-firma"><input type="checkbox" name="beginn" value="sofort"><span><b>Sofort beginnen, auch vor dem 25.12.</b><small>Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</small></span></label>
+          <p class="klein" data-nicht="k-firma">Sie haben 14 Tage Widerrufsrecht. Ohne Haken beginnen wir frühestens am 25. Dezember.</p>
+        </section>
 
-      <section class="abschnitt" data-nicht="k-alle-weg" aria-labelledby="h-termin">
-        <h2 id="h-termin">Ihr Termin</h2>
-        <div class="wahlen chips drei">
-          <label class="wahl chip"><input type="radio" name="termin" data-frueh data-text="Mi 16.12., vormittags"><span>Mi 16.12.<small>vormittags</small></span></label>
-          <label class="wahl chip" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh data-text="Fr 18.12., nachmittags"><span>Fr 18.12.<small>nachmittags</small></span></label>
-          <label class="wahl chip"><input type="radio" name="termin" data-text="Di 12.01., vormittags"><span>Di 12.01.<small>vormittags</small></span></label>
-        </div>
-        <p class="klein" data-fruehtext hidden>Termine im Dezember nur mit „Sofort beginnen“.</p>
-      </section>
+        <section class="abschnitt" aria-labelledby="h-unterschrift">
+          <h3 id="h-unterschrift">Unterschreiben</h3>
+          <div class="unterschrift" id="sign-feld">
+            <canvas id="sign" aria-label="Unterschrift" role="img"></canvas>
+            <svg class="kreuz" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>
+            <span id="sign-tipp"></span>
+            <button type="button" class="textlink sign-neu" id="sign-neu" hidden>Neu unterschreiben</button>
+          </div>
+          <p class="fehler" data-fehler="sign" role="alert" hidden></p>
+          <label class="feld-klein" for="name">Name in Druckbuchstaben</label>
+          <input type="text" id="name" autocomplete="name" value="Maria Huber">
+        </section>
 
-      <section class="abschnitt" data-nur="k-alle-weg" aria-labelledby="h-weg">
-        <h2 id="h-weg">Ihr Termin</h2>
-        <p class="klein">Die vorgeschlagenen Termine sind inzwischen alle vergeben. Sie können trotzdem annehmen; ich schicke Ihnen dann neue Termine zur Auswahl.</p>
-      </section>
-
-      <section class="abschnitt" aria-labelledby="h-unterschrift">
-        <h2 id="h-unterschrift">Ihre Unterschrift</h2>
-        <label class="sr-only" for="name">Vor- und Nachname</label>
-        <input type="text" id="name" autocomplete="name" placeholder="Vor- und Nachname" value="Maria Huber">
-        <div class="unterschrift" id="sign-feld"><canvas id="sign" aria-label="Unterschrift" role="img"></canvas><span id="sign-tipp">Zum Unterschreiben hier tippen</span><button type="button" class="textlink sign-neu" id="sign-neu" hidden>Neu unterschreiben</button></div>
-      </section>
-
-      <section class="abschluss" aria-label="Zusammenfassung">
-        <dl>
-          <dt>Laut Angebot</dt><dd>321,00 €</dd>
-          <dt data-opt-zeile hidden>Dazu gewählt</dt><dd data-opt-zeile data-opt-betrag hidden></dd>
-          <dt>Termin</dt><dd data-termin-text>noch nicht gewählt</dd>
-        </dl>
-        <div class="preis"><span>Festpreis inkl. 19 % USt</span><b data-summe>321,00 €</b></div>
-        <button type="button" class="btn btn-breit" data-nicht="k-firma">Zahlungspflichtig beauftragen</button>
-        <button type="button" class="btn btn-breit" data-nur="k-firma">Verbindlich annehmen</button>
-        <p class="klein">Es gelten die <button type="button" class="textlink" data-dialog="d-agb" style="min-height:0">AGB</button><span data-nicht="k-firma">, die <button type="button" class="textlink" data-dialog="d-wrb" style="min-height:0">Widerrufsbelehrung</button></span> und die <button type="button" class="textlink" data-dialog="d-dsg" style="min-height:0">Datenschutzhinweise</button>. Sie erhalten sofort eine Bestätigung per E-Mail mit dem Angebot und einem Nachweis Ihrer Annahme.</p>
-      </section>
+        <section class="abschluss" aria-label="Zusammenfassung">
+          <p class="was">Fenster- und Wintergartenreinigung<span>Seestraße 12, Starnberg</span></p>
+          <dl>
+            <dt>Termin</dt><dd data-termin-text></dd>
+            <dt data-opt-zeile hidden>Laut Angebot</dt><dd data-opt-zeile hidden>321,00 €</dd>
+            <dt data-opt-zeile hidden>Dazu gewählt</dt><dd data-opt-zeile data-opt-betrag hidden></dd>
+          </dl>
+          <div class="preis"><span>Festpreis inkl. 19 % USt</span><b data-summe>321,00 €</b></div>
+          <button type="button" class="btn btn-breit" data-senden data-nicht="k-firma">Zahlungspflichtig beauftragen</button>
+          <button type="button" class="btn btn-breit" data-senden data-nur="k-firma">Verbindlich annehmen</button>
+          <p class="klein">Es gelten die <button type="button" class="textlink" data-dialog="d-agb">AGB</button><span data-nicht="k-firma">, die <button type="button" class="textlink" data-dialog="d-wrb">Widerrufsbelehrung</button></span> und die <button type="button" class="textlink" data-dialog="d-dsg">Datenschutzhinweise</button>.</p>
+          <p class="klein">Sie erhalten sofort eine Bestätigung per E-Mail mit dem Angebot und einem Nachweis Ihrer Annahme.</p>
+        </section>
+      </div>
+      <p class="frage">Fragen? Rufen Sie mich an: <a href="#">08151 123456</a></p>
     </div>
   </main>
 
@@ -645,26 +681,42 @@ function summe() {
   document.querySelector("[data-ust]").textContent = euro(Math.round(gesamt * 19 / 119));
 }
 function terminText() {
+  const ziel = document.querySelector("[data-termin-text]");
   const t = document.querySelector('input[name="termin"]:checked');
-  document.querySelector("[data-termin-text]").textContent = t ? t.dataset.text : "noch nicht gewählt";
+  const ohne = wahl.value === "k-alle-weg";
+  ziel.textContent = ohne ? "neue Vorschläge folgen" : t ? t.dataset.text : "bitte oben wählen";
+  ziel.classList.toggle("offen", !ohne && !t);
 }
+const fehler = (wo, text) => { const f = document.querySelector(`[data-fehler="${wo}"]`); f.textContent = text ?? ""; f.hidden = !text; };
 
-// Termine in den nächsten 14 Tagen nur mit „Sofort beginnen“ (Privatkunde)
-function fruehRegel() {
+// Termine in den nächsten 14 Tagen nur mit „Sofort beginnen“ (Privatkunde); gesperrte bleiben erreichbar und sagen warum
+function fruehRegel(vomHaken) {
   const firma = wahl.value === "k-firma";
-  const sofort = document.querySelector('input[name="beginn"][value="sofort"]').checked;
+  const sofort = document.querySelector('input[name="beginn"]').checked;
   const gesperrt = !firma && !sofort;
   for (const t of document.querySelectorAll("[data-frueh]")) {
-    t.disabled = gesperrt;
-    if (gesperrt) t.checked = false;
+    const chip = t.closest("label");
+    chip.classList.toggle("gesperrt", gesperrt);
+    t.setAttribute("aria-disabled", String(gesperrt));
+    chip.querySelector(".grund").hidden = !gesperrt;
+    if (gesperrt && t.checked) {
+      t.checked = false;
+      if (vomHaken) fehler("termin", `${t.dataset.text.split(",")[0]} geht nur mit Haken. Bitte wählen Sie neu.`);
+    }
   }
-  document.querySelector("[data-fruehtext]").hidden = !gesperrt;
   terminText();
 }
 
-// Unterschrift mit Finger oder Maus
+// Unterschrift mit Finger oder Maus; die Striche bleiben bei einer Größenänderung erhalten
 const canvas = document.getElementById("sign");
 const stift = canvas.getContext("2d");
+const feld = document.getElementById("sign-feld");
+const tipp = document.getElementById("sign-tipp");
+const neu = document.getElementById("sign-neu");
+const maus = matchMedia("(pointer: fine)").matches;
+const TIPP_ZU = maus ? "Hier klicken, dann mit der Maus unterschreiben" : "Hier antippen, dann mit dem Finger unterschreiben";
+const TIPP_OFFEN = maus ? "Mit der Maus unterschreiben" : "Mit dem Finger unterschreiben";
+let striche = [];
 let zeichnet = false;
 function groesse() {
   const r = canvas.getBoundingClientRect();
@@ -673,26 +725,44 @@ function groesse() {
   canvas.height = r.height * devicePixelRatio;
   stift.scale(devicePixelRatio, devicePixelRatio);
   stift.lineWidth = 2.2; stift.lineCap = "round"; stift.lineJoin = "round"; stift.strokeStyle = "#13222e";
-  tipp.hidden = false;
+  for (const strich of striche) {
+    stift.beginPath();
+    strich.forEach(([x, y], i) => (i ? stift.lineTo(x, y) : stift.moveTo(x, y)));
+    stift.stroke();
+  }
+  tipp.textContent = feld.classList.contains("offen") ? TIPP_OFFEN : TIPP_ZU;
+  tipp.hidden = striche.length > 0;
+  neu.hidden = striche.length === 0;
 }
 const punkt = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-const feld = document.getElementById("sign-feld");
-const tipp = document.getElementById("sign-tipp");
-const neu = document.getElementById("sign-neu");
 // Erstes Tippen macht das Feld größer, erst danach wird gezeichnet
 canvas.addEventListener("pointerdown", (e) => {
-  if (!feld.classList.contains("offen")) {
-    feld.classList.add("offen");
-    tipp.textContent = "Mit Finger oder Maus hier unterschreiben";
-    return;
-  }
-  zeichnet = true; canvas.setPointerCapture(e.pointerId); stift.beginPath(); stift.moveTo(...punkt(e));
-  tipp.hidden = true; neu.hidden = false;
+  if (!feld.classList.contains("offen")) { feld.classList.add("offen"); tipp.textContent = TIPP_OFFEN; return; }
+  zeichnet = true; canvas.setPointerCapture(e.pointerId);
+  striche.push([punkt(e)]);
+  stift.beginPath(); stift.moveTo(...punkt(e));
+  tipp.hidden = true; neu.hidden = false; fehler("sign");
 });
 feld.addEventListener("transitionend", (e) => { if (e.propertyName === "height") groesse(); });
-canvas.addEventListener("pointermove", (e) => { if (!zeichnet) return; stift.lineTo(...punkt(e)); stift.stroke(); });
+canvas.addEventListener("pointermove", (e) => {
+  if (!zeichnet) return;
+  striche.at(-1).push(punkt(e)); stift.lineTo(...punkt(e)); stift.stroke();
+});
 canvas.addEventListener("pointerup", () => { zeichnet = false; });
-neu.addEventListener("click", () => { groesse(); neu.hidden = true; });
+neu.addEventListener("click", () => { striche = []; groesse(); });
+
+// Beauftragen: zeigt, was noch fehlt, statt den Knopf zu sperren
+function senden(knopf) {
+  const ohneTermin = wahl.value === "k-alle-weg";
+  const termin = ohneTermin || document.querySelector('input[name="termin"]:checked');
+  fehler("termin", termin ? null : "Bitte wählen Sie einen Termin.");
+  fehler("sign", striche.length ? null : "Bitte unterschreiben Sie hier.");
+  const erstes = document.querySelector(".schein .fehler:not([hidden])");
+  if (erstes) { erstes.closest("section").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const text = knopf.textContent;
+  knopf.textContent = "Wird übermittelt …";
+  setTimeout(() => { knopf.textContent = text; wahl.value = "k-auftrag"; zeigen(); }, 900);
+}
 
 // Innen: höchstens drei Vorschläge
 function vorschlaege() {
@@ -709,11 +779,23 @@ document.addEventListener("change", (e) => {
     for (const o of document.querySelectorAll(`.option[data-key="${e.target.dataset.key}"]`)) o.checked = e.target.checked;
     summe();
   }
-  if (e.target.name === "beginn") fruehRegel();
-  if (e.target.name === "termin") terminText();
+  if (e.target.name === "beginn") { fehler("termin"); fruehRegel(true); }
+  if (e.target.name === "termin") { fehler("termin"); terminText(); }
   if (e.target.classList.contains("tv") || e.target.id === "spaeter") vorschlaege();
 });
 document.addEventListener("click", (e) => {
+  // Gesperrter Termin: nicht wählen, stattdessen den Haken zeigen, der ihn freischaltet
+  const zu = e.target.closest(".chip.gesperrt");
+  if (zu) {
+    e.preventDefault();
+    const kasten = document.getElementById("sofort-kasten");
+    kasten.classList.add("zeig");
+    kasten.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setTimeout(() => kasten.classList.remove("zeig"), 900);
+    return;
+  }
+  const knopf = e.target.closest("[data-senden]");
+  if (knopf) senden(knopf);
   const auf = e.target.closest("[data-dialog]");
   if (auf) document.getElementById(auf.dataset.dialog).showModal();
   if (e.target.closest("[data-zu]")) e.target.closest("dialog").close();
