@@ -32,10 +32,6 @@ const STARK = {
 };
 const zh = (extra: Partial<ZuschlagHilfen> = {}): ZuschlagHilfen => ({
   marken: [STARK],
-  scharf: null,
-  plus: () => true,
-  anPosition: () => {},
-  anBereich: () => {},
   zelle: () => {},
   ziehStart: () => {},
   ziehEnde: () => {},
@@ -195,16 +191,15 @@ describe("Zuschläge im Bereich", () => {
     return { positionen: [p], ergebnisse: new Map(e ? [[p.id, e]] : []) };
   };
 
-  it("Zellen nach dem Ergebnis: eigener Zuschlag hervorgehoben, ohne Zuschlag „–“; mit scharfer Marke „+“ und Knopf am Kopf", () => {
+  it("Zellen nach dem Ergebnis: eigener Zuschlag hervorgehoben, ohne Zuschlag „–“; kein „+“ und kein Knopf „… für ganzes …“", () => {
     const eigen = karte({ ...mit([STARK.ref]), spalten: ["hoehe", "verschmutzung"] });
     expect(eigen).toMatch(/class="rk-zs eigen" data-k="zs-p1-verschmutzung"[^>]*>15 %</);
     // Am Handy dieselbe Zelle als Schalter unter dem Namen
     expect(eigen).toMatch(/data-k="zsp-p1-verschmutzung"[^>]*>Schmutz 15 %</);
     const leer = karte({ spalten: ["hoehe", "verschmutzung"] });
     expect(leer).toContain('aria-label="Verschmutzung: keiner"');
-    const scharf = karte({ spalten: ["hoehe", "verschmutzung"], zh: zh({ scharf: STARK }) });
-    expect(scharf).toMatch(/class="rk-anh" data-k="zs-p1-verschmutzung" aria-label="Starke Verschmutzung an Fenster normal anhängen">\+</);
-    expect(scharf).toContain("Starke Verschmutzung für ganzes 1. OG");
+    expect(leer).not.toContain("rk-anh");
+    expect(leer).not.toContain("für ganzes");
   });
 
   it("vom Bereich: Marke im Kopf mit Wert und ×, Zelle „15 %“; kennt die Leistung den Zuschlag nicht, bleibt die Zelle leer", () => {

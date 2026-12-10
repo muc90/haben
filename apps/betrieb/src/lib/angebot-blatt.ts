@@ -17,12 +17,13 @@ type ZeileFuer35a = { quelle: string; betragCent: number; arbeitskosten?: boolea
 /**
  * Satz unter den Summen wie im PDF von Haben (packages/dokumente/src/i18n.ts, `arbeitskosten`): Summe der Zeilen mit Kennzeichen
  * „Arbeits-, Maschinen- und Fahrtkosten“, ohne optionale (die zählen in Haben nicht zur Summe). „inkl. USt“, sobald eine davon
- * Steuer trägt. Ohne gekennzeichnete Zeile null. Betrieb schickt Bruttopreise ohne Rabatt, darum genügt die Summe.
+ * Steuer trägt. Ohne gekennzeichnete Zeile oder mit 0 € (etwa eine neue freie Position) null. Betrieb schickt Bruttopreise ohne Rabatt,
+ * darum genügt die Summe.
  */
 export function arbeitskostenSatz(zeilen: readonly ZeileFuer35a[]): string | null {
   const markiert = zeilen.filter((z) => z.quelle !== "optional" && z.arbeitskosten);
-  if (markiert.length === 0) return null;
   const cent = markiert.reduce((s, z) => s + z.betragCent, 0);
+  if (cent === 0) return null;
   const inklUst = markiert.some((z) => z.taxRate > 0);
   return `Darin sind Arbeits-, Maschinen- und Fahrtkosten von ${euroText(cent)}${inklUst ? " inkl. USt" : ""} enthalten (§ 35a EStG).`;
 }

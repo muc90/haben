@@ -61,9 +61,9 @@ const v = vorschau(stand as never, {});
 const bedienung = (ziehen: { linie?: string | null; blass?: { art: "leistung" | "zeile"; id: string } | null } = {}) =>
   ({ ziehen: { linie: null, blass: null, ...ziehen } }) as unknown as EintragBedienung;
 
-const html = (bearbeiten: boolean, offenId: string | null = null, ez = bedienung()) =>
+const html = (bearbeiten: boolean, offenId: string | null = null, ez = bedienung(), angefragt: string[] = ["solarreinigung"]) =>
   renderToStaticMarkup(
-    createElement(PositionenTabelle, { r, v, anf, bearbeiten, offenId, onOeffnen: () => {}, kinder: createElement("p", null, "RECHNER"), ez }),
+    createElement(PositionenTabelle, { r, v, anf, angefragt, bearbeiten, offenId, onOeffnen: () => {}, kinder: createElement("p", null, "RECHNER"), ez }),
   );
 /** Nummern der Zeilen (ohne den Griff davor) */
 const nummern = (h: string) => [...h.matchAll(/<td class="ab-pos-nr">(?:<button[^>]*>⠿<\/button>)?([^<]*)<\/td>/g)].map((m) => m[1]);
@@ -74,9 +74,14 @@ describe("PositionenTabelle", () => {
     expect(h).toContain('title="Klicken zum Bearbeiten"');
     expect(h).toContain('placeholder="Text zur Position (z. B. Umfang, Hinweise)"');
     expect(h).toContain("Fensterreinigung, 16 Stück");
-    // Leere Leistung: ohne Nummer, mit Hinweis; die Nummern zählen nur Zeilen, die an Haben gehen
-    expect(h).toContain("Noch nichts gewählt.");
+    // Leere Leistung: Titel nur der Name, ohne Nummer und Preise, mit leisem Hinweis; die Nummern zählen nur Zeilen, die an Haben gehen
+    expect(h).toMatch(/data-k="pos-22222222[^"]*">Solarreinigung<\/button>/);
+    expect(h).toContain('<p class="ab-gedaempft">angefragt, noch keine Menge</p>');
     expect(nummern(h)).toEqual(["1.", "", "2.", "3."]);
+    const leer = h.slice(h.indexOf(`data-k="pos-${K2}"`), h.indexOf("Rahmen reinigen"));
+    expect(leer).toMatch(/<td class="num ab-c-menge"><\/td><td class="ab-c-einh"><\/td><td class="num ab-c-ep"><\/td><td class="num ab-c-ges"><button/);
+    // Nicht angefragt (dazugenommen, Positionen entfernt): nur „noch keine Menge“
+    expect(html(true, null, bedienung(), [])).toContain('<p class="ab-gedaempft">noch keine Menge</p>');
     // Optional: Kennzeichen, Betrag in Klammern, Haken
     expect(h).toContain('<span class="ab-opt">Optional</span>');
     expect(h).toContain("(45,00 €)");

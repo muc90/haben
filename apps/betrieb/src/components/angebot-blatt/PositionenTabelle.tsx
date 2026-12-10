@@ -99,8 +99,9 @@ function ablage(ez: EintragBedienung | undefined, vor: Eintrag | null, gezogen?:
 }
 
 /**
- * Leistung: Titel und Text wie an Haben (aus `vorschau`), ohne Zeile (alle Mengen 0) mit dem Namen und ohne Nummer. Geschlossen
- * öffnet ein Klick in die Zeile (oder auf den Titel, mit der Tastatur) den Rechner; der Text ist direkt änderbar.
+ * Leistung: Titel und Text wie an Haben (aus `vorschau`), ohne Zeile (keine Menge) mit dem Namen, ohne Nummer und Preise und dem leisen
+ * Hinweis „angefragt, noch keine Menge“ (`angefragt`) bzw. „noch keine Menge“. Geschlossen öffnet ein Klick in die Zeile (oder auf den
+ * Titel, mit der Tastatur) den Rechner; der Text ist direkt änderbar.
  */
 function LeistungZeile(props: {
   k: Kalk;
@@ -109,6 +110,7 @@ function LeistungZeile(props: {
   r: RechnerStand;
   bearbeiten: boolean;
   offen: boolean;
+  angefragt: boolean;
   onOeffnen: () => void;
   ez?: EintragBedienung;
 }) {
@@ -159,7 +161,7 @@ function LeistungZeile(props: {
           <Kundentext text={text} />
         )}
         {z?.hinweis ? <p className="ab-warn">{z.hinweis}</p> : null}
-        {z ? null : <p className="ab-gedaempft">Noch nichts gewählt.</p>}
+        {z ? null : <p className="ab-gedaempft">{props.angefragt ? "angefragt, noch keine Menge" : "noch keine Menge"}</p>}
         <KurzMenge menge={menge} einheit={z?.unit ?? ""} preisCent={z?.unitPrice ?? null} />
       </td>
       <Zahlen
@@ -328,6 +330,8 @@ export function PositionenTabelle(props: {
   r: RechnerStand;
   v: Vorschau;
   anf: Anfahrt;
+  /** Schlüssel der angefragten Leistungen */
+  angefragt: readonly string[];
   bearbeiten: boolean;
   offenId: string | null;
   onOeffnen: (kalkulationId: string) => void;
@@ -349,10 +353,11 @@ export function PositionenTabelle(props: {
     // Leere Leistungen gehen nicht an Haben: im Blatt nur beim Bearbeiten
     if (!z && !bearbeiten) return null;
     const offen = bearbeiten && props.offenId === k.id;
+    const angefragt = props.angefragt.includes(k.leistungSchluessel);
     // Mit Schlüssel: beim Verschieben zieht React die Zeilen um, statt sie neu zu bauen
     return (
       <Fragment key={k.id}>
-        <LeistungZeile k={k} z={z} nr={z ? `${++nr}.` : ""} r={r} bearbeiten={bearbeiten} offen={offen} onOeffnen={() => props.onOeffnen(k.id)} ez={ez} />
+        <LeistungZeile {...{ k, z, r, ez, bearbeiten, offen, angefragt }} nr={z ? `${++nr}.` : ""} onOeffnen={() => props.onOeffnen(k.id)} />
         {offen ? (
           <tr className="ab-rechner-zeile in-arbeit">
             <td colSpan={6}>{props.kinder}</td>

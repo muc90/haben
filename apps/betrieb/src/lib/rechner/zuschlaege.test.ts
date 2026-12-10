@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Regeln } from "../kalkulation.ts";
 import type { Bereich, Hoehen, Position, Zelle } from "./typen.ts";
-import { anBereich, anPosition, plusMoeglich, zelleAnsicht, zelleKlick, zuschlagMarken } from "./zuschlaege.ts";
+import { anBereich, anPosition, zelleAnsicht, zelleKlick, zuschlagMarken } from "./zuschlaege.ts";
 
 const HOEHEN: Hoehen = { ug: 0, eg: 0, og1: 2000, og2: 2500, og3: 3000, dg: 2500, dach: 3000, hand: 2000 };
 
@@ -73,15 +73,13 @@ describe("zuschlagMarken", () => {
 
 describe("zelleAnsicht", () => {
   const z = (zustand: Zelle["zustand"], prozent?: number, betragCent = 0): Zelle => ({ zustand, prozent, betragCent });
-  it("bereich „15 %“, aus gestrichelt, eigen hervorgehoben, leer „–“ bzw. „+“ im scharfen Zustand, nicht_moeglich leer", () => {
-    expect(zelleAnsicht(z("bereich", 1500, 120), false)).toEqual({ art: "bereich", text: "15 %" });
-    expect(zelleAnsicht(z("aus", 1500), false)).toEqual({ art: "aus", text: "aus" });
-    expect(zelleAnsicht(z("eigen", undefined, 800), false)).toEqual({ art: "eigen", text: "8 €" });
-    expect(zelleAnsicht(z("leer"), false)).toEqual({ art: "strich", text: "–" });
-    expect(zelleAnsicht(z("leer"), true)).toEqual({ art: "plus", text: "+" });
-    expect(zelleAnsicht(undefined, true)).toEqual({ art: "plus", text: "+" });
-    expect(zelleAnsicht(z("nicht_moeglich"), true)).toEqual({ art: "nichts", text: "" });
-    expect(zelleAnsicht(z("nicht_moeglich"), false)).toEqual({ art: "nichts", text: "" });
+  it("bereich „15 %“, aus gestrichelt, eigen hervorgehoben, leer „–“, nicht_moeglich leer", () => {
+    expect(zelleAnsicht(z("bereich", 1500, 120))).toEqual({ art: "bereich", text: "15 %" });
+    expect(zelleAnsicht(z("aus", 1500))).toEqual({ art: "aus", text: "aus" });
+    expect(zelleAnsicht(z("eigen", undefined, 800))).toEqual({ art: "eigen", text: "8 €" });
+    expect(zelleAnsicht(z("leer"))).toEqual({ art: "strich", text: "–" });
+    expect(zelleAnsicht(undefined)).toEqual({ art: "strich", text: "–" });
+    expect(zelleAnsicht(z("nicht_moeglich"))).toEqual({ art: "nichts", text: "" });
   });
 });
 
@@ -121,8 +119,6 @@ describe("anPosition", () => {
       text: "„Starke Verschmutzung“ gibt es bei Steinreinigung nicht",
     });
     expect(anPosition(marke, position(), bereich(), undefined, "Solarmodul", "Solarreinigung", HOEHEN)).toMatchObject({ art: "ansage" });
-    expect(plusMoeglich(marke, position({ leistung: "stein" }), bereich(), STEIN, HOEHEN)).toBe(false);
-    expect(plusMoeglich(marke, position(), bereich(), FENSTER, HOEHEN)).toBe(true);
   });
 
   it("leer: anhängen; eigener gleicher: entfernen; eigener anderer Name derselben Gruppe: ersetzen", () => {
@@ -173,8 +169,6 @@ describe("anPosition", () => {
       art: "hoeheHand",
       an: false,
     });
-    expect(plusMoeglich(hand, position(), og, FENSTER, HOEHEN)).toBe(false);
-    expect(plusMoeglich(hand, position(), bereich(), STEIN, HOEHEN)).toBe(true);
   });
 });
 

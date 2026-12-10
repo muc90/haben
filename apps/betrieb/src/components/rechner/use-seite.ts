@@ -54,17 +54,18 @@ export function useUebernahme(r: ReturnType<typeof useRechnerStand>, anfrageId: 
   return hinweise;
 }
 
+/** Was beim Ablegen geschieht: eine Zuschlag-Marke an Position oder Bereich, ein Baustein auf einem Bereich (auch einer anderen Leistung) */
+export type Ablegen = {
+  zuschlag: (schluessel: string, bereichId: string, positionId: string | null) => void;
+  baustein: (k: Kachel, bereichId: string) => void;
+};
+
 /**
  * Ziehen mit HTML5 Drag and Drop: Baustein auf Bereich, Position am Griff auf Position oder Bereich, Zuschlag-Marke auf Position oder
- * Bereichskopf; das Ziel ist markiert. `onZuschlag` bekommt die Marke und den Ort. Ein Baustein landet nur in einem Bereich seiner
- * Leistung (`leistungVon` liefert die Leistung eines Bereichs).
+ * Bereichskopf; das Ziel ist markiert. `ablegen` bekommt Marke oder Kachel und den Ort. Ein Baustein auf einem Bereich einer anderen
+ * Leistung (`leistungVon` liefert die Leistung eines Bereichs) ist nur leise markiert; wohin er geht, entscheidet `ablegen.baustein`.
  */
-export function useZiehen(
-  a: RechnerAktionen,
-  ziehbar: boolean,
-  onZuschlag: (schluessel: string, bereichId: string, positionId: string | null) => void,
-  leistungVon: (bereichId: string) => string | undefined,
-) {
+export function useZiehen(a: RechnerAktionen, ziehbar: boolean, ablegen: Ablegen, leistungVon: (bereichId: string) => string | undefined) {
   const [markiert, setMarkiert] = useState<string | null>(null);
   const ziehen = useRef<{ was: Ziehen; kachel?: Kachel; position?: StandPosition }>({ was: null });
   const ende = () => {
@@ -107,9 +108,9 @@ export function useZiehen(
       e.preventDefault();
       e.stopPropagation();
       ende();
-      if (ab.aktion.art === "einfuegen" && kachel) a.einfuegen(kachel, ab.aktion.bereichId);
+      if (ab.aktion.art === "einfuegen" && kachel) ablegen.baustein(kachel, ab.aktion.bereichId);
       if (ab.aktion.art === "verschieben" && position) a.verschieben(position, ab.aktion.ziel);
-      if (ab.aktion.art === "zuschlag" && was?.art === "zuschlag") onZuschlag(was.schluessel, ab.aktion.bereichId, ab.aktion.positionId);
+      if (ab.aktion.art === "zuschlag" && was?.art === "zuschlag") ablegen.zuschlag(was.schluessel, ab.aktion.bereichId, ab.aktion.positionId);
     },
     onEnde: ende,
   };

@@ -136,6 +136,14 @@ describe("vorschau", () => {
     expect(v.zeilen).toHaveLength(5);
   });
 
+  it("Ersatz-Artikel zählt nur bei nicht erreichbarem Haben als Arbeitskosten (§ 35a), nicht verknüpft nicht", () => {
+    expect(vorschau(stand(), {}, false).zeilen[0]?.arbeitskosten).toBe(true);
+    expect(vorschau(stand(), {}, true).zeilen[0]?.arbeitskosten).toBe(false);
+    expect(vorschau(stand(), { [FENSTER]: null }).zeilen[0]?.arbeitskosten).toBe(false);
+    // Ein echter Artikel mit unbekanntem Satz behält sein Kennzeichen
+    expect(vorschau(stand(), { [SOLAR]: artikel({ taxRate: 1600, arbeitskosten: true }) }).zeilen[2]?.arbeitskosten).toBe(true);
+  });
+
   it("Artikel noch nicht geladen: Name der Leistung ohne Hinweis", () => {
     const v = vorschau(stand(), {});
     expect(v.zeilen[0]?.hinweis).toBeUndefined();

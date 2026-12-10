@@ -48,6 +48,11 @@ describe("arbeitskostenSatz", () => {
     expect(arbeitskostenSatz([z("zusatz", 5900, false), z("optional", 100)])).toBeNull();
     expect(arbeitskostenSatz([])).toBeNull();
   });
+  it("Betrag 0 (neue freie Position mit 0 €): kein Satz", () => {
+    expect(arbeitskostenSatz([z("zusatz", 0)])).toBeNull();
+    expect(arbeitskostenSatz([z("zusatz", 0), z("leistung", 5000, false)])).toBeNull();
+    expect(arbeitskostenSatz([z("zusatz", 0), z("leistung", 5000)])).toContain("50,00 €");
+  });
 });
 
 describe("gueltigBisVorgabe", () => {

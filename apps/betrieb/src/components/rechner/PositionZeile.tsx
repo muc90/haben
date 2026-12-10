@@ -226,7 +226,7 @@ function mehrPunkte(p: StandPosition, kachel: Kachel | undefined, a: RechnerAkti
 
 /**
  * Eine Position in einer Zeile: Griff · Art (darunter das Maß) · Menge · Zuschlagsspalten · Einzelpreis · Betrag · ⋯; darunter Rechenweg
- * bzw. „Teil verschieben“. Am Handy zweizeilig, die Zuschläge als Schalter unter dem Namen. Ist eine Marke scharf, hängt ein Klick auf die Zeile sie an.
+ * bzw. „Teil verschieben“. Am Handy zweizeilig, die Zuschläge als Schalter unter dem Namen.
  */
 export function PositionZeile(props: Props) {
   const { p, a, z, zh, kachel } = props;
@@ -243,10 +243,6 @@ export function PositionZeile(props: Props) {
     <li
       className={z.markiert === `p:${p.id}` ? "rk-pos drop-hier" : "rk-pos"}
       data-pos={p.id}
-      onClick={(e) => {
-        // Freie Fläche der Zeile: mit scharfer Marke anhängen (Knöpfe und Felder behalten ihre eigene Aufgabe)
-        if (zh.scharf && !props.nurLesen && !(e.target as HTMLElement).closest("button, input, select, a, label")) zh.anPosition(p, props.bereich);
-      }}
       onDragOver={(e) => z.onUeber(e, p.bereichId, p.id)}
       onDrop={(e) => z.onAblegen(e, p.bereichId, p.id)}
     >

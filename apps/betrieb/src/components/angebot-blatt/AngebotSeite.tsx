@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { massgeblicheSumme } from "../../lib/festschreiben.ts";
-import { hatMenge, vorbelegungHinweis, zielBereich } from "../../lib/rechner/ansicht.ts";
+import { hatMenge, startOffen, vorbelegungHinweis, zielBereich } from "../../lib/rechner/ansicht.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import type { AnfahrtRegel } from "../../server/angebote/regeln.ts";
@@ -13,7 +13,7 @@ import { rechnerAktionen } from "../rechner/aktionen.ts";
 import { BausteinBlatt } from "../rechner/BausteinBlatt.tsx";
 import { Bausteine } from "../rechner/Bausteine.tsx";
 import { FotoSpalte } from "../rechner/FotoSpalte.tsx";
-import { useAnfahrtAmStand, useHinweisWeg, useUebernahme, useZiehbar, useZiehen } from "../rechner/use-seite.ts";
+import { type Ablegen, useAnfahrtAmStand, useHinweisWeg, useUebernahme, useZiehbar, useZiehen } from "../rechner/use-seite.ts";
 import { type RechnerStand, useRechnerStand } from "../rechner/use-rechner-stand.ts";
 import { useZuschlaege } from "../rechner/use-zuschlaege.ts";
 import { Zuschlagleiste } from "../rechner/Zuschlagleiste.tsx";
@@ -213,16 +213,20 @@ function Oben(props: {
   );
 }
 
-/** Die offene Position (nur eine); beim Öffnen wird ihr erster Bereich Ziel der Bausteine, „Fertig“ gibt den Fokus an ihren Titel zurück */
-function useOffen(stand: AngebotStand, bearbeiten: boolean, setZiel: (id: string) => void) {
-  const [offenId, setOffenId] = useState<string | null>(null);
+/**
+ * Die offene Position (nur eine); beim Öffnen wird ihr erster Bereich (oder `bereichId`) Ziel der Bausteine, „Fertig“ gibt den Fokus an
+ * ihren Titel zurück. Zu Beginn offen: `start` (die erste angefragte Leistung ohne Menge, solange es keine Position mit Menge gibt).
+ */
+function useOffen(stand: AngebotStand, bearbeiten: boolean, setZiel: (id: string) => void, start: string | null) {
+  const [offenId, setOffenId] = useState<string | null>(start);
   return {
     offen: bearbeiten ? (stand.kalkulationen.find((k) => k.id === offenId) ?? null) : null,
-    oeffnen(kalkulationId: string) {
+    /** `bereichId` von der Aufruferin, wenn `stand` hier noch alt ist (gleich nach dem Anlegen der Leistung) */
+    oeffnen(kalkulationId: string, bereichId?: string) {
       const k = stand.kalkulationen.find((x) => x.id === kalkulationId);
       setOffenId(kalkulationId);
-      const erster = [...stand.bereiche].sort((a, b) => a.reihenfolge - b.reihenfolge).find((b) => b.leistung === k?.leistungSchluessel);
-      if (erster) setZiel(erster.id);
+      const erster = bereichId ?? [...stand.bereiche].sort((a, b) => a.reihenfolge - b.reihenfolge).find((b) => b.leistung === k?.leistungSchluessel)?.id;
+      if (erster) setZiel(erster);
     },
     schliessen() {
       setOffenId(null);
@@ -269,8 +273,9 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
   const [pdf, setPdf] = useState(false);
   const bearbeiten = !nurLesen && !pdf;
   const ziehbar = useZiehbar() && !nurLesen;
-  const [gewaehlt, setZiel] = useState<string | null>(null);
-  const { offen, oeffnen, schliessen, zuWenn } = useOffen(stand, bearbeiten, setZiel);
+  const [anfang] = useState(() => startOffen(start));
+  const [gewaehlt, setZiel] = useState<string | null>(anfang?.bereichId ?? null);
+  const { offen, oeffnen, schliessen, zuWenn } = useOffen(stand, bearbeiten, setZiel, anfang?.kalkulationId ?? null);
   const ez = useEintraege(r, zuWenn);
   // null: die Breite entscheidet (CSS, Container-Grenze in angebot-blatt.css), bis der Inhaber auf- oder zuklappt
   const [fotosZu, setFotosZu] = useState<boolean | null>(null);
@@ -283,17 +288,19 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
   const zielId = zielBereich(bereiche, gewaehlt);
   const ziel = bereiche.find((b) => b.id === zielId) ?? null;
   const a = rechnerAktionen(r, setZiel);
-  const ablegen = useRef<(schluessel: string, bereichId: string, positionId: string | null) => void>(() => {});
+  // Die Zuschläge brauchen `markeStart` aus dem Ziehen; darum bekommt das Ziehen seine Ziele beim Ablegen über die Ref
+  const ablegen = useRef<Ablegen>({ zuschlag: () => {}, baustein: () => {} });
   const { z, ziehStart, markeStart, ende, markiert, setMarkiert } = useZiehen(
     a,
     ziehbar,
-    (s, b, p) => ablegen.current(s, b, p),
+    ablegen.current,
     (id) => stand.bereiche.find((b) => b.id === id)?.leistung,
   );
   const zus = useZuschlaege(r, a, regeln.leistungen, { markeStart, ende });
-  ablegen.current = zus.abgelegt;
   const hinweis = vorbelegungHinweis(stand.angebot, stand.bereiche, stand.positionen, hinweisWeg);
-  const bs = bausteinBedienung(r, a, { zielId, setZiel, oeffnen, freiePosition: () => void ez.freiePosition(null) });
+  const { onAbgelegt, ...bs } = bausteinBedienung(r, a, { zielId, setZiel, oeffnen, freiePosition: () => void ez.freiePosition(null) });
+  ablegen.current.zuschlag = zus.abgelegt;
+  ablegen.current.baustein = onAbgelegt;
   const fertig = async () => (await Promise.all([r.fertig(), anf.fertig()])).every(Boolean);
 
   const klassen = ["ab-raster", fotosZu === true ? "fotos-zu" : "", nurLesen ? "nur-lesen" : ""].filter(Boolean).join(" ");
@@ -308,6 +315,7 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
             r={r}
             anf={anf}
             anfrageId={anfrage.id}
+            angefragt={anfrage.leistungen}
             bearbeiten={bearbeiten}
             offenId={offen?.id ?? null}
             onOeffnen={oeffnen}

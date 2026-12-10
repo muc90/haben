@@ -8,9 +8,9 @@ import { ANFRAGE, rechnerTestumgebung } from "../../server/angebote/rechner-test
 // Ohne Server Functions und Router: die Seite ruft sie erst nach dem Zeichnen oder bei einer Bedienung
 vi.mock("../../server/functions/angebote.ts", () => ({}));
 // Artikel aus Haben: erreichbar oder nicht, je Test
-const haben = vi.hoisted(() => ({ verfuegbar: true, laedt: false }));
+const haben = vi.hoisted(() => ({ verfuegbar: true, laedt: false, artikel: {} as Record<string, unknown> }));
 vi.mock("./use-blatt-daten.ts", () => ({
-  useVorschauArtikel: () => ({ artikel: {}, verfuegbar: haben.verfuegbar, laedt: haben.laedt }),
+  useVorschauArtikel: () => ({ artikel: haben.artikel, verfuegbar: haben.verfuegbar, laedt: haben.laedt }),
   useKmVorschlag: () => null,
 }));
 vi.mock("../../server/functions/einstellungen.ts", () => ({}));
@@ -48,7 +48,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
   it("zeigt Kopf, Blatt mit Texten, Positionen und Summen, Streifen und Bausteine", async () => {
     const { bausteinEinfuegen } = await import("../../server/angebote/positionen.ts");
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
-    const h = await zeichnen();
+    // Fensterreinigung mit Haben-Artikel (Arbeitskosten): der Satz zu § 35a steht da
+    haben.artikel = {
+      [u.fenster]: {
+        id: "",
+        number: "",
+        description: "Fensterreinigung",
+        detail: "",
+        unit: "Psch.",
+        unitPrice: 0,
+        taxRate: 1900,
+        priceIncludesTax: true,
+        arbeitskosten: true,
+      },
+    };
+    const h = await zeichnen().finally(() => {
+      haben.artikel = {};
+    });
     expect(h).toContain("<h1>Angebot für Maria Huber</h1>");
     expect(h).toMatch(/<a href="\/anfragen\/[^"]+"[^>]*>‹ Anfrage<\/a>/);
     expect(h).toContain(">Bearbeiten</button>");
@@ -73,6 +89,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
     // Fotos ohne Wahl des Inhabers: Streifen und Inhalt, die Breite der Seite entscheidet (CSS), kein Aufblitzen
     expect(h).toMatch(/<aside class="card rk-fotos vorgabe"[^>]*><button[^>]*class="rk-foto-streifen"/);
     expect(h).toContain('data-k="fotos-zu"');
+  });
+
+  it("ohne Position mit Menge: die erste angefragte Leistung ist offen, ihr Bereich Ziel; die zweite steht leer im Blatt", async () => {
+    const h = await zeichnen();
+    expect(h).toContain('aria-label="Rechner Fensterreinigung"');
+    expect(h).not.toContain('aria-label="Rechner Solarreinigung"');
+    expect(h).toMatch(/data-k="ziel-[^"]+" aria-pressed="true"[^>]*><span class="rk-anzahl">0 Positionen<\/span><span class="ziel-marke">Ziel<\/span>/);
+    expect(h).toContain("Antippen fügt hinzu zu: <b>Erdgeschoss</b>");
+    // Solar: nur der Name, „angefragt, noch keine Menge“; nichts zählt zur Summe, kein Satz zu § 35a
+    expect(h).toMatch(/data-k="pos-[^"]+">Solarreinigung<\/button>/);
+    expect(h).toContain("angefragt, noch keine Menge");
+    expect(h).toMatch(/Gesamtbetrag<\/dt><dd class="num ab-brutto">0,00 €/);
+    expect(h).not.toContain("§ 35a");
+  });
+
+  it("mit einer Position mit Menge: zu Beginn ist nichts offen", async () => {
+    const { bausteinEinfuegen } = await import("../../server/angebote/positionen.ts");
+    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    expect(await zeichnen()).not.toContain('aria-label="Rechner ');
   });
 
   it("Haben nicht erreichbar: ein leiser Hinweis auf dem Blatt statt still der Namen der Leistungen", async () => {

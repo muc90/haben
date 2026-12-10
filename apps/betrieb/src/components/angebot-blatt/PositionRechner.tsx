@@ -94,11 +94,11 @@ export function PositionRechner(props: {
   const leistung = k.leistungSchluessel as LeistungSchluessel;
   const bereiche = stand.bereiche.filter((b) => b.leistung === leistung).sort((x, y) => x.reihenfolge - y.reihenfolge);
   const positionen = stand.positionen.filter((p) => p.leistung === leistung);
-  const spalten = zuschlagSpalten(stand.bereiche, stand.positionen, stand.hoehen, zh.scharf?.gruppe ?? null, leistung);
+  const spalten = zuschlagSpalten(stand.bereiche, stand.positionen, stand.hoehen, leistung);
   const raster = rechnerRaster(spalten.length, breite);
   const kacheln = alleKacheln(stand);
   const summe = positionen.reduce((s, p) => s + (r.ergebnisse.get(p.id)?.betragCent ?? 0), 0);
-  const klassen = ["ab-rechner", "rk-bereiche", raster.zweizeilig ? "ab-zweizeilig" : "", zh.scharf ? "ist-scharf" : ""].filter(Boolean).join(" ");
+  const klassen = ["ab-rechner", "rk-bereiche", raster.zweizeilig ? "ab-zweizeilig" : ""].filter(Boolean).join(" ");
   return (
     <div ref={huelle} className={klassen} style={{ "--pos-spalten": raster.vorlage } as CSSProperties} role="group" aria-label={`Rechner ${k.leistungName}`}>
       {bereiche.length > 0 ? <SpaltenKopf spalten={spalten} zweizeilig={raster.zweizeilig} /> : null}

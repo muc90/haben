@@ -17,19 +17,13 @@ export const SPALTEN_KOPF: Record<ZellenSchluessel, { kurz: string; name: string
 
 /**
  * Zuschlagsspalten in Verwendung (alle Bereiche zeigen dieselben): Höhe, sobald ein Bereich eine Höhe hat oder eine Position Höhe von
- * Hand; eine Gruppe, sobald sie an einem Bereich oder einer Position hängt; dazu die gerade scharfe Gruppe. Mit `leistung` zählen nur
- * Bereiche und Positionen dieser Leistung (Rechner in der Position).
+ * Hand; eine Gruppe, sobald sie an einem Bereich oder einer Position hängt. Mit `leistung` zählen nur Bereiche und Positionen dieser
+ * Leistung (Rechner in der Position).
  */
-export function zuschlagSpalten(
-  alleBereiche: Bereich[],
-  allePositionen: Position[],
-  hoehen: Hoehen,
-  scharf: ZellenSchluessel | null = null,
-  leistung?: LeistungSchluessel,
-): ZellenSchluessel[] {
+export function zuschlagSpalten(alleBereiche: Bereich[], allePositionen: Position[], hoehen: Hoehen, leistung?: LeistungSchluessel): ZellenSchluessel[] {
   const bereiche = leistung ? alleBereiche.filter((b) => b.leistung === leistung) : alleBereiche;
   const positionen = leistung ? allePositionen.filter((p) => p.leistung === leistung) : allePositionen;
-  const da = new Set<ZellenSchluessel>(scharf ? [scharf] : []);
+  const da = new Set<ZellenSchluessel>();
   if (bereiche.some((b) => hoeheVon(b, hoehen) > 0) || positionen.some((p) => p.hoeheHand)) da.add("hoehe");
   for (const z of [...bereiche.flatMap((b) => b.zuschlaege), ...positionen.flatMap((p) => p.zuschlaege)]) da.add(z.gruppe);
   return SPALTEN.filter((s) => da.has(s));
@@ -92,14 +86,15 @@ export type Ablage = {
 
 /**
  * Wo etwas landet: ein Baustein im Bereich; eine Position vor der Position darunter oder am Ende des Bereichs; auf sich selbst nirgends;
- * eine Zuschlag-Marke an einer Position oder am Kopf eines Bereichs (`kopf`), nicht auf der freien Fläche darunter. Ein Baustein nur in
- * einem Bereich seiner Leistung (`leistung` des Bereichs; ohne Angabe überall).
+ * eine Zuschlag-Marke an einer Position oder am Kopf eines Bereichs (`kopf`), nicht auf der freien Fläche darunter. Ein Baustein auf
+ * einem Bereich einer anderen Leistung (`leistung` des Bereichs) wird angenommen, aber nur leise markiert (`u:`): er geht wie beim
+ * Antippen in einen Bereich seiner eigenen Leistung (`bausteinEinsetzen`).
  */
 export function ablage(ziehen: Ziehen, ort: { bereichId: string; positionId: string | null; kopf?: boolean; leistung?: string }): Ablage | null {
   if (!ziehen) return null;
   if (ziehen.art === "baustein") {
-    if (ort.leistung !== undefined && ort.leistung !== ziehen.leistung) return null;
-    return { markiert: `b:${ort.bereichId}`, aktion: { art: "einfuegen", bereichId: ort.bereichId } };
+    const fremd = ort.leistung !== undefined && ort.leistung !== ziehen.leistung;
+    return { markiert: `${fremd ? "u" : "b"}:${ort.bereichId}`, aktion: { art: "einfuegen", bereichId: ort.bereichId } };
   }
   if (ziehen.art === "zuschlag") {
     if (ort.positionId) return { markiert: `p:${ort.positionId}`, aktion: { art: "zuschlag", bereichId: ort.bereichId, positionId: ort.positionId } };
@@ -110,20 +105,6 @@ export function ablage(ziehen: Ziehen, ort: { bereichId: string; positionId: str
     markiert: ort.positionId ? `p:${ort.positionId}` : `b:${ort.bereichId}`,
     aktion: { art: "verschieben", ziel: { bereichId: ort.bereichId, vorPositionId: ort.positionId } },
   };
-}
-
-/** Feste Breite einer Zeile ohne den Namen: Griff, Menge, Zuschlagsspalten, Preis, Betrag, ⋯ und die Abstände (Entwurf) */
-const festeBreite = (spalten: number) => 262 + 44 * spalten + 3 * (7 + spalten) + 22;
-
-/** Passt der Name (mindestens 130 px) nicht mehr neben die Zahlen, steht er darüber; die Zahlen bleiben in ihren Spalten */
-export function istZweizeilig(breite: number, spalten: number): boolean {
-  return breite - festeBreite(spalten) < 130;
-}
-
-export function spaltenVorlage(spalten: number, zweizeilig: boolean): string {
-  return ["14px", ...(zweizeilig ? [] : ["minmax(0,180px)"]), "102px", ...Array.from({ length: spalten }, () => "44px"), "58px 64px 24px minmax(0,1fr)"].join(
-    " ",
-  );
 }
 
 /** Rechner in der Position (Entwurf `rechnerHtml`): Griff, Menge, je Zuschlagsspalte 44 px, Preis, Betrag, ⋮ und 4 px Abstand dazwischen */
@@ -210,6 +191,26 @@ export function vorbelegungHinweis(
 /** „Weiter zu Kunde und Angebot“ erst mit einer Position mit Menge (sonst wäre jede Leistung leer und das Angebot ohne Zeile); getippte Mengen zählen */
 export function hatMenge(positionen: readonly Pick<Position, "id" | "mengeZehntel">[], mengen: ReadonlyMap<string, number>): boolean {
   return positionen.some((p) => (mengen.get(p.id) ?? p.mengeZehntel) > 0);
+}
+
+/**
+ * Was beim Öffnen der Seite offen ist: Gibt es noch keine Position mit Menge, die erste Leistung ohne Menge (angefragt, noch keine
+ * Menge) in der Reihenfolge des Angebots, ihr erster Bereich ist Ziel der Bausteine; sonst nichts
+ */
+export function startOffen(s: {
+  eintraege: readonly ({ art: "leistung"; kalkulationId: string } | { art: "zeile"; zeileId: string })[];
+  kalkulationen: readonly { id: string; leistungSchluessel: string; leer: boolean }[];
+  bereiche: readonly Pick<Bereich, "id" | "leistung" | "reihenfolge">[];
+  positionen: readonly Pick<Position, "id" | "mengeZehntel">[];
+}): { kalkulationId: string; bereichId: string | null } | null {
+  if (hatMenge(s.positionen, new Map())) return null;
+  for (const e of s.eintraege) {
+    const k = e.art === "leistung" ? s.kalkulationen.find((x) => x.id === e.kalkulationId) : undefined;
+    if (!k?.leer) continue;
+    const bereich = nachReihe(s.bereiche.filter((b) => b.leistung === k.leistungSchluessel))[0];
+    return { kalkulationId: k.id, bereichId: bereich?.id ?? null };
+  }
+  return null;
 }
 
 /** Vorschläge für den Namen eines neuen Bereichs je Leistung (Entwurf Phase 6) */

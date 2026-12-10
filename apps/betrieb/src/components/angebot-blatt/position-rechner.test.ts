@@ -54,10 +54,6 @@ const kalk = {
 
 const zh: ZuschlagHilfen = {
   marken: [],
-  scharf: null,
-  plus: () => false,
-  anPosition: () => {},
-  anBereich: () => {},
   zelle: () => {},
   ziehStart: () => {},
   ziehEnde: () => {},

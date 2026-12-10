@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { basispunkteZuProzent } from "../../lib/geld.ts";
-import { EBENEN_WAHL, SPALTEN_KOPF, bereichKurz, ebeneWahlVon, hoeheText } from "../../lib/rechner/ansicht.ts";
+import { EBENEN_WAHL, SPALTEN_KOPF, ebeneWahlVon, hoeheText } from "../../lib/rechner/ansicht.ts";
 import type { Kachel } from "../../lib/rechner/bausteine.ts";
 import { hoeheVon } from "../../lib/rechner/rechnen.ts";
 import type { Hoehen, PositionErgebnis, ZellenSchluessel } from "../../lib/rechner/typen.ts";
@@ -105,20 +105,11 @@ function NameFeld(props: { name: string; onFertig: (neu: string | null) => void 
   );
 }
 
-/** Marken im Kopf: Höhe, Bereichszuschläge (mit ×) und bei scharfer Marke der Knopf „+ … für ganzes EG“ */
+/** Marken im Kopf: Höhe und Bereichszuschläge (mit ×) */
 function KopfMarken(p: BereichProps) {
   const { b, a } = p;
   const hoehe = hoeheText(b, p.hoehen);
-  const scharf = p.nurLesen ? null : p.zh.scharf;
-  // Scharfe Marke: Knopf „+ … für ganzes EG“ (gedrückt, wenn der Bereich sie schon hat); „Höhe von Hand“ nicht, wo die Höhe schon gilt
-  const anh =
-    scharf && !(scharf.ref === null && hoehe)
-      ? {
-          da: scharf.ref !== null && b.zuschlaege.some((z) => z.gruppe === scharf.ref?.gruppe && z.name === scharf.ref.name),
-          text: `${scharf.name} für ganzes ${bereichKurz(b)}`,
-        }
-      : null;
-  if (!hoehe && b.zuschlaege.length === 0 && !anh) return null;
+  if (!hoehe && b.zuschlaege.length === 0) return null;
   return (
     <span className="rk-kopf-marken">
       {hoehe ? (
@@ -126,28 +117,20 @@ function KopfMarken(p: BereichProps) {
           <span className="rk-marke-text">{hoehe}</span>
         </span>
       ) : null}
-      {b.zuschlaege
-        .filter((z) => !(scharf?.ref?.gruppe === z.gruppe && scharf.ref.name === z.name))
-        .map((z) => {
-          const wert = p.zh.marken.find((m) => m.ref?.gruppe === z.gruppe && m.ref.name === z.name)?.wert;
-          const text = wert && wert !== "je Leistung" ? `${z.name} ${wert}` : z.name;
-          return (
-            <span key={z.gruppe} className="rk-marke" title={`${text} fürs ganze ${b.name}`}>
-              <span className="rk-marke-text">{text}</span>
-              {p.nurLesen ? null : (
-                <button type="button" aria-label={`${z.name} vom Bereich ${b.name} entfernen`} onClick={() => a.bereichZuschlagWeg(b, z)}>
-                  <Icon name="close" size={12} />
-                </button>
-              )}
-            </span>
-          );
-        })}
-      {anh ? (
-        <button type="button" className="rk-anh" data-k={`banh-${b.id}`} aria-pressed={anh.da} onClick={() => p.zh.anBereich(b, `banh-${b.id}`)}>
-          {anh.da ? <Icon name="check" size={12} /> : "+ "}
-          {anh.text}
-        </button>
-      ) : null}
+      {b.zuschlaege.map((z) => {
+        const wert = p.zh.marken.find((m) => m.ref?.gruppe === z.gruppe && m.ref.name === z.name)?.wert;
+        const text = wert && wert !== "je Leistung" ? `${z.name} ${wert}` : z.name;
+        return (
+          <span key={z.gruppe} className="rk-marke" title={`${text} fürs ganze ${b.name}`}>
+            <span className="rk-marke-text">{text}</span>
+            {p.nurLesen ? null : (
+              <button type="button" aria-label={`${z.name} vom Bereich ${b.name} entfernen`} onClick={() => a.bereichZuschlagWeg(b, z)}>
+                <Icon name="close" size={12} />
+              </button>
+            )}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -191,13 +174,9 @@ function Kopf(p: BereichProps & { index: number; zu: boolean; onZu: () => void }
   const anzahl = p.positionen.length === 1 ? "1 Position" : `${p.positionen.length} Positionen`;
   return (
     <div
-      className={p.z.markiert === `b:${b.id}` ? "rk-kopf drop-hier" : "rk-kopf"}
+      className={p.z.markiert === `b:${b.id}` ? "rk-kopf drop-hier" : p.z.markiert === `u:${b.id}` ? "rk-kopf drop-umleiten" : "rk-kopf"}
       onDragOver={(e) => p.z.onUeber(e, b.id, null, true)}
       onDrop={(e) => p.z.onAblegen(e, b.id, null, true)}
-      onClick={(e) => {
-        // Freie Fläche des Kopfs mit scharfer Marke: anhängen (ohne scharfe Marke wählt der Bereich das Ziel)
-        if (!p.nurLesen && p.zh.scharf && !(e.target as HTMLElement).closest("button, input, a")) p.zh.anBereich(b);
-      }}
     >
       <button
         type="button"
@@ -275,7 +254,7 @@ export function BereichKarte(p: BereichProps & { index: number }) {
       onDragOver={(e) => z.onUeber(e, b.id, null)}
       onDrop={(e) => z.onAblegen(e, b.id, null)}
       onClick={(e) => {
-        if (p.nurLesen || p.ziel || p.zh.scharf || (e.target as HTMLElement).closest("button, input, select, textarea, a, label, [role='menu']")) return;
+        if (p.nurLesen || p.ziel || (e.target as HTMLElement).closest("button, input, select, textarea, a, label, [role='menu']")) return;
         p.onZiel();
       }}
     >

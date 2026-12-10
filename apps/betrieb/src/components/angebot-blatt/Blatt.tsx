@@ -112,6 +112,8 @@ export function Blatt(props: {
   r: RechnerStand;
   anf: ReturnType<typeof useAnfahrtAmStand>;
   anfrageId: string;
+  /** Schlüssel der angefragten Leistungen: eine leere davon heißt „angefragt, noch keine Menge“ */
+  angefragt: readonly string[];
   bearbeiten: boolean;
   offenId: string | null;
   onOeffnen: (kalkulationId: string) => void;
@@ -138,6 +140,7 @@ export function Blatt(props: {
         r={r}
         v={v}
         anf={props.anf}
+        angefragt={props.angefragt}
         bearbeiten={bearbeiten}
         offenId={props.offenId}
         onOeffnen={props.onOeffnen}
