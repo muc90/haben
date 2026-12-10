@@ -14,6 +14,7 @@ import { EintragenDialog } from "./EintragenDialog.tsx";
 import { PunktMenue } from "./Menue.tsx";
 import { markierPunkte } from "./menue-punkte.ts";
 import { BedienKontext, type Bedienung, kopfMenue, useBedienung } from "./use-bedienung.ts";
+import { TeilenDialog } from "./TeilenDialog.tsx";
 import { ZielDialog } from "./ZielDialog.tsx";
 import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
 import type { KartenBedienung } from "./Eintrag.tsx";
@@ -51,6 +52,7 @@ function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
   const zu = () => B.setDialog(null);
   // Neuer Schlüssel je Dialog: ein neuer Dialog beginnt mit frischen Feldern
   if (d.art === "eintragen") return <EintragenDialog key={`dlg-${nr}`} B={B} was={d.was} bereich={d.bereich} zu={zu} />;
+  if (d.art === "teilen") return <TeilenDialog key={`dlg-${nr}`} B={B} a={d.a} heute={heute} zu={zu} />;
   return <ZielDialog key={`dlg-${nr}`} B={B} dialog={d} heute={heute} zu={zu} />;
 }
 

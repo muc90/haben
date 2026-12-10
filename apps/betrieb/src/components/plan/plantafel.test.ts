@@ -63,7 +63,7 @@ describe("Woche mit Zeitachse", () => {
   it("zeigt freie Zeit gestrichelt und „passt“ grün mit Haken, wenn etwas gewählt ist", () => {
     expect(html).toContain("frei 1 Std. 10 Min.");
     expect(html).not.toContain('class="frei passt"');
-    const mit = tafel({ gewaehlt: "hofer", hinweise: new Map([["2026-12-14", { passt: [950], nah: ["nachmittag"] }]]) });
+    const mit = tafel({ gewaehlt: "hofer", hinweise: new Map([["2026-12-14", { passt: [950], nah: ["nachmittag" as const], ganzerTag: false }]]) });
     expect(mit).toMatch(/<div class="frei passt" style="top:636px/);
     expect(mit).toContain("Mo 14.12. nachmittags: frei 40 Min., passt, in der Nähe");
     expect(mit).toMatch(/<li class="karte einsatz lang gewaehlt"/);

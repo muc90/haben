@@ -108,6 +108,9 @@
    Tönung ohne Rahmen, „in der Nähe“ die Stecknadel (stärker), die Ablagestelle unter dem Zeiger als einzige starke
    Hervorhebung: Akzentring innen 2 px und Tönung. Keine gestrichelten Rahmen hier. Gesperrt/vorbei: nichts (zeitleiste.ts). */
 .zl-haelfte[data-passt] { background: color-mix(in srgb, var(--ok-soft) 55%, transparent); }
+/* Ganzer Tag: die Zelle trägt die Tönung unter beiden Hälften (eine Einheit, keine Kante dazwischen) */
+.zl-tag[data-passt-tag] { background: color-mix(in srgb, var(--ok-soft) 55%, var(--surface)); }
+.zl-tag[data-passt-tag] .zl-haelfte[data-passt]:not([data-ablage]) { background: none; }
 .zl-haelfte[data-ablage] { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
 .zl-nah { flex: none; display: inline-flex; color: var(--info-ink); }
 /* Ortsschilder: links, jedes kürzt sich mit …; höchstens zwei, dann „+n“ */

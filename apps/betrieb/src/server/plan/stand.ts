@@ -5,29 +5,20 @@ import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { plusTage } from "../../lib/plan/datum.ts";
 import { feiertagAm } from "../../lib/plan/feiertage.ts";
 import { tagesablauf } from "../../lib/plan/tagesablauf.ts";
-import { type Block, type Eintrag, type Ort, type Planung, TAGSTATUS_LEER, type TagErgebnis, type TagStatus } from "../../lib/plan/typen.ts";
+import { type Block, type Eintrag, type Ort, TAGSTATUS_LEER, type TagErgebnis, type TagStatus } from "../../lib/plan/typen.ts";
 import type { Db } from "../db/index.ts";
 import { anfahrt, anfrage } from "../db/schema.ts";
 import { abwesenheit, planeintrag, tagstatus } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { type PlanungEingabe, planungLaden } from "../einstellungen/planung.ts";
 import { type AuftragAnzeige, auftraegeAnzeigen, nochEinzuplanen, type Offen } from "./auftraege.ts";
+import { alsPlanung } from "../../lib/plan/planung.ts";
 import type { OrsOptionen } from "./ors.ts";
 import { type Adresse, fahrtenFuerTage, ortHolen, ortSchluessel, PARALLEL, standardOrs, startortHolen, type TagOrte } from "./orte.ts";
 import { type Tageswetter, wetterFuer } from "./wetter.ts";
 
 /** Längster Zeitraum eines Abrufs (Zeitleiste: 6–8 Wochen) */
 export const STAND_HOECHSTENS_TAGE = 62;
-
-export const alsPlanung = (p: PlanungEingabe): Planung => ({
-  vormittagAb: p.vormittagAb,
-  nachmittagAb: p.nachmittagAb,
-  blockMinuten: p.blockMinuten,
-  abbauMinuten: p.abbauMinuten,
-  pufferMinuten: p.pufferMinuten,
-  zeitGiltFuer: p.zeitGiltFuer,
-  mittag: { an: p.mittagAn, ab: p.mittagAb, minuten: p.mittagMinuten },
-});
 
 type Zeile = typeof planeintrag.$inferSelect;
 

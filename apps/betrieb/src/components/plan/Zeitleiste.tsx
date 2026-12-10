@@ -87,7 +87,7 @@ function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: Eintr
   const f = freiKurz(tag.frei[b], !a.leer);
   const wahl = tag.vonHand[b];
   const namen = hier.map(marke);
-  const hinweis = `${m.passt ? ", passt" : ""}${m.nah ? ", in der Nähe" : ""}`;
+  const hinweis = `${m.passt ? (m.ganzerTag ? ", passt (ganzer Tag)" : ", passt") : ""}${m.nah ? ", in der Nähe" : ""}`;
   const satz = `${BLOCK_NAME[b]}: ${a.leer ? "frei" : `${f.text}, ${a.prozent} % belegt`}${wahl !== "auto" ? `, von dir ${wahl}` : ""}${namen.length ? `, ${namen.join(", ")}` : ""}${hinweis}`;
   return { b, a, hier, f, wahl, satz, m };
 }
@@ -174,6 +174,8 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
     hier: ablage.hier?.datum === tag.datum ? ablage.hier.block : null,
   });
   const haelften = grund ? [] : BLOECKE.map((b) => haelfteDaten(tag, stand, b, eintraege, haelfteMarken(tag, b, h, lage(b))));
+  // Ein langer Auftrag passt über den ganzen Tag: beide Hälften als eine Einheit (die Zelle trägt die Tönung)
+  const ganzerTag = haelften.some((x) => x.m.ganzerTag);
   const klassen = ["zl-tag", grund ? "gesperrt" : "", istHeute ? "heute" : "", wochentag(tag.datum) >= 5 ? "we" : "", monatGetoent(tag.datum) ? "monat-b" : ""]
     .filter(Boolean)
     .join(" ");
@@ -188,6 +190,7 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
       onKeyDown={(ev) => k.taste(ev, tag.datum)}
       className={klassen}
       data-datum={tag.datum}
+      data-passt-tag={ganzerTag || undefined}
       title={`${titel}\nKlick: Woche öffnen · Doppelklick: Tag ansehen`}
       aria-keyshortcuts="Alt+Enter"
       draggable={false}

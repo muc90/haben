@@ -6,13 +6,22 @@ import { ab5 } from "../../lib/plan/datum.ts";
 import { Icon } from "../Icon.tsx";
 import { dauerText } from "./plan-daten.ts";
 
-export function FreiKasten(props: { r: Rechteck; passt: boolean; nah: boolean; blockName: string; onKlick?: () => void; kurz?: boolean }) {
+export function FreiKasten(props: {
+  r: Rechteck;
+  passt: boolean;
+  nah: boolean;
+  blockName: string;
+  onKlick?: () => void;
+  kurz?: boolean;
+  /** Ein langer Auftrag passt über den ganzen Tag (die Blockfenster des Tages sind getönt) */
+  ganzerTag?: boolean;
+}) {
   const { r, passt, nah } = props;
   // Auf 5 Min. abgerundet: freie Zeit nie größer zeigen, als sie ist; schmal als „1:10“ (Stunden:Minuten)
   const frei = ab5(r.segment.ende - r.segment.start);
   const dauer = props.kurz ? `${Math.floor(frei / 60)}:${String(frei % 60).padStart(2, "0")}` : dauerText(frei);
   // Für Hilfstechnik und Tooltip immer ausgeschrieben („frei 1 Std. 10 Min.“), auch wenn das Kästchen „1:10“ zeigt
-  const voll = `${props.blockName}: frei ${dauerText(frei)}${passt ? ", passt" : ""}${nah ? ", in der Nähe" : ""}`;
+  const voll = `${props.blockName}: frei ${dauerText(frei)}${passt ? (props.ganzerTag ? ", passt (ganzer Tag)" : ", passt") : ""}${nah ? ", in der Nähe" : ""}`;
   const haken = passt ? (
     <span className="hinweis-passt">
       <Icon name="check" size={14} />

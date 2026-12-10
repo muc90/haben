@@ -4,9 +4,10 @@ import { type Achse, PPM } from "./achse.ts";
 import { plusTage, rund5 } from "./datum.ts";
 import { blockVorbei, type Jetzt } from "./frei.ts";
 import { hinweiseFuer, type Wahl } from "./hinweise.ts";
+import type { Umfeld } from "./lang.ts";
 
 export { blockVorbei, type Jetzt };
-import { BLOECKE, type Block, type Eintrag, type Planung, type TagErgebnis } from "./typen.ts";
+import { BLOECKE, type Block, type Eintrag, type Planung, type TagErgebnis, type TagStatus } from "./typen.ts";
 
 type Bloecke = Pick<Planung, "vormittagAb" | "nachmittagAb" | "blockMinuten">;
 
@@ -66,11 +67,13 @@ export function ablage(
   };
 }
 
-export type ZielTag = TagErgebnis & { eintraege: Eintrag[] };
+export type ZielTag = TagErgebnis & { eintraege: Eintrag[]; tagStatus?: TagStatus };
 export type Ziel = {
   datum: string;
   block: Block;
   passt: boolean;
+  /** Ein langer Auftrag passt hier über den ganzen Tag („ganzer Tag · passt“, an beiden Blöcken des Tages) */
+  ganzerTag: boolean;
   nah: boolean;
   /** Dort liegt das Gewählte schon */
   hier: boolean;
@@ -81,14 +84,16 @@ export type Ziel = {
 
 /**
  * Ziele für „Verschieben nach …“ bzw. „Einplanen in …“: `anzahl` Tage ab `von`, je zwei Blöcke, ohne Sperrtage.
- * Mit `jetzt` fehlen Blöcke, die schon vorbei sind (heute der Vormittag nach seinem Ende).
+ * Mit `jetzt` fehlen Blöcke, die schon vorbei sind (heute der Vormittag nach seinem Ende). `umfeld` braucht es für lange
+ * Aufträge (ganzer Tag, lang.ts).
  */
-export function zielKandidaten(tage: readonly ZielTag[], wahl: Wahl, von: string, anzahl = 14, jetzt?: Jetzt & { planung: Bloecke }): Ziel[] {
+export function zielKandidaten(tage: readonly ZielTag[], wahl: Wahl, von: string, anzahl = 14, jetzt?: Jetzt & { planung: Bloecke }, umfeld?: Umfeld): Ziel[] {
   const bis = plusTage(von, anzahl - 1);
   const ziele: Ziel[] = [];
   for (const tag of tage) {
     if (tag.datum < von || tag.datum > bis || tag.gesperrt) continue;
-    const h = hinweiseFuer(tag, tag.eintraege, wahl);
+    const vorbei = jetzt ? (b: Block) => blockVorbei(tag.datum, b, jetzt.planung, jetzt) : undefined;
+    const h = hinweiseFuer(tag, tag.eintraege, wahl, vorbei, umfeld);
     for (const block of BLOECKE) {
       if (jetzt && blockVorbei(tag.datum, block, jetzt.planung, jetzt)) continue;
       const hier = wahl.datum === tag.datum && (wahl.ganzerTag === true || wahl.block === block);
@@ -96,7 +101,8 @@ export function zielKandidaten(tage: readonly ZielTag[], wahl: Wahl, von: string
       ziele.push({
         datum: tag.datum,
         block,
-        passt,
+        passt: passt || h.ganzerTag,
+        ganzerTag: h.ganzerTag,
         nah: h.nah.includes(block),
         hier,
         frei: tag.frei[block],

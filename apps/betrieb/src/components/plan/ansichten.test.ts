@@ -380,8 +380,8 @@ describe("Zeitleiste: Hälften beim Ziehen und Wählen", () => {
   const vmKasten = mo?.segmente.find((x) => x.art === "frei" && x.block === "vormittag")?.start ?? -1;
   const ablage = {
     hinweise: new Map<string, TagHinweise>([
-      ["2026-12-14", { passt: [vmKasten], nah: ["nachmittag"] }],
-      ["2026-12-17", { passt: [480], nah: ["vormittag"] }],
+      ["2026-12-14", { passt: [vmKasten], nah: ["nachmittag"], ganzerTag: false }],
+      ["2026-12-17", { passt: [480], nah: ["vormittag"], ganzerTag: false }],
     ]),
     hier: { datum: "2026-12-15", block: "nachmittag" as const },
     B: null,

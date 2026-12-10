@@ -88,7 +88,8 @@ export function blockInZelle(y: number, hoehe: number, kopf: number): Block {
   return y < kopf + (hoehe - kopf) / 2 ? "vormittag" : "nachmittag";
 }
 
-export type HaelfteMarken = { passt: boolean; nah: boolean; hier: boolean };
+/** `ganzerTag`: ein langer Auftrag passt über den ganzen Tag (beide Hälften zeigen „passt“ als eine Einheit) */
+export type HaelfteMarken = { passt: boolean; nah: boolean; hier: boolean; ganzerTag: boolean };
 
 /**
  * Hervorhebung einer Hälfte, solange etwas gewählt oder gezogen ist: `passt` (ein freies Kästchen des Blocks fasst es,
@@ -98,10 +99,11 @@ export type HaelfteMarken = { passt: boolean; nah: boolean; hier: boolean };
 export function haelfteMarken(
   tag: Pick<TagErgebnis, "segmente">,
   block: Block,
-  hinweise: { passt: number[]; nah: Block[] } | undefined,
+  hinweise: { passt: number[]; nah: Block[]; ganzerTag?: boolean } | undefined,
   lage: { vorbei: boolean; gesperrt: boolean; hier: Block | null },
 ): HaelfteMarken {
-  if (lage.vorbei || lage.gesperrt) return { passt: false, nah: false, hier: false };
-  const passt = !!hinweise && tag.segmente.some((s) => s.art === "frei" && s.block === block && hinweise.passt.includes(s.start));
-  return { passt, nah: hinweise?.nah.includes(block) ?? false, hier: lage.hier === block };
+  if (lage.vorbei || lage.gesperrt) return { passt: false, nah: false, hier: false, ganzerTag: false };
+  const ganzerTag = hinweise?.ganzerTag === true;
+  const passt = ganzerTag || (!!hinweise && tag.segmente.some((s) => s.art === "frei" && s.block === block && hinweise.passt.includes(s.start)));
+  return { passt, nah: hinweise?.nah.includes(block) ?? false, hier: lage.hier === block, ganzerTag };
 }

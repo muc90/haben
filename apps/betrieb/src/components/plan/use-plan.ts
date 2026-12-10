@@ -8,7 +8,7 @@ import { jetztHier } from "../../lib/plan/datum.ts";
 import { hinweiseFuer, type TagHinweise } from "../../lib/plan/hinweise.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
-import { finde, wahlFuer } from "./plan-daten.ts";
+import { finde, umfeldVon, wahlFuer } from "./plan-daten.ts";
 
 export type PlanZustand = ReturnType<typeof usePlan>;
 
@@ -60,11 +60,12 @@ export function usePlan(stand: PlanStand) {
     const je = new Map<string, TagHinweise>();
     // Nur mit einer Wahl (im Browser): abgelaufene Blöcke bekommen kein „passt“
     const jetzt = wahl ? jetztHier() : null;
+    const umfeld = umfeldVon(stand);
     if (wahl && jetzt)
       for (const tag of stand.tage)
         je.set(
           tag.datum,
-          hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(tag.datum, b, stand.planung, jetzt)),
+          hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(tag.datum, b, stand.planung, jetzt), umfeld),
         );
     return je;
   }, [stand, gewaehlt, gezogen]);

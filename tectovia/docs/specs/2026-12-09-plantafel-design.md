@@ -163,3 +163,10 @@ Ziehen.
      sich unabhängig verschieben lassen (auch auf andere Tage).
    - Reicht es im Notfall nicht, darf ein Tag länger werden: der Einsatz läuft über das Blockende hinaus und zeigt den
      Warnrahmen „über …“; nichts wird verhindert.
+   - **Auf der Tafel (Wunsch des Inhabers, 10.12.2026):** Ist ein Auftrag (mit Abbau) länger als ein leerer Block fasst
+     (Vorgabe 240 − 30 Puffer = 210 Min.), aber nicht länger als ein leerer Tag (Vorgabe 8–12 Uhr ohne Puffer, 13–16:30 =
+     450 Min.), zeigt die Tafel ganze Tage als „passt (ganzer Tag)“; ob er passt, rechnet der Planungskern mit dem Einsatz
+     am Ende des Vormittags (kein Block danach überbucht). Ablegen oder Einplanen legt ihn gleich über den ganzen Tag
+     (`einplanen` mit `ganzerTag`, ein Aufruf unter der Tagsperre). Länger als ein Tag: kein „passt“, an der Karte
+     „Länger als ein Tag“ und „Teilen …“: Teil 1 (Vorgabe: was ein Tag fasst, ohne Abbau, auf 5 Min. abgerundet) über den
+     ganzen Tag an einem gewählten Tag, der Rest bleibt als „2/2“ in „Noch einzuplanen“. Überbuchen von Hand bleibt.

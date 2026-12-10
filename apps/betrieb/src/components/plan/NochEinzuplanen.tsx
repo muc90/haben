@@ -5,7 +5,7 @@ import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Kandidat, NochEinzuplanen as Auftrag } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { type KartenBedienung, kartenHandler } from "./Eintrag.tsx";
-import { auftragSchluessel, dauerRund, type Gewaehlt, kandidatSchluessel, ortKurz } from "./plan-daten.ts";
+import { auftragSchluessel, dauerRund, type Gewaehlt, kandidatSchluessel, ortKurz, umfangFuer } from "./plan-daten.ts";
 import { type Bedienung, useBedienKontext } from "./use-bedienung.ts";
 
 /** Ziehbar auf die Tafel (nur mit Bedienung, nicht am Handy); blass, solange sie gezogen wird */
@@ -24,6 +24,8 @@ export function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: Kart
   const gewaehlt = props.bedienung.gewaehlt === s;
   const name = [a.kunde, ortKurz(a.ortText)].filter(Boolean).join(", ");
   const B = useBedienKontext();
+  // Passt nicht einmal über den ganzen Tag: nirgends „passt“; „Teilen …“ plant Teil 1 über einen ganzen Tag
+  const zuLang = B ? umfangFuer(B.stand, a.restMinuten) === "zuLang" : false;
   return (
     <li className={`karte einsatz${gewaehlt ? " gewaehlt" : ""}${blass(B, s)}`} {...ziehbar(B, { art: "auftrag", schluessel: s, a }, props.bedienung)}>
       <button type="button" className="karte-knopf" title={titel(props.bedienung)} {...kartenHandler(s, props.bedienung)}>
@@ -47,7 +49,15 @@ export function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: Kart
         {a.sofortBeginnen ? <span className="k-wunsch">Sofort beginnen</span> : null}
         {!a.sofortBeginnen && a.fruehestens ? <span className="k-wunsch">ab {tagKurz(a.fruehestens)}</span> : null}
         {a.ausgefallenAm ? <span className="k-notiz">Ausgefallen am {tagKurz(a.ausgefallenAm)} – Kunde bekommt neue Terminvorschläge</span> : null}
+        {zuLang ? <span className="k-notiz">Länger als ein Tag</span> : null}
       </button>
+      {zuLang && B && !a.teil ? (
+        <div className="k-knoepfe">
+          <button type="button" className="btn btn-sm" onClick={() => B.setDialog({ art: "teilen", a })}>
+            Teilen …
+          </button>
+        </div>
+      ) : null}
     </li>
   );
 }

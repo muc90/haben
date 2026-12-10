@@ -4,7 +4,7 @@ import { type AblageEintrag, blockVorbei, type Jetzt } from "../../lib/plan/bedi
 import type { Block } from "../../lib/plan/typen.ts";
 import { besichtigungEintragenFn, einplanenFn, verschiebenFn, zurueckFn } from "../../server/functions/plan.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
-import { type Gewaehlt, type PlanTag, zeitVon } from "./plan-daten.ts";
+import { type Gewaehlt, ganzerTagNoetig, type PlanTag, zeitVon } from "./plan-daten.ts";
 
 /** Lässt sich auf einen Block legen: Auftrag, Besichtigungs-Kandidat, Einsatz oder Besichtigung auf der Tafel */
 export function planbar(g: Gewaehlt | null): boolean {
@@ -17,12 +17,17 @@ export function planbar(g: Gewaehlt | null): boolean {
 export const zurueckbar = (g: Gewaehlt | null): g is Extract<Gewaehlt, { art: "eintrag" }> =>
   g?.art === "eintrag" && (g.e.art === "einsatz" || g.e.art === "besichtigung");
 
-/** Einplanen (Auftrag, Kandidat) bzw. verschieben (Termin) nach Tag und Block, an die Stelle hinter `nach` */
-export function aufBlock(g: Gewaehlt, datum: string, block: Block, nach?: string | null): Promise<unknown> {
-  if (g.art === "auftrag") return einplanenFn({ data: { auftragId: g.a.auftragId, datum, block, nachEintragId: nach } });
+/**
+ * Einplanen (Auftrag, Kandidat) bzw. verschieben (Termin) nach Tag und Block, an die Stelle hinter `nach`. Ein langer
+ * Auftrag oder Einsatz (passt nicht in einen Block, aber in einen Tag) läuft dort gleich über den ganzen Tag: in einem
+ * Aufruf, unter der Sperre des Tages.
+ */
+export function aufBlock(stand: PlanStand, g: Gewaehlt, datum: string, block: Block, nach?: string | null): Promise<unknown> {
+  const ganzerTag = ganzerTagNoetig(stand, g) || undefined;
+  if (g.art === "auftrag") return einplanenFn({ data: { auftragId: g.a.auftragId, datum, block, nachEintragId: nach, ganzerTag } });
   // Eine Besichtigung kommt immer ans Ende des Blocks (der Server kennt dafür keine Stelle)
   if (g.art === "kandidat") return besichtigungEintragenFn({ data: { anfrageId: g.k.anfrageId, datum, block } });
-  if (g.art === "eintrag") return verschiebenFn({ data: { eintragId: g.e.id, datum, block, nachEintragId: nach } });
+  if (g.art === "eintrag") return verschiebenFn({ data: { eintragId: g.e.id, datum, block, nachEintragId: nach, ganzerTag } });
   return Promise.reject(new Error("Die Mittagspause verschiebt sich über ihre Uhrzeit"));
 }
 

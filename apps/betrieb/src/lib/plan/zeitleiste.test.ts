@@ -97,17 +97,29 @@ describe("Zeitleiste: Ablegen auf eine Tageshälfte", () => {
   it("„passt“, wenn ein Kästchen des Blocks passt; „in der Nähe“ nach den Hinweisen; „hier“ unter dem Zeiger", () => {
     const vmKasten = mo.segmente.find((s) => s.art === "frei" && s.block === "vormittag")?.start ?? -1;
     const h = { passt: [vmKasten], nah: ["nachmittag" as const] };
-    expect(haelfteMarken(mo, "vormittag", h, leer)).toEqual({ passt: true, nah: false, hier: false });
-    expect(haelfteMarken(mo, "nachmittag", h, leer)).toEqual({ passt: false, nah: true, hier: false });
-    expect(haelfteMarken(mo, "nachmittag", h, { ...leer, hier: "nachmittag" })).toEqual({ passt: false, nah: true, hier: true });
-    expect(haelfteMarken(mo, "vormittag", undefined, leer)).toEqual({ passt: false, nah: false, hier: false });
+    expect(haelfteMarken(mo, "vormittag", h, leer)).toEqual({ passt: true, nah: false, hier: false, ganzerTag: false });
+    expect(haelfteMarken(mo, "nachmittag", h, leer)).toEqual({ passt: false, nah: true, hier: false, ganzerTag: false });
+    expect(haelfteMarken(mo, "nachmittag", h, { ...leer, hier: "nachmittag" })).toEqual({ passt: false, nah: true, hier: true, ganzerTag: false });
+    expect(haelfteMarken(mo, "vormittag", undefined, leer)).toEqual({ passt: false, nah: false, hier: false, ganzerTag: false });
   });
 
   it("vorbei oder gesperrt: keine Hervorhebung, auch nicht unter dem Zeiger", () => {
     const h = { passt: mo.segmente.filter((s) => s.art === "frei").map((s) => s.start), nah: ["vormittag" as const, "nachmittag" as const] };
-    const aus = { passt: false, nah: false, hier: false };
+    const aus = { passt: false, nah: false, hier: false, ganzerTag: false };
     expect(haelfteMarken(mo, "vormittag", h, { vorbei: true, gesperrt: false, hier: "vormittag" })).toEqual(aus);
     expect(haelfteMarken(mo, "nachmittag", h, { vorbei: false, gesperrt: true, hier: "nachmittag" })).toEqual(aus);
+  });
+});
+
+describe("Zeitleiste: ganzer Tag", () => {
+  it("passt ein langer Auftrag über den ganzen Tag, tragen beide Hälften „passt“ als eine Einheit, auch ohne freies Kästchen", () => {
+    const mo = tag("2026-12-14");
+    const h = { passt: [], nah: [], ganzerTag: true };
+    const leer = { vorbei: false, gesperrt: false, hier: null };
+    const ganz = { passt: true, nah: false, hier: false, ganzerTag: true };
+    expect(haelfteMarken(mo, "vormittag", h, leer)).toEqual(ganz);
+    expect(haelfteMarken(mo, "nachmittag", h, leer)).toEqual(ganz);
+    expect(haelfteMarken(mo, "nachmittag", h, { ...leer, gesperrt: true })).toEqual({ passt: false, nah: false, hier: false, ganzerTag: false });
   });
 });
 

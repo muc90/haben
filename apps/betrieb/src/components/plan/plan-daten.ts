@@ -2,6 +2,8 @@
 // Rein; die Typen kommen aus dem Lesemodell des Servers (nur Typen, kein Server-Code im Browser).
 import { dauerText, rund5 } from "../../lib/plan/datum.ts";
 import type { Wahl } from "../../lib/plan/hinweise.ts";
+import { type Fassung, fassung, type Umfang, type Umfeld, umfangVon } from "../../lib/plan/lang.ts";
+import { alsPlanung } from "../../lib/plan/planung.ts";
 import { MITTAG_AB_WERK, type Segment } from "../../lib/plan/typen.ts";
 import type { EintragAnzeige, Kandidat, NochEinzuplanen, PlanStand } from "../../server/plan/stand.ts";
 import type { IconName } from "../Icon.tsx";
@@ -36,11 +38,30 @@ export function finde(stand: PlanStand, schluessel: string | null): Gewaehlt | n
   return e ? { art: "eintrag", schluessel, e } : null;
 }
 
+const fassungen = new WeakMap<PlanStand["planung"], Fassung>();
+/** Was ein leerer Block und ein leerer Tag mit diesen Einstellungen fassen (je Stand einmal gerechnet) */
+export function fassungVon(stand: PlanStand): Fassung {
+  const da = fassungen.get(stand.planung);
+  if (da) return da;
+  const f = fassung(alsPlanung(stand.planung));
+  fassungen.set(stand.planung, f);
+  return f;
+}
+
+/** Einstellungen und Startort für den Kern im Browser (Fahrten: bekannte des Tages, sonst Luftlinie) */
+export const umfeldVon = (stand: PlanStand): Umfeld => ({ planung: alsPlanung(stand.planung), startort: stand.startort });
+
+/** Umfang eines Auftrags oder Einsatzes (Minuten ohne Abbau): ein Block, der ganze Tag oder länger als ein Tag */
+export const umfangFuer = (stand: PlanStand, minuten: number): Umfang => umfangVon(minuten + stand.planung.abbauMinuten, fassungVon(stand));
+
+/** Wird das Gewählte über den ganzen Tag eingeplant (passt nicht in einen Block, aber in einen Tag)? */
+export const ganzerTagNoetig = (stand: PlanStand, g: Gewaehlt): boolean => wahlFuer(stand, g)?.umfang === "tag";
+
 /** Was „passt“ und „in der Nähe“ prüfen; Blockiert und Mittagspause zeigen keine Hinweise */
 export function wahlFuer(stand: PlanStand, g: Gewaehlt | null): Wahl | null {
   if (!g) return null;
   const abbau = stand.planung.abbauMinuten;
-  if (g.art === "auftrag") return { dauerMinuten: g.a.restMinuten + abbau, ort: g.a.ort };
+  if (g.art === "auftrag") return { dauerMinuten: g.a.restMinuten + abbau, ort: g.a.ort, umfang: umfangFuer(stand, g.a.restMinuten) };
   if (g.art === "kandidat") return { dauerMinuten: stand.planung.besichtigungMinuten, ort: g.k.ort };
   if (g.art !== "eintrag" || (g.e.art !== "einsatz" && g.e.art !== "besichtigung")) return null;
   const e = g.e;
@@ -51,6 +72,7 @@ export function wahlFuer(stand: PlanStand, g: Gewaehlt | null): Wahl | null {
     datum: e.datum,
     block: e.block,
     ganzerTag: e.ganzerTag,
+    ...(e.art === "einsatz" ? { umfang: umfangFuer(stand, e.dauerMinuten) } : {}),
   };
 }
 

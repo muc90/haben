@@ -1,29 +1,28 @@
 // Ziel wählen ohne Ziehen (Entwurf: dialog#ziel). „Verschieben nach …“ / „Einplanen in …“: die nächsten 14 Tage mit je zwei
 // Blöcken, Sperrtage ausgelassen, mit Restzeit, „passt“ und „in der Nähe“. Klick auf ein freies Kästchen: passende Aufträge
 // aus „Noch einzuplanen“. „Durch Termin ersetzen …“ an der Mittagspause: ein Auftrag statt der Pause.
-import { useEffect, useState } from "react";
 import { ablage, blockVorbei, type Ziel, zielKandidaten } from "../../lib/plan/bedienung.ts";
-import { jetztHier, plusTage } from "../../lib/plan/datum.ts";
+import { jetztHier } from "../../lib/plan/datum.ts";
 import { hinweiseFuer } from "../../lib/plan/hinweise.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
-import { durchTerminErsetzenFn, planStandFn } from "../../server/functions/plan.ts";
-import type { PlanStand } from "../../server/plan/stand.ts";
+import { durchTerminErsetzenFn } from "../../server/functions/plan.ts";
 import { Icon } from "../Icon.tsx";
 import { ablageListe, aufBlock } from "./aktionen.ts";
 import { PlanDialog } from "./PlanDialog.tsx";
-import { auftragSchluessel, dauerRund, dauerText, eintragName, type Gewaehlt, kandidatSchluessel, ortKurz, wahlFuer } from "./plan-daten.ts";
+import { auftragSchluessel, dauerRund, dauerText, eintragName, type Gewaehlt, kandidatSchluessel, ortKurz, umfeldVon, wahlFuer } from "./plan-daten.ts";
 import type { Bedienung, Dialog } from "./use-bedienung.ts";
+import { useNaechsteTage } from "./use-naechste-tage.ts";
 
 const BLOCK_NAME: Record<Block, string> = { vormittag: "Vormittag", nachmittag: "Nachmittag" };
 const BLOCK_WORT: Record<Block, string> = { vormittag: "vormittags", nachmittag: "nachmittags" };
 
-function Zeichen(props: { passt: boolean; nah: boolean }) {
+function Zeichen(props: { passt: boolean; nah: boolean; ganzerTag?: boolean }) {
   return (
     <>
       {props.passt ? (
         <span className="hinweis-passt">
-          <Icon name="check" size={14} /> passt
+          <Icon name="check" size={14} /> {props.ganzerTag ? "ganzer Tag · passt" : "passt"}
         </span>
       ) : null}
       {props.nah ? (
@@ -52,24 +51,14 @@ const nameVon = (g: Gewaehlt) =>
 /** Die nächsten 14 Tage ab heute (eigener Abruf, die Woche auf der Tafel reicht nicht) */
 function ZielListe(props: { B: Bedienung; g: Gewaehlt; heute: string; zu: () => void }) {
   const { B, g } = props;
-  const [tage, setTage] = useState<PlanStand["tage"] | null>(null);
-  const [fehler, setFehler] = useState<string | null>(null);
-  useEffect(() => {
-    let aus = false;
-    planStandFn({ data: { von: props.heute, bis: plusTage(props.heute, 13) } })
-      .then((s) => !aus && setTage(s.tage))
-      .catch(() => !aus && setFehler("Die nächsten zwei Wochen ließen sich nicht laden. Versuch es noch einmal."));
-    return () => {
-      aus = true;
-    };
-  }, [props.heute]);
+  const { tage, fehler } = useNaechsteTage(props.heute);
   const wahl = wahlFuer(B.stand, g);
   if (fehler) return <p className="feld-fehler">{fehler}</p>;
   if (!tage || !wahl) return <p className="muted klein">Lädt die nächsten zwei Wochen …</p>;
   // Abgelaufene Blöcke (heute der Vormittag nach Mittag) bietet die Liste nicht an
-  const ziele = zielKandidaten(tage, wahl, props.heute, 14, { ...jetztHier(), planung: B.stand.planung });
+  const ziele = zielKandidaten(tage, wahl, props.heute, 14, { ...jetztHier(), planung: B.stand.planung }, umfeldVon(B.stand));
   const waehle = (z: Ziel) => async () => {
-    if (await B.plan.ausfuehren(() => aufBlock(g, z.datum, z.block))) props.zu();
+    if (await B.plan.ausfuehren(() => aufBlock(B.stand, g, z.datum, z.block))) props.zu();
   };
   return (
     <div className="ziel-liste">
@@ -84,7 +73,7 @@ function ZielListe(props: { B: Bedienung; g: Gewaehlt; heute: string; zu: () => 
               ) : (
                 <>
                   <span className="kap-text">{restText(z)}</span>
-                  <Zeichen passt={z.passt} nah={z.nah} />
+                  <Zeichen passt={z.passt} nah={z.nah} ganzerTag={z.ganzerTag} />
                 </>
               )}
             </span>
@@ -107,22 +96,25 @@ function AuftragListe(props: { B: Bedienung; datum: string; block: Block | null;
   const zeilen = [...auftraege, ...kandidaten].map((g) => {
     const wahl = wahlFuer(B.stand, g);
     const jetzt = jetztHier();
-    const h = tag && wahl ? hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(datum, b, B.stand.planung, jetzt)) : { passt: [], nah: [] };
+    const h =
+      tag && wahl
+        ? hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(datum, b, B.stand.planung, jetzt), umfeldVon(B.stand))
+        : { passt: [], nah: [], ganzerTag: false };
     const passt = props.start !== null ? h.passt.includes(props.start) : false;
-    return { g, passt, nah: props.block !== null && h.nah.includes(props.block), dauer: wahl?.dauerMinuten ?? 0 };
+    return { g, passt, ganzerTag: h.ganzerTag, nah: props.block !== null && h.nah.includes(props.block), dauer: wahl?.dauerMinuten ?? 0 };
   });
   zeilen.sort((x, y) => Number(y.passt) - Number(x.passt));
   const waehle = (g: Gewaehlt) => async () => {
     const arbeit = () => {
       if (props.ersetzen && g.art === "auftrag") return durchTerminErsetzenFn({ data: { datum, mittagEintragId: props.ersetzen, auftragId: g.a.auftragId } });
       const nach = tag && props.start !== null ? ablage(ablageListe(B.stand, tag), B.stand.planung, props.start, "").nachEintragId : undefined;
-      return aufBlock(g, datum, props.block ?? "vormittag", nach);
+      return aufBlock(B.stand, g, datum, props.block ?? "vormittag", nach);
     };
     if (await B.plan.ausfuehren(arbeit)) props.zu();
   };
   return (
     <div className="ziel-liste">
-      {zeilen.map(({ g, passt, nah, dauer }) => (
+      {zeilen.map(({ g, passt, ganzerTag, nah, dauer }) => (
         <button key={g.schluessel} type="button" className="ziel ziel-auftrag" disabled={B.plan.busy} onClick={waehle(g)}>
           <b>
             {nameVon(g)} · ca. {dauerRund(dauer)}
@@ -130,7 +122,7 @@ function AuftragListe(props: { B: Bedienung; datum: string; block: Block | null;
           <span className="zeichen">
             {g.art === "auftrag" && g.a.wunschzeitraum ? <span className="muted">Wunsch: {g.a.wunschzeitraum}</span> : null}
             {props.start !== null && !passt ? <span className="kap-text">passt nicht ganz</span> : null}
-            <Zeichen passt={passt} nah={nah} />
+            <Zeichen passt={passt} nah={nah} ganzerTag={ganzerTag} />
           </span>
         </button>
       ))}

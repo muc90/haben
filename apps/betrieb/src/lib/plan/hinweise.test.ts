@@ -43,7 +43,7 @@ describe("Hinweise beim Wählen: passt und in der Nähe", () => {
 
   it("ein gesperrter Tag bekommt keine Hinweise", () => {
     const zu = tagesablauf("2026-12-14", MONTAG, PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, "abwesenheit");
-    expect(hinweiseFuer(zu, MONTAG, { dauerMinuten: 10, ort: ORTE.Miesbach })).toEqual({ nah: [], passt: [] });
+    expect(hinweiseFuer(zu, MONTAG, { dauerMinuten: 10, ort: ORTE.Miesbach })).toEqual({ nah: [], passt: [], ganzerTag: false });
   });
 });
 
@@ -52,5 +52,41 @@ describe("Hinweise: abgelaufene Blöcke", () => {
     const wahl = { dauerMinuten: 30, ort: null };
     expect(hinweiseFuer(tag, MONTAG, wahl).passt).toEqual([620, 950]);
     expect(hinweiseFuer(tag, MONTAG, wahl, (b) => b === "vormittag").passt).toEqual([950]);
+  });
+});
+
+describe("Hinweise: lange Aufträge über den ganzen Tag", () => {
+  const MO = "2027-01-11";
+  const leer = tagesablauf(MO, [], PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, null);
+  const umfeld = { planung: PLANUNG, startort: ORTE.Hausham, fahrt: fahrtWieImEntwurf };
+  const starts = (t: typeof leer) => t.segmente.filter((s) => s.art === "frei").map((s) => s.start);
+
+  it("ein Auftrag für den ganzen Tag (280 Min.) markiert den leeren Tag als Ganzes: beide Blöcke passen", () => {
+    const h = hinweiseFuer(leer, [], { dauerMinuten: 280, ort: null, umfang: "tag" }, undefined, umfeld);
+    expect(h.ganzerTag).toBe(true);
+    expect(h.passt).toEqual(starts(leer));
+  });
+
+  it("passt er nicht (Mo 14.12. mit Hofer, Rieder und Bichler), bleibt der Tag ohne „passt“", () => {
+    const h = hinweiseFuer({ ...tag, tagStatus: TAGSTATUS_LEER }, MONTAG, { dauerMinuten: 280, ort: null, umfang: "tag" }, undefined, umfeld);
+    expect(h).toMatchObject({ ganzerTag: false, passt: [] });
+  });
+
+  it("länger als ein Tag: nirgends „passt“, auch nicht in einem einzelnen Kästchen", () => {
+    expect(hinweiseFuer(leer, [], { dauerMinuten: 500, ort: null, umfang: "zuLang" }, undefined, umfeld)).toMatchObject({ ganzerTag: false, passt: [] });
+  });
+
+  it("ist der Vormittag schon vorbei, beginnt dort kein ganzer Tag mehr", () => {
+    const h = hinweiseFuer(leer, [], { dauerMinuten: 280, ort: null, umfang: "tag" }, (b) => b === "vormittag", umfeld);
+    expect(h).toMatchObject({ ganzerTag: false, passt: [] });
+  });
+
+  it("nicht am eigenen Tag eines geplanten Einsatzes", () => {
+    const wahl = { dauerMinuten: 280, ort: null, umfang: "tag" as const, eintragId: "x", datum: MO, block: "vormittag" as const, ganzerTag: true };
+    expect(hinweiseFuer(leer, [], wahl, undefined, umfeld).ganzerTag).toBe(false);
+  });
+
+  it("gewöhnliche Aufträge: ganzerTag bleibt aus", () => {
+    expect(hinweiseFuer(tag, MONTAG, { dauerMinuten: 60, ort: null }).ganzerTag).toBe(false);
   });
 });

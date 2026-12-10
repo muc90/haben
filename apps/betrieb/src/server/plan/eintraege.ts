@@ -5,32 +5,50 @@ import type { Block } from "../../lib/plan/typen.ts";
 import type { Db } from "../db/index.ts";
 import { auftrag, planeintrag, tagstatus } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
-import { auftragOffen } from "./auftraege.ts";
+import { auftragOffen, type Offen } from "./auftraege.ts";
 import type { EinplanenEingabe, VerschiebenEingabe } from "./eingabe.ts";
 import { auftragStatusNachziehen, blockIds, blockOrdnen, eintragSperren, nummerieren, offenPruefen, tagSperren, type Tx } from "./sperre.ts";
 
-/** Legt den Einsatz für den offenen Rest des Auftrags an; der Tag muss gesperrt und offen sein */
-export async function einsatzAnlegen(tx: Tx, auftragId: string, datum: string, block: Block, nach?: string | null): Promise<string> {
+/** Über den ganzen Tag; `ersterTeilMinuten`: nur der erste Teil („1/2“), der Rest bleibt als „2/2“ einzuplanen */
+export type Anlegen = { ganzerTag?: boolean; ersterTeilMinuten?: number };
+
+/** Dauer und Teil des neuen Einsatzes: der offene Rest, mit `ersterTeilMinuten` der erste von zwei Teilen */
+function neuerTeil(offen: Offen, ersterTeilMinuten: number | undefined): { dauerMinuten: number; teil: string | null } {
+  if (ersterTeilMinuten === undefined) return { dauerMinuten: offen.restMinuten, teil: offen.teil };
+  if (offen.teil) throw new EingabeFehler("Nur ein ungeteilter Auftrag lässt sich beim Einplanen teilen");
+  if (ersterTeilMinuten >= offen.restMinuten) throw new EingabeFehler(`Der erste Teil muss kürzer sein als der Auftrag (${offen.restMinuten} Min.)`);
+  return { dauerMinuten: ersterTeilMinuten, teil: "1/2" };
+}
+
+/**
+ * Legt den Einsatz für den offenen Rest des Auftrags an; der Tag muss gesperrt und offen sein. Über den ganzen Tag
+ * beginnt er im Vormittag, an dessen Ende (die Stelle `nach` gilt dann nicht).
+ */
+export async function einsatzAnlegen(tx: Tx, auftragId: string, datum: string, block: Block, nach?: string | null, o: Anlegen = {}): Promise<string> {
   const { offen } = await auftragOffen(tx, auftragId);
   if (!offen) throw new EingabeFehler("Der Auftrag ist schon eingeplant");
+  const ganz = o.ganzerTag === true;
+  const ziel: Block = ganz ? "vormittag" : block;
   const [neu] = await tx
     .insert(planeintrag)
-    .values({ art: "einsatz", datum, block, auftragId, dauerMinuten: offen.restMinuten, teil: offen.teil })
+    .values({ art: "einsatz", datum, block: ziel, auftragId, ganzerTag: ganz, ...neuerTeil(offen, o.ersterTeilMinuten) })
     .returning({ id: planeintrag.id });
   if (!neu) throw new Error("Einsatz nicht angelegt");
-  await blockOrdnen(tx, datum, block, neu.id, nach);
+  await blockOrdnen(tx, datum, ziel, neu.id, ganz ? undefined : nach);
   // Der Hinweis bleibt, solange noch ein Teil des Auftrags offen ist
   if (!(await auftragOffen(tx, auftragId)).offen) await tx.update(auftrag).set({ ausgefallenAm: null }).where(eq(auftrag.id, auftragId));
   await auftragStatusNachziehen(tx, auftragId);
   return neu.id;
 }
 
-/** Auftrag aus „Noch einzuplanen“ in einen Block legen (Überbuchen von Hand ist erlaubt) */
+/** Auftrag aus „Noch einzuplanen“ in einen Block legen, lang auch über den ganzen Tag (Überbuchen von Hand ist erlaubt) */
 export async function einplanen(db: Db, e: EinplanenEingabe): Promise<{ eintragId: string }> {
   return db.transaction(async (tx) => {
     const status = await tagSperren(tx, e.datum);
     await offenPruefen(tx, e.datum, status);
-    return { eintragId: await einsatzAnlegen(tx, e.auftragId, e.datum, e.block, e.nachEintragId) };
+    return {
+      eintragId: await einsatzAnlegen(tx, e.auftragId, e.datum, e.block, e.nachEintragId, { ganzerTag: e.ganzerTag, ersterTeilMinuten: e.ersterTeilMinuten }),
+    };
   });
 }
 
@@ -42,11 +60,14 @@ export async function verschieben(db: Db, v: VerschiebenEingabe): Promise<void> 
     const ziel = status.get(v.datum);
     if (!ziel) throw new Error("Zieltag nicht gesperrt");
     await offenPruefen(tx, v.datum, ziel);
-    // Ein Einsatz über den ganzen Tag beginnt im Vormittag; auf den Nachmittag gelegt, gilt er nur noch dort
-    const ganzerTag = e.ganzerTag && v.block === "vormittag";
-    await tx.update(planeintrag).set({ datum: v.datum, block: v.block, ganzerTag, geaendertAm: new Date() }).where(eq(planeintrag.id, e.id));
-    await blockOrdnen(tx, v.datum, v.block, e.id, v.nachEintragId);
-    if (e.block && (e.datum !== v.datum || e.block !== v.block)) await blockOrdnen(tx, e.datum, e.block);
+    // Ein Einsatz über den ganzen Tag beginnt im Vormittag; auf den Nachmittag gelegt, gilt er nur noch dort. Mit
+    // `ganzerTag` (langer Einsatz) läuft er am Zieltag über den ganzen Tag, ans Ende des Vormittags.
+    const neuGanz = v.ganzerTag === true && e.art === "einsatz";
+    const ganzerTag = neuGanz || (e.ganzerTag && v.block === "vormittag");
+    const block: Block = neuGanz ? "vormittag" : v.block;
+    await tx.update(planeintrag).set({ datum: v.datum, block, ganzerTag, geaendertAm: new Date() }).where(eq(planeintrag.id, e.id));
+    await blockOrdnen(tx, v.datum, block, e.id, neuGanz ? undefined : v.nachEintragId);
+    if (e.block && (e.datum !== v.datum || e.block !== block)) await blockOrdnen(tx, e.datum, e.block);
   });
 }
 

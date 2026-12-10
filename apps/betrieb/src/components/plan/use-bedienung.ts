@@ -8,7 +8,8 @@ import { jetztHier } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { type Annahme, ablageAnnahme, ablageListe, aufBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
-import { type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
+import type { NochEinzuplanen } from "../../server/plan/stand.ts";
+import { auftragSchluessel, type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import type { PlanZustand } from "./use-plan.ts";
 import { karteMit, kopfMenue } from "./fokus.ts";
 import { zeigerZug } from "./zeit-ziehen.ts";
@@ -23,7 +24,9 @@ export type Dialog =
   | { art: "ziel"; g: Gewaehlt }
   | { art: "kasten"; datum: string; block: Block; start: number }
   | { art: "ersetzen"; datum: string; mittagId: string }
-  | { art: "eintragen"; was: "blockiert" | "abwesenheit" | "ausfall"; bereich: Bereich };
+  | { art: "eintragen"; was: "blockiert" | "abwesenheit" | "ausfall"; bereich: Bereich }
+  /** Auftrag länger als ein Tag: Teil 1 über den ganzen Tag, der Rest bleibt einzuplanen */
+  | { art: "teilen"; a: NochEinzuplanen };
 
 type Markierung = { a: Punkt; b: Punkt; anker: { x: number; y: number } | null };
 
@@ -37,6 +40,7 @@ export { kopfMenue };
 /** Wohin der Fokus nach dem Dialog geht: zur Karte, sonst zum Kopf des Tages */
 function fokusFuer(d: Dialog): HTMLElement | null {
   if (d.art === "ziel") return karteMit(d.g.schluessel) ?? (d.g.art === "eintrag" ? kopfMenue(d.g.e.datum) : null);
+  if (d.art === "teilen") return karteMit(auftragSchluessel(d.a));
   return kopfMenue(d.art === "eintragen" ? d.bereich.tage[0] : d.datum);
 }
 
@@ -140,7 +144,7 @@ export function haelftenZiehen(z: ZugTeile) {
       const a = annahme(tag, block);
       z.ziehEnde();
       if (a === "vorbei" || a === "gesperrt") return z.plan.melde(grundText(z.plan.stand, tag, a, block));
-      z.ablegen(() => aufBlock(g, tag.datum, block));
+      z.ablegen(() => aufBlock(z.plan.stand, g, tag.datum, block));
     },
   };
 }
@@ -215,7 +219,7 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
       ev.preventDefault();
       ziehEnde();
       if (ablageAnnahme(s.g, tag, s.a.block, stand.planung, jetztHier()) === "vorbei") return plan.melde(grundText(stand, tag, "vorbei", s.a.block));
-      ablegen(() => aufBlock(s.g, tag.datum, s.a.block, s.a.nachEintragId));
+      ablegen(() => aufBlock(stand, s.g, tag.datum, s.a.block, s.a.nachEintragId));
     },
     ueberLinks(ev: DragEvent<HTMLElement>) {
       if (!zurueckbar(gezogen.current)) return;

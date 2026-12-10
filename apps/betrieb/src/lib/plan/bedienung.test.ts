@@ -147,3 +147,28 @@ describe("Startzeit beim Ziehen von Mittagspause und Blockiert", () => {
     expect(startNachZiehen(1350, 200 * PPM, 60)).toBe(1380);
   });
 });
+
+describe("„Verschieben nach …“ für lange Aufträge: ganzer Tag", () => {
+  const umfeld = { planung: PLANUNG, startort: ORTE.Hausham, fahrt: fahrtWieImEntwurf };
+  const tagMit = (datum: string, eintraege: typeof MONTAG | [] = []) => ({
+    ...tagesablauf(datum, [...eintraege], PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, null),
+    eintraege: [...eintraege],
+  });
+  const wahl = { dauerMinuten: 280, ort: null, umfang: "tag" as const };
+
+  it("ein freier Tag steht mit beiden Blöcken als „ganzer Tag · passt“ da, ein voller Tag nicht", () => {
+    const k = zielKandidaten([tagMit("2026-12-14", MONTAG), tagMit("2026-12-15")], wahl, "2026-12-14", 14, undefined, umfeld);
+    expect(k.map((x) => [x.datum, x.block, x.passt, x.ganzerTag])).toEqual([
+      ["2026-12-14", "vormittag", false, false],
+      ["2026-12-14", "nachmittag", false, false],
+      ["2026-12-15", "vormittag", true, true],
+      ["2026-12-15", "nachmittag", true, true],
+    ]);
+  });
+
+  it("heute nach Mittag beginnt kein ganzer Tag mehr", () => {
+    const jetzt = { heute: "2026-12-15", minuten: 13 * 60, planung: PLANUNG };
+    const k = zielKandidaten([tagMit("2026-12-15")], wahl, "2026-12-15", 14, jetzt, umfeld);
+    expect(k.map((x) => [x.block, x.passt, x.ganzerTag])).toEqual([["nachmittag", false, false]]);
+  });
+});

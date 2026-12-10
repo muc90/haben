@@ -94,7 +94,7 @@ function freiKlick(B: Bedienung, tag: PlanTag, block: Block, start: number) {
   const g = B.plan.gewaehlt;
   if (!g || !planbar(g)) return B.setDialog({ art: "kasten", datum: tag.datum, block, start });
   const nach = ablage(ablageListe(B.stand, tag), B.stand.planung, start, g.art === "eintrag" ? g.e.id : "").nachEintragId;
-  void B.plan.ausfuehren(() => aufBlock(g, tag.datum, block, nach));
+  void B.plan.ausfuehren(() => aufBlock(B.stand, g, tag.datum, block, nach));
 }
 
 function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
@@ -132,6 +132,7 @@ function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
           key={`frei-${x.segment.start}`}
           r={x}
           passt={p.hinweise?.passt.includes(x.segment.start) ?? false}
+          ganzerTag={p.hinweise?.ganzerTag === true}
           nah={b !== null && (p.hinweise?.nah.includes(b) ?? false)}
           blockName={name(b)}
           kurz={p.schmal === true}
@@ -195,7 +196,11 @@ export function TagLeib(p: LeibProps) {
         <div key={m} className="stunde" style={{ top: py(achse, m) }} />
       ))}
       {fenster.map((f) => (
-        <div key={f.block} className={`fenster${ablageBlock === f.block ? " drop-hier" : ""}`} style={{ top: f.top, height: f.hoehe }} />
+        <div
+          key={f.block}
+          className={`fenster${ablageBlock === f.block ? " drop-hier" : ""}${p.hinweise?.ganzerTag ? " passt-ganz" : ""}`}
+          style={{ top: f.top, height: f.hoehe }}
+        />
       ))}
       {grund ? (
         <div className="gesperrt-flaeche" style={flaeche}>
