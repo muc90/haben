@@ -105,7 +105,10 @@ export function EingangZeile(props: ZeilenProps) {
           {z.gelesen ? null : <span className="visually-hidden"> (ungelesen)</span>}
         </Verweis>
       </div>
-      <div className="z-ort">{z.ort}</div>
+      <div className="z-ort">
+        {z.ort}
+        {z.leistungen.length ? <span className="handy-leistung"> · {leistungenKurz(z.leistungen)}</span> : null}
+      </div>
       <div className="z-leistungen muted">{leistungenKurz(z.leistungen)}</div>
       <div className="z-zuletzt">
         <time dateTime={eingang.toISOString()} title={eingangsTitel(eingang)}>
@@ -117,6 +120,11 @@ export function EingangZeile(props: ZeilenProps) {
         <Status status={z.stand.status} detail={z.stand.detail} />
       </div>
       <div className="z-aktionen">
+        {z.telefon && z.stand.schritt?.art !== "anrufen" ? (
+          <a href={telLink(z.telefon)} className="btn btn-sm btn-icon handy-anrufen" aria-label={`${z.name} anrufen`}>
+            <Icon name="phone" size={16} />
+          </a>
+        ) : null}
         {z.stand.schritt ? <Schritt {...props} schritt={z.stand.schritt} /> : null}
         <ZeilenMenue label={`Aktionen für ${z.name}`} punkte={menuePunkte(props)} />
       </div>

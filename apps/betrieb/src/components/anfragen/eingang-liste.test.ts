@@ -137,4 +137,38 @@ describe("EingangListe", () => {
     expect(ziel).toContain('class="table-row cols ziel-zeile"');
     expect(ziel).toContain('class="table-row cols ungelesen markiert"');
   });
+
+  describe("am Handy", () => {
+    const warnt = zeile({
+      id: "5",
+      name: "Karl Warn",
+      telefon: "0228 123456",
+      stand: stand("wartet", "Link abgelaufen", { status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" } }),
+    });
+    const html = render({ eingang: { offen: [neu, wartet, warnt], archiv: [] } });
+
+    it("hat eine Sprungleiste mit den drei Zählern, nicht beim Suchen und im Archiv", () => {
+      expect(html).toContain('<nav class="sprung" aria-label="Springen zu">');
+      expect(html).toMatch(/href="#g-zutun">Zu tun <b>1<\/b>/);
+      expect(html).toMatch(/href="#g-wartet">Wartet <b>2<\/b>/);
+      expect(html).toMatch(/href="#g-angenommen">Angenommen <b>0<\/b>/);
+      expect(render({ eingang: { offen: [neu], archiv: [] }, suche: "huber" })).not.toContain("Springen zu");
+      expect(render({ eingang: { offen: [neu], archiv: [] }, archiv: true })).not.toContain("Springen zu");
+    });
+
+    it("startet mit zugeklapptem Wartet samt Warnhinweis und zugänglichem Schalter", () => {
+      expect(html).toContain('<section class="gruppe zu" id="g-wartet"');
+      expect(html).toContain('aria-expanded="false" aria-controls="g-wartet-inhalt" aria-label="Wartet aufklappen"');
+      expect(html).toContain('id="g-wartet-inhalt"');
+      expect(html).toContain("1 braucht dich");
+      expect(html).not.toContain('id="g-zutun" aria-labelledby="gruppe-zutun" class="gruppe zu"');
+      expect(html).not.toContain("Zu tun aufklappen");
+    });
+
+    it("zeigt den Telefon-Knopf nur mit Nummer und ohne Schritt „Anrufen“", () => {
+      expect(html).toContain('aria-label="Karl Warn anrufen"');
+      expect(html).not.toContain('aria-label="Maria Huber anrufen"');
+      expect(html).not.toContain('aria-label="Erika Muster anrufen"');
+    });
+  });
 });

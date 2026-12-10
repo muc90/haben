@@ -110,6 +110,53 @@ html:has(.action-bar) { scroll-padding-bottom: 80px; }
   .cols > .z-aktionen { justify-content: flex-start; }
 }
 
+/* Handy bis 899 px (Grenze wie Haben, Entwurf phase-6-eingang.html): je Zeile eine Karte, Status und Schritt im Fuß, Wartet und Angenommen zugeklappt.
+   Am Desktop bleiben Sprungleiste, Zuklapp-Knopf, Warnhinweis, Telefon-Knopf und Ort · Leistungen verborgen. */
+.sprung, .gruppe-schalter, .gruppe-warn, .handy-anrufen, .handy-leistung { display: none; }
+.gruppe-schalter { margin-left: auto; }
+.gruppe-schalter svg { transition: transform var(--fade); }
+.gruppe-schalter.offen svg { transform: rotate(180deg); }
+.sprung { position: sticky; top: var(--nav-height); z-index: 20; margin: -4px calc(-1 * var(--main-pad-x)) 0; padding: 6px var(--main-pad-x); background: var(--ground); }
+.sprung-leiste { display: flex; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.sprung a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 8px; border-left: 1px solid var(--line); color: var(--ink-2); font-size: 13px; text-decoration: none; }
+.sprung a:first-child { border-left: 0; }
+.sprung a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sprung b { color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .gruppe-schalter svg { transition: none; } }
+@media (max-width: 899px) {
+  .sprung { display: flex; }
+  /* Die Sprungleiste übernimmt den Platz unter der Kopfleiste; der Seitenkopf rollt mit */
+  .main:has(.sprung) > .page-head { position: static; }
+  .gruppe { scroll-margin-top: calc(var(--nav-height) + 68px); padding: 0; border: 0; background: none; box-shadow: none; gap: 8px; }
+  .gruppe-kopf { padding: 0 2px; min-height: 44px; }
+  .gruppe-kopf:has(.gruppe-schalter) { cursor: pointer; }
+  .gruppe-kopf .rechts { display: none; }
+  .gruppe-kopf .gruppe-schalter { display: inline-flex; width: 44px; min-height: 44px; }
+  .gruppe-warn { display: inline-flex; }
+  .gruppe.zu .table, .gruppe.zu .gruppe-leer, .gruppe.zu .gruppe-hinweis { display: none; }
+  .gruppe .table { gap: 8px; }
+  .gruppe-leer { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .untertitel { padding: 8px 2px 0; border: 0; }
+  .table-row.head { display: none; }
+  .table-row.cols { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name eingang" "ort ort" "stand stand" "aktionen aktionen"; gap: 2px 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs); }
+  .cols > .z-name { grid-area: name; padding-left: 0; margin-left: 0; }
+  .cols > .z-zuletzt { grid-area: eingang; flex-direction: row; gap: 4px; justify-self: end; max-width: 52vw; }
+  .z-zuletzt time { flex: none; white-space: nowrap; }
+  /* Viele Kanäle kürzt „…“, damit der Name Platz behält */
+  .z-kanal { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; font-size: 13px; line-height: inherit; }
+  .z-kanal::before { content: "· "; }
+  .cols > .z-ort { grid-area: ort; color: var(--ink-2); }
+  .handy-leistung { display: inline; color: var(--muted); font-weight: 400; }
+  .cols > .z-stand { grid-area: stand; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line-soft); align-self: stretch; }
+  .z-stand .status { min-height: 0; }
+  .z-stand .status-detail { white-space: normal; }
+  .cols > .z-aktionen { grid-area: aktionen; margin-top: 6px; justify-content: flex-end; gap: 8px; }
+  .z-aktionen .btn { min-height: 44px; }
+  .z-aktionen .btn-icon { width: 44px; min-height: 44px; }
+  .z-aktionen .handy-anrufen { display: inline-flex; margin-right: auto; }
+  .ungelesen .row-link::before { margin-left: 0; }
+}
+
 /* Zusammenführen: Treffer als Auswahl, die gewählte mit Akzentrand */
 .kandidaten { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; overscroll-behavior: contain; }
 .wahl { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
