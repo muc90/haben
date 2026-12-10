@@ -6,7 +6,7 @@
 
 **Architecture:** Der Kundenteil kennt weder das Schema `innen` noch Haben oder SMTP. Darum schreibt der Innenteil beim Versand einen **Schnappschuss** des Angebots (Zeilen, Summe, Rechtstexte, PDF als Datei) ins Schema `kunde`; der Kundenteil zeigt ihn und schreibt Annahme, Buchung und Meldungen als neue Zeilen dorthin. Ein **Lauf im Innenteil** (jede Minute, immer an) verarbeitet sie: Auftrag, Eintrag auf der Plantafel, Antwort an Haben, Nachweis-PDF, Mails. Ein Link je Angebot (`/k/a/<token>`) zeigt je nach Stand die Annahmeseite oder die Seite „Ihr Auftrag“. Regeln (Fristen, wählbare Termine, Stände) liegen in einem reinen Kern, den beide Teile nutzen.
 
-**Tech Stack:** wie bisher. Neu in `apps/betrieb`: `@myriaddreamin/typst-ts-node-compiler` (dieselbe Version wie `packages/dokumente`, steht schon in `bun.lock`) für das Nachweis-PDF. Grund für „Neue Abhängigkeiten“: Ein PDF von Hand zu schreiben ist kein vertretbarer eigener Code; Phase 7 braucht denselben Weg für den Reinigungsbericht.
+**Tech Stack:** wie bisher. Neu in `apps/betrieb`: `@myriaddreamin/typst-ts-node-compiler` (dieselbe Version wie `packages/dokumente`, steht schon in `bun.lock`) für das Nachweis-PDF. Grund für „Neue Abhängigkeiten“: Ein PDF von Hand zu schreiben ist kein vertretbarer eigener Code; Phase 7 braucht denselben Weg für den Reinigungsbericht. Dazu `signature_pad` (szimek, MIT, ohne eigene Abhängigkeiten, Stand 10.12.2026: 5.1.9) für das Unterschriftsfeld. Grund: Die Unterschrift ist der Nachweis der Annahme und steht im Nachweis-PDF; geglättete Linie, hochauflösende Bildschirme, Drehen des Geräts und „leer oder nicht“ sind dort gelöst. Entscheidung des Inhabers vom 10.12.2026.
 
 **Spec:** `tectovia/docs/specs/2026-12-08-betrieb-v1-design.md`, Abschnitte 6.2 (Schritte 6 und 7), 6.3 (mit den Entscheidungen vom 10.12.2026), 8, 9. Für die Plantafel: `tectovia/docs/specs/2026-12-09-plantafel-design.md`.
 
@@ -184,6 +184,7 @@ Regeln für `angebotVersenden`: nur bei Status `festgeschrieben` und nur mit E-M
 
 **Files:**
 - Create: `src/server/kunde/angebot.ts` + Test, `src/server/kunde/angebot-antwort.ts` + Test, `src/routes/k/a/$token.tsx`, `src/routes/api/kunde/angebot/$token.ts`, `$token.annehmen.ts`, `$token.pdf.ts`, `src/components/annahme/AnnahmeSeite.tsx`, `Positionen.tsx`, `Rechtstexte.tsx`, `Widerrufswahl.tsx`, `Termine.tsx`, `Unterschrift.tsx`, `src/lib/unterschrift.ts` + Test, `src/styles/annahme.css`
+- Modify: `package.json` (`signature_pad`)
 
 **Interfaces:**
 - Consumes: `linkLesen(db, token, "angebot")`, Kern aus Task 2, `begrenzer`, `clientIpVon`, `kundenFehlerAntwort`.
@@ -198,7 +199,7 @@ Regeln für `annehmen`: eine Transaktion; Versand mit `FOR SHARE` lesen ist dem 
 
 - [ ] **Step 1:** Tests für `angebotStand` (unbekannter Token → 404 `LINK_UNGUELTIG`; abgelaufen; ersetzt; gebuchter Termin fehlt in `termine`; Rechtstexte kommen aus dem Schnappschuss, nicht aus den heutigen Einstellungen) und `annehmen` (Erfolg schreibt `annahme` und `buchung` mit IP; **zwei gleichzeitige Annahmen zweier Versände auf denselben Block: genau eine `ok`, die andere 409 und ohne `annahme`-Zeile**; zweite Annahme desselben Versands → 409; abgelaufener Versand → 409 und keine Zeile; Privatkunde ohne „Sofort beginnen“ mit Termin in der Frist → 400; Termin außerhalb der Vorschläge → 400; Aufruf mit der Rolle `betrieb_kunde`, nicht als Eigentümer).
 - [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Seite nach dem abgenommenen Entwurf bauen. Unterschrift auf `<canvas>` mit Pointer-Events (Finger und Maus), „Neu unterschreiben“, per Tastatur erreichbar mit dem Hinweis, dass Unterschreiben eine Zeigereingabe braucht. Die Summe folgt den angekreuzten Optionen. Der Knopf heißt nach `knopfText`, der Preis steht direkt darüber. Jede Rechtstext-Fläche trägt „Entwurf, noch nicht rechtlich geprüft“, solange `geprueft` false ist.
+- [ ] **Step 5:** Seite nach dem abgenommenen Entwurf bauen. Unterschrift mit `signature_pad` auf einem `<canvas>` (Finger und Maus; PNG über `toDataURL()`, „leer“ über `isEmpty()`, nach einer Größenänderung neu zeichnen aus `toData()`). Eigener Code darum: Das Feld wächst beim ersten Antippen (erst danach wird gezeichnet), „Neu unterschreiben“ steht im Feld, sobald etwas gezeichnet ist; per Tastatur erreichbar mit dem Hinweis, dass Unterschreiben eine Zeigereingabe braucht. Der Name ist mit dem Namen aus dem Schnappschuss vorbelegt. Die Summe folgt den angekreuzten Optionen. Der Knopf heißt nach `knopfText`, der Preis steht direkt darüber. Jede Rechtstext-Fläche trägt „Entwurf, noch nicht rechtlich geprüft“, solange `geprueft` false ist.
 - [ ] **Step 6:** Playwright-Spec `e2e/annahme.spec.ts` (390 px): Angebot öffnen, Option ankreuzen, „Sofort beginnen“, Termin wählen, unterschreiben, annehmen, Seite zeigt „Ihr Auftrag“. Lokal nur diese Spec.
 - [ ] **Step 7:** Proxy-Liste in der README („Kundenteil öffentlich betreiben“) bleibt gleich (`/k`, `/api/kunde`); prüfen, dass `/k/a/…` und `/api/kunde/angebot/…` im Kundenteil erreichbar und im Innenteil 404 sind (Test wie bei den Foto-Routen).
 - [ ] **Step 8:** Commit `feat(betrieb): Annahmeseite mit Unterschrift, Widerrufswahl und Terminwahl`.
@@ -320,7 +321,7 @@ Regeln: Storno nur bei Status `offen` oder `eingeplant`; ein erledigter Auftrag 
 
 **Files:**
 - Create: `tectovia/docs/plans/2026-12-10-betrieb-phase-6-offen.md`
-- Modify: `apps/betrieb/README.md` (Abschnitt „Versand und Annahme“, Umgebung, Lauf, Token-Rechte unverändert), `tectovia/FORK-AENDERUNGEN.md` (`bun.lock`: Typst-Compiler für `apps/betrieb`), `tectovia/docs/specs/2026-12-08-betrieb-v1-design.md` (Stand der Umsetzung in 6.2 und 6.3), `tectovia/docs/plans/2026-12-08-betrieb-v1.md` (Phasentabelle: Phase 6 gebaut), `tectovia/docs/plans/2026-12-10-eingang-umbau-offen.md` (erledigte Punkte)
+- Modify: `apps/betrieb/README.md` (Abschnitt „Versand und Annahme“, Umgebung, Lauf, Token-Rechte unverändert), `tectovia/FORK-AENDERUNGEN.md` (`bun.lock`: Typst-Compiler und `signature_pad` für `apps/betrieb`), `tectovia/docs/specs/2026-12-08-betrieb-v1-design.md` (Stand der Umsetzung in 6.2 und 6.3), `tectovia/docs/plans/2026-12-08-betrieb-v1.md` (Phasentabelle: Phase 6 gebaut), `tectovia/docs/plans/2026-12-10-eingang-umbau-offen.md` (erledigte Punkte)
 
 - [ ] **Step 1:** README und Spec nachziehen: kurz, für Menschen, ohne Wiederholungen.
 - [ ] **Step 2:** `…-phase-6-offen.md`: Abweichungen vom Plan, Aufgaben für den Inhaber (Rechtstexte eintragen und nach der Prüfung „geprüft“ setzen; Kundenart je Angebot prüfen), Zurückgestelltes.
