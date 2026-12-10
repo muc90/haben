@@ -4,9 +4,10 @@ import { centZuEuro, euroZuCent } from "../../lib/geld.ts";
 import { malZehntel } from "../../lib/kalkulation.ts";
 import { kmVorschlagAnzeige, kmVorschlagText } from "../../lib/rechner/km-vorschlag.ts";
 import type { Vorschau, VorschauZeile } from "../../lib/rechner/vorschau.ts";
-import { euroText, zehntelText } from "../../lib/rechner-anzeige.ts";
+import { zehntelText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { positionsTextSetzenFn, zeileSpeichernFn } from "../../server/functions/angebote.ts";
+import { KurzMenge, Zahlen } from "./PositionZahlen.tsx";
 import { SpeicherHinweis } from "./SpeicherHinweis.tsx";
 import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
@@ -17,31 +18,6 @@ import { type Eintrag, type EintragBedienung, zeilenSchluessel } from "./use-ein
 type Kalk = AngebotStand["kalkulationen"][number];
 type Zeile = AngebotStand["zeilen"][number];
 type Anfahrt = ReturnType<typeof useAnfahrtAmStand>;
-
-/** Spalten rechts: Menge, Einheit, Preis, Gesamt; optionale Beträge in Klammern (zählen nicht zur Summe) */
-function Zahlen(props: { menge: string; einheit: string; preisCent: number | null; gesamtCent: number | null; optional?: boolean; weg?: ReactNode }) {
-  const gesamt = props.gesamtCent === null ? "" : euroText(props.gesamtCent);
-  return (
-    <>
-      <td className="num ab-c-menge">{props.menge}</td>
-      <td className="ab-c-einh">{props.einheit}</td>
-      <td className="num ab-c-ep">{props.preisCent === null ? "" : euroText(props.preisCent)}</td>
-      <td className="num ab-c-ges">
-        {props.optional ? <span className="ab-gedaempft">({gesamt})</span> : gesamt}
-        {props.weg}
-      </td>
-    </>
-  );
-}
-
-/** Menge, Einheit und Preis in der Beschreibung, wenn das Blatt für die Spalten zu schmal ist (Handy, schmales Fenster) */
-const KurzMenge = (props: { menge: string; einheit: string; preisCent: number | null }) =>
-  props.menge ? (
-    <span className="ab-kurz-menge">
-      {props.menge} {props.einheit}
-      {props.preisCent === null ? "" : ` × ${euroText(props.preisCent)}`}
-    </span>
-  ) : null;
 
 /** Text unter der Position wie im PDF: Absätze und Zeilenumbrüche bleiben */
 const Kundentext = ({ text }: { text: string }) => (text.trim() ? <p className="ab-kundentext">{text}</p> : null);
@@ -171,6 +147,26 @@ function LeistungZeile(props: {
         gesamtCent={z?.betragCent ?? null}
         weg={ez ? <Weg ez={ez} e={e} name={k.leistungName} /> : null}
       />
+    </tr>
+  );
+}
+
+/**
+ * Materialzeile direkt unter ihrer Leistung, wie sie an Haben geht: „Material: <Arten>“ mit eigenem Betrag (ohne § 35a); die Leistung
+ * darüber zeigt nur die Arbeit. Sie gehört zur Leistung: ein Klick öffnet deren Rechner, kein Griff und kein × (sie folgt der Leistung).
+ */
+function MaterialZeile(props: { z: VorschauZeile; nr: string; klickbar: boolean; offen: boolean; onOeffnen: () => void }) {
+  const { z, klickbar } = props;
+  const menge = mengeText(z.quantity);
+  const klassen = ["ab-pos", "ab-pos-material", klickbar ? "zu-oeffnen" : "", props.offen ? "in-arbeit" : ""].filter(Boolean).join(" ");
+  return (
+    <tr className={klassen} onClick={klickbar ? props.onOeffnen : undefined} title={klickbar ? "Klicken zum Bearbeiten" : undefined}>
+      <td className="ab-pos-nr">{props.nr}</td>
+      <td className="ab-pos-beschr">
+        <div className="ab-pos-titel">{z.description}</div>
+        <KurzMenge menge={menge} einheit={z.unit} preisCent={z.unitPrice} />
+      </td>
+      <Zahlen menge={menge} einheit={z.unit} preisCent={z.unitPrice} gesamtCent={z.betragCent} />
     </tr>
   );
 }
@@ -322,8 +318,8 @@ function AnfahrtZeile(props: { z: VorschauZeile | undefined; nr: string; r: Rech
 
 /**
  * Positionen des Blatts in Angebotsreihenfolge (`stand.eintraege`), die Anfahrt zuletzt. Nummern zählen nur Zeilen, die an Haben
- * gehen. Ist `offenId` (Kalkulation) gesetzt, steht unter dieser Position `kinder`: ihr Rechner. Beim Bearbeiten hat jeder Eintrag
- * den Griff ⠿ und das rote × (`ez`), die Anfahrt nicht. Mit `bearbeiten` = false (wie PDF, festgeschrieben) sind alle Felder Text,
+ * gehen, also auch die Materialzeile unter ihrer Leistung. Ist `offenId` (Kalkulation) gesetzt, steht unter dieser Position (nach
+ * ihrer Materialzeile) `kinder`: ihr Rechner. Beim Bearbeiten hat jeder Eintrag den Griff ⠿ und das rote × (`ez`), die Anfahrt nicht. Mit `bearbeiten` = false (wie PDF, festgeschrieben) sind alle Felder Text,
  * keine Zeile lässt sich öffnen, verschieben oder entfernen.
  */
 export function PositionenTabelle(props: {
@@ -350,6 +346,7 @@ export function PositionenTabelle(props: {
     const k = stand.kalkulationen.find((x) => x.id === e.kalkulationId);
     if (!k) return null;
     const z = v.zeilen.find((x) => x.quelle === "leistung" && x.leistungId === k.leistungId);
+    const material = v.zeilen.find((x) => x.quelle === "material" && x.leistungId === k.leistungId);
     // Leere Leistungen gehen nicht an Haben: im Blatt nur beim Bearbeiten
     if (!z && !bearbeiten) return null;
     const offen = bearbeiten && props.offenId === k.id;
@@ -358,6 +355,7 @@ export function PositionenTabelle(props: {
     return (
       <Fragment key={k.id}>
         <LeistungZeile {...{ k, z, r, ez, bearbeiten, offen, angefragt }} nr={z ? `${++nr}.` : ""} onOeffnen={() => props.onOeffnen(k.id)} />
+        {material ? <MaterialZeile z={material} nr={`${++nr}.`} klickbar={bearbeiten && !offen} offen={offen} onOeffnen={() => props.onOeffnen(k.id)} /> : null}
         {offen ? (
           <tr className="ab-rechner-zeile in-arbeit">
             <td colSpan={6}>{props.kinder}</td>

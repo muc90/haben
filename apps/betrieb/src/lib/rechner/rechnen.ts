@@ -13,10 +13,25 @@ export function hoeheVon(bereich: Bereich, hoehen: Hoehen): number {
   return 0;
 }
 
-/** Listenpreis in Cent und Minuten je 10 Einheiten der Art; null, wenn es die Art nicht (mehr) gibt oder sie ausgeblendet ist */
-function artDaten(regeln: Regeln, art: string): { listeCent: number; minuten: number; name: string } | null {
+/** Listenpreis und Material in Cent und Minuten je 10 Einheiten der Art; null, wenn es die Art nicht (mehr) gibt oder sie ausgeblendet ist */
+function artDaten(regeln: Regeln, art: string): { listeCent: number; materialCent: number; minuten: number; name: string } | null {
   const typ = regeln.typen.find((t) => t.schluessel === art);
-  return typ?.aktiv ? { listeCent: typ.preisCent, minuten: typ.minutenJe10Einheiten, name: typ.name } : null;
+  return typ?.aktiv ? { listeCent: typ.preisCent, materialCent: typ.materialCent, minuten: typ.minutenJe10Einheiten, name: typ.name } : null;
+}
+
+/**
+ * Material einer Leistung: je Position Menge × Material der Art, kaufmännisch auf Cent, summiert. Es zählt nur die Grundmenge; Zuschläge,
+ * Höhe und Mindestpreis erhöhen das Material nicht, sie sind Arbeit (§ 35a). Positionen mit unbekannter oder ausgeblendeter Art zählen
+ * nicht (sie werden auch nicht gerechnet). Den Deckel auf den Festpreis setzt, wer den Festpreis kennt: `rechnenLeistung` auf den
+ * Endpreis, `angebotZeilen` auf den wirksamen Preis samt Festpreis von Hand.
+ */
+export function materialVon(regeln: Regeln, positionen: Pick<Position, "art" | "mengeZehntel">[]): number {
+  return positionen.reduce((s, p) => s + malZehntel(p.mengeZehntel, artDaten(regeln, p.art)?.materialCent ?? 0), 0);
+}
+
+/** Namen der Arten mit Material und Menge, in der Reihenfolge der Einstellungen; für „Material: <Arten>“ */
+export function materialArten(regeln: Regeln, positionen: Pick<Position, "art" | "mengeZehntel">[]): string[] {
+  return regeln.typen.filter((t) => t.aktiv && t.materialCent > 0 && positionen.some((p) => p.art === t.schluessel && p.mengeZehntel > 0)).map((t) => t.name);
 }
 
 /** Zuschlag der Leistung nach Gruppe und Name; Einträge der abgelösten Gruppe „hoehe“ treffen nie, da `ref.gruppe` nur die drei Gruppen kennt */
@@ -117,17 +132,15 @@ export function rechnenLeistung(regeln: Regeln, bereiche: Bereich[], positionen:
   const mindestGegriffen = belegt && summeCent < leistung.mindestpreisCent;
   const endpreisCent = mindestGegriffen ? leistung.mindestpreisCent : summeCent;
   if (endpreisCent > HOECHSTPREIS_CENT) fehler.push("Der Preis ist zu hoch (höchstens 100.000 € je Leistung)");
+  const gerechnet = eigene.filter((p) => ergebnisse.some((e) => e.positionId === p.id));
   return {
     leistung: leistung.schluessel,
     summeCent,
     endpreisCent,
+    materialCent: Math.min(materialVon(regeln, gerechnet), endpreisCent),
     mindestGegriffen,
     minuten: belegt ? leistung.ruestzeitMinuten + Math.round(minutenRoh / 100) : 0,
-    umfangText: umfangText(
-      bereiche,
-      eigene.filter((p) => ergebnisse.some((e) => e.positionId === p.id)),
-      regeln,
-    ),
+    umfangText: umfangText(bereiche, gerechnet, regeln),
     positionen: ergebnisse,
     fehler,
   };

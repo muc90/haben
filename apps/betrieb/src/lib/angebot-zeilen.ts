@@ -10,7 +10,10 @@ export type AngebotEintrag = { art: "leistung"; kalkulationId: string } | { art:
 export type ZeilenStand = {
   /** Leistungen und freie Zeilen in Angebotsreihenfolge */
   eintraege: AngebotEintrag[];
-  kalkulationen: (Pick<AngebotStand["kalkulationen"][number], "id" | "leistungId" | "leistungName" | "wirksamCent" | "menge" | "text"> & {
+  kalkulationen: (Pick<
+    AngebotStand["kalkulationen"][number],
+    "id" | "leistungId" | "leistungName" | "wirksamCent" | "menge" | "text" | "materialCent" | "materialArten"
+  > & {
     leer?: boolean;
   })[];
   anfahrt: { km: number; betragCent: number } | null;
@@ -59,6 +62,38 @@ const absaetze = (...teile: (string | null | undefined)[]) =>
 /** „<Bezeichnung>, <Menge> <Einheit>“; ohne Menge (Pauschale) nur die Bezeichnung */
 const titelMit = (bezeichnung: string, menge: string | null) => (menge ? `${bezeichnung}, ${menge}` : bezeichnung);
 
+/**
+ * Material, das als eigene Zeile an Haben geht: höchstens der wirksame Preis (auch ein Festpreis von Hand darunter), damit die Arbeit nie
+ * negativ wird. Ohne Material oder ohne Art mit Material 0.
+ */
+export function materialZeileCent(k: Pick<Kalk, "wirksamCent" | "materialCent" | "materialArten">): number {
+  return k.materialArten.length === 0 ? 0 : Math.max(0, Math.min(k.materialCent, k.wirksamCent));
+}
+
+/**
+ * Eine Leistung als Haben-Zeilen: ohne Material eine Pauschale zum Festpreis. Mit Material zwei, die zusammen den Festpreis ergeben: die
+ * Arbeit (Festpreis − Material, § 35a wie der Artikel; Zuschläge, Höhe und Mindestpreis zählen zur Arbeit) und direkt darunter
+ * „Material: <Arten>“ ohne § 35a mit dem Steuersatz der Leistung. Die Materialzeile braucht keinen Haben-Artikel, Haben nimmt die Werte
+ * der Zeile.
+ */
+function leistungZeilen(k: Kalk, artikelJeLeistung: ArtikelJeLeistung): HabenZeile[] {
+  const arbeit = leistungZeile(k, artikelJeLeistung);
+  const material = materialZeileCent(k);
+  if (material === 0) return [arbeit];
+  return [
+    { ...arbeit, unitPrice: k.wirksamCent - material },
+    {
+      description: `Material: ${k.materialArten.join(", ")}`,
+      detail: "",
+      quantity: 1000,
+      unit: "Psch.",
+      unitPrice: material,
+      taxRate: arbeit.taxRate,
+      arbeitskosten: false,
+    },
+  ];
+}
+
 function leistungZeile(k: Kalk, artikelJeLeistung: ArtikelJeLeistung): HabenZeile {
   const artikel = artikelJeLeistung[k.leistungId];
   if (!artikel) throw new EingabeFehler(`Für ${k.leistungName} ist kein Haben-Artikel gewählt. Bitte in den Einstellungen verknüpfen.`);
@@ -91,12 +126,12 @@ const freieZeile = (z: Zeile): HabenZeile => ({
 /**
  * Positionen des Angebots für Haben, alle Preise brutto (das Angebot nutzt priceMode „brutto“), in der Reihenfolge von `eintraege`: je
  * Kalkulation eine Pauschale mit dem Titel samt Gesamtmenge (Bezeichnung des Haben-Artikels), dem eigenen Text oder sonst dem Detail des
- * Artikels, Steuersatz und § 35a aus dem Artikel; die freien Zeilen (Zusatz und optional) mit ihren Werten. Die Anfahrt (Fahrtkosten
- * zählen nach § 35a) steht immer zuletzt, auch hinter optionalen. Eine leere Leistung (alle Mengen 0) gibt keine Zeile, auch nicht mit
- * Festpreis.
+ * Artikels, Steuersatz und § 35a aus dem Artikel, mit Material darunter die Materialzeile (`leistungZeilen`); die freien Zeilen (Zusatz
+ * und optional) mit ihren Werten. Die Anfahrt (Fahrtkosten zählen nach § 35a) steht immer zuletzt, auch hinter optionalen. Eine leere
+ * Leistung (alle Mengen 0) gibt keine Zeile, auch nicht mit Festpreis.
  */
 export function angebotZeilen(stand: ZeilenStand, artikelJeLeistung: ArtikelJeLeistung): HabenZeile[] {
-  const zeilen = geordnet(stand).map((e) => (e.art === "leistung" ? leistungZeile(e.k, artikelJeLeistung) : freieZeile(e.z)));
+  const zeilen = geordnet(stand).flatMap((e) => (e.art === "leistung" ? leistungZeilen(e.k, artikelJeLeistung) : [freieZeile(e.z)]));
   // Anfahrt 0 € gibt keine Zeile
   if (!stand.anfahrt || stand.anfahrt.betragCent <= 0) return zeilen;
   return [

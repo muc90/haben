@@ -5,13 +5,14 @@
  */
 import type { HabenArtikel, HabenZeile } from "../../server/haben/client.ts";
 import { type SummenZeile, type UstZeile, summeRechnen } from "../angebot-summe.ts";
-import { type ArtikelJeLeistung, type ZeilenStand, angebotZeilen, geordnet } from "../angebot-zeilen.ts";
+import { type ArtikelJeLeistung, type ZeilenStand, angebotZeilen, geordnet, materialZeileCent } from "../angebot-zeilen.ts";
 import { EingabeFehler } from "../eingabe-fehler.ts";
 import { malZehntel } from "../kalkulation.ts";
 
 export type VorschauZeile = HabenZeile & {
-  quelle: "leistung" | "zusatz" | "anfahrt" | "optional";
-  /** Nur bei Leistungen: für den Festpreis von Hand */
+  /** „material“: die Materialzeile direkt unter ihrer Leistung (Arbeit und Material getrennt für § 35a) */
+  quelle: "leistung" | "material" | "zusatz" | "anfahrt" | "optional";
+  /** Nur bei Leistungen und ihrer Materialzeile: für den Festpreis von Hand */
   leistungId?: string;
   /** Betrag der Zeile, wie Haben ihn rechnet (Menge × Preis, auf Cent) */
   betragCent: number;
@@ -66,15 +67,15 @@ function artikelFuer(kalks: Kalk[], artikel: ArtikelJeLeistung, verfuegbar: bool
   return { nutzbar, hinweise };
 }
 
-/** Herkunft jeder Zeile in der Reihenfolge von `angebotZeilen`: die Einträge (ohne leere Leistungen), dann die Anfahrt */
+/** Herkunft jeder Zeile in der Reihenfolge von `angebotZeilen`: die Einträge (ohne leere Leistungen, mit Materialzeile), dann die Anfahrt */
 function quellen(stand: ZeilenStand): Pick<VorschauZeile, "quelle" | "leistungId">[] {
   const anfahrt = stand.anfahrt && stand.anfahrt.betragCent > 0 ? 1 : 0;
   return [
-    ...geordnet(stand).map((e) =>
-      e.art === "leistung"
-        ? { quelle: "leistung" as const, leistungId: e.k.leistungId }
-        : { quelle: e.z.art === "optional" ? ("optional" as const) : ("zusatz" as const) },
-    ),
+    ...geordnet(stand).flatMap((e): Pick<VorschauZeile, "quelle" | "leistungId">[] => {
+      if (e.art === "zeile") return [{ quelle: e.z.art === "optional" ? "optional" : "zusatz" }];
+      const leistung = { quelle: "leistung" as const, leistungId: e.k.leistungId };
+      return materialZeileCent(e.k) > 0 ? [leistung, { quelle: "material", leistungId: e.k.leistungId }] : [leistung];
+    }),
     ...Array.from({ length: anfahrt }, () => ({ quelle: "anfahrt" as const })),
   ];
 }
@@ -86,7 +87,8 @@ export function vorschau(stand: ZeilenStand, artikel: ArtikelJeLeistung, verfueg
   const herkunft = quellen(stand);
   const zeilen = angebotZeilen(stand, nutzbar).map((z, i): VorschauZeile => {
     const q = herkunft[i] ?? { quelle: "zusatz" as const };
-    const hinweis = q.leistungId ? hinweise.get(q.leistungId) : undefined;
+    // Der Hinweis zum Artikel steht an der Leistung, nicht an ihrer Materialzeile
+    const hinweis = q.quelle === "leistung" && q.leistungId ? hinweise.get(q.leistungId) : undefined;
     return { ...z, ...q, betragCent: malZehntel(z.quantity / 100, z.unitPrice), ...(hinweis ? { hinweis } : {}) };
   });
   // Summen mit dem Satz jeder Zeile (aus dem Artikel, wo bekannt); Menge in Haben in Tausendsteln, hier in Zehnteln

@@ -23,6 +23,8 @@ const kalk = (id: string, leistungId: string, name: string, wirksamCent: number,
   menge: leer ? null : "16 Stück",
   text: null,
   wirksamCent,
+  materialCent: 0,
+  materialArten: [] as string[],
   leer,
 });
 
@@ -135,5 +137,50 @@ describe("PositionenTabelle", () => {
     expect(h).toMatch(/<tr class="ab-pos ab-pos-optional einfuegen">[\s\S]*?Rahmen reinigen/);
     expect(h).toMatch(/<tr class="ab-pos zu-oeffnen gezogen"[^>]*>[\s\S]*?Fensterreinigung/);
     expect(html(true, null, bedienung({ linie: "ende" }))).toContain('<tr class="ab-pos ab-pos-anfahrt einfuegen">');
+  });
+
+  describe("Materialzeile", () => {
+    const mitMaterial = {
+      ...stand,
+      kalkulationen: [{ ...stand.kalkulationen[0]!, materialCent: 4000, materialArten: ["Fenster normal"] }, stand.kalkulationen[1]!],
+    };
+    const rM = { ...r, stand: mitMaterial } as unknown as RechnerStand;
+    const vM = vorschau(mitMaterial as never, {});
+    const htmlM = (bearbeiten: boolean, offenId: string | null = null) =>
+      renderToStaticMarkup(
+        createElement(PositionenTabelle, {
+          r: rM,
+          v: vM,
+          anf,
+          angefragt: [],
+          bearbeiten,
+          offenId,
+          onOeffnen: () => {},
+          kinder: createElement("p", null, "RECHNER"),
+          ez: bedienung(),
+        }),
+      );
+
+    it("steht als eigene, nummerierte Zeile direkt unter der Leistung: Leistung mit der Arbeit, Material mit eigenem Betrag", () => {
+      const h = htmlM(false);
+      expect(nummern(h)).toEqual(["1.", "2.", "3.", "4."]);
+      const leistung = h.slice(h.indexOf("Fensterreinigung, 16 Stück"), h.indexOf("Material: Fenster normal"));
+      expect(leistung).toContain('<td class="num ab-c-ges">149,00 €</td>');
+      const material = h.slice(h.indexOf("Material: Fenster normal"), h.indexOf("Rahmen reinigen"));
+      expect(material).toContain('<td class="num ab-c-ges">40,00 €</td>');
+      expect(h.indexOf("Material: Fenster normal")).toBeGreaterThan(h.indexOf("Fensterreinigung, 16 Stück"));
+    });
+
+    it("beim Bearbeiten ohne Griff und ×; offen gehört sie zur Position, der Rechner folgt darunter", () => {
+      const zu = htmlM(true);
+      const start = zu.indexOf('<tr class="ab-pos ab-pos-material');
+      const material = zu.slice(start, zu.indexOf("</tr>", start));
+      expect(material).toContain('<tr class="ab-pos ab-pos-material zu-oeffnen" title="Klicken zum Bearbeiten">');
+      expect(material).not.toMatch(/ab-griff|ab-weg/);
+      const offen = htmlM(true, K1);
+      expect(offen).toMatch(
+        /<tr class="ab-pos ab-pos-material in-arbeit">[\s\S]*?Material: Fenster normal[\s\S]*?<\/tr><tr class="ab-rechner-zeile in-arbeit">/,
+      );
+    });
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Regeln } from "../kalkulation";
 import { bereich, fensterRegeln, hoehen, position, solarRegeln } from "./testdaten";
 import type { ZuschlagRef } from "./typen";
-import { hoeheVon, rechnenLeistung } from "./rechnen";
+import { hoeheVon, materialArten, materialVon, rechnenLeistung } from "./rechnen";
 
 const eg = bereich("b1", "eg");
 const og1 = bereich("b2", "og1", { reihenfolge: 1 });
@@ -161,5 +161,76 @@ describe("rechnenLeistung", () => {
     );
     expect(e.umfangText).toBe("4 × Fenster normal");
     expect(e.summeCent).toBe(3200);
+  });
+});
+
+/** Fugen füllen (Plan 2): Fugensand 6,00 € (Material 1,50 €), Polymersand 14,00 € (Material 5,00 €), Mindestpreis 49,00 € */
+const fugenRegeln: Regeln = {
+  leistung: { schluessel: "fugen", startArt: "aussen", mindestpreisCent: 4900, ruestzeitMinuten: 0 },
+  typen: [
+    { schluessel: "sand", name: "Fugensand", einheit: "m2", preisCent: 600, materialCent: 150, minutenJe10Einheiten: 0, aktiv: true },
+    { schluessel: "polymer", name: "Polymersand", einheit: "m2", preisCent: 1400, materialCent: 500, minutenJe10Einheiten: 0, aktiv: true },
+    { schluessel: "harz", name: "Fugenmörtel Harz", einheit: "m2", preisCent: 2400, materialCent: 1000, minutenJe10Einheiten: 0, aktiv: false },
+    { schluessel: "ohne", name: "Kehren", einheit: "m2", preisCent: 300, materialCent: 0, minutenJe10Einheiten: 0, aktiv: true },
+  ],
+  zuschlaege: [{ id: "v1", gruppe: "verschmutzung", name: "Starke Verschmutzung", art: "prozent", wert: 1500 }],
+};
+const fugen = (id: string, art: string, mengeZehntel: number, extra: Partial<Parameters<typeof position>[4]> = {}) =>
+  position(id, "a", art, mengeZehntel, { leistung: "fugen", ...extra });
+const aussen = bereich("a", null, { art: "aussen", leistung: "fugen" });
+
+describe("materialVon und Material im Ergebnis", () => {
+  it("Polymersand 50 m² à 14,00 € mit Material 5,00 €: Festpreis 700,00 €, Material 250,00 €", () => {
+    const e = rechnenLeistung(fugenRegeln, [aussen], [fugen("p1", "polymer", 500)], hoehen);
+    expect(e).toMatchObject({ endpreisCent: 70_000, materialCent: 25_000 });
+    expect(materialVon(fugenRegeln, [{ art: "polymer", mengeZehntel: 500 }])).toBe(25_000);
+  });
+
+  it("Mindestpreis 49,00 € bei 2 m² Fugenmörtel (28,00 €, Material 10,00 €): Material bleibt 10,00 €", () => {
+    const regeln: Regeln = { ...fugenRegeln, typen: [{ ...fugenRegeln.typen[1]!, schluessel: "m", preisCent: 2800, materialCent: 1000 }] };
+    const e = rechnenLeistung(regeln, [aussen], [fugen("p1", "m", 10)], hoehen);
+    expect(e).toMatchObject({ summeCent: 2800, endpreisCent: 4900, mindestGegriffen: true, materialCent: 1000 });
+  });
+
+  it("Zuschläge erhöhen das Material nicht; je Position kaufmännisch gerundet", () => {
+    const b = bereich("a", null, { art: "aussen", leistung: "fugen", zuschlaege: [{ gruppe: "verschmutzung", name: "Starke Verschmutzung" }] });
+    // 0,3 m² × 1,50 € = 0,45 €; 0,1 m² × 5,00 € = 0,50 €; 2 m² Kehren ohne Material
+    const e = rechnenLeistung(fugenRegeln, [b], [fugen("p1", "sand", 3), fugen("p2", "polymer", 1), fugen("p3", "ohne", 20)], hoehen);
+    expect(e.materialCent).toBe(95);
+    expect(e.summeCent).toBeGreaterThan(180 + 140 + 600);
+    // 0,1 m² × 0,15 € = 0,015 € → 0,02 €
+    expect(materialVon({ ...fugenRegeln, typen: [{ ...fugenRegeln.typen[0]!, materialCent: 15 }] }, [{ art: "sand", mengeZehntel: 1 }])).toBe(2);
+  });
+
+  it("Ausgeblendete oder unbekannte Arten zählen nicht; ohne Material 0", () => {
+    expect(
+      materialVon(fugenRegeln, [
+        { art: "harz", mengeZehntel: 10 },
+        { art: "weg", mengeZehntel: 10 },
+      ]),
+    ).toBe(0);
+    expect(rechnenLeistung(fensterRegeln, [eg], [position("p1", "b1", "normal", 90)], hoehen).materialCent).toBe(0);
+  });
+
+  it("Material über dem Preis (Festpreis von Hand der Einzelpreis) wird auf den Endpreis gedeckelt", () => {
+    const e = rechnenLeistung(
+      { ...fugenRegeln, leistung: { ...fugenRegeln.leistung, mindestpreisCent: 0 } },
+      [aussen],
+      [fugen("p1", "polymer", 10, { handPreisCent: 300 })],
+      hoehen,
+    );
+    expect(e).toMatchObject({ endpreisCent: 300, materialCent: 300 });
+  });
+
+  it("materialArten: Arten mit Material und Menge, in der Reihenfolge der Einstellungen", () => {
+    const pos = [
+      { art: "polymer", mengeZehntel: 10 },
+      { art: "ohne", mengeZehntel: 10 },
+      { art: "sand", mengeZehntel: 5 },
+      { art: "harz", mengeZehntel: 10 },
+      { art: "polymer", mengeZehntel: 20 },
+    ];
+    expect(materialArten(fugenRegeln, pos)).toEqual(["Fugensand", "Polymersand"]);
+    expect(materialArten(fugenRegeln, [{ art: "sand", mengeZehntel: 0 }])).toEqual([]);
   });
 });

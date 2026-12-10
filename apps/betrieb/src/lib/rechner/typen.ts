@@ -57,6 +57,8 @@ export type LeistungErgebnis = {
   /** Summe der Positionen vor dem Mindestpreis */
   summeCent: number;
   endpreisCent: number;
+  /** Material der Positionen (`materialVon`), höchstens der Endpreis; der Rest ist Arbeit */
+  materialCent: number;
   mindestGegriffen: boolean;
   minuten: number;
   umfangText: string;

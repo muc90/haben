@@ -21,9 +21,10 @@ export type HabenKontaktNeu = { name: string; strasse: string; plz: string; ort:
 type Q = components["schemas"];
 
 /** Position eines Angebots für Haben; was fehlt, nimmt Haben mit seiner Vorgabe (keine Überschrift, keine Zwischensumme, normale Position) */
-export type HabenZeile = Pick<Q["QuoteLineInput"], "description" | "detail" | "quantity" | "unit" | "unitPrice" | "taxRate" | "arbeitskosten"> & {
-  kind?: "optional";
-};
+export type HabenZeile = Pick<Q["QuoteLineInput"], "description" | "detail" | "quantity" | "unit" | "unitPrice" | "taxRate" | "arbeitskosten"> &
+  Partial<Pick<Q["QuoteLineInput"], "heading" | "subtotalAfter">> & {
+    kind?: "optional";
+  };
 
 /** Neuer Angebotsentwurf; die Felder stammen aus `QuoteDraftCreate` in api.d.ts */
 export type HabenAngebotNeu = Pick<

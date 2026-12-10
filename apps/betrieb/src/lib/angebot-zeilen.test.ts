@@ -30,7 +30,18 @@ const stand = (extra: Partial<ZeilenStand> = {}): ZeilenStand => ({
     { art: "leistung", kalkulationId: K_FENSTER },
     { art: "zeile", zeileId: Z_ZUSATZ },
   ],
-  kalkulationen: [{ id: K_FENSTER, leistungId: FENSTER, leistungName: "Fensterreinigung", menge: "11 Stück", text: null, wirksamCent: 9600 }],
+  kalkulationen: [
+    {
+      id: K_FENSTER,
+      leistungId: FENSTER,
+      leistungName: "Fensterreinigung",
+      menge: "11 Stück",
+      text: null,
+      wirksamCent: 9600,
+      materialCent: 0,
+      materialArten: [],
+    },
+  ],
   anfahrt: { km: 27, betragCent: 1700 },
   zeilen: [
     {
@@ -107,7 +118,9 @@ describe("angebotZeilen", () => {
       angebotZeilen(
         stand({
           eintraege: [{ art: "leistung", kalkulationId: K_FENSTER }],
-          kalkulationen: [{ id: K_FENSTER, leistungId: FENSTER, leistungName: "Fenster", menge: "16 Stück", text, wirksamCent: 9600 }],
+          kalkulationen: [
+            { id: K_FENSTER, leistungId: FENSTER, leistungName: "Fenster", menge: "16 Stück", text, wirksamCent: 9600, materialCent: 0, materialArten: [] },
+          ],
           anfahrt: null,
           zeilen: [],
         }),
@@ -122,7 +135,9 @@ describe("angebotZeilen", () => {
   it("Steuersatz und § 35a aus dem Artikel; Pauschale ohne Menge heißt wie der Artikel", () => {
     const s = stand({
       eintraege: [{ art: "leistung", kalkulationId: K_SOLAR }],
-      kalkulationen: [{ id: K_SOLAR, leistungId: SOLAR, leistungName: "Solarreinigung", menge: null, text: null, wirksamCent: 25_000 }],
+      kalkulationen: [
+        { id: K_SOLAR, leistungId: SOLAR, leistungName: "Solarreinigung", menge: null, text: null, wirksamCent: 25_000, materialCent: 0, materialArten: [] },
+      ],
       anfahrt: null,
       zeilen: [],
     });
@@ -194,9 +209,21 @@ describe("angebotZeilen", () => {
           menge: "10 Stück",
           text: null,
           wirksamCent: 12_345,
+          materialCent: 0,
+          materialArten: [],
           leer: false,
         },
-        { id: K_SOLAR, leistungId: SOLAR, leistungName: "Solarreinigung", menge: null, text: null, wirksamCent: 9900, leer: true },
+        {
+          id: K_SOLAR,
+          leistungId: SOLAR,
+          leistungName: "Solarreinigung",
+          menge: null,
+          text: null,
+          wirksamCent: 9900,
+          materialCent: 0,
+          materialArten: [],
+          leer: true,
+        },
       ],
       anfahrt: { km: 27, betragCent: 1799 },
       zeilen: [
@@ -234,5 +261,84 @@ describe("angebotZeilen", () => {
     }).gesamtCent;
     expect(haben).toBe(betrieb);
     expect(haben).toBe(12_345 + 1799 + 833); // 2,5 × 3,33 € = 8,325 → 8,33 €
+  });
+
+  describe("Arbeit und Material (§ 35a)", () => {
+    const STEIN = "00000000-0000-4000-8000-0000000000f4";
+    const K_FUGEN = "00000000-0000-4000-8000-0000000000e4";
+    const fugen = (wirksamCent: number, materialCent: number, materialArten = ["Polymersand"]) =>
+      angebotZeilen(
+        stand({
+          eintraege: [{ art: "leistung", kalkulationId: K_FUGEN }],
+          kalkulationen: [
+            { id: K_FUGEN, leistungId: STEIN, leistungName: "Fugen füllen", menge: "50 m²", text: null, wirksamCent, materialCent, materialArten },
+          ],
+          anfahrt: null,
+          zeilen: [],
+        }),
+        { [STEIN]: artikel({ description: "Fugen füllen", detail: "Fugen auskratzen und neu füllen", taxRate: 700 }) },
+      );
+
+    it("Polymersand 50 m² à 14,00 € mit Material 5,00 €: Arbeit 450,00 €, Material 250,00 €, zusammen der Festpreis 700,00 €", () => {
+      const zeilen = fugen(70_000, 25_000);
+      expect(zeilen).toEqual([
+        {
+          description: "Fugen füllen, 50 m²",
+          detail: "Fugen auskratzen und neu füllen",
+          quantity: 1000,
+          unit: "Psch.",
+          unitPrice: 45_000,
+          taxRate: 700,
+          arbeitskosten: true,
+        },
+        { description: "Material: Polymersand", detail: "", quantity: 1000, unit: "Psch.", unitPrice: 25_000, taxRate: 700, arbeitskosten: false },
+      ]);
+      expect(zeilen.reduce((s, z) => s + z.unitPrice, 0)).toBe(70_000);
+    });
+
+    it("Mindestpreis 49,00 € bei 2 m² (Preis 28,00 €, Material 10,00 €): Arbeit 39,00 €, Material 10,00 €", () => {
+      expect(fugen(4900, 1000).map((z) => z.unitPrice)).toEqual([3900, 1000]);
+    });
+
+    it("Material über dem Festpreis (etwa von Hand gesenkt) wird gedeckelt, die Arbeit wird nie negativ", () => {
+      expect(fugen(20_000, 25_000).map((z) => [z.description, z.unitPrice])).toEqual([
+        ["Fugen füllen, 50 m²", 0],
+        ["Material: Polymersand", 20_000],
+      ]);
+    });
+
+    it("mehrere Arten mit Material durch Komma; ohne Material oder Festpreis 0 eine Zeile wie bisher", () => {
+      expect(fugen(70_000, 30_000, ["Fugensand", "Polymersand"])[1]?.description).toBe("Material: Fugensand, Polymersand");
+      expect(fugen(70_000, 0, [])).toHaveLength(1);
+      expect(fugen(70_000, 0, [])[0]?.unitPrice).toBe(70_000);
+      expect(fugen(0, 25_000)).toHaveLength(1);
+    });
+
+    it("die Materialzeile steht direkt unter ihrer Leistung, die Anfahrt bleibt zuletzt", () => {
+      const s = stand({
+        eintraege: [
+          { art: "leistung", kalkulationId: K_FENSTER },
+          { art: "zeile", zeileId: Z_ZUSATZ },
+        ],
+        kalkulationen: [
+          {
+            id: K_FENSTER,
+            leistungId: FENSTER,
+            leistungName: "Fensterreinigung",
+            menge: "11 Stück",
+            text: null,
+            wirksamCent: 9600,
+            materialCent: 600,
+            materialArten: ["Fenster normal"],
+          },
+        ],
+      });
+      expect(angebotZeilen(s, { [FENSTER]: artikel() }).map((z) => [z.description, z.unitPrice])).toEqual([
+        ["Fensterreinigung, 11 Stück", 9000],
+        ["Material: Fenster normal", 600],
+        ["Reinigungsmittel Spezial", 450],
+        ["Anfahrt", 1700],
+      ]);
+    });
   });
 });

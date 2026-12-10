@@ -4,6 +4,7 @@ import { angebotTexte } from "../../lib/angebot-texte.ts";
 import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
 import { type Eingabe, type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
 import { bausteine } from "../../lib/rechner/bausteine.ts";
+import { materialArten, materialVon } from "../../lib/rechner/rechnen.ts";
 import { mengeTitel, titelText } from "../../lib/rechner/umfang.ts";
 import type { Hoehen, LeistungErgebnis } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
@@ -106,6 +107,13 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       ueberschriebenVonCent: k.ueberschriebenVonCent,
       ueberschriebenVeraltet: k.ueberschriebenCent !== null && k.endpreisCent !== k.ueberschriebenVonCent,
       wirksamCent: wirksam(k),
+      /**
+       * Material nach den Mengen der Arten (Schnappschuss der Regeln), ohne Deckel; an Haben geht höchstens der wirksame Preis
+       * (`materialZeileCent`). Im alten Format ohne Positionen 0.
+       */
+      materialCent: materialVon(regeln, eigene),
+      /** Arten mit Material und Menge, für „Material: <Arten>“ */
+      materialArten: materialArten(regeln, eigene),
       /** Alle Positionen der Leistung haben Menge 0: zählt nicht zur Summe und gibt keine Zeile im Angebot (der Festpreis von Hand bleibt gespeichert) */
       leer: neu && !eigene.some((p) => p.mengeZehntel > 0),
       steuersatz: STEUERSATZ_KALKULATION,

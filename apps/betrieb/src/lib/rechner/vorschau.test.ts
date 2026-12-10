@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HabenArtikel } from "../../server/haben/client.ts";
 import { summeRechnen } from "../angebot-summe.ts";
 import { angebotZeilen, type ZeilenStand } from "../angebot-zeilen.ts";
+import { arbeitskostenSatz } from "../angebot-blatt.ts";
 import { vorschau } from "./vorschau.ts";
 
 const FENSTER = "00000000-0000-4000-8000-0000000000f1";
@@ -42,10 +43,32 @@ const stand = (): ZeilenStand => ({
       menge: "4 Stück",
       text: "Innen und außen",
       wirksamCent: 12_345,
+      materialCent: 0,
+      materialArten: [],
       leer: false,
     },
-    { id: K(2), leistungId: SOLAR, leistungName: "Solarreinigung", menge: "20 Stück", text: null, wirksamCent: 25_001, leer: false },
-    { id: K(3), leistungId: RINNE, leistungName: "Dachrinnenreinigung", menge: null, text: null, wirksamCent: 9900, leer: true },
+    {
+      id: K(2),
+      leistungId: SOLAR,
+      leistungName: "Solarreinigung",
+      menge: "20 Stück",
+      text: null,
+      wirksamCent: 25_001,
+      materialCent: 0,
+      materialArten: [],
+      leer: false,
+    },
+    {
+      id: K(3),
+      leistungId: RINNE,
+      leistungName: "Dachrinnenreinigung",
+      menge: null,
+      text: null,
+      wirksamCent: 9900,
+      materialCent: 0,
+      materialArten: [],
+      leer: true,
+    },
   ],
   anfahrt: { km: 27, betragCent: 1799 },
   zeilen: [
@@ -155,5 +178,45 @@ describe("vorschau", () => {
     expect(vorschau(s, ARTIKEL).zeilen.map((z) => z.quelle)).toEqual(["leistung", "leistung"]);
     const leer = { ...s, kalkulationen: s.kalkulationen.map((k) => ({ ...k, leer: true })) };
     expect(vorschau(leer, ARTIKEL)).toMatchObject({ zeilen: [], gesamtCent: 0, optionalCent: 0 });
+  });
+
+  describe("Arbeit und Material", () => {
+    /** Solar mit 60,00 € Material (Reinigungsmittel), Fenster ohne Material */
+    const mitMaterial = (): ZeilenStand => {
+      const s = stand();
+      return { ...s, kalkulationen: s.kalkulationen.map((k) => (k.id === K(2) ? { ...k, materialCent: 6000, materialArten: ["Solarmodul"] } : k)) };
+    };
+
+    it("Materialzeile direkt unter ihrer Leistung, mit Herkunft „material“ und derselben Leistung; Summe unverändert", () => {
+      const v = vorschau(mitMaterial(), ARTIKEL);
+      expect(v.zeilen.map((z) => [z.quelle, z.leistungId ?? null, z.betragCent])).toEqual([
+        ["leistung", FENSTER, 12_345],
+        ["optional", null, 3500],
+        ["leistung", SOLAR, 19_001],
+        ["material", SOLAR, 6000],
+        ["zusatz", null, 833],
+        ["anfahrt", null, 1799],
+      ]);
+      expect(v.zeilen[3]).toMatchObject({ description: "Material: Solarmodul", taxRate: 700, arbeitskosten: false });
+      expect(v.gesamtCent).toBe(vorschau(stand(), ARTIKEL).gesamtCent);
+      expect(v.ust).toEqual(vorschau(stand(), ARTIKEL).ust);
+    });
+
+    it("§ 35a-Satz nennt nur die Arbeit: Fenster 123,45 € + Solar-Arbeit 190,01 € + Anfahrt 17,99 € = 331,45 €", () => {
+      const artikel35a = { ...ARTIKEL, [SOLAR]: artikel({ description: "Solarreinigung", detail: "", taxRate: 700, arbeitskosten: true }) };
+      expect(arbeitskostenSatz(vorschau(mitMaterial(), artikel35a).zeilen)).toBe(
+        "Darin sind Arbeits-, Maschinen- und Fahrtkosten von 331,45 € inkl. USt enthalten (§ 35a EStG).",
+      );
+      expect(arbeitskostenSatz(vorschau(stand(), artikel35a).zeilen)).toBe(
+        "Darin sind Arbeits-, Maschinen- und Fahrtkosten von 391,45 € inkl. USt enthalten (§ 35a EStG).",
+      );
+    });
+
+    it("der Hinweis zum Artikel steht nur an der Leistung, nicht an ihrer Materialzeile", () => {
+      const v = vorschau(mitMaterial(), {}, false);
+      expect(v.zeilen[2]?.hinweis).toBe("Text aus Haben gerade nicht verfügbar");
+      expect(v.zeilen[3]?.hinweis).toBeUndefined();
+      expect(v.zeilen[3]?.arbeitskosten).toBe(false);
+    });
   });
 });
