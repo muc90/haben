@@ -42,6 +42,13 @@ describe("passtZurSuche", () => {
     expect(passtZurSuche(z, "Lechner")).toBe(false);
   });
 
+  it("findet Leistungen über Kurz- und vollen Namen", () => {
+    const solar = zeile({ leistungen: ["solar", "dachrinne"] });
+    expect(passtZurSuche(solar, "solar")).toBe(true);
+    expect(passtZurSuche(solar, "Dachrinnenrein")).toBe(true);
+    expect(passtZurSuche(solar, "wintergarten")).toBe(false);
+  });
+
   it("findet die Nummer, wie immer sie geschrieben ist, auch mit Leerzeichen in der Suche", () => {
     expect(passtZurSuche(z, "0160 4471208")).toBe(true);
     expect(passtZurSuche(z, "0160/447")).toBe(true);

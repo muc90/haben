@@ -8,7 +8,6 @@ Aus dem Protokoll der Umsetzung (Stand Abschluss Eingang-Umbau). Grundlage: `doc
 - Zusammenführen hat kein Rückgängig, weil die Quelle gelöscht wird; bestätigt wird im Dialog.
 - Der Umschalter „Feine Gruppen“ und die Entwurfsleiste sind nur Entwurf und nicht gebaut.
 - Die Klasse heißt `.ziel-zeile` statt `.ziel`.
-- Die Suche der Liste durchsucht Leistungen nicht (der Entwurf tat es). Offene Frage an den Inhaber.
 - „Kalkulieren“ führt zur Angebotsseite, die zuerst „Angebot kalkulieren“ zeigt (ein Klick mehr). Offene Frage an den Inhaber.
 - Der Status steht in den Karten am Handy links (Haben setzt ihn rechts).
 - Die Zahl am Link „Eingang“ in der Navigation weicht von Haben ab (Entscheidung vom 10.12.2026): Kreis in `--accent` mit `--accent-fg` (im dunklen Modus dunkle Schrift, wegen des Kontrasts auf dem hellen Blau).

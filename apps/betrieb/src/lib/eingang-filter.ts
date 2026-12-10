@@ -1,12 +1,18 @@
 // Filter über der Eingangsliste: Die Daten kommen einmal vom Server, gesucht wird im Browser.
 import type { EingangZeile } from "../server/anfragen/eingang.ts";
+import { LEISTUNGEN } from "./katalog.ts";
 import { telefonSuchSchluessel } from "./telefon.ts";
 
-/** Teiltext in Name, Ort und E-Mail (ohne Groß/klein); Telefon über die nationalen Ziffern ab 3 Ziffern, wie immer geschrieben */
+/** Kurz- und voller Name der Leistungen einer Anfrage („Solar“, „Solarreinigung“) */
+function leistungsNamen(schluessel: readonly string[]): string[] {
+  return LEISTUNGEN.filter((l) => schluessel.includes(l.schluessel)).flatMap((l) => [l.kurz, l.name]);
+}
+
+/** Teiltext in Name, Ort, E-Mail und Leistungen (ohne Groß/klein); Telefon über die nationalen Ziffern ab 3 Ziffern, wie immer geschrieben */
 export function passtZurSuche(z: EingangZeile, suche: string): boolean {
   const text = suche.trim().toLowerCase();
   if (!text) return true;
-  if ([z.name, z.ort, z.email ?? ""].some((feld) => feld.toLowerCase().includes(text))) return true;
+  if ([z.name, z.ort, z.email ?? "", ...leistungsNamen(z.leistungen)].some((feld) => feld.toLowerCase().includes(text))) return true;
   const nummer = telefonSuchSchluessel(text);
   const eigene = telefonSuchSchluessel(z.telefon);
   return !!nummer && !!eigene && eigene.includes(nummer);
