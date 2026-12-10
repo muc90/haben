@@ -13,6 +13,9 @@ import { KurzMenge, Zahlen } from "./PositionZahlen.tsx";
 /** Nummer im Blatt: oben „3.“, in einer Gruppe „2.1“ wie in Haben; ohne Nummer leer */
 export const nummerText = (nr: string | undefined) => (!nr ? "" : nr.includes(".") ? nr : `${nr}.`);
 
+/** Unterposition einer Gruppe („2.1“): normal statt fett, nur der Gruppenkopf ist fett */
+export const istUnterNr = (nr: string | undefined) => !!nr && /\.\d/.test(nr);
+
 /**
  * Materialzeile direkt unter ihrer Leistung, wie sie an Haben geht: „Material: <Arten>“ mit eigenem Betrag (ohne § 35a); die Leistung
  * darüber zeigt nur die Arbeit. Sie gehört zur Leistung: ein Klick öffnet deren Rechner, kein Griff und kein × (sie folgt der Leistung).
@@ -20,7 +23,9 @@ export const nummerText = (nr: string | undefined) => (!nr ? "" : nr.includes(".
 export function MaterialZeile(props: { z: VorschauZeile; nr: string; klickbar: boolean; offen: boolean; onOeffnen: () => void }) {
   const { z, klickbar } = props;
   const menge = mengeText(z.quantity);
-  const klassen = ["ab-pos", "ab-pos-material", klickbar ? "zu-oeffnen" : "", props.offen ? "in-arbeit" : ""].filter(Boolean).join(" ");
+  const klassen = ["ab-pos", "ab-pos-material", istUnterNr(props.nr) ? "ab-pos-unter" : "", klickbar ? "zu-oeffnen" : "", props.offen ? "in-arbeit" : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <tr className={klassen} onClick={klickbar ? props.onOeffnen : undefined} title={klickbar ? "Klicken zum Bearbeiten" : undefined}>
       <td className="ab-pos-nr">{props.nr}</td>

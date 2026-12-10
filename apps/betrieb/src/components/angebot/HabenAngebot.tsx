@@ -3,7 +3,7 @@ import { formatDatum } from "../../lib/datum.ts";
 import { arbeitskostenMarke, euroText, type HabenAnsicht, type HabenPosition } from "../../lib/haben-angebot.ts";
 import type { HabenSeite } from "../../server/angebote/entwurf.ts";
 import { entwurfInHabenFn, festschreibenFn, gueltigBisSetzenFn, neuesAngebotDarausFn } from "../../server/functions/angebote.ts";
-import { nummerText } from "../angebot-blatt/Begleitzeilen.tsx";
+import { istUnterNr, nummerText } from "../angebot-blatt/Begleitzeilen.tsx";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
 import { EntwurfPdf } from "./EntwurfPdf.tsx";
@@ -51,7 +51,7 @@ function PositionenTabelle({ a }: { a: HabenAnsicht }) {
           </td>
         </tr>
       ) : null}
-      <tr>
+      <tr className={istUnterNr(p.nr) ? "haben-unter" : undefined}>
         <td className="num haben-pos">{nummerText(p.nr)}</td>
         <td>
           <Bezeichnung p={p} />
@@ -106,7 +106,7 @@ function PositionenListe({ a }: { a: HabenAnsicht }) {
           <span className="haben-bezeichnung">{[gruppenNr(p), p.gruppe].filter(Boolean).join(" ")}</span>
         </li>
       ) : null}
-      <li className="haben-eintrag">
+      <li className={istUnterNr(p.nr) ? "haben-eintrag haben-unter" : "haben-eintrag"}>
         <span className="haben-eintrag-pos num">{nummerText(p.nr)}</span>
         <span className="haben-eintrag-text">
           <Bezeichnung p={p} />

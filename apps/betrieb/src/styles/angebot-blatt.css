@@ -175,7 +175,8 @@ textarea.ab-text { white-space: pre-wrap; }
 .ab-tabelle { width: 100%; margin-top: 24px; border-collapse: collapse; }
 .ab-tabelle th { padding: 6px; border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; }
 .ab-tabelle th.num { text-align: right; }
-.ab-tabelle td { padding: 10px 6px; vertical-align: top; border-bottom: 1px solid var(--line); }
+/* Keine Linien zwischen den Positionen (Wunsch des Inhabers): nur unter dem Kopf und unter einer Zwischensumme */
+.ab-tabelle td { padding: 10px 6px; vertical-align: top; }
 .ab-tabelle .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .ab-pos-nr { width: 36px; color: var(--muted); white-space: nowrap; }
 .ab-c-menge { width: 56px; } .ab-c-einh { width: 48px; } .ab-c-ep { width: 84px; } .ab-c-ges { width: 92px; }
@@ -198,9 +199,10 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
 .ab-km-feld[aria-invalid="true"] { border-color: var(--danger-ink); }
 .ab-kurz-menge { display: none; color: var(--muted); font-size: 12px; }
 .ab-pos-leer .ab-pos-titel { color: var(--ink-2); }
+.ab-pos-unter .ab-pos-titel, .ab-pos-unter button.ab-pos-titel, .ab-pos-unter .ab-pos-titel .ab-feld { font-weight: 400; }
 /* Gruppe (Hauptleistung mit Unterleistungen): Kopf ohne Linie darunter, er gehört zu den Zeilen; Zwischensumme leise, Betrag betont */
 .ab-tabelle tr.ab-gruppe-kopf td { padding-bottom: 0; border-bottom: 0; }
-.ab-tabelle tr.ab-gruppe-summe td { padding-top: 6px; padding-bottom: 6px; color: var(--ink-2); font-size: 12.5px; }
+.ab-tabelle tr.ab-gruppe-summe td { padding-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 12.5px; }
 .ab-tabelle tr.ab-gruppe-summe td.ab-c-ges { color: var(--ink); font-weight: 600; }
 
 /* Geschlossene Leistung: Zeiger, zarte Tönung beim Darüberfahren */

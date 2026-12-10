@@ -7,7 +7,7 @@ import type { Vorschau, VorschauZeile } from "../../lib/rechner/vorschau.ts";
 import { zehntelText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { positionsTextSetzenFn, zeileSpeichernFn } from "../../server/functions/angebote.ts";
-import { GruppenKopf, MaterialZeile, nummerText, Zwischensumme, zwischensummeJeKalkulation } from "./Begleitzeilen.tsx";
+import { GruppenKopf, istUnterNr, MaterialZeile, nummerText, Zwischensumme, zwischensummeJeKalkulation } from "./Begleitzeilen.tsx";
 import { KurzMenge, Zahlen } from "./PositionZahlen.tsx";
 import { SpeicherHinweis } from "./SpeicherHinweis.tsx";
 import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
@@ -98,7 +98,16 @@ function LeistungZeile(props: {
   const text = z?.detail ?? k.text ?? "";
   const klickbar = bearbeiten && !offen;
   const menge = z ? mengeText(z.quantity) : "";
-  const klassen = ["ab-pos", klickbar ? "zu-oeffnen" : "", offen ? "in-arbeit" : "", z ? "" : "ab-pos-leer", ziel.klasse].filter(Boolean).join(" ");
+  const klassen = [
+    "ab-pos",
+    istUnterNr(props.nr) ? "ab-pos-unter" : "",
+    klickbar ? "zu-oeffnen" : "",
+    offen ? "in-arbeit" : "",
+    z ? "" : "ab-pos-leer",
+    ziel.klasse,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <tr className={klassen} onClick={klickbar ? props.onOeffnen : undefined} title={klickbar ? "Klicken zum Bearbeiten" : undefined} {...ziel.props}>
       <td className="ab-pos-nr">

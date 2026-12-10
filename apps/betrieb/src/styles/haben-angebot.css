@@ -13,6 +13,7 @@
 .haben-tabelle .haben-betrag { width: 160px; white-space: nowrap; }
 .haben-tabelle .haben-abschnitt th { padding-top: 16px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .haben-bezeichnung { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.haben-unter .haben-bezeichnung { font-weight: 400; }
 .haben-detail { display: block; color: var(--muted); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
 
 .haben-summen { display: flex; flex-direction: column; gap: 12px; align-self: flex-end; width: min(100%, 360px); }
