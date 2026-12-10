@@ -4,6 +4,7 @@ import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen
 import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
 import { eingangLaden, eingerichtet, kundeWartetZahl } from "../anfragen/eingang.ts";
 import { anfrageZusammenfuehren, zusammenfuehrenKandidaten } from "../anfragen/zusammenfuehren.ts";
+import { anfragenSuchen } from "../anfragen/suche.ts";
 import { env } from "../env.ts";
 import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
 import { kundeHinweis, kundeVormerken } from "../angebote/kunde.ts";
@@ -24,6 +25,12 @@ export const anfrageAnlegenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator((eingabe: AnfrageEingabe) => pruefe(anfrageEingabe, eingabe))
   .handler(async ({ data }) => anfrageAnlegen(db, data));
+
+/** Treffer der Schnellsuche; leer liefert die neuesten offenen Anfragen */
+export const anfragenSuchenFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ suche: z.string().max(100, "Die Suche darf höchstens 100 Zeichen lang sein.") }))
+  .handler(async ({ data }) => anfragenSuchen(db, data.suche));
 
 export const kundeWartetZahlFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)

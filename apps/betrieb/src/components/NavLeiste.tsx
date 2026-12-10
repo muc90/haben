@@ -1,8 +1,10 @@
 // Portiert aus apps/web/src/components/NavMenu.tsx (Haben): beide Fassungen der Leiste (ausgeklappt und eingeklappt) im DOM,
-// CSS zeigt eine. Ohne Firmenwechsel, Schnellsuche, Eigene Seiten und Betreiberangaben, die Betrieb nicht hat.
+// CSS zeigt eine. Ohne Firmenwechsel, Eigene Seiten und Betreiberangaben, die Betrieb nicht hat. Der Knopf „Suche“ steht wie in Haben
+// (NavSearch in routes/_app.tsx) unter der Marke außerhalb der Fassungen, die Schnellsuche selbst in Schnellsuche.tsx.
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { type FlyoutWeg, weiter } from "../lib/flyout-logik.ts";
 import { useSyncExternalStore } from "react";
+import { SUCHE_ALT_KUERZEL, SUCHE_KUERZEL } from "../lib/schnellsuche.ts";
 import { EINKLAPP_KUERZEL, ariaKuerzel } from "../lib/tastatur.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Kuerzel } from "./Kuerzel.tsx";
@@ -115,6 +117,32 @@ function Einklappknopf({ eingeklappt, onToggleCollapse }: Pick<LeistenProps, "ei
   );
 }
 
+/**
+ * Knopf „Suche“ unter der Marke, außerhalb des rollenden Menüs: ausgeklappt mit Namen und Kürzeln, eingeklappt nur die Lupe mit Hinweis,
+ * am Handy die Lupe neben „Menü“. Der Klick fokussiert den Knopf, damit der Fokus nach dem Schließen (auch in Safari) hierher zurückkommt.
+ */
+export function SuchKnopf({ onOeffnen }: { onOeffnen: () => void }) {
+  return (
+    <button
+      type="button"
+      className="nav-suche nav-tip-anker"
+      aria-keyshortcuts={`${ariaKuerzel(SUCHE_KUERZEL)} ${ariaKuerzel(SUCHE_ALT_KUERZEL)}`}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        onOeffnen();
+      }}
+    >
+      <Icon name="search" />
+      <span className="nav-suche-text">Suche</span>
+      <Kuerzel tasten={SUCHE_KUERZEL} className="nav-kbd" aria-hidden="true" />
+      <Kuerzel tasten={SUCHE_ALT_KUERZEL} className="nav-kbd" aria-hidden="true" />
+      <NavTip>
+        Suche <Kuerzel tasten={SUCHE_KUERZEL} />
+      </NavTip>
+    </button>
+  );
+}
+
 function Eintrag(props: {
   link: { to: string; label: string; icon?: IconName };
   aktiv: boolean;
@@ -156,8 +184,8 @@ function Konto(props: Pick<LeistenProps, "habenUrl" | "onAbmelden" | "abmeldenBu
   );
 }
 
-// Die Symbole der eingeklappten Leiste von oben nach unten (Marke zuerst)
-const SYMBOLE = ".brand, .nav-variante-rail :is(.nav-rail-trigger, .nav-rail-link, .nav-collapse-btn)";
+// Die Symbole der eingeklappten Leiste von oben nach unten (Marke und Suche zuerst)
+const SYMBOLE = ".brand, .nav-suche, .nav-variante-rail :is(.nav-rail-trigger, .nav-rail-link, .nav-collapse-btn)";
 
 /**
  * Eingeklappt am Desktop wandern ↑/↓ von Symbol zu Symbol, Marke eingeschlossen; im Flyout übernimmt NavFlyout.

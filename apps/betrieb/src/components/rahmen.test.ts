@@ -117,6 +117,22 @@ describe("InnenRahmen", () => {
     expect(html).toContain('id="hauptmenue"');
     expect(html).toContain("Menü</button>");
   });
+
+  it("hat den Knopf „Suche“ unter der Marke, vor „Menü“ und außerhalb des rollenden Menüs, mit Kürzeln und Hinweis", () => {
+    const marke = html.indexOf('class="brand-text"');
+    const suche = html.indexOf('class="nav-suche nav-tip-anker"');
+    expect(suche).toBeGreaterThan(marke);
+    expect(suche).toBeLessThan(html.indexOf('class="nav-toggle"'));
+    expect(suche).toBeLessThan(html.indexOf('id="hauptmenue"'));
+    const knopf = html.slice(suche, html.indexOf("</button>", suche));
+    expect(knopf).toContain('aria-keyshortcuts="Control+K Meta+K /"');
+    expect(knopf).toContain('data-icon="search"');
+    expect(knopf).toContain('<span class="nav-suche-text">Suche</span>');
+    expect(knopf).toContain('<span aria-hidden="true" class="kuerzel nav-kbd"><kbd>Strg</kbd><kbd>K</kbd></span>');
+    expect(knopf).toContain('<span class="nav-tip" aria-hidden="true">Suche <span class="kuerzel"><kbd>Strg</kbd><kbd>K</kbd></span>');
+    // Geschlossen steht die Schnellsuche nicht im Dokument
+    expect(html).not.toContain("ss-dialog");
+  });
 });
 
 describe("InnenRahmen ohne Adresse von Haben", () => {

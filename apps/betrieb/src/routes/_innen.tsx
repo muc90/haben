@@ -5,6 +5,8 @@ import { InnenRahmen } from "../components/InnenRahmen.tsx";
 import { RouterVerweis } from "../components/verweis.tsx";
 import { NAV_SCRIPT } from "../lib/nav-rail.ts";
 import { authClient } from "../lib/auth-client.ts";
+import type { SuchFunktion } from "../components/Schnellsuche.tsx";
+import { anfragenSuchenFn } from "../server/functions/anfragen.ts";
 import { anmeldestatus } from "../server/functions/anmeldestatus.ts";
 import { habenLink } from "../server/functions/haben-link.ts";
 import { innenLinks, innenScripts } from "../styles/links.ts";
@@ -38,6 +40,9 @@ function InnenFehlerSeite({ reset }: { reset: () => void }) {
   );
 }
 
+/** Für die Schnellsuche; fest, damit die Suche nicht bei jedem Zeichnen neu fragt */
+const anfragenSuchen: SuchFunktion = (suche, signal) => anfragenSuchenFn({ data: { suche }, signal });
+
 // `to` kommt als Text aus dem Rahmen; die Pfade stammen aus dessen fester Liste
 function InnenLayout() {
   const router = useRouter();
@@ -57,7 +62,16 @@ function InnenLayout() {
   }
 
   return (
-    <InnenRahmen habenUrl={habenUrl} pfad={pfad} bereich={bereich} verweis={RouterVerweis} onAbmelden={abmelden} abmeldenBusy={busy}>
+    <InnenRahmen
+      habenUrl={habenUrl}
+      pfad={pfad}
+      bereich={bereich}
+      verweis={RouterVerweis}
+      onAbmelden={abmelden}
+      abmeldenBusy={busy}
+      suchen={anfragenSuchen}
+      navigiere={(to) => void router.navigate({ href: to })}
+    >
       <Outlet />
     </InnenRahmen>
   );

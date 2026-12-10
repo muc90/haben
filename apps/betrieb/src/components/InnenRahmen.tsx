@@ -11,12 +11,14 @@ import {
   useNavTipEscape,
 } from "../lib/navigation-zustand.ts";
 import { Icon } from "./Icon.tsx";
-import { NavVarianten, symbolWechseln } from "./NavLeiste.tsx";
+import { NavVarianten, SuchKnopf, symbolWechseln } from "./NavLeiste.tsx";
+import { Schnellsuche, type SuchFunktion, useSchnellsucheKuerzel } from "./Schnellsuche.tsx";
 import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
 
 /**
  * Feste Seitenleiste am Desktop (über 860 px, auf 64 px einklappbar mit Strg+B), Leiste oben mit dem Knopf „Menü“ bis 860 px.
- * habenUrl ist die Adresse von Haben im Browser; ohne sie gibt es keinen Link „Zu Haben“.
+ * habenUrl ist die Adresse von Haben im Browser; ohne sie gibt es keinen Link „Zu Haben“. Die Schnellsuche (Strg/⌘+K, `/`) öffnet
+ * ihre Ziele mit `navigiere` und holt Anfragen mit `suchen`; ohne `suchen` zeigt sie nur Seiten und Aktionen.
  */
 export function InnenRahmen(props: {
   children?: ReactNode;
@@ -27,10 +29,19 @@ export function InnenRahmen(props: {
   onAbmelden: () => void;
   abmeldenBusy?: boolean;
   verweis?: VerweisKomponente;
+  suchen?: SuchFunktion;
+  navigiere?: (to: string) => void;
 }) {
   const Verweis = props.verweis ?? EinfacherVerweis;
   const [menuOpen, setMenuOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const [sucheOffen, setSucheOffen] = useState(false);
+  // Das Handy-Menü schließt, damit die Lupe daneben der Auslöser bleibt, zu dem der Fokus zurückkehrt
+  const sucheOeffnen = () => {
+    setMenuOpen(false);
+    setSucheOffen(true);
+  };
+  useSchnellsucheKuerzel(sucheOffen, sucheOeffnen);
   const eingeklappt = useEingeklappt();
   const flyouts = useFlyoutZustand(eingeklappt);
   // Das Skript im <head> läuft nur beim Laden der Seite; nach einer Navigation im Browser (etwa der Anmeldung oder dem
@@ -55,6 +66,7 @@ export function InnenRahmen(props: {
           </span>
           <span className="brand-text">Betrieb</span>
         </Verweis>
+        <SuchKnopf onOeffnen={sucheOeffnen} />
         <button
           type="button"
           ref={toggle}
@@ -83,6 +95,14 @@ export function InnenRahmen(props: {
       <main className="main" id="inhalt" tabIndex={-1}>
         {props.children}
       </main>
+      {sucheOffen ? (
+        <Schnellsuche
+          onSchliessen={() => setSucheOffen(false)}
+          suchen={props.suchen}
+          navigiere={props.navigiere ?? ((to) => window.location.assign(to))}
+          Verweis={Verweis}
+        />
+      ) : null}
     </div>
   );
 }

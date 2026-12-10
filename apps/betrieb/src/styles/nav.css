@@ -1,5 +1,5 @@
 /* Navigation des Innenteils, portiert aus apps/web/src/styles.css (Haben): Shell, .nav, .brand, Einklappen, Hinweise, Handy-Menü.
-   Ohne Firmenwechsel, Schnellsuche, Eigene Seiten und Betreiberangaben, die Betrieb nicht hat. */
+   Ohne Firmenwechsel, Eigene Seiten und Betreiberangaben, die Betrieb nicht hat. Der Dialog der Schnellsuche steht in schnellsuche.css. */
 
 /* Vorgaben stehen VOR der Handy-Regel unten (gleiche Spezifität, die spätere gewinnt); innen.css darf sie nicht in :root neu setzen */
 :root { --main-pad-x: 40px; --nav-height: 0px; }
@@ -33,6 +33,11 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 .kuerzel { display: inline-flex; gap: 3px; white-space: nowrap; }
 .kuerzel kbd { padding: 0 5px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: inherit; }
 .nav-kbd { color: var(--nav-ink); }
+/* Knopf „Suche“ unter der Marke (.nav-search-btn in Haben); ausgeklappt mit Namen und Kürzeln */
+.nav .nav-suche { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-bottom: 4px; padding: 0 10px 0 12px; border: 1px solid var(--nav-active); border-radius: 8px; background: color-mix(in srgb, var(--nav-active) 55%, transparent); color: var(--nav-ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.nav .nav-suche:hover { color: var(--nav-ink-strong); border-color: color-mix(in srgb, var(--nav-ink) 45%, transparent); background: var(--nav-active); }
+.nav .nav-suche:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.nav-suche-text { flex: 1; }
 .nav-collapse-btn > .nav-collapse-label { flex: 1; }
 .nav-tip .kuerzel { margin-left: 8px; }
 /* Knopf zum Ein- und Ausklappen, ganz unten; am Handy bleibt das Menü unverändert */
@@ -53,6 +58,9 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
   [data-nav="collapsed"] .nav-collapse-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   [data-nav="collapsed"] .nav-collapse-btn { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
   [data-nav="collapsed"] .nav-kbd { display: none; }
+  /* Eingeklappt nur die Lupe; der Name steht im Hinweis, die Kürzel in aria-keyshortcuts */
+  [data-nav="collapsed"] .nav .nav-suche { width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  [data-nav="collapsed"] .nav-suche-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   [data-nav="collapsed"] .nav-variante-voll { display: none; }
   [data-nav="collapsed"] .nav-variante-rail { display: contents; }
   /* Fest positioniert ohne top und left bleibt der Hinweis an seinem Platz im Fluss und wird 36px neben das Symbol geschoben.
@@ -96,6 +104,10 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
   .brand-mark { width: 36px; height: 36px; border-radius: 9px; font-size: 21px; }
   .nav-toggle { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--nav-active); border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
   .nav-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  /* Am Handy die Lupe neben „Menü“ */
+  .nav .nav-suche { width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; justify-content: center; color: var(--nav-ink-strong); }
+  .nav-suche-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-kbd { display: none; }
   .nav-body { display: none; width: 100%; flex-direction: column; padding: 8px 0 4px; max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow-y: auto; }
   .nav.open .nav-body { display: flex; }
   .nav-spacer { display: none; }
