@@ -152,6 +152,10 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
    Kasten mit feinen Linien, der Griff erst beim Darüberfahren. Die Spaltenvorlage setzt PositionRechner in --pos-spalten. */
 .ab-rechner.rk-bereiche { gap: 0; padding: 4px 0 0; }
 .ab-rechner .rk-spalten { padding: 0 0 3px; border-bottom: 1px solid var(--line-soft); }
+/* Spalten wie im Entwurf mit 4 px Abstand; Preis 58 px, Betrag 70 px: die Zahlen ohne Innenabstand rechtsbündig */
+.ab-rechner :is(.rk-spalten, .rk-pos) { column-gap: 4px; }
+.ab-rechner :is(.rk-ep, .rk-betrag) { padding: 0 2px; margin-right: -2px; }
+@media (pointer: fine) { .ab-rechner .mit-einheit.rk-stepper { width: 94px; } }
 .ab-rechner .rk-kurz { font-weight: 500; letter-spacing: 0.04em; cursor: help; }
 .ab-rechner .rk-bereich { border: 0; border-radius: 0; background: none; }
 .ab-rechner .rk-kopf { flex-wrap: wrap; min-height: 36px; margin: 6px 0 2px; padding: 4px 4px 4px 2px; border-radius: 6px; background: #eef1f4; }

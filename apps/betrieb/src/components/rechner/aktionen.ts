@@ -72,6 +72,8 @@ function positionAktionen(r: RechnerStand, setZiel: (id: string) => void) {
     },
     /** Maße wie „10 × 5 + 3 × 2 m“ mit der Menge, die sie ergeben; die Anzeige folgt sofort */
     mass(p: StandPosition, zehntel: number, mass: string) {
+      // Eine ausstehende Menge (−, +, Pfeiltasten) würde das Maß danach wieder löschen: sie gilt nicht mehr
+      r.mengeVerwerfen(p.id);
       r.vorab((s) => ({ ...s, positionen: s.positionen.map((x) => (x.id === p.id ? { ...x, mengeZehntel: zehntel, mass } : x)) }));
       void r.ausfuehren(() => positionAendernFn({ data: { positionId: p.id, aenderung: { mengeZehntel: zehntel, mass } } }), {
         ansage: `${name(p)}: ${mass} = ${zehntelText(zehntel)} ${einheitKurz(kachelVon(stand, p)?.einheit ?? "")}`,

@@ -145,14 +145,14 @@ describe("Breite der Zeile", () => {
 });
 
 describe("Raster des Rechners in der Position", () => {
-  it("Art mindestens 140 px, je Zuschlagsspalte 44 px; passt die Art nicht daneben, steht sie darüber", () => {
-    // 14 + 102 + 4 × 44 + 64 + 76 + 24 + 9 Abstände × 3 = 483 feste Pixel bei vier Zuschlagsspalten
-    expect(rechnerRaster(4, 623)).toEqual({ zweizeilig: false, vorlage: "14px minmax(140px,1fr) 102px 44px 44px 44px 44px 64px 76px 24px" });
-    expect(rechnerRaster(4, 622).zweizeilig).toBe(true);
-    // 324 + 6 × 3 = 342
-    expect(rechnerRaster(1, 481)).toEqual({ zweizeilig: true, vorlage: "14px 102px 44px minmax(64px,1fr) 76px 24px" });
-    expect(rechnerRaster(1, 482).zweizeilig).toBe(false);
-    expect(rechnerRaster(0, 528).zweizeilig).toBe(false);
+  it("Art mindestens 140 px, je Zuschlagsspalte 44 px (Entwurf); passt die Art nicht daneben, steht sie darüber", () => {
+    // 14 + 98 + 4 × 44 + 58 + 70 + 24 + 9 Abstände × 4 = 476 feste Pixel bei vier Zuschlagsspalten
+    expect(rechnerRaster(4, 616)).toEqual({ zweizeilig: false, vorlage: "14px minmax(140px,1fr) 98px 44px 44px 44px 44px 58px 70px 24px" });
+    expect(rechnerRaster(4, 615).zweizeilig).toBe(true);
+    // Blatt 680 px (Rechner etwa 528 px): Höhe und ein Zuschlag bleiben einzeilig (352 + 7 × 4 = 380 fest)
+    expect(rechnerRaster(2, 528).zweizeilig).toBe(false);
+    expect(rechnerRaster(2, 519)).toEqual({ zweizeilig: true, vorlage: "14px 98px 44px 44px minmax(58px,1fr) 70px 24px" });
+    expect(rechnerRaster(3, 528).zweizeilig).toBe(true);
     // Noch nicht gemessen: einzeilig
     expect(rechnerRaster(4, 0).zweizeilig).toBe(false);
   });

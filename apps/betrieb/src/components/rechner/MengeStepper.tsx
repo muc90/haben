@@ -23,7 +23,6 @@ export function MengeStepper(props: {
   const { zehntel, onZehntel } = props;
   const [text, setText] = useState<string | null>(null);
   const [fehler, setFehler] = useState(false);
-  const ganz = props.einheit === "stueck" || props.einheit === "modul" || props.einheit === "pauschale";
   const schritt = (d: number) => {
     setText(null);
     setFehler(false);
@@ -67,7 +66,8 @@ export function MengeStepper(props: {
           −
         </button>
         <input
-          inputMode={ganz ? "decimal" : "text"}
+          // Text für jede Einheit: Maße wie „3 x 4“ brauchen am Handy das x
+          inputMode="text"
           autoComplete="off"
           data-k={props.k}
           value={text ?? zehntelText(zehntel)}

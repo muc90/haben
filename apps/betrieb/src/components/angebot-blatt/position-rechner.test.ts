@@ -92,7 +92,7 @@ describe("PositionRechner", () => {
     const h = zeichnen();
     expect(h.match(/class="rk-spalten"/g)).toHaveLength(1);
     expect(h).toMatch(
-      /^<div class="ab-rechner rk-bereiche" style="--pos-spalten:14px minmax\(140px,1fr\) 102px 44px 64px 76px 24px;" role="group" aria-label="Rechner Fensterreinigung"><div class="rk-spalten"/,
+      /^<div class="ab-rechner rk-bereiche" style="--pos-spalten:14px minmax\(140px,1fr\) 98px 44px 58px 70px 24px;" role="group" aria-label="Rechner Fensterreinigung"><div class="rk-spalten"/,
     );
     expect(h).toContain('<span class="rk-sp-z rk-kurz" title="Höhe">HÖ</span>');
     // Die Erschwernis hängt nur am Hof (Stein): keine Spalte EW bei Fenster

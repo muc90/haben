@@ -8,10 +8,10 @@ import type { PositionErgebnis } from "../../lib/rechner/typen.ts";
 import type { Meldung } from "../../lib/use-aktion.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
-import { angebotStandFn, positionAendernFn } from "../../server/functions/angebote.ts";
+import { angebotStandFn } from "../../server/functions/angebote.ts";
+import { type Einreihen, mengenPuffer } from "./mengen-puffer.ts";
 
-/** Gespeichert wird 600 ms nach der letzten Eingabe, wie auf der Foto-Seite und in Phase 4 */
-export const RUHE_MS = 600;
+export { RUHE_MS } from "./mengen-puffer.ts";
 
 export type SpeicherStatus = { art: "speichert" } | { art: "gespeichert" } | { art: "fehler"; meldung: string };
 
@@ -70,72 +70,26 @@ async function ablauf<T>(arbeit: () => Promise<T>, nachher: Nachher<T>, h: Ablau
   return true;
 }
 
-type Einreihen = <T>(arbeit: () => Promise<T>, nachher?: Nachher<T>) => Promise<boolean>;
-
-/** Getippte Mengen: sofort in der Anzeige, gespeichert 600 ms nach der letzten Eingabe (je Position eine Ruhezeit) */
+/** Getippte Mengen: sofort in der Anzeige, gespeichert 600 ms nach der letzten Eingabe (je Position eine Ruhezeit, `mengenPuffer`) */
 function useMengen(einreihen: Einreihen) {
-  const [mengen, setMengenState] = useState<ReadonlyMap<string, number>>(new Map());
-  const mengenRef = useRef(mengen);
-  const timer = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const versionen = useRef(new Map<string, number>());
+  const [mengen, setMengen] = useState<ReadonlyMap<string, number>>(new Map());
+  const reihe = useRef(einreihen);
+  reihe.current = einreihen;
+  const puffer = useRef<ReturnType<typeof mengenPuffer> | null>(null);
+  if (!puffer.current) puffer.current = mengenPuffer((arbeit, nachher) => reihe.current(arbeit, nachher), setMengen);
+  const p = puffer.current;
 
-  const setMengen = useCallback((neu: Map<string, number>) => {
-    mengenRef.current = neu;
-    setMengenState(neu);
-  }, []);
-
-  /** Ausstehende Menge einer Position jetzt speichern; aus der Anzeige fällt sie erst, wenn seitdem nichts mehr getippt wurde */
-  const mengeSpeichern = useCallback(
-    (positionId: string) => {
-      clearTimeout(timer.current.get(positionId));
-      timer.current.delete(positionId);
-      const zehntel = mengenRef.current.get(positionId);
-      if (zehntel === undefined) return;
-      const version = versionen.current.get(positionId) ?? 0;
-      const fertig = () => {
-        if ((versionen.current.get(positionId) ?? 0) !== version) return;
-        const neu = new Map(mengenRef.current);
-        neu.delete(positionId);
-        setMengen(neu);
-      };
-      void einreihen(() => positionAendernFn({ data: { positionId, aenderung: { mengeZehntel: zehntel } } }), { danach: fertig }).then((ok) => {
-        if (!ok) fertig();
-      });
-    },
-    [einreihen, setMengen],
-  );
-
-  const alleMengenSpeichern = useCallback(() => {
-    for (const id of [...timer.current.keys()]) mengeSpeichern(id);
-  }, [mengeSpeichern]);
-
-  const mengeSetzen = useCallback(
-    (positionId: string, zehntel: number) => {
-      setMengen(new Map(mengenRef.current).set(positionId, Math.max(0, Math.min(99_990, zehntel))));
-      versionen.current.set(positionId, (versionen.current.get(positionId) ?? 0) + 1);
-      clearTimeout(timer.current.get(positionId));
-      timer.current.set(
-        positionId,
-        setTimeout(() => mengeSpeichern(positionId), RUHE_MS),
-      );
-    },
-    [mengeSpeichern, setMengen],
-  );
-
-  // Beim Verlassen der Seite nicht verlieren, was noch in der Ruhezeit steckt
-  const offen = useRef(alleMengenSpeichern);
-  offen.current = alleMengenSpeichern;
   useEffect(() => {
-    // Tab schließen oder neu laden: die anstehenden Mengen noch abschicken (so gut es geht)
-    const weg = () => offen.current();
+    // Tab schließen oder neu laden, Seite verlassen: die anstehenden Mengen noch abschicken (so gut es geht)
+    const weg = () => p.alleSpeichern();
     addEventListener("pagehide", weg);
     return () => {
       removeEventListener("pagehide", weg);
-      offen.current();
+      p.alleSpeichern();
     };
-  }, []);
+  }, [p]);
 
-  return { mengen, mengeSetzen, alleMengenSpeichern };
+  return { mengen, mengeSetzen: p.setzen, alleMengenSpeichern: p.alleSpeichern, mengeVerwerfen: p.verwerfen };
 }
 
 /**
@@ -180,7 +134,7 @@ export function useRechnerStand(p: { anfrageId: string; start: AngebotStand; reg
     [laden, ansagen, melden],
   );
 
-  const { mengen, mengeSetzen, alleMengenSpeichern } = useMengen(einreihen);
+  const { mengen, mengeSetzen, alleMengenSpeichern, mengeVerwerfen } = useMengen(einreihen);
 
   /**
    * Alles speichern, was noch ansteht (getippte Mengen und laufende Aktionen); vor dem Verlassen der Seite („Weiter“). false, wenn dabei
@@ -228,5 +182,5 @@ export function useRechnerStand(p: { anfrageId: string; start: AngebotStand; reg
     [meldungen],
   );
 
-  return { stand, mengen, ergebnisse, status, meldungen: liste, melden, ansage, ansagen, ausfuehren, mengeSetzen, vorab, laden, fertig };
+  return { stand, mengen, ergebnisse, status, meldungen: liste, melden, ansage, ansagen, ausfuehren, mengeSetzen, mengeVerwerfen, vorab, laden, fertig };
 }

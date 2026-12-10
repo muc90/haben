@@ -122,8 +122,8 @@ export function spaltenVorlage(spalten: number, zweizeilig: boolean): string {
   );
 }
 
-/** Rechner in der Position: Griff, Menge, je Zuschlagsspalte 44 px, Preis, Betrag, ⋮ und 3 px Abstand dazwischen */
-const RECHNER_FEST = { griff: 14, menge: 102, spalte: 44, preis: 64, betrag: 76, menue: 24, abstand: 3, art: 140 };
+/** Rechner in der Position (Entwurf `rechnerHtml`): Griff, Menge, je Zuschlagsspalte 44 px, Preis, Betrag, ⋮ und 4 px Abstand dazwischen */
+const RECHNER_FEST = { griff: 14, menge: 98, spalte: 44, preis: 58, betrag: 70, menue: 24, abstand: 4, art: 140 };
 
 /**
  * Spaltenvorlage des Rechners in der Position (Entwurf: Art mindestens 140 px, Zuschlagsspalten 44 px). Passt die Art bei `breite`
