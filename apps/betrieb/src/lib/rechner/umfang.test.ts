@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bereich, fensterRegeln, position, solarRegeln } from "./testdaten";
 import type { Regeln } from "../kalkulation";
 import type { TypEinheit } from "../katalog";
-import { mengeTitel, titelText, umfangText } from "./umfang";
+import { mengeInEinheit, mengeTitel, titelText, umfangText } from "./umfang";
 
 describe("umfangText", () => {
   it("ein Bereich ohne Präfix, gleiche Art zusammengefasst, Menge 0 fehlt", () => {
@@ -59,6 +59,18 @@ describe("mengeTitel und titelText", () => {
       { art: "alt", mengeZehntel: 50 },
     ];
     expect(mengeTitel(fensterRegeln, p)).toBe("16 Stück");
+  });
+  it("mengeInEinheit: Zehntel aller aktiven Arten in der Einheit; Pauschale immer 0", () => {
+    const p = [
+      { art: "normal", mengeZehntel: 110 },
+      { art: "tuer", mengeZehntel: 30 },
+      { art: "gelaender", mengeZehntel: 60 },
+      { art: "alt", mengeZehntel: 50 },
+    ];
+    expect(mengeInEinheit(fensterRegeln, p, "stueck")).toBe(140);
+    expect(mengeInEinheit(fensterRegeln, p, "m2")).toBe(60);
+    expect(mengeInEinheit(fensterRegeln, p, "meter")).toBe(0);
+    expect(mengeInEinheit(fensterRegeln, p, "pauschale")).toBe(0);
   });
   it("nur Fläche: m²", () => {
     expect(mengeTitel(fensterRegeln, [{ art: "gelaender", mengeZehntel: 60 }])).toBe("6 m²");

@@ -47,13 +47,19 @@ export function umfangText(bereiche: Bereich[], positionen: Position[], regeln: 
  * Glasgeländer: die m²). Pauschalen zählen nie; null ohne Menge.
  */
 export function mengeTitel(regeln: Regeln, positionen: Pick<Position, "art" | "mengeZehntel">[]): string | null {
-  const aktiv = regeln.typen.filter((t) => t.aktiv);
-  const einheiten = [...new Set(aktiv.map((t) => t.einheit))].filter((e) => e !== "pauschale");
+  const einheiten = [...new Set(regeln.typen.filter((t) => t.aktiv).map((t) => t.einheit))].filter((e) => e !== "pauschale");
   for (const einheit of einheiten) {
-    const gesamt = positionen.filter((p) => aktiv.some((t) => t.schluessel === p.art && t.einheit === einheit)).reduce((s, p) => s + p.mengeZehntel, 0);
+    const gesamt = mengeInEinheit(regeln, positionen, einheit);
     if (gesamt > 0) return mengeText(gesamt, einheit);
   }
   return null;
+}
+
+/** Summe der Mengen (Zehntel) aller Positionen, deren aktive Art in `einheit` zählt; Pauschalen zählen nie (0) */
+export function mengeInEinheit(regeln: Regeln, positionen: Pick<Position, "art" | "mengeZehntel">[], einheit: string): number {
+  if (einheit === "pauschale") return 0;
+  const arten = new Set(regeln.typen.filter((t) => t.aktiv && t.einheit === einheit).map((t) => t.schluessel));
+  return positionen.filter((p) => arten.has(p.art)).reduce((s, p) => s + p.mengeZehntel, 0);
 }
 
 /** „Fensterreinigung, 16 Stück“; ohne Menge nur der Name */
