@@ -208,7 +208,9 @@ Betrieb wiederholt ihn.
 **Annahmeseite nach dem Entwurf `docs/entwuerfe/phase-6-annahme.html` (Entscheidung vom 10.12.2026):** Am Desktop liegt
 links das Angebot, rechts Beginn, Termin, Unterschrift und Knopf. Optionale Positionen kreuzt der Kunde im Angebot an,
 der Festpreis rechnet sofort mit. „Sofort beginnen“ ist ein einzelner Haken mit dem vollen Wortlaut; ohne Haken gilt
-„nach Ablauf der 14 Tage“. Der Name ist vorbelegt und änderbar.
+„nach Ablauf der 14 Tage“. Der Name ist vorbelegt und änderbar. Kunden sehen zu „vormittags“ und „nachmittags“ den
+Zeitraum des Blocks aus Einstellungen › Planung (Beginn bis Beginn plus Blocklänge, ab Werk 8–12 und 13–17 Uhr), keine
+genaue Ankunftszeit.
 
 **Knopf (Entscheidung vom 10.12.2026):** Für Privatkunden heißt der Knopf „Zahlungspflichtig beauftragen“, der Preis
 steht direkt darüber (§ 312j Abs. 3 BGB). Ob „Verbindlich annehmen“ genügt, klärt der Anwalt (Abschnitt 9).

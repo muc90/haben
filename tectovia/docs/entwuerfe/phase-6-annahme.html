@@ -379,13 +379,14 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
           <h3 id="h-wann">Wann sollen wir kommen?</h3>
           <div class="hinweis warn" data-nur="k-vergeben" role="alert">Fr 18.12. nachmittags wurde gerade vergeben. Bitte wählen Sie einen anderen Termin.</div>
           <div class="wahlen chips drei" data-nicht="k-alle-weg" role="radiogroup" aria-labelledby="h-wann">
-            <label class="wahl chip"><input type="radio" name="termin" data-frueh data-text="Mi 16.12., vormittags"><span>Mi 16.12.<small>vormittags</small><small class="grund" hidden>mit Haken</small></span></label>
-            <label class="wahl chip" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh data-text="Fr 18.12., nachmittags"><span>Fr 18.12.<small>nachmittags</small><small class="grund" hidden>mit Haken</small></span></label>
-            <label class="wahl chip"><input type="radio" name="termin" data-text="Di 12.01., vormittags"><span>Di 12.01.<small>vormittags</small></span></label>
+            <label class="wahl chip"><input type="radio" name="termin" data-frueh data-text="Mi 16.12., 8–12 Uhr"><span>Mi 16.12.<small>vormittags</small><small class="grund" hidden>mit Haken</small></span></label>
+            <label class="wahl chip" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh data-text="Fr 18.12., 13–17 Uhr"><span>Fr 18.12.<small>nachmittags</small><small class="grund" hidden>mit Haken</small></span></label>
+            <label class="wahl chip"><input type="radio" name="termin" data-text="Di 12.01., 8–12 Uhr"><span>Di 12.01.<small>vormittags</small></span></label>
           </div>
           <p class="klein" data-nur="k-alle-weg" style="margin-top:0">Die vorgeschlagenen Termine sind inzwischen alle vergeben. Sie können trotzdem annehmen; ich schicke Ihnen dann neue Termine zur Auswahl.</p>
           <p class="fehler" data-fehler="termin" role="alert" hidden></p>
           <label class="wahl sofort" id="sofort-kasten" data-nicht="k-firma"><input type="checkbox" name="beginn" value="sofort"><span><b>Sofort beginnen, auch vor dem 25.12.</b><small>Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</small></span></label>
+          <p class="klein" data-nicht="k-alle-weg" style="margin-top:.6rem">Vormittags sind wir zwischen 8 und 12 Uhr bei Ihnen, nachmittags zwischen 13 und 17 Uhr.</p>
           <p class="klein" data-nicht="k-firma">Sie haben 14 Tage Widerrufsrecht. Ohne Haken beginnen wir frühestens am 25. Dezember.</p>
         </section>
 
@@ -432,7 +433,8 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
       <h2 id="h-auftrag-termin" class="meta" style="font:600 .9rem var(--sans);margin-bottom:.35rem">Ihr Termin</h2>
       <p class="termin-gross" data-nur="k-auftrag">Mittwoch, 16. Dezember, vormittags</p>
       <p class="termin-gross" data-nur="k-telefon">Dienstag, 12. Januar, vormittags</p>
-      <p class="meta">Seestraße 12, Starnberg · Dauer etwa 3 Stunden</p>
+      <p class="meta" data-nur="k-auftrag">Wir sind zwischen 8 und 12 Uhr bei Ihnen · Seestraße 12, Starnberg · Dauer etwa 3 Stunden</p>
+      <p class="meta" data-nur="k-telefon">Wir sind zwischen 8 und 12 Uhr bei Ihnen · Seestraße 12, Starnberg · Dauer etwa 3 Stunden</p>
       <div class="hinweis" data-nur="k-telefon">
         <p><strong>Lieber früher?</strong> Wegen Ihres Widerrufsrechts beginnen wir frühestens am 25. Dezember. Wenn Sie es wünschen, kommen wir auch davor.</p>
         <p><button type="button" class="btn btn-leise btn-klein" data-dialog="d-frueher">Bitte schon vor Ablauf der 14 Tage beginnen</button></p>
