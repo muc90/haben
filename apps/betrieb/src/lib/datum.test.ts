@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eingangsDatum, tageSeit } from "./datum.ts";
+import { eingangsDatum, formatTagMonat, tageSeit } from "./datum.ts";
 
 describe("Eingangsdatum", () => {
   const jetzt = new Date("2026-12-08T10:00:00Z");
@@ -24,5 +24,12 @@ describe("neueAnfragenText", () => {
     expect(neueAnfragenText(0)).toBe("keine neuen Anfragen");
     expect(neueAnfragenText(1)).toBe("1 neue Anfrage");
     expect(neueAnfragenText(4)).toBe("4 neue Anfragen");
+  });
+});
+
+describe("formatTagMonat", () => {
+  it("zeigt Tag und Monat in deutscher Zeit", () => {
+    expect(formatTagMonat(new Date("2026-12-09T10:00:00Z"))).toBe("09.12.");
+    expect(formatTagMonat(new Date("2026-12-09T23:30:00Z"))).toBe("10.12.");
   });
 });

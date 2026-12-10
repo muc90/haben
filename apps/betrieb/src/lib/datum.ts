@@ -23,3 +23,8 @@ export function eingangsDatum(wert: string | Date, heute = new Date()): string {
   if (tage < 7) return `vor ${tage} Tagen`;
   return formatDatum(wert);
 }
+
+const tagMonatFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone });
+
+/** „09.12.“ (Tag und Monat in Deutschland) */
+export const formatTagMonat = (wert: string | Date) => tagMonatFormat.format(new Date(wert));
