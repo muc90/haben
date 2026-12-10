@@ -77,8 +77,8 @@
 .zl-tag:hover { background: var(--hover); }
 /* Ring nach innen: überdeckt weder die Linien noch die Nachbarn */
 .zl-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-/* Heute: Ring nach innen über Tönung und Kopfzeile (eigene Ebene), die Linien bleiben durchgehend */
-.zl-tag.heute::after { content: ""; position: absolute; inset: 0; z-index: 1; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
+/* Heute leise: Kopfzeile in der Akzent-Tönung (bis an die Linien) und die Marke „Heute“, kein Rahmen */
+.zl-tag.heute .zl-oben { margin: -4px calc(-1 * var(--zl-innen)) 0; padding: 4px calc(var(--zl-innen) + 2px) 0; background: var(--accent-soft); }
 .zl-tag.gesperrt { grid-template-rows: 18px 1fr; background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
 /* Schraffur der gesperrten Tage nur hier leiser (Strichstärke ~.08 statt .13/.12): die Fläche des Tokens, gedämpft */
 .zl-tag.gesperrt::before { content: ""; position: absolute; inset: 0; background: var(--schraffur); opacity: .62; pointer-events: none; }
@@ -104,10 +104,11 @@
 /* Warntext auf der 40-%-Tönung: mit etwas Schrift gemischt, ≥ 4,5 : 1 auch auf Wochenende und Hover (hell und dunkel) */
 .zl-haelfte[data-ton="ueber"] .zl-frei { color: color-mix(in srgb, var(--warn-ink) 70%, var(--ink)); }
 .zl-vonhand { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 0 3px; border: 1px solid var(--control-border); border-radius: 3px; background: var(--surface); color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 12px; }
-/* Ziehen und Wählen aus „Noch einzuplanen“: „passt“ grün gestrichelt (wie die freien Kästchen der Woche), „in der Nähe“
-   mit Stecknadel, die Ablagestelle unter dem Zeiger mit Akzentring und -tönung. Gesperrt/vorbei: nichts (siehe zeitleiste.ts). */
-.zl-haelfte[data-passt] { background: color-mix(in srgb, var(--ok-soft) 70%, transparent); outline: 2px dashed var(--ok-ink); outline-offset: -3px; }
-.zl-haelfte[data-ablage] { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Ziehen und Wählen aus „Noch einzuplanen“ (ruhig, auch wenn fast alles passt): „passt“ nur eine sehr leichte grüne
+   Tönung ohne Rahmen, „in der Nähe“ die Stecknadel (stärker), die Ablagestelle unter dem Zeiger als einzige starke
+   Hervorhebung: Akzentring innen 2 px und Tönung. Keine gestrichelten Rahmen hier. Gesperrt/vorbei: nichts (zeitleiste.ts). */
+.zl-haelfte[data-passt] { background: color-mix(in srgb, var(--ok-soft) 55%, transparent); }
+.zl-haelfte[data-ablage] { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
 .zl-nah { flex: none; display: inline-flex; color: var(--info-ink); }
 /* Ortsschilder: links, jedes kürzt sich mit …; höchstens zwei, dann „+n“ */
 .zl-marken { font-size: 12px; font-weight: 500; }
