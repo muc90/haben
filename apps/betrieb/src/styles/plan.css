@@ -14,6 +14,8 @@
   --t-frei-rand: color-mix(in srgb, var(--control-border) 75%, var(--surface));
   --t-fenster: color-mix(in srgb, var(--ink) 1.5%, transparent);
   --t-we: color-mix(in srgb, var(--ink) 2.5%, var(--surface));
+  /* Linien der Zeitleiste: leise wie Tabellenzeilen; dunkel etwas kräftiger, sonst verschwinden sie im Wochenende */
+  --t-zl-linie: var(--line);
   --info-ink: #0f5560; --info-soft: #dff1f3; --ok-ink: #1d6b3a; --ok-soft: #e2f3e8; --warn-dot: #c2610c;
   --schraffur: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2l4-4M0 8l8-8M6 10l4-4' stroke='%23152030' stroke-opacity='.13' stroke-width='1.2'/%3E%3C/svg%3E");
 }
@@ -25,6 +27,7 @@
   --t-block: color-mix(in srgb, var(--ink) 8%, var(--surface));
   --t-frei-rand: color-mix(in srgb, var(--control-border) 85%, var(--surface));
   --t-fenster: color-mix(in srgb, var(--ink) 2%, transparent);
+  --t-zl-linie: color-mix(in srgb, var(--line) 40%, var(--line-strong));
   --info-ink: #8fd3dc; --info-soft: #14292c; --ok-ink: #9ad8ae; --ok-soft: #16291d; --warn-dot: #e08a3c;
   --schraffur: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2l4-4M0 8l8-8M6 10l4-4' stroke='%23ffffff' stroke-opacity='.12' stroke-width='1.2'/%3E%3C/svg%3E");
 }
@@ -37,6 +40,7 @@
     --t-block: color-mix(in srgb, var(--ink) 8%, var(--surface));
     --t-frei-rand: color-mix(in srgb, var(--control-border) 85%, var(--surface));
     --t-fenster: color-mix(in srgb, var(--ink) 2%, transparent);
+    --t-zl-linie: color-mix(in srgb, var(--line) 40%, var(--line-strong));
     --info-ink: #8fd3dc; --info-soft: #14292c; --ok-ink: #9ad8ae; --ok-soft: #16291d; --warn-dot: #e08a3c;
     --schraffur: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2l4-4M0 8l8-8M6 10l4-4' stroke='%23ffffff' stroke-opacity='.12' stroke-width='1.2'/%3E%3C/svg%3E");
   }

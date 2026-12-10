@@ -55,26 +55,33 @@
 .mittag-zeile .btn-mini { color: var(--muted); }
 .mk-kurz { display: none; }
 
-/* ===== Zeitleiste: Wochen als Zeilen. Grund getönt, jeder Tag eine Karte auf --surface mit kräftigem Rahmen (≥ 3 : 1);
-   eine feine Linie trennt Vormittag (oben) und Nachmittag. Belegung (Tönung) und Ortsschilder sind die stärksten Zeichen,
-   das Wetter steht klein in der Ecke. Spalten nie breiter als die Tafel (minmax 0), so rollt bei 1280 nichts über. ===== */
+/* ===== Zeitleiste: Wochen als Zeilen, ein durchgehendes Raster wie ein Monatskalender (Wunsch des Inhabers): keine
+   Lücken, keine Kartenrahmen, ein Außenrahmen und leise 1-px-Linien dazwischen (--t-zl-linie: --line, dunkel etwas kräftiger).
+   Belegung (Tönung) und Ortsschilder sind die stärksten Zeichen, das Wetter steht klein in der Ecke. Spalten nie breiter
+   als die Tafel (minmax 0), so rollt bei 1280 nichts über. ===== */
 .pt-seite .tafel.tafel-zl { padding: 0 8px 8px; background: var(--ground); }
-.zl { display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 8px 6px; }
-.zl-kopf { position: sticky; top: 0; z-index: 2; padding: 8px 4px 4px; background: var(--ground); font-size: 12px; font-weight: 600; color: var(--muted); }
-.zl-kw { padding: 8px 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.zl-tag { container-type: inline-size; position: relative; display: grid; grid-template-rows: 18px 1fr 1fr; height: 104px; box-sizing: border-box; min-width: 0; padding: 3px 4px 0; overflow: hidden; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.zl { --zl-linie: var(--t-zl-linie); --zl-innen: 5px; display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 0; }
+.zl-kopf { position: sticky; top: 0; z-index: 2; padding: 8px var(--zl-innen) 4px; background: var(--ground); font-size: 12px; font-weight: 600; color: var(--muted); }
+/* Unterkante der Wochentage = Oberkante des Rasters */
+.zl-kopf + .zl-kopf { border-bottom: 1px solid var(--zl-linie); }
+.zl-kw { padding: var(--zl-innen) 0; font-size: 12px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.zl-tag { container-type: inline-size; position: relative; display: grid; grid-template-rows: 18px 1fr 1fr; height: 104px; box-sizing: border-box; min-width: 0; padding: 4px var(--zl-innen) 0; overflow: hidden; border-right: 1px solid var(--zl-linie); border-bottom: 1px solid var(--zl-linie); background: var(--surface); color: var(--ink); text-decoration: none; }
+/* Linke Außenkante: der Montag jeder Zeile steht direkt hinter seiner KW */
+.zl-kw + .zl-tag { border-left: 1px solid var(--zl-linie); }
 .zl-tag.we { background: color-mix(in srgb, var(--ink) 7%, var(--surface)); }
 .zl-tag:hover { background: var(--hover); }
-.zl-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.zl-tag.heute { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* Ring nach innen: überdeckt weder die Linien noch die Nachbarn */
+.zl-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* Heute: Ring nach innen über Tönung und Kopfzeile (eigene Ebene), die Linien bleiben durchgehend */
+.zl-tag.heute::after { content: ""; position: absolute; inset: 0; z-index: 1; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
 .zl-tag.gesperrt { grid-template-rows: 18px 1fr; background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
 /* Schraffur der gesperrten Tage nur hier leiser (Strichstärke ~.08 statt .13/.12): die Fläche des Tokens, gedämpft */
 .zl-tag.gesperrt::before { content: ""; position: absolute; inset: 0; background: var(--schraffur); opacity: .62; pointer-events: none; }
 .zl-tag.gesperrt > * { position: relative; }
 .zl-oben { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 0 2px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .zl-oben b { flex: none; font-size: 13px; }
-/* Regentag: Kopfzeile in der Info-Tönung, bis an den Kartenrand (Wetter bleibt in der Ecke) */
-.zl-oben.nass { margin: -3px -4px 0; padding: 3px 6px 0; background: var(--info-soft); }
+/* Regentag: Kopfzeile in der Info-Tönung, bis an die Linien der Zelle (Wetter bleibt in der Ecke) */
+.zl-oben.nass { margin: -4px calc(-1 * var(--zl-innen)) 0; padding: 4px calc(var(--zl-innen) + 2px) 0; background: var(--info-soft); }
 .zl-oben .heute-marke { flex: none; line-height: 14px; font-size: 12px; }
 .zl-wetter { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--muted); font-size: 12px; }
 .zl-wetter.nass { color: var(--info-ink); font-weight: 500; }
@@ -82,14 +89,15 @@
 .zl-sperre { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 16px; box-shadow: 0 0 0 1px var(--line-strong); }
 .zl-sperre svg { flex: none; }
 .zl-sperre-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Hälften sind keine eigenen Kästen; frei = Fläche der Karte, belegt = Tönung von links, überbucht in Warnfarbe */
-.zl-haelfte { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 1px; min-width: 0; min-height: 0; margin: 0 -4px; padding: 1px 6px; overflow: hidden; text-align: left; }
+/* Hälften sind keine eigenen Kästen; frei = Fläche der Zelle, belegt = Tönung von links, überbucht in Warnfarbe */
+.zl-haelfte { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 1px; min-width: 0; min-height: 0; margin: 0 calc(-1 * var(--zl-innen)); padding: 1px calc(var(--zl-innen) + 2px); overflow: hidden; text-align: left; }
 .zl-fuellung { position: absolute; top: 0; bottom: 0; left: 0; background: color-mix(in srgb, var(--accent) 28%, transparent); border-bottom: 2px solid var(--accent); pointer-events: none; }
 .zl-haelfte[data-ton="voll"] .zl-fuellung { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 .zl-haelfte[data-ton="ueber"] .zl-fuellung { background: color-mix(in srgb, var(--warn-dot) 40%, transparent); border-bottom-color: var(--warn-dot); }
 .zl-zeile, .zl-marken { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 3px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .zl-frei { font-size: 12px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.zl-haelfte[data-ton="ueber"] .zl-frei { color: var(--warn-ink); }
+/* Warntext auf der 40-%-Tönung: mit etwas Schrift gemischt, ≥ 4,5 : 1 auch auf Wochenende und Hover (hell und dunkel) */
+.zl-haelfte[data-ton="ueber"] .zl-frei { color: color-mix(in srgb, var(--warn-ink) 70%, var(--ink)); }
 .zl-vonhand { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 0 3px; border: 1px solid var(--control-border); border-radius: 3px; background: var(--surface); color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 12px; }
 /* Ortsschilder: links, jedes kürzt sich mit …; höchstens zwei, dann „+n“ */
 .zl-marken { font-size: 12px; font-weight: 500; }

@@ -34,4 +34,14 @@ describe("CSS der Plantafel", () => {
     const lose = selektoren.filter((sel) => WOCHE_NUR.some((k) => new RegExp(`\\.${k}(?![\\w-])`).test(sel)) && !sel.includes(".raster.zeit"));
     expect(lose).toEqual([]);
   });
+
+  it("zeichnet die Zeitleiste als durchgehendes Raster: keine Lücken, keine runden Ecken, leise Linien", () => {
+    const css = readFileSync(new URL("../../styles/plan-ansichten.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const regel = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.+]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+    expect(regel(".zl")).toContain("gap: 0");
+    expect(regel(".zl")).toContain("--zl-linie: var(--t-zl-linie)");
+    expect(regel(".zl-tag")).not.toContain("border-radius");
+    expect(regel(".zl-tag")).toContain("border-right: 1px solid var(--zl-linie)");
+    expect(regel(".zl-tag:focus-visible")).toMatch(/outline-offset: -\d/);
+  });
 });
