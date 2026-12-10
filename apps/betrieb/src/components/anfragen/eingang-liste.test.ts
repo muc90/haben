@@ -161,7 +161,7 @@ describe("EingangListe", () => {
       expect(html).toContain('aria-expanded="false" aria-controls="g-wartet-inhalt" aria-label="Wartet aufklappen"');
       expect(html).toContain('id="g-wartet-inhalt"');
       expect(html).toContain("1 braucht dich");
-      expect(html).not.toContain('id="g-zutun" aria-labelledby="gruppe-zutun" class="gruppe zu"');
+      expect(html).toMatch(/<section class="gruppe" id="g-zutun" aria-labelledby="gruppe-zutun">/);
       expect(html).not.toContain("Zu tun aufklappen");
     });
 

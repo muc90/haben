@@ -112,7 +112,7 @@ html:has(.action-bar) { scroll-padding-bottom: 80px; }
 
 /* Handy bis 899 px (Grenze wie Haben, Entwurf phase-6-eingang.html): je Zeile eine Karte, Status und Schritt im Fuß, Wartet und Angenommen zugeklappt.
    Am Desktop bleiben Sprungleiste, Zuklapp-Knopf, Warnhinweis, Telefon-Knopf und Ort · Leistungen verborgen. */
-.sprung, .gruppe-schalter, .gruppe-warn, .handy-anrufen, .handy-leistung { display: none; }
+.sprung, .handy-leistung, .gruppe-kopf .gruppe-schalter, .gruppe-kopf .gruppe-warn, .z-aktionen .handy-anrufen { display: none; }
 .gruppe-schalter { margin-left: auto; }
 .gruppe-schalter svg { transition: transform var(--fade); }
 .gruppe-schalter.offen svg { transform: rotate(180deg); }
@@ -132,7 +132,7 @@ html:has(.action-bar) { scroll-padding-bottom: 80px; }
   .gruppe-kopf:has(.gruppe-schalter) { cursor: pointer; }
   .gruppe-kopf .rechts { display: none; }
   .gruppe-kopf .gruppe-schalter { display: inline-flex; width: 44px; min-height: 44px; }
-  .gruppe-warn { display: inline-flex; }
+  .gruppe-kopf .gruppe-warn { display: inline-flex; }
   .gruppe.zu .table, .gruppe.zu .gruppe-leer, .gruppe.zu .gruppe-hinweis { display: none; }
   .gruppe .table { gap: 8px; }
   .gruppe-leer { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
