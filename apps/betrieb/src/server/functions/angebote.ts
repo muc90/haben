@@ -7,18 +7,33 @@ import { festschreiben, neuesAngebotDaraus } from "../angebote/festschreiben.ts"
 import { kundeAnlegen, kundeLoesen, kundeSeite, kundeSuchen, kundeWaehlen, objektAnlegen, objektWaehlen } from "../angebote/kunde.ts";
 import { bereichAendern, bereichAnlegen, bereichEntfernen, bereichKopieren, bereichVerschieben, bereichZuschlag } from "../angebote/bereiche.ts";
 import {
+  angebotTexteEingabe,
   ausGruppeEingabe,
   bausteinEingabe,
   bereichAenderungEingabe,
   bereichNeuEingabe,
+  eintragEingabe,
   positionAenderungEingabe,
   positionZielEingabe,
+  positionsTextEingabe,
   preisEingabe,
   richtungEingabe,
+  schnappschussEingabe,
   stelleEingabe,
+  zeileWiederherstellenEingabe,
   zuschlagRefEingabe,
 } from "../angebote/eingabe.ts";
 import { angebotNeuRechnen, festpreisSetzen } from "../angebote/neuberechnung.ts";
+import {
+  type Schnappschuss,
+  angebotTexteSetzen,
+  eintragVerschieben,
+  leistungEntfernen,
+  leistungHinzufuegen,
+  leistungWiederherstellen,
+  positionsTextSetzen,
+  zeileWiederherstellen,
+} from "../angebote/eintraege.ts";
 import {
   bausteinEinfuegen,
   positionAendern,
@@ -32,6 +47,7 @@ import { rechnerRegelnLaden } from "../angebote/regeln.ts";
 import { angebotStand } from "../angebote/stand.ts";
 import { vorschauArtikel } from "../angebote/vorschau-artikel.ts";
 import { db } from "../db/index.ts";
+import type { angebotZeile } from "../db/schema.ts";
 import { pruefe } from "../einstellungen/schema.ts";
 import { kmVorschlag } from "../plan/orte.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
@@ -140,6 +156,55 @@ export const angebotNeuRechnenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(id)
   .handler(async ({ data }) => angebotNeuRechnen(db, data));
+
+// Angebotsblatt: Reihenfolge, Texte, Leistung hinzufügen, entfernen und wiederherstellen
+
+/** Eintrag vor `vor` schieben; `vor` null = ans Ende, vor die Anfahrt */
+export const eintragVerschiebenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ angebotId: id, eintrag: eintragEingabe, vor: eintragEingabe.nullable() }))
+  .handler(async ({ data }) => eintragVerschieben(db, data.angebotId, data.eintrag, data.vor));
+
+/** Text unter der Position einer Leistung; leer = Detail des Haben-Artikels */
+export const positionsTextSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ kalkulationId: id, text: positionsTextEingabe }))
+  .handler(async ({ data }) => positionsTextSetzen(db, data.kalkulationId, data.text));
+
+/** Einleitung und Schluss; null = Vorgabe */
+export const angebotTexteSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ angebotId: id, texte: angebotTexteEingabe }))
+  .handler(async ({ data }) => angebotTexteSetzen(db, data.angebotId, data.texte));
+
+export const leistungHinzufuegenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ angebotId: id, leistungId: id }))
+  .handler(async ({ data }) => leistungHinzufuegen(db, data.angebotId, data.leistungId));
+
+/** Entfernt die Leistung; der Schnappschuss bleibt im Browser für „Rückgängig“ */
+export const leistungEntfernenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => leistungEntfernen(db, data));
+
+/** „Rückgängig“: der Schnappschuss wird geprüft (Form, Angebot, IDs) und die Leistung an alter Stelle neu gerechnet */
+export const leistungWiederherstellenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator((d: { angebotId: string; schnappschuss: Schnappschuss }) => {
+    pruefe(schnappschussEingabe, d.schnappschuss);
+    return { angebotId: pruefe(id, d.angebotId), schnappschuss: d.schnappschuss };
+  })
+  .handler(async ({ data }) => leistungWiederherstellen(db, data.angebotId, data.schnappschuss));
+
+/** „Rückgängig“ nach dem Löschen einer freien Zeile (zeileLoeschenFn liefert sie mit ihrer Stelle) */
+export const zeileWiederherstellenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator((d: { angebotId: string; zeile: typeof angebotZeile.$inferSelect }) => {
+    pruefe(zeileWiederherstellenEingabe, d.zeile);
+    return { angebotId: pruefe(id, d.angebotId), zeile: d.zeile };
+  })
+  .handler(async ({ data }) => zeileWiederherstellen(db, data.angebotId, data.zeile));
 
 export const zeileSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)

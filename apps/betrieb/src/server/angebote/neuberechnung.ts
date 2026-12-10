@@ -9,6 +9,7 @@ import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type RechnerDaten, bereinigt, bereinigung } from "./bereinigen.ts";
 import { preisEingabe, uuid } from "./eingabe.ts";
 import { leistungenLaden } from "./regeln.ts";
+import { naechsteStelle, nummerieren } from "./reihenfolge.ts";
 import { type Tx, entwurfSperren } from "./sperre.ts";
 
 /** Bereiche und Positionen eines Angebots in ihrer Reihenfolge */
@@ -59,22 +60,30 @@ export async function neuRechnen(tx: Tx, angebotId: string, leistungIds: Iterabl
   const b = bereinigung(roh, leistungen);
   await bereinigenSpeichern(tx, b);
   const daten = bereinigt(roh, b);
+  let entfernt = false;
   for (const id of new Set([...leistungIds, ...b.leistungen])) {
     const l = leistungen.find((x) => x.id === id);
     if (!l) continue;
     const ergebnis = rechnenLeistung(l.regeln, daten.bereiche, daten.positionen, hoehen);
     // Die Zeile bleibt, solange die Leistung eine Position hat (auch mit Menge 0), damit ein Festpreis von Hand stehen bleibt
     if (!daten.positionen.some((p) => p.leistungId === id)) {
-      await tx.delete(kalkulation).where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, id)));
+      const weg = await tx
+        .delete(kalkulation)
+        .where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, id)))
+        .returning({ id: kalkulation.id });
+      entfernt ||= weg.length > 0;
       continue;
     }
     if (ergebnis.fehler.length > 0) throw new EingabeFehler(ergebnis.fehler[0] ?? "Die Eingabe ist ungültig");
     const werte = { eingabe: null, regeln: { ...l.regeln, hoehen }, ergebnis, endpreisCent: ergebnis.endpreisCent };
     await tx
       .insert(kalkulation)
-      .values({ angebotId, leistungId: id, ...werte })
+      // Eine neue Leistung kommt hinten in die gemeinsame Reihenfolge (vor die Anfahrt)
+      .values({ angebotId, leistungId: id, ...werte, reihenfolge: naechsteStelle(angebotId) })
       .onConflictDoUpdate({ target: [kalkulation.angebotId, kalkulation.leistungId], set: werte });
   }
+  // Die Reihenfolge bleibt lückenlos
+  if (entfernt) await nummerieren(tx, angebotId);
 }
 
 export const geaendert = (tx: Tx, angebotId: string) => tx.update(angebot).set({ geaendertAm: new Date() }).where(eq(angebot.id, angebotId));

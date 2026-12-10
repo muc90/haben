@@ -30,7 +30,7 @@ const stand = (extra: Partial<ZeilenStand> = {}): ZeilenStand => ({
     { art: "leistung", kalkulationId: K_FENSTER },
     { art: "zeile", zeileId: Z_ZUSATZ },
   ],
-  kalkulationen: [{ id: K_FENSTER, leistungId: FENSTER, leistungName: "Fensterreinigung", titel: "Fensterreinigung, 11 Stück", text: null, wirksamCent: 9600 }],
+  kalkulationen: [{ id: K_FENSTER, leistungId: FENSTER, leistungName: "Fensterreinigung", menge: "11 Stück", text: null, wirksamCent: 9600 }],
   anfahrt: { km: 27, betragCent: 1700 },
   zeilen: [
     {
@@ -86,12 +86,28 @@ describe("angebotZeilen", () => {
     ]);
   });
 
+  it("optionale Zeile als letzter Eintrag steht direkt vor der Anfahrt", () => {
+    const s = stand({
+      eintraege: [
+        { art: "leistung", kalkulationId: K_FENSTER },
+        { art: "zeile", zeileId: Z_ZUSATZ },
+        { art: "zeile", zeileId: Z_OPTIONAL },
+      ],
+    });
+    expect(angebotZeilen(s, { [FENSTER]: artikel() }).map((z) => [z.description, z.kind])).toEqual([
+      ["Fensterreinigung, 11 Stück", undefined],
+      ["Reinigungsmittel Spezial", undefined],
+      ["Rahmen abdichten", "optional"],
+      ["Anfahrt", undefined],
+    ]);
+  });
+
   it("Titel mit Menge, Detail = eigener Text, sonst Artikeldetail, kein Umfangtext", () => {
     const mit = (text: string | null, beschreibung = "Fensterreinigung") =>
       angebotZeilen(
         stand({
           eintraege: [{ art: "leistung", kalkulationId: K_FENSTER }],
-          kalkulationen: [{ id: K_FENSTER, leistungId: FENSTER, leistungName: "Fenster", titel: "Fenster, 16 Stück", text, wirksamCent: 9600 }],
+          kalkulationen: [{ id: K_FENSTER, leistungId: FENSTER, leistungName: "Fenster", menge: "16 Stück", text, wirksamCent: 9600 }],
           anfahrt: null,
           zeilen: [],
         }),
@@ -106,7 +122,7 @@ describe("angebotZeilen", () => {
   it("Steuersatz und § 35a aus dem Artikel; Pauschale ohne Menge heißt wie der Artikel", () => {
     const s = stand({
       eintraege: [{ art: "leistung", kalkulationId: K_SOLAR }],
-      kalkulationen: [{ id: K_SOLAR, leistungId: SOLAR, leistungName: "Solarreinigung", titel: "Solarreinigung", text: null, wirksamCent: 25_000 }],
+      kalkulationen: [{ id: K_SOLAR, leistungId: SOLAR, leistungName: "Solarreinigung", menge: null, text: null, wirksamCent: 25_000 }],
       anfahrt: null,
       zeilen: [],
     });
@@ -175,12 +191,12 @@ describe("angebotZeilen", () => {
           id: K_FENSTER,
           leistungId: FENSTER,
           leistungName: "Fensterreinigung",
-          titel: "Fensterreinigung, 10 Stück",
+          menge: "10 Stück",
           text: null,
           wirksamCent: 12_345,
           leer: false,
         },
-        { id: K_SOLAR, leistungId: SOLAR, leistungName: "Solarreinigung", titel: "Solarreinigung", text: null, wirksamCent: 9900, leer: true },
+        { id: K_SOLAR, leistungId: SOLAR, leistungName: "Solarreinigung", menge: null, text: null, wirksamCent: 9900, leer: true },
       ],
       anfahrt: { km: 27, betragCent: 1799 },
       zeilen: [

@@ -1,5 +1,5 @@
 /** Erste Bereiche eines Entwurfs: Vorbelegung aus der Anfrage und Übernahme von Entwürfen im alten Format (Phase 4, Eingabe je Leistung). */
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { Eingabe, Regeln } from "../../lib/kalkulation.ts";
 import type { ZuschlagGruppe, ZuschlagRef } from "../../lib/rechner/typen.ts";
 import { vorbelegungBereiche } from "../../lib/vorbelegung.ts";
@@ -7,6 +7,7 @@ import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, angebotBereich, angebotPosition, kalkulation } from "../db/schema.ts";
 import { geaendert, neuRechnen } from "./neuberechnung.ts";
 import { leistungenLaden } from "./regeln.ts";
+import { eintraegeLaden, reiheSchreiben } from "./reihenfolge.ts";
 import type { Tx } from "./sperre.ts";
 
 const GRUPPEN: readonly string[] = ["verschmutzung", "erschwernis", "erstreinigung"];
@@ -37,11 +38,9 @@ export async function vorbelegungAnlegen(tx: Tx, angebotId: string, anfrageId: s
     angebotId,
     bereiche.flatMap((b) => b.positionen.map((p) => p.leistungId)),
   );
-  await tx.execute(sql`
-    update innen.kalkulation k set reihenfolge = n.nr
-    from (select k2.id, row_number() over (order by l.reihenfolge, l.id) - 1 as nr
-      from innen.kalkulation k2 join innen.leistung l on l.id = k2.leistung_id where k2.angebot_id = ${angebotId}) n
-    where n.id = k.id`);
+  // Die Leistungen (angelegt in der Reihenfolge der Einstellungen) vorn, vorhandene freie Zeilen dahinter
+  const reihe = await eintraegeLaden(tx, angebotId);
+  await reiheSchreiben(tx, [...reihe.filter((e) => e.art === "leistung"), ...reihe.filter((e) => e.art === "zeile")]);
 }
 
 type AltePosition = { art: string; mengeZehntel: number; zuschlaege: ZuschlagRef[]; hoeheHand: boolean };

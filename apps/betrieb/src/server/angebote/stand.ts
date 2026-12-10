@@ -4,7 +4,7 @@ import { angebotTexte } from "../../lib/angebot-texte.ts";
 import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
 import { type Eingabe, type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
 import { bausteine } from "../../lib/rechner/bausteine.ts";
-import { titelText } from "../../lib/rechner/umfang.ts";
+import { mengeTitel, titelText } from "../../lib/rechner/umfang.ts";
 import type { Hoehen, LeistungErgebnis } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, angebotZeile, kalkulation, leistung, objekt } from "../db/schema.ts";
@@ -14,6 +14,7 @@ import { bereinigung } from "./bereinigen.ts";
 import { uuid } from "./eingabe.ts";
 import { wirksam } from "./kalkulation.ts";
 import { rechnerDatenLaden } from "./neuberechnung.ts";
+import { eintraegeOrdnen } from "./reihenfolge.ts";
 import { type AnfahrtRegel, anfahrtRegelLaden, leistungenLaden, regelnGleich } from "./regeln.ts";
 import type { Tx } from "./sperre.ts";
 
@@ -54,24 +55,6 @@ function alsErgebnis(e: Ergebnis | LeistungErgebnis): Ergebnis {
   };
 }
 
-/**
- * Eine Zählung für Leistungen und freie Zeilen: nach `reihenfolge` (ohne Wert ans Ende), bei Gleichstand die Leistung vor der Zeile,
- * dann nach ID
- */
-function eintraege(kalks: { id: string; reihenfolge: number }[], zeilen: { id: string; reihenfolge: number | null }[]): AngebotEintrag[] {
-  const alle = [
-    ...kalks.map((k) => ({ stelle: k.reihenfolge, rang: 0, id: k.id, eintrag: { art: "leistung", kalkulationId: k.id } as AngebotEintrag })),
-    ...zeilen.map((z) => ({
-      stelle: z.reihenfolge ?? Number.POSITIVE_INFINITY,
-      rang: 1,
-      id: z.id,
-      eintrag: { art: "zeile", zeileId: z.id } as AngebotEintrag,
-    })),
-  ];
-  alle.sort((a, b) => a.stelle - b.stelle || a.rang - b.rang || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return alle.map((x) => x.eintrag);
-}
-
 async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   const [[kunde], [obj], kalks, zeilen, daten, leistungen, hoehen, favoriten] = await Promise.all([
     db.select().from(anfrage).where(eq(anfrage.id, kopf.anfrageId)),
@@ -94,6 +77,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     const gespeichert = k.ergebnis as Ergebnis | LeistungErgebnis;
     const aktuell = leistungen.find((l) => l.id === k.leistungId)?.regeln;
     const regeln = k.regeln as Regeln & { hoehen?: Hoehen };
+    const eigene = daten.positionen.filter((p) => p.leistungId === k.leistungId);
     return {
       id: k.id,
       leistungId: k.leistungId,
@@ -102,11 +86,9 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       /** Stelle im Angebot, eine Zählung mit den freien Zeilen (die Anfahrt steht immer zuletzt) */
       reihenfolge: k.reihenfolge,
       /** „<Name>, <Menge> <Einheit>“ (Gesamtmenge aus den Positionen); an Haben mit der Bezeichnung des Artikels statt des Namens */
-      titel: titelText(
-        name,
-        regeln,
-        daten.positionen.filter((p) => p.leistungId === k.leistungId),
-      ),
+      titel: titelText(name, regeln, eigene),
+      /** Gesamtmenge „16 Stück“ für den Titel an Haben; null bei Pauschale oder Menge 0 */
+      menge: mengeTitel(regeln, eigene),
       /** Text unter der Position; null = Detail des Haben-Artikels */
       text: k.text,
       /** Nur Kalkulationen im alten Format (Phase 4); neue rechnen aus Bereichen und Positionen */
@@ -125,7 +107,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       ueberschriebenVeraltet: k.ueberschriebenCent !== null && k.endpreisCent !== k.ueberschriebenVonCent,
       wirksamCent: wirksam(k),
       /** Alle Positionen der Leistung haben Menge 0: zählt nicht zur Summe und gibt keine Zeile im Angebot (der Festpreis von Hand bleibt gespeichert) */
-      leer: neu && !daten.positionen.some((p) => p.leistungId === k.leistungId && p.mengeZehntel > 0),
+      leer: neu && !eigene.some((p) => p.mengeZehntel > 0),
       steuersatz: STEUERSATZ_KALKULATION,
       /** Preise oder Höhen haben sich seit der Berechnung geändert: „Neu rechnen?“ */
       regelnGeaendert: istEntwurf && aktuell !== undefined && !regelnGleich(k.regeln, neu ? { ...aktuell, hoehen } : aktuell),
@@ -145,7 +127,9 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   return {
     angebot: { ...kopf, anfahrtRegel: gespeichert },
     /** Leistungen und freie Zeilen in Angebotsreihenfolge (die Anfahrt steht nie darin, sie kommt zuletzt) */
-    eintraege: eintraege(kalkulationen, zeilen),
+    eintraege: eintraegeOrdnen(kalkulationen, zeilen).map(
+      (e): AngebotEintrag => (e.art === "leistung" ? { art: "leistung", kalkulationId: e.id } : { art: "zeile", zeileId: e.id }),
+    ),
     /** Einleitung und Schluss, wie sie an Haben gehen (ohne eigenen Text die Vorgabe) */
     einleitung: texte.einleitung,
     schluss: texte.schluss,

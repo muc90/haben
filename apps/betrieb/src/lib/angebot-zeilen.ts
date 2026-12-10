@@ -10,7 +10,7 @@ export type AngebotEintrag = { art: "leistung"; kalkulationId: string } | { art:
 export type ZeilenStand = {
   /** Leistungen und freie Zeilen in Angebotsreihenfolge */
   eintraege: AngebotEintrag[];
-  kalkulationen: (Pick<AngebotStand["kalkulationen"][number], "id" | "leistungId" | "leistungName" | "wirksamCent" | "titel" | "text"> & {
+  kalkulationen: (Pick<AngebotStand["kalkulationen"][number], "id" | "leistungId" | "leistungName" | "wirksamCent" | "menge" | "text"> & {
     leer?: boolean;
   })[];
   anfahrt: { km: number; betragCent: number } | null;
@@ -56,10 +56,8 @@ const absaetze = (...teile: (string | null | undefined)[]) =>
     .filter((t) => t !== "")
     .join("\n");
 
-/** Titel aus dem Stand („<Leistungsname>, <Menge> <Einheit>“) mit der Bezeichnung des Artikels statt des Namens der Leistung */
-function titelMitArtikel(k: Kalk, bezeichnung: string): string {
-  return k.titel.startsWith(k.leistungName) ? `${bezeichnung}${k.titel.slice(k.leistungName.length)}` : k.titel;
-}
+/** „<Bezeichnung>, <Menge> <Einheit>“; ohne Menge (Pauschale) nur die Bezeichnung */
+const titelMit = (bezeichnung: string, menge: string | null) => (menge ? `${bezeichnung}, ${menge}` : bezeichnung);
 
 function leistungZeile(k: Kalk, artikelJeLeistung: ArtikelJeLeistung): HabenZeile {
   const artikel = artikelJeLeistung[k.leistungId];
@@ -69,7 +67,7 @@ function leistungZeile(k: Kalk, artikelJeLeistung: ArtikelJeLeistung): HabenZeil
       `Der Haben-Artikel für ${k.leistungName} hat einen Steuersatz von ${basispunkteZuProzent(artikel.taxRate)} %. Im Angebot gehen nur 19 %, 7 % oder 0 %.`,
     );
   return {
-    description: titelMitArtikel(k, artikel.description.trim() || k.leistungName),
+    description: titelMit(artikel.description.trim() || k.leistungName, k.menge),
     detail: absaetze(k.text ?? artikel.detail),
     quantity: 1000,
     unit: "Psch.",
