@@ -46,9 +46,10 @@ function kachelnVon(l: RechnerLeistung, favoriten: string[]): Kachel[] {
 
 /** Gruppen ohne Kacheln fallen weg, außer einer Hauptleistung, deren Unterleistungen Kacheln haben: sie bleibt als Kopf stehen */
 function mitInhalt(gruppen: BausteinGruppe[]): BausteinGruppe[] {
-  return gruppen.filter(
-    (g) => g.kacheln.length > 0 || gruppen.some((u) => u.hauptLeistungId === g.leistungId && g.leistungId !== null && u.kacheln.length > 0),
-  );
+  // Nur eine echte Hauptleistung (selbst ohne Hauptleistung) bleibt als Kopf: eine Kette ergäbe sonst eine leere Gruppe
+  const kopf = (g: BausteinGruppe) =>
+    g.leistungId !== null && g.hauptLeistungId === null && gruppen.some((u) => u.hauptLeistungId === g.leistungId && u.kacheln.length > 0);
+  return gruppen.filter((g) => g.kacheln.length > 0 || kopf(g));
 }
 
 /**

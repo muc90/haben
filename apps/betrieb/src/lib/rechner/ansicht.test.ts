@@ -195,13 +195,13 @@ describe("Hinweis „Vom Kunden“", () => {
 });
 
 describe("bereichVorschlaege und EBENEN_WAHL", () => {
-  it("Vorschläge je Startbereich der Leistung, ohne vorhandene Namen", () => {
-    expect(bereichVorschlaege("aussen", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
-    expect(bereichVorschlaege("dach", [])).toEqual(["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"]);
-    expect(bereichVorschlaege("wintergarten", ["Vordach"])).toEqual(["Wintergarten", "Terrassendach"]);
+  it("feste Leistungen behalten ihre eigenen Vorschläge, ohne vorhandene Namen", () => {
+    expect(bereichVorschlaege("stein", "aussen", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
+    expect(bereichVorschlaege("solar", "dach", [])).toContain("Süddach");
+    expect(bereichVorschlaege("dachrinne", "dach", [])).toEqual(["Nordseite", "Südseite", "Ostseite", "Westseite", "Garage"]);
   });
-  it("Geschoss nennt die Geschosse, Keller, Garage und Wintergarten", () => {
-    expect(bereichVorschlaege("geschoss", ["Erdgeschoss"])).toEqual([
+  it("Fenster nennt die Geschosse, Keller, Garage und Wintergarten", () => {
+    expect(bereichVorschlaege("fenster", "geschoss", ["Erdgeschoss"])).toEqual([
       "1. Obergeschoss",
       "2. Obergeschoss",
       "3. Obergeschoss",
@@ -210,6 +210,14 @@ describe("bereichVorschlaege und EBENEN_WAHL", () => {
       "Garage",
       "Wintergarten",
     ]);
+  });
+  it("selbst angelegte Leistungen: Vorschläge je Startbereich", () => {
+    expect(bereichVorschlaege("moos", "dach", [])).toEqual(["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"]);
+    expect(bereichVorschlaege("fugen-fuellen", "aussen", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
+    expect(bereichVorschlaege("glasdach", "wintergarten", ["Vordach"])).toEqual(["Wintergarten", "Terrassendach"]);
+    expect(bereichVorschlaege("rahmen", "geschoss", [])[0]).toBe("Erdgeschoss");
+    // Ein Schlüssel wie „constructor“ ist keine feste Leistung
+    expect(bereichVorschlaege("constructor", "aussen", [])[0]).toBe("Hof");
   });
   it("Ebenenwahl: Geschosse, Dach, Boden, Wintergarten", () => {
     expect(EBENEN_WAHL.map((e) => e.kurz)).toEqual(["UG", "EG", "1. OG", "2. OG", "3. OG", "DG", "Dach", "Boden", "Wintergarten"]);

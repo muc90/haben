@@ -135,6 +135,7 @@ export function PositionRechner(props: {
       <div className="ab-rechner-fuss">
         <BereichNeu
           vorschlaege={bereichVorschlaege(
+            leistung,
             startArt,
             bereiche.map((b) => b.name),
           )}

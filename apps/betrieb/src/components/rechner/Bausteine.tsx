@@ -171,12 +171,14 @@ function gruppeVon(abschnitte: BausteinAbschnitt[], leistung: string | null): st
 export function BausteinListe(props: BausteinProps & { suche: string }) {
   const vor = props.vor ?? "";
   const [wahl, setWahl] = useState<{ gruppe: string | null; ziel: string | null } | null>(null);
-  const zielGruppe = gruppeVon(bausteinAbschnitte(props.gruppen), props.zielLeistung);
+  const alle = bausteinAbschnitte(props.gruppen);
+  const zielGruppe = gruppeVon(alle, props.zielLeistung);
   const offeneGruppe = wahl && wahl.ziel === props.zielLeistung ? wahl.gruppe : zielGruppe;
   const suchen = props.suche.trim() !== "";
   const offen = (schluessel: string) => suchen || offeneGruppe === schluessel;
   const klick = (schluessel: string) => () => setWahl({ gruppe: offen(schluessel) && !suchen ? null : schluessel, ziel: props.zielLeistung });
-  const gruppen = bausteinAbschnitte(bausteineFiltern(props.gruppen, props.suche));
+  // Ohne Suche sind es dieselben Abschnitte
+  const gruppen = suchen ? bausteinAbschnitte(bausteineFiltern(props.gruppen, props.suche)) : alle;
   const sonstiges = <Sonstiges p={props} suche={props.suche} offen={offen("sonst")} onKlick={klick("sonst")} />;
   const leer = suchen && gruppen.length === 0 && !SONSTIGES.some((s) => passtSuche(s.name, props.suche));
   const drin = (g: BausteinGruppe) => g.leistungId !== null && props.imAngebot.has(g.leistungId);

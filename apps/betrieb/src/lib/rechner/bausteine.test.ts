@@ -120,6 +120,15 @@ describe("bausteine für eigene Leistungen und Unterleistungen", () => {
     const g = bausteinAbschnitte(bausteine([leer, fugen], []));
     expect(g.map((x) => [x.gruppe, x.kacheln.length, x.unter.map((u) => u.gruppe)])).toEqual([["Steinreinigung", 0, ["Fugen füllen"]]]);
   });
+  it("Kette (Unterleistung als Hauptleistung eingetragen): eine Unterleistung ohne Kacheln bleibt nicht als leerer Kopf", () => {
+    const leer = eigene("fugen", "Fugen füllen", "aussen", [{ ...art("fugen", "Fugen füllen", "m2", 400), aktiv: false }], "id-stein");
+    const kind = eigene("kind", "Kind", "aussen", [art("k", "Kind", "m2", 100)], "id-fugen");
+    const g = bausteinAbschnitte(bausteine([stein, leer, kind], []));
+    expect(g.map((x) => [x.gruppe, x.unter.map((u) => u.gruppe)])).toEqual([
+      ["Steinreinigung", []],
+      ["Kind", []],
+    ]);
+  });
   it("ausgeblendete Art hat keine Kachel, eine Leistung nur mit ausgeblendeten Arten keine Gruppe", () => {
     const g = bausteine(
       [eigene("moos", "Moosentfernung", "dach", [art("dach", "Dachfläche", "m2", 600), { ...art("alt", "Alt", "m2", 100), aktiv: false }])],

@@ -1,6 +1,6 @@
 /** Was der Rechner am Bildschirm zeigt und wohin er etwas legt: Spalten, Ziel, Verschieben, neue Bereiche, Texte. Rein, läuft im Browser. */
 import { basispunkteZuProzent } from "../geld";
-import { EBENEN, type Ebene, type LeistungSchluessel } from "../katalog";
+import { EBENEN, type Ebene, type KundenLeistung, type LeistungSchluessel } from "../katalog";
 import type { Regeln } from "../kalkulation";
 import { hoeheVon, rechnenLeistung } from "./rechnen";
 import type { Bereich, BereichArt, Hoehen, Position, PositionErgebnis, ZellenSchluessel } from "./typen";
@@ -213,20 +213,29 @@ export function startOffen(s: {
   return null;
 }
 
-/**
- * Vorschläge für den Namen eines neuen Bereichs je Startbereich der Leistung (Entwurf Phase 6): So bekommt auch eine selbst angelegte
- * Leistung passende Vorschläge, ohne dass der Inhaber sie pflegen muss. Die Dachrinne (Start Dach) bekommt damit die Dachseiten.
- */
-const VORSCHLAEGE: Record<BereichArt, readonly string[]> = {
-  geschoss: [...EBENEN.filter((e) => e.schluessel !== "ug").map((e) => e.name), "Keller", "Garage", "Wintergarten"],
+const GESCHOSSE = [...EBENEN.filter((e) => e.schluessel !== "ug").map((e) => e.name), "Keller", "Garage", "Wintergarten"];
+
+/** Vorschläge für den Namen eines neuen Bereichs der fünf festen Leistungen (Entwurf Phase 6); sie behalten ihre eigenen Listen */
+const VORSCHLAEGE_FEST: Record<KundenLeistung, readonly string[]> = {
+  fenster: GESCHOSSE,
+  solar: ["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"],
+  dachrinne: ["Nordseite", "Südseite", "Ostseite", "Westseite", "Garage"],
+  wintergarten: ["Wintergarten", "Terrassendach", "Vordach"],
+  stein: ["Hof", "Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"],
+};
+
+/** Vorschläge für selbst angelegte Leistungen je Startbereich: passende Namen, ohne dass der Inhaber sie pflegen muss */
+const VORSCHLAEGE_JE_START: Record<BereichArt, readonly string[]> = {
+  geschoss: GESCHOSSE,
   dach: ["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"],
   aussen: ["Hof", "Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"],
   wintergarten: ["Wintergarten", "Terrassendach", "Vordach"],
 };
 
-/** Namensvorschläge für „+ Bereich“ einer Leistung (nach ihrem Startbereich) ohne die schon vergebenen Namen */
-export function bereichVorschlaege(startArt: BereichArt, vorhanden: string[]): string[] {
-  return VORSCHLAEGE[startArt].filter((n) => !vorhanden.includes(n));
+/** Namensvorschläge für „+ Bereich“ ohne die schon vergebenen Namen: die eigene Liste einer festen Leistung, sonst die ihres Startbereichs */
+export function bereichVorschlaege(leistung: LeistungSchluessel, startArt: BereichArt, vorhanden: string[]): string[] {
+  const liste = Object.hasOwn(VORSCHLAEGE_FEST, leistung) ? VORSCHLAEGE_FEST[leistung as KundenLeistung] : VORSCHLAEGE_JE_START[startArt];
+  return liste.filter((n) => !vorhanden.includes(n));
 }
 
 /** Auswahl „Ebene (Höhe)“ im Menü eines Bereichs: Geschosse, Dach, Boden, Wintergarten */
