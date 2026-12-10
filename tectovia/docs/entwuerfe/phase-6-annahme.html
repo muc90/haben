@@ -36,7 +36,9 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde .betrag { font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
 
 /* Abschnitte: getrennt durch Abstand und eine Linie, nicht jeder in einem eigenen Kasten */
-.kunde .abschnitt { padding:1.1rem 0; border-top:1px solid var(--line); }
+.kunde .abschnitt { padding:1.1rem 0; }
+.kunde .abschnitt:not([hidden]) ~ .abschnitt { border-top:1px solid var(--line); }
+.kunde .tun > .abschnitt:first-of-type { padding-top:0; }
 .kunde .abschnitt h2 { font-size:1.05rem; margin-bottom:.6rem; }
 .kunde .klein { font-size:.85rem; line-height:1.45; color:var(--leise); margin:.55rem 0 0; }
 .kunde .tun .wahl { min-height:0; padding:.55rem .75rem; }
@@ -119,6 +121,16 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde .blatt .r { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .kunde .blatt tfoot td { border:0; font-weight:700; padding-top:.6rem; }
 .kunde .blatt .leise { color:var(--leise); }
+.kunde .blatt .wunsch-kopf td { border-bottom:0; padding:1.1rem 0 .2rem; font-weight:600; color:var(--lake); }
+.kunde .blatt .wunsch tr:not(.wunsch-kopf) td { transition:background-color 160ms var(--ease-out); }
+.kunde .blatt .wunsch tr:has(input:checked) td { background:#f1f7fa; }
+.kunde .blatt .wunsch tr:not(:has(input:checked)) td.r { color:var(--leise); }
+.kunde .blatt .wunsch td:first-child { padding-left:.4rem; } .kunde .blatt .wunsch td:last-child { padding-right:.4rem; }
+.kunde .blatt-wahl { display:flex; gap:.6rem; align-items:flex-start; cursor:pointer; min-height:2.25rem; }
+.kunde .blatt-wahl input { width:1.15rem; height:1.15rem; margin:.1rem 0 0; flex:none; }
+.kunde .blatt tfoot td { border-top:1.5px solid #1c2a35; }
+.kunde .blatt .gross { font:700 1.25rem var(--titel); }
+.kunde .pdf-link { display:none; }
 
 .kunde .knoepfe { display:grid; gap:.5rem; }
 .kunde .termin-gross { font:700 1.6rem/1.15 var(--titel); letter-spacing:-.02em; margin:0 0 .35rem; text-wrap:balance; }
@@ -139,10 +151,10 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
   .kunde .seitenkopf { grid-column:1 / -1; }
   .kunde .seitenkopf .lead { max-width:44rem; }
   .kunde .seitenkopf .reiter { display:inline-flex; margin:.5rem 0 0; }
+  .kunde .pdf-link { display:inline-block; margin-left:1rem; font-size:.9rem; }
   .kunde .blatt-spalte { display:block; grid-column:1; }
   .kunde .tun { grid-column:2; }
   .kunde .nur-handy { display:none; }
-  .kunde .tun > [aria-labelledby="h-dazu"] { border-top:0; padding-top:0; }
   .kunde main.auftrag { max-width:64rem; display:grid; grid-template-columns:minmax(0, 1fr) 22rem; gap:1.5rem 3rem; align-items:start; padding-top:3rem; }
   .kunde main.auftrag > header { grid-column:1 / -1; }
 }
@@ -259,6 +271,7 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
         <button type="button" role="tab" aria-selected="true" data-blatt="angebot">Angebot</button>
         <button type="button" role="tab" aria-selected="false" data-blatt="anlage">Aufstellung der Mengen</button>
       </div>
+      <a class="pdf-link" href="#">Original als PDF</a>
     </header>
 
     <!-- Desktop: das Angebot liegt sofort sichtbar daneben -->
@@ -275,12 +288,15 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
             <tbody>
               <tr><td>1</td><td>Fensterreinigung<small>14 Fenster, außen, mit Rahmen und Fensterbänken</small></td><td class="r">189,00 €</td></tr>
               <tr><td>2</td><td>Wintergartenreinigung<small>ca. 22 m² Glas, außen</small></td><td class="r">132,00 €</td></tr>
-              <tr><td>3</td><td>Laufschienen der Schiebetüren reinigen<small>optional · 2 Türen</small></td><td class="r leise">35,00 €</td></tr>
-              <tr><td>4</td><td>Dachrinne am Wintergarten leeren<small>optional · ca. 6 m</small></td><td class="r leise">28,00 €</td></tr>
             </tbody>
-            <tfoot><tr><td></td><td>Gesamtbetrag inkl. 19 % USt</td><td class="r">321,00 €</td></tr></tfoot>
+            <tbody class="wunsch">
+              <tr class="wunsch-kopf"><td></td><td colspan="2">Auf Wunsch dazu: einfach ankreuzen</td></tr>
+              <tr><td>3</td><td><label class="blatt-wahl"><input type="checkbox" class="option" data-key="schienen" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span></label></td><td class="r">+ 35,00 €</td></tr>
+              <tr><td>4</td><td><label class="blatt-wahl"><input type="checkbox" class="option" data-key="rinne" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span></label></td><td class="r">+ 28,00 €</td></tr>
+            </tbody>
+            <tfoot><tr><td></td><td>Ihr Festpreis inkl. 19 % USt</td><td class="r gross" data-summe>321,00 €</td></tr></tfoot>
           </table>
-          <p class="leise">Im Betrag enthalten: 51,25 € Umsatzsteuer. Optionale Positionen sind nicht in der Summe enthalten. Die genaue Aufstellung der Mengen und Maße finden Sie in der Anlage.</p>
+          <p class="leise">Im Betrag enthalten: <span data-ust>51,25 €</span> Umsatzsteuer. Die genaue Aufstellung der Mengen und Maße finden Sie in der Anlage.</p>
         </article>
         <article class="blatt" data-blatt-inhalt="anlage" hidden>
           <div class="absender"><b>Tectovia</b><span class="leise r">Anlage zum Angebot AN-2026-0147</span></div>
@@ -307,21 +323,19 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 
     <div class="tun">
 
-      <section class="karte nur-handy" aria-labelledby="h-leistungen" style="margin-bottom:.5rem">
-        <h2 id="h-leistungen">Leistungen</h2>
+      <div class="karte nur-handy" style="margin-bottom:1.25rem">
+        <h2>Leistungen</h2>
         <div class="zeile"><span>Fensterreinigung<small>14 Fenster, außen, mit Rahmen und Fensterbänken</small></span><span class="betrag">189,00 €</span></div>
         <div class="zeile"><span>Wintergartenreinigung<small>ca. 22 m² Glas, außen</small></span><span class="betrag">132,00 €</span></div>
-      </section>
+        <h2 style="margin:1rem 0 .5rem;font-size:1.05rem">Auf Wunsch dazu</h2>
+        <div class="wahlen">
+          <label class="wahl"><input type="checkbox" class="option" data-key="schienen" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span><span class="betrag">+ 35,00 €</span></label>
+          <label class="wahl"><input type="checkbox" class="option" data-key="rinne" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span><span class="betrag">+ 28,00 €</span></label>
+        </div>
+        <div class="summe" style="margin-top:.9rem"><span>Ihr Festpreis inkl. USt</span><span class="betrag" data-summe>321,00 €</span></div>
+      </div>
 
       <div class="hinweis warn" data-nur="k-vergeben" role="alert">Dieser Termin wurde gerade vergeben. Bitte wählen Sie einen anderen. Ihre übrigen Angaben sind noch da.</div>
-
-      <section class="abschnitt" aria-labelledby="h-dazu">
-        <h2 id="h-dazu">Auf Wunsch dazu</h2>
-        <div class="wahlen">
-          <label class="wahl"><input type="checkbox" class="option" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span><span class="betrag">+ 35,00 €</span></label>
-          <label class="wahl"><input type="checkbox" class="option" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span><span class="betrag">+ 28,00 €</span></label>
-        </div>
-      </section>
 
       <section class="abschnitt" data-nicht="k-firma" aria-labelledby="h-beginn">
         <h2 id="h-beginn">Wann dürfen wir beginnen?</h2>
@@ -622,11 +636,15 @@ function zeigen() {
 
 // Summe folgt den angekreuzten Zusatzleistungen
 function summe() {
+  const gewaehlt = new Map();
+  for (const o of document.querySelectorAll(".option:checked")) gewaehlt.set(o.dataset.key, Number(o.dataset.cent));
   let dazu = 0;
-  for (const o of document.querySelectorAll(".option:checked")) dazu += Number(o.dataset.cent);
-  for (const e of document.querySelectorAll("[data-summe]")) e.textContent = euro(32100 + dazu);
+  for (const cent of gewaehlt.values()) dazu += cent;
+  const gesamt = 32100 + dazu;
+  for (const e of document.querySelectorAll("[data-summe]")) e.textContent = euro(gesamt);
   for (const e of document.querySelectorAll("[data-opt-zeile]")) e.hidden = dazu === 0;
   document.querySelector("[data-opt-betrag]").textContent = "+ " + euro(dazu);
+  document.querySelector("[data-ust]").textContent = euro(Math.round(gesamt * 19 / 119));
 }
 function terminText() {
   const t = document.querySelector('input[name="termin"]:checked');
@@ -678,7 +696,10 @@ function vorschlaege() {
 
 document.addEventListener("change", (e) => {
   if (e.target === wahl) zeigen();
-  if (e.target.classList.contains("option")) summe();
+  if (e.target.classList.contains("option")) {
+    for (const o of document.querySelectorAll(`.option[data-key="${e.target.dataset.key}"]`)) o.checked = e.target.checked;
+    summe();
+  }
   if (e.target.name === "beginn") fruehRegel();
   if (e.target.name === "termin") terminText();
   if (e.target.classList.contains("tv") || e.target.id === "spaeter") vorschlaege();
