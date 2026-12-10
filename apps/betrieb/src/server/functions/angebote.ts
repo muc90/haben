@@ -10,7 +10,7 @@ import {
   angebotTexteEingabe,
   ausGruppeEingabe,
   bausteinEingabe,
-  bereichAenderungEingabe,
+  bereichAenderungFnEingabe,
   bereichNeuEingabe,
   eintragEingabe,
   positionAenderungEingabe,
@@ -85,9 +85,10 @@ export const bereichAnlegenFn = createServerFn({ method: "POST" })
   .validator(z.object({ angebotId: id, bereich: bereichNeuEingabe, stelle: stelleEingabe.optional() }))
   .handler(async ({ data }) => bereichAnlegen(db, data.angebotId, data.bereich, data.stelle));
 
+/** Name, Notiz und „Ebene (Höhe)“: als Schlüssel aus EBENEN_WAHL (`wahl`) oder als Art und Ebene */
 export const bereichAendernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
-  .validator(z.object({ bereichId: id, aenderung: bereichAenderungEingabe }))
+  .validator(z.object({ bereichId: id, aenderung: bereichAenderungFnEingabe }))
   .handler(async ({ data }) => bereichAendern(db, data.bereichId, data.aenderung));
 
 export const bereichVerschiebenFn = createServerFn({ method: "POST" })
@@ -191,19 +192,19 @@ export const leistungEntfernenFn = createServerFn({ method: "POST" })
 /** „Rückgängig“: der Schnappschuss wird geprüft (Form, Angebot, IDs) und die Leistung an alter Stelle neu gerechnet */
 export const leistungWiederherstellenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
-  .validator((d: { angebotId: string; schnappschuss: Schnappschuss }) => {
-    pruefe(schnappschussEingabe, d.schnappschuss);
-    return { angebotId: pruefe(id, d.angebotId), schnappschuss: d.schnappschuss };
-  })
+  .validator((d: { angebotId: string; schnappschuss: Schnappschuss }) => ({
+    angebotId: pruefe(id, d.angebotId),
+    schnappschuss: pruefe(schnappschussEingabe, d.schnappschuss),
+  }))
   .handler(async ({ data }) => leistungWiederherstellen(db, data.angebotId, data.schnappschuss));
 
 /** „Rückgängig“ nach dem Löschen einer freien Zeile (zeileLoeschenFn liefert sie mit ihrer Stelle) */
 export const zeileWiederherstellenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
-  .validator((d: { angebotId: string; zeile: typeof angebotZeile.$inferSelect }) => {
-    pruefe(zeileWiederherstellenEingabe, d.zeile);
-    return { angebotId: pruefe(id, d.angebotId), zeile: d.zeile };
-  })
+  .validator((d: { angebotId: string; zeile: typeof angebotZeile.$inferSelect }) => ({
+    angebotId: pruefe(id, d.angebotId),
+    zeile: pruefe(zeileWiederherstellenEingabe, d.zeile),
+  }))
   .handler(async ({ data }) => zeileWiederherstellen(db, data.angebotId, data.zeile));
 
 export const zeileSpeichernFn = createServerFn({ method: "POST" })

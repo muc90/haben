@@ -117,18 +117,34 @@ function positionAktionen(r: RechnerStand, setZiel: (id: string) => void) {
   };
 }
 
+/**
+ * Bis zum Angebotsblatt (Task 7) legt der alte Rechner neue Bereiche bei der Leistung des ersten Bereichs an (sonst der ersten
+ * Kalkulation); ohne Kalkulation dieser Leistung legt er keinen an
+ */
+function neuLeistung(stand: AngebotStand): { leistungId: string; leistung: StandBereich["leistung"] } | null {
+  const schluessel = stand.bereiche[0]?.leistung ?? stand.kalkulationen[0]?.leistungSchluessel;
+  const k = stand.kalkulationen.find((x) => x.leistungSchluessel === schluessel);
+  return k ? { leistungId: k.leistungId, leistung: k.leistungSchluessel as StandBereich["leistung"] } : null;
+}
+
+/** Die Bereiche der Leistung, bei der der alte Rechner neue Bereiche anlegt; daraus „+ Geschoss“ und „+ Bereich“ mit ihrer Stelle */
+export function neuLeistungBereiche(stand: AngebotStand): StandBereich[] {
+  const l = neuLeistung(stand);
+  return l ? stand.bereiche.filter((b) => b.leistung === l.leistung) : [];
+}
+
 /** Bereiche: anlegen, umbenennen, Ebene, ordnen, kopieren, entfernen, Zuschlag weg */
 function bereichAktionen(r: RechnerStand, setZiel: (id: string) => void) {
   const { stand } = r;
   return {
+    /** `n` kommt aus `neuLeistungBereiche(stand)`: die Stelle zählt unter den Bereichen der Leistung */
     bereichNeu(n: NeuerBereich) {
-      // Bis zum Angebotsblatt (Task 5) gehört ein neuer Bereich zur Leistung des ersten Bereichs bzw. des ersten Bausteins
-      const leistung = stand.bereiche[0]?.leistung ?? alleKacheln(stand)[0]?.leistung;
+      const leistung = neuLeistung(stand);
       if (!leistung) return;
-      const bereich = { art: n.art, name: n.name, ebene: n.ebene, leistung };
+      const bereich = { art: n.art, name: n.name, ebene: n.ebene, leistungId: leistung.leistungId };
       void r.ausfuehren(() => bereichAnlegenFn({ data: { angebotId: stand.angebot.id, bereich, stelle: n.stelle } }), {
         danach: (w) => setZiel(w.id),
-        ansage: `${n.name} angelegt${n.art === "geschoss" && n.ebene ? hoeheAnsage(stand, { ...bereich, id: "", zuschlaege: [], notiz: null, reihenfolge: 0 }) : ""}, ist jetzt Ziel`,
+        ansage: `${n.name} angelegt${n.art === "geschoss" && n.ebene ? hoeheAnsage(stand, { ...bereich, leistung: leistung.leistung, id: "", zuschlaege: [], notiz: null, reihenfolge: 0 }) : ""}, ist jetzt Ziel`,
         fokus: (w) => `ziel-${w.id}`,
       });
     },

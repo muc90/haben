@@ -78,9 +78,12 @@ export async function zeileSpeichern(db: Db, angebotId: string, eingabe: ZeileEi
 export async function zeileLoeschen(db: Db, id: string): Promise<typeof angebotZeile.$inferSelect | null> {
   pruefe(uuid("Die Zeilen-ID ist ungültig"), id);
   return db.transaction(async (tx) => {
+    const [vorher] = await tx.select({ angebotId: angebotZeile.angebotId }).from(angebotZeile).where(eq(angebotZeile.id, id));
+    if (!vorher) return null;
+    await entwurfSperren(tx, vorher.angebotId);
+    // Erst unter der Sperre lesen: so kommt die Zeile zurück, wie sie gelöscht wird (auch nach einer gleichzeitigen Änderung)
     const [z] = await tx.select().from(angebotZeile).where(eq(angebotZeile.id, id));
     if (!z) return null;
-    await entwurfSperren(tx, z.angebotId);
     const stelle = (await eintraegeLaden(tx, z.angebotId)).findIndex((e) => e.art === "zeile" && e.id === id);
     await tx.delete(angebotZeile).where(eq(angebotZeile.id, id));
     await nummerieren(tx, z.angebotId);

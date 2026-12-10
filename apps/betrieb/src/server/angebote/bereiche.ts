@@ -1,7 +1,8 @@
 /** Bereiche eines Entwurfs (Geschosse, Dach, Außenflächen, Wintergarten): anlegen, ändern, ordnen, kopieren, entfernen, Zuschläge. */
 import { and, asc, count, eq, gte, sql } from "drizzle-orm";
 import { EBENEN, type Ebene } from "../../lib/katalog.ts";
-import type { ZuschlagRef } from "../../lib/rechner/typen.ts";
+import type { BereichArt, ZuschlagRef } from "../../lib/rechner/typen.ts";
+import { startBereich } from "../../lib/vorbelegung.ts";
 import type { Db } from "../db/index.ts";
 import { angebotBereich, angebotPosition, leistung } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
@@ -43,43 +44,74 @@ async function platzMachen(tx: Tx, angebotId: string, leistungId: string, stelle
     .where(and(derLeistung(angebotId, leistungId), gte(angebotBereich.reihenfolge, stelle)));
 }
 
+/** Art und Ebene aus dem Namen: ein Geschossname („1. Obergeschoss“) ergibt dieses Geschoss, sonst gilt die Art des Startbereichs der Leistung */
+function artAusName(name: string, leistungSchluessel: string): { art: BereichArt; ebene: Ebene | null } {
+  const geschoss = EBENEN.find((e) => e.name === name);
+  if (geschoss) return { art: "geschoss", ebene: geschoss.schluessel };
+  return { art: startBereich(leistungSchluessel).art, ebene: null };
+}
+
+/** Fügt den Bereich an `stelle` unter den Bereichen der Leistung ein (hinter dem Ende = hinten) */
+async function bereichEinfuegen(
+  tx: Tx,
+  werte: Omit<typeof angebotBereich.$inferInsert, "reihenfolge"> & { angebotId: string; leistungId: string },
+  stelle?: number,
+): Promise<string> {
+  const ende = sql<number>`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_bereich where angebot_id = ${werte.angebotId} and leistung_id = ${werte.leistungId})`;
+  if (stelle !== undefined) await platzMachen(tx, werte.angebotId, werte.leistungId, stelle);
+  const [neu] = await tx
+    .insert(angebotBereich)
+    .values({ ...werte, reihenfolge: stelle === undefined ? ende : sql<number>`least(${stelle}, ${ende})` })
+    .returning({ id: angebotBereich.id });
+  if (!neu) throw new Error("Der Bereich wurde nicht angelegt");
+  return neu.id;
+}
+
 /**
  * Bereich der Leistung hinten anfügen oder, mit `stelle`, an dieser Stelle unter den Bereichen der Leistung (0 = vorn; hinter dem Ende =
- * hinten), etwa „+ Geschoss“ hinter dem letzten Geschoss
+ * hinten). Ohne Art und Ebene kommen beide aus dem Namen.
  */
 export async function bereichAnlegen(
   db: Db,
   angebotId: string,
-  daten: { art: string; name: string; ebene: Ebene | null; leistung: string },
+  daten: { leistungId: string; name: string; art?: BereichArt; ebene?: Ebene | null },
   stelle?: number,
 ): Promise<{ id: string }> {
   pruefe(uuid("Die Angebots-ID ist ungültig"), angebotId);
-  const { leistung: schluessel, ...werte } = pruefe(bereichNeuEingabe, daten);
+  const d = pruefe(bereichNeuEingabe, daten);
   const s = stelle === undefined ? undefined : pruefe(stelleEingabe, stelle);
   return imEntwurf(db, angebotId, async (tx) => {
-    const [l] = await tx.select({ id: leistung.id }).from(leistung).where(eq(leistung.schluessel, schluessel));
-    if (!l) throw new EingabeFehler(`Die Leistung „${schluessel}“ gibt es nicht`);
-    const ende = sql<number>`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_bereich where angebot_id = ${angebotId} and leistung_id = ${l.id})`;
-    if (s !== undefined) await platzMachen(tx, angebotId, l.id, s);
-    const [neu] = await tx
-      .insert(angebotBereich)
-      .values({ ...werte, angebotId, leistungId: l.id, reihenfolge: s === undefined ? ende : sql<number>`least(${s}, ${ende})` })
-      .returning({ id: angebotBereich.id });
-    if (!neu) throw new Error("Der Bereich wurde nicht angelegt");
-    return { wert: { id: neu.id }, leistungen: [] };
+    const [l] = await tx.select({ schluessel: leistung.schluessel }).from(leistung).where(eq(leistung.id, d.leistungId));
+    if (!l) throw new EingabeFehler("Die Leistung gibt es nicht");
+    const { art, ebene } = d.art === undefined ? artAusName(d.name, l.schluessel) : { art: d.art, ebene: d.ebene ?? null };
+    const id = await bereichEinfuegen(tx, { angebotId, leistungId: d.leistungId, name: d.name, art, ebene }, s);
+    return { wert: { id }, leistungen: [] };
   });
 }
 
-/** Name und Ebene; die Ebene ändert die Höhe aller Positionen darin sofort */
-export async function bereichAendern(db: Db, bereichId: string, daten: { name?: string; ebene?: Ebene }): Promise<void> {
+/**
+ * Name, Notiz und „Ebene (Höhe)“: Art und Ebene zusammen (nur ein Geschoss hat eine Ebene; eine Art ohne Ebene = keine Ebene), oder nur
+ * die Ebene eines Geschosses. Der Name bleibt dabei; Art und Ebene ändern die Höhe aller Positionen darin sofort. Leere Notiz = null.
+ */
+export async function bereichAendern(
+  db: Db,
+  bereichId: string,
+  daten: { name?: string; art?: BereichArt; ebene?: Ebene | null; notiz?: string | null },
+): Promise<void> {
   const werte = pruefe(bereichAenderungEingabe, daten);
   const angebotId = await angebotVon(db, bereichId);
   await imEntwurf(db, angebotId, async (tx) => {
     const b = await bereichLesen(tx, bereichId, angebotId);
-    if (werte.ebene !== undefined && b.art !== "geschoss") throw new EingabeFehler("Nur Geschosse haben eine Ebene");
-    if (werte.name === undefined && werte.ebene === undefined) throw new EingabeFehler("Es gibt nichts zu ändern");
-    await tx.update(angebotBereich).set(werte).where(eq(angebotBereich.id, bereichId));
-    return { wert: undefined, leistungen: await leistungenIn(tx, [bereichId]) };
+    if (werte.art === undefined && werte.ebene != null && b.art !== "geschoss") throw new EingabeFehler("Nur Geschosse haben eine Ebene");
+    if (Object.values(werte).every((w) => w === undefined)) throw new EingabeFehler("Es gibt nichts zu ändern");
+    const hoehe = werte.art === undefined ? {} : { ebene: werte.ebene ?? null };
+    await tx
+      .update(angebotBereich)
+      .set({ ...werte, ...hoehe })
+      .where(eq(angebotBereich.id, bereichId));
+    // Die Notiz rechnet nicht mit
+    const rechnen = werte.name !== undefined || werte.art !== undefined || werte.ebene !== undefined;
+    return { wert: undefined, leistungen: rechnen ? await leistungenIn(tx, [bereichId]) : [] };
   });
 }
 
@@ -106,29 +138,47 @@ export async function bereichVerschieben(db: Db, bereichId: string, richtung: -1
   });
 }
 
-/** Ebene über dieser (bis Dachgeschoss) */
-function naechsteEbene(ebene: Ebene | null): Ebene | null {
-  if (ebene === null) return null;
-  const i = EBENEN.findIndex((e) => e.schluessel === ebene);
-  return EBENEN[Math.min(i + 1, EBENEN.length - 1)]?.schluessel ?? ebene;
+const KOPIE = " (Kopie)";
+
+/** Ein Geschoss mit Standardnamen wird das nächste freie Geschoss derselben Leistung darüber; null, wenn keins frei ist oder es keins ist */
+function naechstesFreiesGeschoss(b: typeof angebotBereich.$inferSelect, geschosse: (Ebene | null)[]): (typeof EBENEN)[number] | null {
+  const i = EBENEN.findIndex((e) => e.schluessel === b.ebene);
+  if (b.art !== "geschoss" || i < 0 || EBENEN[i]?.name !== b.name) return null;
+  return EBENEN.slice(i + 1).find((e) => !geschosse.includes(e.schluessel)) ?? null;
 }
 
-/** Kopie direkt dahinter, mit Zuschlägen und allen Positionen; ein Geschoss wird zum nächsten Obergeschoss (Name = Name der Ebene) */
+/**
+ * Kopie mit Zuschlägen, Notiz und allen Positionen (mit Maßen). Ein Geschoss mit Standardnamen wird das nächste freie Geschoss derselben
+ * Leistung und steht hinter dem Geschoss darunter; jeder andere Bereich wird „<Name> (Kopie)“ direkt dahinter. Ein leerer nicht.
+ */
 export async function bereichKopieren(db: Db, bereichId: string): Promise<{ id: string }> {
   const angebotId = await angebotVon(db, bereichId);
   return imEntwurf(db, angebotId, async (tx) => {
     const b = await bereichLesen(tx, bereichId, angebotId);
-    const ebene = b.art === "geschoss" ? naechsteEbene(b.ebene) : null;
-    const name = ebene ? (EBENEN.find((e) => e.schluessel === ebene)?.name ?? b.name) : b.name;
-    await platzMachen(tx, angebotId, b.leistungId, b.reihenfolge + 1);
-    const [neu] = await tx
-      .insert(angebotBereich)
-      .values({ angebotId, leistungId: b.leistungId, art: b.art, name, ebene, zuschlaege: b.zuschlaege, notiz: b.notiz, reihenfolge: b.reihenfolge + 1 })
-      .returning({ id: angebotBereich.id });
-    if (!neu) throw new Error("Der Bereich wurde nicht kopiert");
     const positionen = await tx.select().from(angebotPosition).where(eq(angebotPosition.bereichId, bereichId));
-    if (positionen.length > 0) await tx.insert(angebotPosition).values(positionen.map(({ id: _id, ...p }) => ({ ...p, bereichId: neu.id })));
-    return { wert: { id: neu.id }, leistungen: positionen.map((p) => p.leistungId) };
+    if (positionen.length === 0) throw new EingabeFehler("Ein leerer Bereich lässt sich nicht kopieren");
+    const alle = await tx
+      .select({ art: angebotBereich.art, ebene: angebotBereich.ebene, reihenfolge: angebotBereich.reihenfolge })
+      .from(angebotBereich)
+      .where(derLeistung(angebotId, b.leistungId))
+      .orderBy(asc(angebotBereich.reihenfolge), asc(angebotBereich.id));
+    const geschoss = naechstesFreiesGeschoss(
+      b,
+      alle.filter((x) => x.art === "geschoss").map((x) => x.ebene),
+    );
+    let neu: { name: string; ebene: Ebene | null; stelle: number };
+    if (geschoss) {
+      // Hinter das letzte Geschoss unter der neuen Ebene (mindestens das kopierte)
+      const index = (e: Ebene | null) => EBENEN.findIndex((x) => x.schluessel === e);
+      const darunter = alle.filter((x) => x.art === "geschoss" && index(x.ebene) >= 0 && index(x.ebene) < index(geschoss.schluessel)).at(-1);
+      neu = { name: geschoss.name, ebene: geschoss.schluessel, stelle: (darunter?.reihenfolge ?? b.reihenfolge) + 1 };
+    } else {
+      neu = { name: `${b.name.slice(0, 120 - KOPIE.length)}${KOPIE}`, ebene: b.ebene, stelle: b.reihenfolge + 1 };
+    }
+    const { name, ebene, stelle } = neu;
+    const id = await bereichEinfuegen(tx, { angebotId, leistungId: b.leistungId, art: b.art, name, ebene, zuschlaege: b.zuschlaege, notiz: b.notiz }, stelle);
+    await tx.insert(angebotPosition).values(positionen.map(({ id: _id, ...p }) => ({ ...p, bereichId: id })));
+    return { wert: { id }, leistungen: [b.leistungId] };
   });
 }
 

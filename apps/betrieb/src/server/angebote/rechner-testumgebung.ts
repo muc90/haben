@@ -11,8 +11,10 @@ export type Umgebung = {
   db: Db;
   sql: ReturnType<BetriebTestDb["sql"]>;
   angebotId: string;
-  /** Bereich „Erdgeschoss“ aus der Vorbelegung */
+  /** Bereich „Erdgeschoss“ (Fenster) aus der Vorbelegung */
   eg: string;
+  /** Bereich „Dach“ (Solar) aus der Vorbelegung, falls Solar angefragt ist */
+  dach: string;
   fenster: string;
   solar: string;
   stein: string;
@@ -55,6 +57,7 @@ export function rechnerTestumgebung(leistungen: string[] = ["fenster", "solar"])
     const { angebotEntwurfHolen } = await import("./kalkulation.ts");
     u.angebotId = (await angebotEntwurfHolen(u.db, ANFRAGE)).angebotId;
     u.eg = (await sql`select id from innen.angebot_bereich where angebot_id = ${u.angebotId} and ebene = 'eg'`)[0]?.id as string;
+    u.dach = (await sql`select id from innen.angebot_bereich where angebot_id = ${u.angebotId} and leistung_id = ${u.solar}`)[0]?.id as string;
   });
   return u;
 }
@@ -62,7 +65,7 @@ export function rechnerTestumgebung(leistungen: string[] = ["fenster", "solar"])
 /** Positionen des Angebots, nach Leistung (Reihenfolge der Einstellungen), Bereich und Reihenfolge */
 export async function positionenVon(u: Umgebung) {
   return u.sql`
-    select p.id, p.bereich_id, l.schluessel as leistung, p.art, p.menge_zehntel, p.hand_preis_cent, p.zuschlaege, p.aus, p.hoehe_hand, p.reihenfolge
+    select p.id, p.bereich_id, l.schluessel as leistung, p.art, p.menge_zehntel, p.mass, p.hand_preis_cent, p.zuschlaege, p.aus, p.hoehe_hand, p.reihenfolge
     from innen.angebot_position p join innen.angebot_bereich b on b.id = p.bereich_id join innen.leistung l on l.id = p.leistung_id
     where b.angebot_id = ${u.angebotId} order by l.reihenfolge, b.reihenfolge, b.id, p.reihenfolge`;
 }

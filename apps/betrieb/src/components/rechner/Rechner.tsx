@@ -20,7 +20,7 @@ import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { angebotNeuRechnenFn } from "../../server/functions/angebote.ts";
 import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
-import { type RechnerAktionen, alleKacheln, rechnerAktionen } from "./aktionen.ts";
+import { type RechnerAktionen, alleKacheln, neuLeistungBereiche, rechnerAktionen } from "./aktionen.ts";
 import { BausteinBlatt } from "./BausteinBlatt.tsx";
 import { BereichKarte } from "./BereichKarte.tsx";
 import { Bausteine } from "./Bausteine.tsx";
@@ -97,7 +97,7 @@ function Hinweise(props: { stand: AngebotStand; uebernahme: string[]; warnung: s
   );
 }
 
-/** „+ Geschoss“ (nächste Ebene) und „+ Bereich“ (Dach, Außenflächen, Wintergarten, Keller); ein „+ Position“ gibt es am Desktop nicht */
+/** „+ Geschoss“ (nächste Ebene) und „+ Bereich“ (Dach, Außenflächen, Wintergarten, Keller) unter den Bereichen einer Leistung; ein „+ Position“ gibt es am Desktop nicht */
 function BereichNeu({ bereiche, a }: { bereiche: AngebotStand["bereiche"]; a: RechnerAktionen }) {
   const neueBereiche = weitereBereiche(bereiche);
   return (
@@ -194,7 +194,7 @@ function RechnerKarte(props: {
           />
         ))}
       </div>
-      {nurLesen ? null : <BereichNeu bereiche={bereiche} a={a} />}
+      {nurLesen ? null : <BereichNeu bereiche={neuLeistungBereiche(r.stand)} a={a} />}
     </section>
   );
 }

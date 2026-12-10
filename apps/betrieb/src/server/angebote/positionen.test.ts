@@ -5,6 +5,7 @@ const VERSCHMUTZUNG = { gruppe: "verschmutzung" as const, name: "Starke Verschmu
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
   const u = rechnerTestumgebung();
+  // Solar steht auf dem Dach (Höhe +30 %): ein Modul 5 € kostet dort 6,50 €
   const p = () => import("./positionen.ts");
   const b = () => import("./bereiche.ts");
   const geaendertAm = async () => (await u.sql`select geaendert_am from innen.angebot where id = ${u.angebotId}`)[0]?.geaendert_am as Date;
@@ -30,8 +31,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     await u.sql`update innen.leistung set eingabe_einheit = 'pauschale' where schluessel = 'solar'`;
     try {
       const { bausteinEinfuegen } = await p();
-      const a = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
-      const c = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+      const a = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+      const c = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
       expect(c.positionId).toBe(a.positionId);
       const pos = await positionenVon(u);
       expect(pos.map((x) => [x.leistung, x.menge_zehntel])).toEqual([["solar", 10]]);
@@ -82,9 +83,46 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     await expect(positionAendern(u.db, crypto.randomUUID(), { mengeZehntel: 10 })).rejects.toThrow("Die Position gibt es nicht");
   });
 
+  it("positionAendern: Menge mit Maß speichern und mit +1 ohne Maß: Maß null; das Maß muss zur Menge passen", async () => {
+    const { bausteinEinfuegen, positionAendern } = await p();
+    const mass = async () => (await positionenVon(u))[0]?.mass;
+    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    await positionAendern(u.db, positionId, { mengeZehntel: 240, mass: "4 x 6" });
+    expect(await mass()).toBe("4 × 6");
+    expect(await endpreise(u)).toEqual({ solar: 24 * 650 });
+    // + an der Menge: nur die Menge kommt, das Maß fällt weg
+    await positionAendern(u.db, positionId, { mengeZehntel: 250 });
+    expect(await mass()).toBeNull();
+    // Klick auf den Baustein erhöht die Menge ebenso ohne Maß
+    await positionAendern(u.db, positionId, { mengeZehntel: 240, mass: "4 × 6" });
+    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    expect((await positionenVon(u))[0]).toMatchObject({ menge_zehntel: 250, mass: null });
+    // Eine einzelne Zahl ist kein Maß
+    await positionAendern(u.db, positionId, { mengeZehntel: 125, mass: "12,5" });
+    expect(await mass()).toBeNull();
+    await expect(positionAendern(u.db, positionId, { mengeZehntel: 250, mass: "4 × 6" })).rejects.toThrow("Das Maß passt nicht zur Menge");
+    await expect(positionAendern(u.db, positionId, { mass: "4 × 6" })).rejects.toThrow("Zum Maß gehört die Menge");
+    await expect(positionAendern(u.db, positionId, { mengeZehntel: 240, mass: "4 × abc" })).rejects.toThrow("Das Maß ist ungültig");
+    // m²: das Maß endet auf „ m“
+    const { bereichAnlegen } = await b();
+    const hof = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: "Hof" });
+    const stein = await bausteinEinfuegen(u.db, u.angebotId, hof.id, { leistung: "stein", art: "menge" });
+    await positionAendern(u.db, stein.positionId, { mengeZehntel: 560, mass: "10x5 + 3*2" });
+    expect((await u.sql`select mass from innen.angebot_position where id = ${stein.positionId}`)[0]?.mass).toBe("10 × 5 + 3 × 2 m");
+    await positionAendern(u.db, stein.positionId, { mengeZehntel: 560, mass: "10 × 5 + 3 × 2 m" });
+    expect((await u.sql`select mass from innen.angebot_position where id = ${stein.positionId}`)[0]?.mass).toBe("10 × 5 + 3 × 2 m");
+  });
+
+  it("Review Focus 5: Solar-Baustein in Fenster-Bereich → Fehler „Dieser Baustein gehört zu Solarreinigung.“", async () => {
+    const { bausteinEinfuegen } = await p();
+    await expect(bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" })).rejects.toThrow("Dieser Baustein gehört zu Solarreinigung.");
+    expect(await positionenVon(u)).toEqual([]);
+    expect(await endpreise(u)).toEqual({});
+  });
+
   it("positionVerschieben: ein Teil wandert ins 1. OG und bekommt dessen Höhe; ganze Position vor eine andere; aus wird geleert", async () => {
     const { bausteinEinfuegen, positionAendern, positionVerschieben, positionAus } = await p();
-    const og = (await (await b()).bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "1. Obergeschoss", ebene: "og1", leistung: "fenster" })).id;
+    const og = (await (await b()).bereichAnlegen(u.db, u.angebotId, { leistungId: u.fenster, name: "1. Obergeschoss" })).id;
     const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
     await positionAendern(u.db, positionId, { mengeZehntel: 60 });
     await positionAus(u.db, positionId, "hoehe", true);
@@ -107,16 +145,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     expect(pos.every((x) => x.bereich_id === og)).toBe(true);
     expect(await endpreise(u)).toEqual({ fenster: 4800 + 960 });
     await expect(positionVerschieben(u.db, positionId, { bereichId: crypto.randomUUID() })).rejects.toThrow("Den Bereich gibt es nicht");
+    await expect(positionVerschieben(u.db, positionId, { bereichId: u.dach })).rejects.toThrow("Diese Position gehört zu Fensterreinigung.");
   });
 
   it("positionKopieren und positionEntfernen; ohne Position verschwindet die Kalkulation der Leistung", async () => {
     const { bausteinEinfuegen, positionKopieren, positionEntfernen } = await p();
-    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
     const kopie = await positionKopieren(u.db, positionId);
     expect((await positionenVon(u)).map((x) => x.id)).toEqual([positionId, kopie.id]);
-    expect(await endpreise(u)).toEqual({ solar: 1000 });
+    expect(await endpreise(u)).toEqual({ solar: 1300 });
     await positionEntfernen(u.db, positionId);
-    expect(await endpreise(u)).toEqual({ solar: 500 });
+    expect(await endpreise(u)).toEqual({ solar: 650 });
     await positionEntfernen(u.db, kopie.id);
     expect(await endpreise(u)).toEqual({});
     expect((await import("./stand.ts").then((s) => s.angebotStand(u.db, ANFRAGE)))?.kalkulationen).toEqual([]);
@@ -127,7 +166,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     const { festpreisSetzen } = await import("./neuberechnung.ts");
     const { angebotStand } = await import("./stand.ts");
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
-    const s = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+    const s = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
     await festpreisSetzen(u.db, u.angebotId, u.solar, 700);
     await positionAendern(u.db, s.positionId, { mengeZehntel: 0 });
     let stand = await angebotStand(u.db, ANFRAGE);
@@ -138,16 +177,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     expect(stand?.ust).toEqual([{ steuersatz: 1900, bruttoCent: 800, ustCent: 128 }]);
     await positionAendern(u.db, s.positionId, { mengeZehntel: 10 });
     stand = await angebotStand(u.db, ANFRAGE);
-    expect(solar()).toMatchObject({ leer: false, ueberschriebenCent: 700, wirksamCent: 700, endpreisCent: 500, ueberschriebenVeraltet: false });
+    expect(solar()).toMatchObject({ leer: false, ueberschriebenCent: 700, wirksamCent: 700, endpreisCent: 650, ueberschriebenVeraltet: false });
     expect(stand?.summeBruttoCent).toBe(1500);
   });
 
-  it("Review Focus 1: Verschmutzung am EG wirkt auf Fenster, Solar ohne diesen Zuschlag bleibt leer, kein Fehler", async () => {
+  it("Review Focus 1: Verschmutzung an EG und Dach wirkt auf Fenster, Solar ohne diesen Zuschlag bleibt leer, kein Fehler", async () => {
     const { bausteinEinfuegen, positionZuschlag, positionAus } = await p();
     const fenster = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
-    const solar = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+    const solar = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
     await (await b()).bereichZuschlag(u.db, u.eg, VERSCHMUTZUNG, true);
-    expect(await endpreise(u)).toEqual({ fenster: 800 + 120, solar: 500 });
+    await (await b()).bereichZuschlag(u.db, u.dach, VERSCHMUTZUNG, true);
+    expect(await endpreise(u)).toEqual({ fenster: 800 + 120, solar: 650 });
     const stand = await (await import("./stand.ts")).angebotStand(u.db, ANFRAGE);
     const solarKalk = stand?.kalkulationen.find((k) => k.leistungSchluessel === "solar");
     expect(solarKalk?.positionen[0]?.zellen.verschmutzung.zustand).toBe("nicht_moeglich");
@@ -158,9 +198,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     await expect(positionZuschlag(u.db, solar.positionId, VERSCHMUTZUNG, true)).rejects.toThrow("„Starke Verschmutzung“ gibt es bei Solarreinigung nicht");
     // An der Fenster-Position abschalten, wieder an
     await positionAus(u.db, fenster.positionId, "verschmutzung", true);
-    expect(await endpreise(u)).toEqual({ fenster: 800, solar: 500 });
+    expect(await endpreise(u)).toEqual({ fenster: 800, solar: 650 });
     await positionAus(u.db, fenster.positionId, "verschmutzung", false);
-    expect(await endpreise(u)).toEqual({ fenster: 920, solar: 500 });
+    expect(await endpreise(u)).toEqual({ fenster: 920, solar: 650 });
     // Positionszuschlag ersetzt den der Gruppe; je Gruppe nur einer
     await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.fenster}, 'verschmutzung', 'Sehr stark', 'prozent', 3000)`;
     await positionZuschlag(u.db, fenster.positionId, { gruppe: "verschmutzung", name: "Sehr stark" }, true);
@@ -184,9 +224,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     ]);
     expect(stand?.kalkulationen[0]).toMatchObject({ endpreisCent: 920, regelnGeaendert: true });
     // Eine andere Änderung speichert und bereinigt
-    await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
     expect((await positionenVon(u)).find((x) => x.id === fenster.positionId)?.zuschlaege).toEqual([]);
-    expect(await endpreise(u)).toEqual({ fenster: 800, solar: 500 });
+    expect(await endpreise(u)).toEqual({ fenster: 800, solar: 650 });
     expect((await angebotStand(u.db, ANFRAGE))?.hinweise).toEqual([]);
   });
 
@@ -210,7 +250,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     const { festpreisSetzen, angebotNeuRechnen } = await import("./neuberechnung.ts");
     await u.sql`update innen.angebot set status = 'festgeschrieben' where id = ${u.angebotId}`;
     const versuche = [
-      () => bb.bereichAnlegen(u.db, u.angebotId, { art: "geschoss", name: "1. OG", ebene: "og1", leistung: "fenster" }),
+      () => bb.bereichAnlegen(u.db, u.angebotId, { leistungId: u.fenster, name: "1. OG" }),
       () => bb.bereichAendern(u.db, u.eg, { name: "Haupthaus" }),
       () => bb.bereichVerschieben(u.db, u.eg, 1),
       () => bb.bereichKopieren(u.db, u.eg),
@@ -237,7 +277,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     const k = await import("./kalkulation.ts");
     const f = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
     await positionAendern(u.db, f.positionId, { mengeZehntel: 100 });
-    const s = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" });
+    const s = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
     await positionAendern(u.db, s.positionId, { mengeZehntel: 180 });
     await festpreisSetzen(u.db, u.angebotId, u.solar, 8000);
     await k.zeileSpeichern(u.db, u.angebotId, {
@@ -263,7 +303,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     let stand = await angebotStand(u.db, ANFRAGE);
     expect(stand?.kalkulationen.map((x) => [x.leistungSchluessel, x.endpreisCent, x.wirksamCent])).toEqual([
       ["fenster", 8000, 8000],
-      ["solar", 9000, 8000],
+      ["solar", 11700, 8000],
     ]);
     expect(stand?.summeBruttoCent).toBe(8000 + 8000 + 6000 + 1500);
     expect(stand?.bereiche.map((x) => x.name)).toEqual(["Erdgeschoss", "Dach"]);
@@ -280,7 +320,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     expect(stand?.kalkulationen.every((x) => !x.regelnGeaendert)).toBe(true);
     expect(stand?.kalkulationen[1]).toMatchObject({ wirksamCent: 8000, ueberschriebenVeraltet: false });
     await festpreisSetzen(u.db, u.angebotId, u.solar, null);
-    expect((await angebotStand(u.db, ANFRAGE))?.summeBruttoCent).toBe(8000 + 9000 + 6000 + 1500);
+    expect((await angebotStand(u.db, ANFRAGE))?.summeBruttoCent).toBe(8000 + 11700 + 6000 + 1500);
     await expect(festpreisSetzen(u.db, u.angebotId, u.stein, 100)).rejects.toThrow("keine Position");
   });
 });

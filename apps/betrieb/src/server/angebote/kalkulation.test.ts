@@ -42,10 +42,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Ze
     angebotId = (await k.angebotEntwurfHolen(db, ANFRAGE)).angebotId;
   });
 
-  /** Position der Leistung im ersten Bereich mit dieser Menge (Zehntel); liefert ihre ID */
+  /** Position der Leistung im ersten Bereich dieser Leistung (ohne einen: neuer Bereich ohne Höhe) mit dieser Menge (Zehntel); liefert ihre ID */
   async function setzen(leistung: "wintergarten" | "solar", mengeZehntel: number): Promise<string> {
-    const [b] = await sql()`select id from innen.angebot_bereich where angebot_id = ${angebotId} order by reihenfolge limit 1`;
-    const { positionId } = await p.bausteinEinfuegen(db, angebotId, b?.id, { leistung, art: "menge" });
+    const [l] = await sql()`select id from innen.leistung where schluessel = ${leistung}`;
+    const [b] = await sql()`select id from innen.angebot_bereich where angebot_id = ${angebotId} and leistung_id = ${l?.id} order by reihenfolge limit 1`;
+    const { bereichAnlegen } = await import("./bereiche.ts");
+    const bereichId = b?.id ?? (await bereichAnlegen(db, angebotId, { leistungId: l?.id, name: "Carport", art: "aussen" })).id;
+    const { positionId } = await p.bausteinEinfuegen(db, angebotId, bereichId, { leistung, art: "menge" });
     await p.positionAendern(db, positionId, { mengeZehntel });
     return positionId;
   }

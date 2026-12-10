@@ -182,6 +182,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     expect(await reihe()).toEqual(["Fensterreinigung", "Leiter"]);
   });
 
+  it("Wiederherstellen abgelehnt: Bereich der Leistung schon da, Leistung unbekannt oder abgeschaltet", async () => {
+    const ids = await aufbauen();
+    const { leistungEntfernen, leistungWiederherstellen } = await e();
+    const s = await leistungEntfernen(u.db, ids.solar);
+    // Ein neuer Bereich der Leistung (ohne Kalkulation) ist schon Weiterarbeit an ihr
+    const sued = await (await import("./bereiche.ts")).bereichAnlegen(u.db, u.angebotId, { leistungId: u.solar, name: "Süddach" });
+    await expect(leistungWiederherstellen(u.db, u.angebotId, s)).rejects.toThrow("Die Leistung ist schon wieder im Angebot");
+    await u.sql`delete from innen.angebot_bereich where id = ${sued.id}`;
+    const unbekannt = crypto.randomUUID();
+    const fremd = {
+      kalkulation: { ...s.kalkulation, leistungId: unbekannt },
+      bereiche: s.bereiche.map((b) => ({ ...b, leistungId: unbekannt })),
+      positionen: s.positionen.map((p) => ({ ...p, leistungId: unbekannt })),
+    };
+    await expect(leistungWiederherstellen(u.db, u.angebotId, fremd)).rejects.toThrow("Die Leistung gibt es nicht oder sie ist abgeschaltet");
+    await u.sql`update innen.leistung set aktiv = false where id = ${u.solar}`;
+    await expect(leistungWiederherstellen(u.db, u.angebotId, s)).rejects.toThrow("Die Leistung gibt es nicht oder sie ist abgeschaltet");
+    expect(await reihe()).toEqual(["Fensterreinigung", "Leiter"]);
+  });
+
+  it("Schnappschuss: ohne Festpreis von Hand auch kein alter Preis und kein Datum", async () => {
+    const ids = await aufbauen();
+    const { leistungEntfernen } = await e();
+    const { schnappschussEingabe } = await import("./eingabe.ts");
+    const s = JSON.parse(JSON.stringify(await leistungEntfernen(u.db, ids.solar)));
+    expect(schnappschussEingabe.safeParse(s).success).toBe(true);
+    const falsch = { ...s, kalkulation: { ...s.kalkulation, ueberschriebenCent: null, ueberschriebenVonCent: 500, ueberschriebenAm: null } };
+    expect(() => schnappschussEingabe.parse(falsch)).toThrow("Ohne Festpreis von Hand gibt es keinen alten Preis und kein Datum");
+    const mitDatum = {
+      ...s,
+      kalkulation: { ...s.kalkulation, ueberschriebenCent: null, ueberschriebenVonCent: null, ueberschriebenAm: new Date().toISOString() },
+    };
+    expect(() => schnappschussEingabe.parse(mitDatum)).toThrow("Ohne Festpreis von Hand gibt es keinen alten Preis und kein Datum");
+  });
+
+  it("Zeile löschen gibt die Zeile zurück, wie sie unter der Sperre war (nicht vor einer gleichzeitigen Änderung)", async () => {
+    const ids = await aufbauen();
+    const { zeileLoeschen, entwurfSperren } = await import("./kalkulation.ts");
+    const { angebotZeile } = await import("../db/schema.ts");
+    const { eq } = await import("drizzle-orm");
+    let loeschen: ReturnType<typeof zeileLoeschen> | undefined;
+    await u.db.transaction(async (tx) => {
+      await entwurfSperren(tx, u.angebotId);
+      await tx.update(angebotZeile).set({ bezeichnung: "Leiter lang" }).where(eq(angebotZeile.id, ids.zusatz));
+      loeschen = zeileLoeschen(u.db, ids.zusatz);
+      // Das Löschen liest die Zeile und wartet dann auf die Sperre
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(await loeschen).toMatchObject({ id: ids.zusatz, bezeichnung: "Leiter lang" });
+  });
+
   it("Wiederherstellen nach Festschreiben: Fehler ‚Das Angebot ist festgeschrieben …‘", async () => {
     const ids = await aufbauen();
     const { leistungEntfernen, leistungWiederherstellen, zeileWiederherstellen } = await e();

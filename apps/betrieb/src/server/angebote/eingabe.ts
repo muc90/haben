@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HOECHSTPREIS_CENT } from "../../lib/kalkulation.ts";
+import { EBENEN_WAHL } from "../../lib/rechner/ansicht.ts";
 
 const ID = (meldung: string) => z.guid(meldung);
 const menge = z
@@ -49,19 +50,51 @@ const ebene = z.enum(["ug", "eg", "og1", "og2", "og3", "dg"], { error: "Die Eben
 const bereichName = z.string({ error: "Der Name darf nicht leer sein" }).trim().min(1, "Der Name darf nicht leer sein").max(120, "Der Name ist zu lang");
 const art = z.string({ error: "Die Art ist ungültig" }).trim().min(1, "Die Art ist ungültig").max(60, "Die Art ist ungültig");
 
-/** Andere Bereiche als Geschosse haben keine Ebene (wird verworfen) */
+const bereichArt = z.enum(["geschoss", "dach", "aussen", "wintergarten"], { error: "Die Art des Bereichs ist ungültig" });
+const NUR_GESCHOSSE = "Nur Geschosse haben eine Ebene";
+/** Eine Ebene nur an einem Geschoss; ohne Art prüft der Server gegen die Art des Bereichs */
+const ebeneZurArt = (d: { art?: string; ebene?: string | null }) => d.art === undefined || d.art === "geschoss" || d.ebene == null;
+
+/** Ohne Art und Ebene kommen beide aus dem Namen (Geschossname → Geschoss mit Ebene, sonst Startbereich der Leistung) */
 export const bereichNeuEingabe = z
   .object({
-    art: z.enum(["geschoss", "dach", "aussen", "wintergarten"], { error: "Die Art des Bereichs ist ungültig" }),
+    leistungId: ID("Die Leistungs-ID ist ungültig"),
     name: bereichName,
-    ebene: ebene.nullable(),
-    /** Schlüssel der Leistung, zu der der Bereich gehört */
-    leistung: z.string({ error: "Die Leistung fehlt" }).trim().min(1, "Die Leistung fehlt").max(60, "Die Leistung ist ungültig"),
+    art: bereichArt.optional(),
+    ebene: ebene.nullable().optional(),
   })
-  .refine((d) => d.art !== "geschoss" || d.ebene !== null, "Ein Geschoss braucht eine Ebene")
-  .transform((d) => ({ ...d, ebene: d.art === "geschoss" ? d.ebene : null }));
+  .refine((d) => d.ebene == null || d.art !== undefined, { message: "Zur Ebene gehört die Art des Bereichs", path: ["art"] })
+  .refine(ebeneZurArt, { message: NUR_GESCHOSSE, path: ["ebene"] });
 
-export const bereichAenderungEingabe = z.object({ name: bereichName.optional(), ebene: ebene.optional() });
+/** Leer (auch nur Leerzeichen) = null */
+const notiz = z
+  .string({ error: "Die Notiz ist ungültig" })
+  .max(2000, "Der Text ist zu lang (höchstens 2000 Zeichen)")
+  .nullable()
+  .transform((t) => (t === null || t.trim() === "" ? null : t.trim()));
+
+const bereichAenderung = { name: bereichName.optional(), art: bereichArt.optional(), ebene: ebene.nullable().optional(), notiz: notiz.optional() };
+
+/** Art und Ebene zusammen aus dem Menü „Ebene (Höhe)“; nur eine Ebene ohne Art geht nur an einem Geschoss (prüft der Server) */
+export const bereichAenderungEingabe = z.object(bereichAenderung).refine(ebeneZurArt, { message: NUR_GESCHOSSE, path: ["ebene"] });
+
+const WAHL = new Map(EBENEN_WAHL.map((w) => [w.schluessel, w]));
+
+/** Für die Server Function: „Ebene (Höhe)“ als Schlüssel aus `EBENEN_WAHL` (etwa „og1“, „boden“) oder als Art und Ebene */
+export const bereichAenderungFnEingabe = z
+  .object({
+    ...bereichAenderung,
+    wahl: z
+      .string({ error: "Die Ebene ist ungültig" })
+      .refine((w) => WAHL.has(w), "Die Ebene ist ungültig")
+      .optional(),
+  })
+  .refine((d) => d.wahl === undefined || (d.art === undefined && d.ebene === undefined), "Entweder eine Ebene aus der Liste oder Art und Ebene")
+  .refine(ebeneZurArt, { message: NUR_GESCHOSSE, path: ["ebene"] })
+  .transform(({ wahl, ...d }) => {
+    const w = wahl === undefined ? undefined : WAHL.get(wahl);
+    return w ? { ...d, art: w.art, ebene: w.ebene } : d;
+  });
 
 export const stelleEingabe = z
   .number({ error: "Die Stelle ist ungültig" })
@@ -76,8 +109,12 @@ export const bausteinEingabe = z.object({
   art,
 });
 
+const mass = z.string({ error: "Das Maß ist ungültig" }).max(200, "Das Maß ist zu lang");
+
+/** Ein Maß nur mit der Menge, die es ergibt (prüft der Server); eine Menge ohne Maß löscht das Maß */
 export const positionAenderungEingabe = z.object({
   mengeZehntel: menge.optional(),
+  mass: mass.nullable().optional(),
   art: art.optional(),
   /** null = Listenpreis */
   handPreisCent: preis.nullable().optional(),
@@ -118,23 +155,28 @@ const zuschlaege = z.array(zuschlagRefEingabe).max(20, "Zu viele Zuschläge");
  * Ergebnis der Kalkulation kommen nicht vom Browser, der Server rechnet neu.
  */
 export const schnappschussEingabe = z.object({
-  kalkulation: z.object({
-    id: ID("Die Kalkulations-ID ist ungültig"),
-    angebotId: ID("Die Angebots-ID ist ungültig"),
-    leistungId: ID("Die Leistungs-ID ist ungültig"),
-    ueberschriebenCent: centOderNull,
-    ueberschriebenVonCent: centOderNull,
-    ueberschriebenAm: z.coerce.date({ error: "Das Datum ist ungültig" }).nullable(),
-    reihenfolge: ganz.min(0),
-    text: text.nullable(),
-  }),
+  kalkulation: z
+    .object({
+      id: ID("Die Kalkulations-ID ist ungültig"),
+      angebotId: ID("Die Angebots-ID ist ungültig"),
+      leistungId: ID("Die Leistungs-ID ist ungültig"),
+      ueberschriebenCent: centOderNull,
+      ueberschriebenVonCent: centOderNull,
+      ueberschriebenAm: z.coerce.date({ error: "Das Datum ist ungültig" }).nullable(),
+      reihenfolge: ganz.min(0),
+      text: text.nullable(),
+    })
+    .refine(
+      (k) => k.ueberschriebenCent !== null || (k.ueberschriebenVonCent === null && k.ueberschriebenAm === null),
+      "Ohne Festpreis von Hand gibt es keinen alten Preis und kein Datum",
+    ),
   bereiche: z
     .array(
       z.object({
         id: ID("Die Bereichs-ID ist ungültig"),
         angebotId: ID("Die Angebots-ID ist ungültig"),
         leistungId: ID("Die Leistungs-ID ist ungültig"),
-        art: z.enum(["geschoss", "dach", "aussen", "wintergarten"], { error: "Die Art des Bereichs ist ungültig" }),
+        art: bereichArt,
         name: bereichName,
         ebene: ebene.nullable(),
         zuschlaege,
@@ -151,7 +193,7 @@ export const schnappschussEingabe = z.object({
         leistungId: ID("Die Leistungs-ID ist ungültig"),
         art,
         mengeZehntel: menge,
-        mass: z.string({ error: "Das Maß ist ungültig" }).max(200, "Das Maß ist zu lang").nullable(),
+        mass: mass.nullable(),
         handPreisCent: centOderNull,
         zuschlaege,
         aus: z.array(ausGruppeEingabe).max(4, "Zu viele Gruppen"),

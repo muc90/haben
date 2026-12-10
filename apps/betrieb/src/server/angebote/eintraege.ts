@@ -1,5 +1,6 @@
 /** Einträge des Angebotsblatts: Leistungen und freie Zeilen verschieben, Texte setzen, Leistung hinzufügen, entfernen und wiederherstellen. */
 import { and, asc, eq, inArray, or } from "drizzle-orm";
+import type { z } from "zod";
 import { rechnenLeistung } from "../../lib/rechner/rechnen.ts";
 import { startBereich } from "../../lib/vorbelegung.ts";
 import type { Db } from "../db/index.ts";
@@ -178,13 +179,19 @@ function schnappschussPruefen(s: GepruefterSchnappschuss, angebotId: string): vo
   if (new Set(ids).size !== ids.length) throw new EingabeFehler("Die Leistung lässt sich nicht wiederherstellen");
 }
 
-/** Gibt es eine der IDs oder die Leistung im Angebot schon, ist nichts mehr rückgängig zu machen */
+/** Gibt es eine der IDs oder die Leistung (Kalkulation oder Bereich) im Angebot schon, ist nichts mehr rückgängig zu machen */
 async function freiPruefen(tx: Tx, angebotId: string, s: GepruefterSchnappschuss): Promise<void> {
   const [k] = await tx
     .select({ id: kalkulation.id })
     .from(kalkulation)
     .where(or(eq(kalkulation.id, s.kalkulation.id), and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, s.kalkulation.leistungId))));
-  if (k) throw new EingabeFehler("Die Leistung ist schon wieder im Angebot");
+  // Ein Bereich der Leistung (auch ohne Kalkulation) ist schon neue Arbeit an ihr
+  const [da] = await tx
+    .select({ id: angebotBereich.id })
+    .from(angebotBereich)
+    .where(and(eq(angebotBereich.angebotId, angebotId), eq(angebotBereich.leistungId, s.kalkulation.leistungId)))
+    .limit(1);
+  if (k || da) throw new EingabeFehler("Die Leistung ist schon wieder im Angebot");
   const bereichIds = s.bereiche.map((b) => b.id);
   const positionIds = s.positionen.map((p) => p.id);
   const [b] = bereichIds.length ? await tx.select({ id: angebotBereich.id }).from(angebotBereich).where(inArray(angebotBereich.id, bereichIds)).limit(1) : [];
@@ -198,11 +205,13 @@ async function freiPruefen(tx: Tx, angebotId: string, s: GepruefterSchnappschuss
  * „Rückgängig“ nach `leistungEntfernen`: legt Kalkulation, Bereiche und Positionen mit den alten IDs an der alten Stelle wieder an
  * (Festpreis von Hand und Text bleiben) und rechnet mit den aktuellen Regeln neu. Nur im Entwurf.
  */
-export async function leistungWiederherstellen(db: Db, angebotId: string, schnappschuss: Schnappschuss): Promise<void> {
+export async function leistungWiederherstellen(db: Db, angebotId: string, schnappschuss: Schnappschuss | GepruefterSchnappschuss): Promise<void> {
   pruefe(angebotsId, angebotId);
   const s = pruefe(schnappschussEingabe, schnappschuss);
   schnappschussPruefen(s, angebotId);
   await imEntwurf(db, angebotId, async (tx) => {
+    const [l] = await tx.select({ aktiv: leistung.aktiv }).from(leistung).where(eq(leistung.id, s.kalkulation.leistungId));
+    if (!l?.aktiv) throw new EingabeFehler("Die Leistung gibt es nicht oder sie ist abgeschaltet");
     await freiPruefen(tx, angebotId, s);
     const { reihenfolge, ...k } = s.kalkulation;
     await tx.insert(kalkulation).values({ ...k, ...(await leereKalkulation(tx, k.leistungId)), reihenfolge: naechsteStelle(angebotId) });
@@ -215,7 +224,11 @@ export async function leistungWiederherstellen(db: Db, angebotId: string, schnap
 }
 
 /** „Rückgängig“ nach dem Löschen einer freien Zeile: mit alter ID an der alten Stelle (`reihenfolge`; null = hinten) */
-export async function zeileWiederherstellen(db: Db, angebotId: string, zeile: typeof angebotZeile.$inferSelect): Promise<void> {
+export async function zeileWiederherstellen(
+  db: Db,
+  angebotId: string,
+  zeile: typeof angebotZeile.$inferSelect | z.infer<typeof zeileWiederherstellenEingabe>,
+): Promise<void> {
   pruefe(angebotsId, angebotId);
   const { reihenfolge, ...z } = pruefe(zeileWiederherstellenEingabe, zeile);
   if (z.angebotId !== angebotId) throw new EingabeFehler("Die Zeile gehört nicht zu diesem Angebot");
