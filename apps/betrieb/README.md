@@ -116,8 +116,25 @@ stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
   den Kontakt (`anfrage.haben_kontakt_id`). Das Website-Formular legt nie einen Kunden in Haben an. Beim manuellen Anlegen einer Anfrage
   kann man einen vorhandenen Kunden wählen.
 - **Einsatzort:** Der Einsatzort ist eine Zeile („wie Rechnungsadresse“ oder eigene Adresse), keine Felder mehr.
-- **Noch offen:** Unterleistungen und Leistungen in den Einstellungen (Plan 2), Anlage und Versand (Plan 3). Siehe
-  `tectovia/docs/plans/2026-12-10-angebotsblatt-offen.md`.
+- **Stammdaten:** Leistungen, ihre Arten und Zuschläge pflegt man unter „Stammdaten“ (`/stammdaten`, links in der Navigation). Bearbeitet
+  wird im Drawer von rechts. Jede Art hat eine Einheit (Stück, m², Meter, Pauschale), einen Preis und einen Materialanteil. Neue Leistungen
+  erscheinen nur im Angebot (Bausteine), nicht im Formular der Website und nicht auf der Fotoseite; dort bleiben die fünf festen Leistungen.
+- **Haben-Artikel automatisch:** Beim Anlegen einer Leistung legt Betrieb in Haben den Artikel „L-<Kürzel>“ an (Umlaute als AE/OE/UE,
+  höchstens sechs Buchstaben, bei Gleichstand eine Ziffer) und einmal „L-MAT“ für Material. Klappt das nicht (Haben nicht erreichbar, Token
+  ohne `artikel:schreiben`), bleibt die Leistung trotzdem angelegt; im Drawer steht dann „Artikel in Haben anlegen“ zum Wiederholen.
+- **Material und § 35a:** Je Art steht ein Material in € je Einheit. Material = Grundmenge × Material der Art, ohne Zuschläge, höchstens
+  der Festpreis. Ist Material da, gehen zwei Zeilen an Haben: die Leistung als Arbeit (Festpreis − Material, mit Arbeitskosten nach § 35a)
+  und direkt darunter „Material: <Arten>“ ohne Arbeitskosten. Wäre die Arbeit 0 €, geht nur eine Zeile ohne Arbeitskosten. Der § 35a-Satz
+  im Blatt zählt nur die Arbeit.
+- **Unterleistungen:** Eine Leistung mit Hauptleistung (z. B. Fugen füllen unter Steinreinigung) steht im Angebot immer direkt unter ihrer
+  Hauptleistung und wandert mit ihr. Sind beide mit Menge im Angebot, bilden sie in Haben eine Gruppe: Überschrift „2. Steinreinigung“,
+  darunter 2.1, 2.2 … und eine Zwischensumme. Haben vergibt die Nummern; Betrieb schaltet die gegliederte Nummerierung über den
+  Fork-Endpunkt `POST /api/v1/angebote/{id}/gliederung` ein oder aus. Festgeschriebene Angebote behalten ihre Gruppe
+  (`kalkulation.fest_haupt_leistung_id`), auch wenn man die Hauptleistung später ändert.
+- **Bereichsvorschläge:** Die fünf festen Leistungen haben eigene Vorschläge (z. B. Dachrinne: Nordseite, Südseite …). Selbst angelegte
+  Leistungen bekommen Vorschläge nach ihrem Startbereich.
+- **Noch offen:** Anlage und Versand (Plan 3 / Phase 6). Siehe `tectovia/docs/plans/2026-12-10-angebotsblatt-offen.md` und
+  `tectovia/docs/plans/2026-12-10-leistungen-offen.md`.
 
 - **Bruttopreise:** Alle Preise sind Bruttopreise, inklusive 19 % USt, wie auf der Website. Die Felder heißen „€ inkl. USt“. Das Angebot in Haben
   nutzt `priceMode: "brutto"`. Geld steht in ganzen Cent, Prozente in Basispunkten, Mengen in Zehnteln.
@@ -135,10 +152,10 @@ stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
   Anfrage-Seite, Haben-Seite und Rechner diese Summe. Weicht sie von der Rechnung in Betrieb ab (etwa nach einer Wiederholung oder wenn in
   Haben geändert wurde), erscheint die Warnung „In Haben mit X € festgeschrieben, Betrieb hatte Y €. Maßgeblich ist das Angebot in Haben.“
   Festschreiben gibt es nur, wenn der Entwurf in Haben aktuell ist; sonst zuerst „Entwurf aktualisieren“.
-- **Grundpreise setzen:** Unter Einstellungen › Leistungen für jede Leistung Grundpreis und Mindestpreis eintragen; ohne Grundpreis rechnet der
+- **Preise setzen:** Unter Stammdaten für jede Art Preis und Material, für jede Leistung den Mindestpreis eintragen; ohne Preis rechnet der
   Rechner 0 €.
-- **Haben-Artikel je Leistung verknüpfen:** Unter Einstellungen › Leistungen jeder Leistung einen Haben-Artikel zuordnen, bevor Betrieb echt benutzt wird.
-  Der Artikel liefert Text und Steuersatz, den Preis liefert Betrieb.
+- **Haben-Artikel je Leistung:** Neue Leistungen bekommen ihren Artikel automatisch; die fünf festen sind verknüpft. Der Artikel liefert Text
+  und Steuersatz, den Preis liefert Betrieb. Ändern lässt sich die Zuordnung im Drawer der Leistung.
 - **Testdaten in Haben aufräumen:** Wer Betrieb gegen eine Haben-Instanz ausprobiert, räumt danach auf. Entwürfe löscht man über `DELETE /angebote/{id}`
   oder in Haben. Kontakte lassen sich über die API weder archivieren noch löschen; sie archiviert man in Haben von Hand
   (der Testkontakt der Entwicklung heißt „ZZ Test Betrieb (bitte archivieren)“).

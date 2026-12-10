@@ -55,15 +55,32 @@ Fahrtkosten“ (§ 35a EStG).
 
 Höhe bleibt wie eingestellt: 1. OG +20 %, 2. OG +25 %, 3. OG +30 %, DG +25 %, Dach +30 %, Höhe von Hand +20 %.
 
-## Für Plan 2 vorgemerkt (noch nicht eintragbar)
+## Nachtrag Plan 2 (eingetragen am 11.12.2026)
 
-| Leistung | Variante | Preis je m² |
-| --- | --- | --- |
-| Fugen füllen | Fugensand | 6 € |
-| Fugen füllen | Polymersand | 14 € |
-| Fugen füllen | Fugenmörtel Harz | 24 € |
-| Imprägnierung | – | 8 € |
-| Dachrinne | Fallrohr spülen (eigene Art) | 15 € je Stück |
+Fugen füllen und Imprägnierung sind Unterleistungen der Steinreinigung (im Angebot als Gruppe „Steinreinigung“ mit 1.1, 1.2 …).
+Startbereich Außenbereich, Mindestpreis je 49 €, keine eigene Rüstzeit (gleicher Einsatz wie die Steinreinigung).
+
+| Leistung | Art | Einheit | Preis | Material | Arbeit (§ 35a) | Minuten je 10 | Haben-Artikel |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Fugen füllen | Fugensand | m² | 6 € | 1,50 € | 4,50 € | 60 | L-FUFU |
+| Fugen füllen | Polymersand | m² | 14 € | 5 € | 9 € | 90 | L-FUFU |
+| Fugen füllen | Fugenmörtel Harz | m² | 24 € | 12 € | 12 € | 120 | L-FUFU |
+| Imprägnierung | Imprägnierung | m² | 8 € | 2 € | 6 € | 30 | L-IM |
+| Dachrinnenreinigung | Fallrohr spülen | Stück | 15 € | 0 € | 15 € | 150 | L-DR |
+
+Material geht in Haben als eigene Zeile „Material: …“ (Artikel L-MAT, ohne Arbeitskosten).
+
+### Woher die Material-Anteile kommen (Händlerpreise, Stand 11.12.2026)
+
+- **Fugensand:** 25 kg Quarz- oder Basaltfugensand 9–19 € (0,36–0,76 € je kg), Verbrauch 4–5 kg je m² laut Händler. Beim Nachfüllen nach
+  der Reinigung fehlt meist nur der obere Teil der Fuge, daher 1,50 € je m².
+- **Polymersand:** 25 kg um 50 € (rund 2 € je kg). Beim Nachfüllen etwa 2,5 kg je m², daher 5 € je m². Bei breiten oder ganz leeren Fugen
+  liegt das Material eher bei 8–10 € je m².
+- **Fugenmörtel Harz (2K/Epoxid):** 25 kg 85–165 €, Verbrauch 3–5 kg je m² bei 8–12 mm Fuge (Herstellerangaben Rompox, Sopro). Gerechnet mit
+  3 kg zu 4 € je kg, also 12 € je m² (im Plan standen 10 €; nach den Händlerpreisen angehoben).
+- **Imprägnierung:** 5–17 € je Liter, Reichweite 10–20 m² je Liter. Mit zwei Durchgängen etwa 2 € je m².
+
+Hinweis: Harz-Fugen kosten bei Fachbetrieben am Markt oft deutlich mehr als 24 € je m²; der Preis ist eher niedrig angesetzt.
 
 ## Marktwerte, auf denen das beruht
 
