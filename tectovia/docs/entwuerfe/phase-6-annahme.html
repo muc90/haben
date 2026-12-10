@@ -108,7 +108,6 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 
 /* Das Angebot als Blatt (am Desktop sofort sichtbar, am Handy als PDF-Link) */
 .kunde .blatt-spalte { display:none; }
-.kunde .seitenkopf .reiter { display:none; }
 .kunde .reiter { display:inline-flex; padding:.2rem; border-radius:.7rem; background:var(--mist); margin-bottom:.75rem; }
 .kunde .reiter button { min-height:2.25rem; padding:0 .9rem; border:0; border-radius:.5rem; background:transparent; font:600 .9rem var(--sans); color:var(--ink-2); cursor:pointer; transition:background-color 160ms var(--ease-out), color 160ms var(--ease-out); }
 .kunde .reiter button[aria-selected=true] { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(19,34,46,.12); }
@@ -186,8 +185,10 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
   .kunde main.zweispaltig { max-width:76rem; padding:2.5rem 2rem 4rem; display:grid; grid-template-columns:minmax(0, 1fr) 27rem; column-gap:3.5rem; row-gap:1.25rem; align-items:start; }
   .kunde .seitenkopf { grid-column:1 / -1; }
   .kunde .seitenkopf .lead { max-width:44rem; }
-  .kunde .seitenkopf .reiter { display:inline-flex; margin:.5rem 0 0; }
-  .kunde .pdf-link { display:inline-block; margin-left:1rem; font-size:.9rem; }
+  .kunde .blatt-kopf { display:flex; align-items:center; gap:1rem; margin-bottom:1rem; }
+  .kunde .blatt-kopf .reiter { margin:0; }
+  .kunde .pdf-link { display:inline-block; font-size:.9rem; }
+  .kunde .tun .unterschrift, .kunde .tun .unterschrift.offen { height:11rem; }
   .kunde .blatt-spalte { display:block; grid-column:1; }
   .kunde .tun { grid-column:2; }
   .kunde .nur-handy { display:none; }
@@ -303,15 +304,17 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
       <h1>Ihr Angebot</h1>
       <p class="lead">Guten Tag Maria Huber, hier ist Ihr Festpreis für die Reinigung in der Seestraße 12 in Starnberg.</p>
       <p class="meta">Angebot AN-2026-0147 · gültig bis 9. Januar 2027<span class="nur-handy"> · <a href="#">Angebot als PDF</a> · <a href="#">Aufstellung der Mengen (PDF)</a></span></p>
+    </header>
+
+    <!-- Desktop: das Angebot liegt sofort sichtbar daneben -->
+    <aside class="blatt-spalte" aria-label="Ihr Angebot als Dokument">
+      <div class="blatt-kopf">
         <div class="reiter" role="tablist" aria-label="Dokument">
         <button type="button" role="tab" aria-selected="true" data-blatt="angebot">Angebot</button>
         <button type="button" role="tab" aria-selected="false" data-blatt="anlage">Aufstellung der Mengen</button>
       </div>
       <a class="pdf-link" href="#">Original als PDF</a>
-    </header>
-
-    <!-- Desktop: das Angebot liegt sofort sichtbar daneben -->
-    <aside class="blatt-spalte" aria-label="Ihr Angebot als Dokument">
+      </div>
       <div class="blatt-rahmen">
         <article class="blatt" data-blatt-inhalt="angebot">
           <div class="absender"><b>Tectovia</b><span class="leise r">Musterweg 3 · 82319 Starnberg<br>info@tectovia.de</span></div>
@@ -714,6 +717,8 @@ const feld = document.getElementById("sign-feld");
 const tipp = document.getElementById("sign-tipp");
 const neu = document.getElementById("sign-neu");
 const maus = matchMedia("(pointer: fine)").matches;
+const breit = matchMedia("(min-width: 1040px)").matches;
+if (breit) feld.classList.add("offen");
 const TIPP_ZU = maus ? "Hier klicken, dann mit der Maus unterschreiben" : "Hier antippen, dann mit dem Finger unterschreiben";
 const TIPP_OFFEN = maus ? "Mit der Maus unterschreiben" : "Mit dem Finger unterschreiben";
 let striche = [];
