@@ -6,6 +6,7 @@ import { type HabenAngebot, habenClient } from "../haben/client.ts";
 import { uuid } from "./eingabe.ts";
 import { entwurfInHaben } from "./entwurf.ts";
 import { habenFehlerText } from "./kunde.ts";
+import { gruppenEinfrieren } from "./reihenfolge.ts";
 
 const RECHT = "API: Angebote festschreiben";
 const angebotsId = uuid("Die Angebots-ID ist ungültig");
@@ -26,7 +27,8 @@ const GEAENDERT = "Das Angebot wurde gerade geändert. Bitte prüfe es und schre
  * Nummer, Datum (Zeitpunkt des Festschreibens laut Haben), gültig bis und Brutto aus Haben; setzt den Status. Die Zeile muss gesperrt
  * sein. Haben ist verbindlich: Der Status wird immer übernommen, auch wenn Habens Brutto nicht zur Rechnung in Betrieb passt (etwa nach
  * einer Wiederholung, wenn Betrieb inzwischen geändert wurde, oder wenn in Haben festgeschrieben wurde). Den Unterschied zeigt
- * `massgeblicheSumme` überall, wo Betrieb die Summe zeigt, als Warnung; maßgeblich ist das Brutto aus Haben.
+ * `massgeblicheSumme` überall, wo Betrieb die Summe zeigt, als Warnung; maßgeblich ist das Brutto aus Haben. Die Gruppen (Hauptleistung
+ * und Unterleistungen) werden eingefroren, damit das Angebot in Betrieb weiter so aussieht wie in Haben.
  */
 async function uebernehmen(tx: Tx, angebotId: string, q: HabenAngebot): Promise<void> {
   if (!q.number) throw new EingabeFehler("Haben hat keine Angebotsnummer geliefert. Versuch es bitte noch einmal.");
@@ -40,6 +42,7 @@ async function uebernehmen(tx: Tx, angebotId: string, q: HabenAngebot): Promise<
       habenBruttoCent: q.gross,
     })
     .where(eq(angebot.id, angebotId));
+  await gruppenEinfrieren(tx, angebotId);
 }
 
 /** Schon in Haben festgeschrieben (Wiederholung nach einem Abbruch, oder in Haben selbst): übernimmt Nummer, Zeitpunkt und Brutto aus Haben, nur solange Betrieb noch Entwurf ist */
@@ -130,7 +133,15 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
     const kalks = await tx.select().from(kalkulation).where(eq(kalkulation.angebotId, angebotId));
     // Ergebnis bleibt der Schnappschuss (nicht neu rechnen), zeigt aber auf die kopierten Positionen
     if (kalks.length > 0)
-      await tx.insert(kalkulation).values(kalks.map(({ id: _id, ...k }) => ({ ...k, angebotId: neu.id, ergebnis: ergebnisUmschreiben(k.ergebnis, neueIds) })));
+      await tx.insert(kalkulation).values(
+        kalks.map(({ id: _id, ...k }) => ({
+          ...k,
+          angebotId: neu.id,
+          ergebnis: ergebnisUmschreiben(k.ergebnis, neueIds),
+          // Der neue Entwurf folgt den heutigen Einstellungen
+          festHauptLeistungId: null,
+        })),
+      );
     const zeilen = await tx
       .select()
       .from(angebotZeile)

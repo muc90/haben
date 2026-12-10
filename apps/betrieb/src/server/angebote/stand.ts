@@ -107,12 +107,10 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   const istEntwurf = kopf.status === "entwurf";
   const kalkulationen = kalks.map(({ k, schluessel, name, hauptLeistungId: hauptHeute, gruppenName }) => {
     /*
-     * Gruppen nur im Entwurf. Die Hauptleistung kommt aus den heutigen Einstellungen; ein festgeschriebenes oder ersetztes Angebot würde
-     * sonst nach einer späteren Änderung anders geordnet und nummeriert als gesendet. Statt die Gruppe beim Festschreiben einzufrieren
-     * (neue Spalten, Migration), zeigt Betrieb es flach in der gespeicherten Reihenfolge: Die ist die gesendete, denn jedes Schreiben im
-     * Entwurf hat sie schon gruppiert (`reiheSchreiben`). Die Nummern mit Gruppe stehen im Angebot in Haben, das dann maßgeblich ist.
+     * Der Entwurf gruppiert nach den heutigen Einstellungen. Ein festgeschriebenes oder ersetztes Angebot nach der Gruppe beim
+     * Festschreiben (`gruppenEinfrieren`): Sonst würde es nach einer späteren Änderung anders geordnet und nummeriert als das PDF in Haben.
      */
-    const hauptLeistungId = istEntwurf ? hauptHeute : null;
+    const hauptLeistungId = istEntwurf ? hauptHeute : k.festHauptLeistungId;
     const neu = k.eingabe === null;
     const gespeichert = k.ergebnis as Ergebnis | LeistungErgebnis;
     const aktuell = leistungen.find((l) => l.id === k.leistungId)?.regeln;

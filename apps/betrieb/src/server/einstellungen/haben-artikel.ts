@@ -20,18 +20,26 @@ export function artikelHinweis(fehler: string): string {
   return fehler === RECHT_ARTIKEL_SCHREIBEN ? `${ARTIKEL_HINWEIS} ${RECHT_ARTIKEL_SCHREIBEN}` : ARTIKEL_HINWEIS;
 }
 
-/** Meldung, wenn Haben einen Artikel nicht anlegt: bei 403 das fehlende Recht, sonst der Grund wie überall in Betrieb */
-function artikelFehler(error: unknown): string {
-  const grund = grundAus(error);
-  return grund === "rechte_fehlen" ? RECHT_ARTIKEL_SCHREIBEN : habenMeldung(grund);
+/** Meldung, wenn Haben nicht antwortet; Lesen und Suchen mit dem Grund wie überall in Betrieb */
+const habenFehler = (error: unknown) => habenMeldung(grundAus(error));
+
+/** Nur beim Anlegen heißt 403, dass `artikel:schreiben` fehlt (beim Lesen fehlt ein anderes Recht) */
+async function anlegen(daten: HabenArtikelNeu): Promise<{ id: string } | { fehler: string }> {
+  try {
+    return { id: (await habenClient().artikel.anlegen(daten)).id };
+  } catch (error) {
+    return { fehler: grundAus(error) === "rechte_fehlen" ? RECHT_ARTIKEL_SCHREIBEN : habenFehler(error) };
+  }
 }
 
 /**
- * Kürzel für die Artikelnummer „L-<KÜRZEL>“: die ersten zwei Buchstaben jedes Worts, groß, höchstens sechs Zeichen. Umlaute bleiben
- * (Haben nimmt jede Nummer); Wörter ohne Buchstaben („2“) zählen nicht. Ohne Buchstaben „LE“ wie Leistung.
+ * Kürzel für die Artikelnummer „L-<KÜRZEL>“: die ersten zwei Buchstaben jedes Worts, groß, höchstens sechs Zeichen. Nur ASCII, damit
+ * die Nummer überall gleich aussieht: erst Umlaute umschreiben (ü → ue, ß → ss, also „Fugen füllen“ → FUFU), dann Akzente weg. Wörter
+ * ohne Buchstaben („2“) zählen nicht. Ohne Buchstaben „LE“ wie Leistung.
  */
 export function artikelKuerzel(name: string): string {
-  const woerter = name.match(/\p{L}+/gu) ?? [];
+  const ascii = name.replace(/[äÄ]/g, "ae").replace(/[öÖ]/g, "oe").replace(/[üÜ]/g, "ue").replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
+  const woerter = ascii.match(/[A-Za-z]+/g) ?? [];
   const kuerzel = woerter
     .map((w) => w.slice(0, 2).toUpperCase())
     .join("")
@@ -72,36 +80,42 @@ const MATERIAL_ARTIKEL: HabenArtikelNeu = {
  */
 export async function materialArtikel(db: Db): Promise<{ id: string } | { fehler: string }> {
   await db.insert(planung).values({ id: 1 }).onConflictDoNothing();
-  try {
-    return await db.transaction(async (tx) => {
-      const [zeile] = await tx.select({ id: planung.materialArtikelId }).from(planung).where(eq(planung.id, 1)).for("update");
+  return db.transaction(async (tx) => {
+    const [zeile] = await tx.select({ id: planung.materialArtikelId }).from(planung).where(eq(planung.id, 1)).for("update");
+    let vorhanden: { id: string } | undefined;
+    try {
       const gemerkt = zeile?.id;
       if (gemerkt && (await habenClient().artikel.lesen(gemerkt))) return { id: gemerkt };
-      const vorhanden = (await habenClient().artikel.liste()).find((a) => a.number.toUpperCase() === MATERIAL_NUMMER);
-      const artikel = vorhanden ?? (await habenClient().artikel.anlegen(MATERIAL_ARTIKEL));
-      await tx.update(planung).set({ materialArtikelId: artikel.id }).where(eq(planung.id, 1));
-      return { id: artikel.id };
-    });
-  } catch (error) {
-    return { fehler: artikelFehler(error) };
-  }
+      vorhanden = (await habenClient().artikel.liste()).find((a) => a.number.toUpperCase() === MATERIAL_NUMMER);
+    } catch (error) {
+      return { fehler: habenFehler(error) };
+    }
+    const artikel = vorhanden ?? (await anlegen(MATERIAL_ARTIKEL));
+    if ("id" in artikel) await tx.update(planung).set({ materialArtikelId: artikel.id }).where(eq(planung.id, 1));
+    return "id" in artikel ? { id: artikel.id } : artikel;
+  });
 }
 
 /**
  * Legt in Haben den Artikel der Leistung an (Nummer „L-<KÜRZEL>“, Name, Text leer, Pauschale zu 0 €, 19 %, brutto, § 35a an; der Preis
- * steht in Betrieb) und verknüpft ihn. Ist schon ein Artikel verknüpft, den es in Haben gibt, bleibt es dabei (ein zweiter Klick legt
- * keinen zweiten an). Danach sorgt Betrieb auch für „L-MAT“; scheitert das, holt es das nächste Anlegen nach.
+ * steht in Betrieb) und verknüpft ihn. Ist schon ein Artikel verknüpft, den es in Haben gibt, bleibt es dabei. Die Zeile der Leistung ist
+ * dabei gesperrt (wie bei `materialArtikel`): Ein zweiter, gleichzeitiger Aufruf wartet und findet dann den verknüpften Artikel, statt
+ * einen zweiten anzulegen. Danach sorgt Betrieb auch für „L-MAT“; scheitert das, holt es das nächste Anlegen nach.
  */
 export async function habenArtikelAnlegen(db: Db, schluessel: string): Promise<{ id: string } | { fehler: string }> {
   pruefe(leistungSchluessel, schluessel);
-  const [leistung] = await db.select().from(schema.leistung).where(eq(schema.leistung.schluessel, schluessel));
-  if (!leistung) throw new EingabeFehler("Die Leistung gibt es nicht");
-  let id: string;
-  try {
-    const verknuepft = leistung.habenArtikelId ? await habenClient().artikel.lesen(leistung.habenArtikelId) : null;
-    if (verknuepft) return { id: verknuepft.id };
-    const nummern = (await habenClient().artikel.liste()).map((a) => a.number);
-    const neu = await habenClient().artikel.anlegen({
+  const ergebnis = await db.transaction(async (tx): Promise<{ id: string } | { fehler: string }> => {
+    const [leistung] = await tx.select().from(schema.leistung).where(eq(schema.leistung.schluessel, schluessel)).for("update");
+    if (!leistung) throw new EingabeFehler("Die Leistung gibt es nicht");
+    let nummern: string[];
+    try {
+      const verknuepft = leistung.habenArtikelId ? await habenClient().artikel.lesen(leistung.habenArtikelId) : null;
+      if (verknuepft) return { id: verknuepft.id };
+      nummern = (await habenClient().artikel.liste()).map((a) => a.number);
+    } catch (error) {
+      return { fehler: habenFehler(error) };
+    }
+    const neu = await anlegen({
       number: freieNummer(artikelKuerzel(leistung.name), nummern),
       description: leistung.name,
       detail: "",
@@ -111,11 +125,9 @@ export async function habenArtikelAnlegen(db: Db, schluessel: string): Promise<{
       priceIncludesTax: true,
       arbeitskosten: true,
     });
-    id = neu.id;
-  } catch (error) {
-    return { fehler: artikelFehler(error) };
-  }
-  await db.update(schema.leistung).set({ habenArtikelId: id }).where(eq(schema.leistung.id, leistung.id));
-  await materialArtikel(db);
-  return { id };
+    if ("id" in neu) await tx.update(schema.leistung).set({ habenArtikelId: neu.id }).where(eq(schema.leistung.id, leistung.id));
+    return neu;
+  });
+  if ("id" in ergebnis) await materialArtikel(db);
+  return ergebnis;
 }

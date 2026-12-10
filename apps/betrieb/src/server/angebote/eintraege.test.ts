@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { angebotZeilen } from "../../lib/angebot-zeilen.ts";
-import type { HabenArtikel } from "../haben/client.ts";
+import { type HabenArtikel, type HabenClient, setHabenClientForTests } from "../haben/client.ts";
+import { HabenApiError } from "../haben/fehler.ts";
 import { rechnerTestumgebung } from "./rechner-testumgebung.ts";
 
 const artikel = (description: string): HabenArtikel => ({
@@ -281,6 +282,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
 
   describe("Unterleistungen stehen unter ihrer Hauptleistung", () => {
     /** Unterleistung von Stein; legt sie beim ersten Mal an (die Datenbank gilt für die ganze Datei) */
+    // leistungAnlegen legt einen Haben-Artikel an: nie im echten Haben, hier scheitert es (die Leistung entsteht trotzdem)
+    beforeEach(() => {
+      const weg = async () => Promise.reject(new HabenApiError(0, "nicht_erreichbar", "Haben ist in diesem Test nicht da"));
+      setHabenClientForTests({ artikel: { liste: weg, lesen: weg, anlegen: weg } } as unknown as HabenClient);
+    });
+    afterEach(() => setHabenClientForTests(null));
+
     const unterleistung = async (name: string) => {
       const [da] = await u.sql`select id from innen.leistung where name = ${name}`;
       if (da) return da.id as string;

@@ -8,13 +8,21 @@ import { typAendern, typAnlegen, typLoeschen, typVerschieben } from "./arten.ts"
 import { ARTIKEL_HINWEIS, artikelKuerzel, habenArtikelAnlegen, materialArtikel } from "./haben-artikel.ts";
 import { leistungAendern, leistungAnlegen, leistungLoeschen, leistungVerschieben, leistungenLaden, schluesselAus } from "./leistungen.ts";
 
-/** Haben mit Artikeln im Speicher; `kaputt` lässt jedes Anlegen scheitern (nicht erreichbar oder Recht fehlt) */
+/**
+ * Haben mit Artikeln im Speicher; `kaputt` lässt jedes Anlegen scheitern (nicht erreichbar oder Recht fehlt), „liste-rechte“ schon das
+ * Auflisten (403 beim Lesen)
+ */
 function artikelHaben(vorhanden: HabenArtikel[] = []) {
-  const f = { artikel: [...vorhanden], angelegt: [] as HabenArtikelNeu[], kaputt: null as null | "weg" | "rechte" };
+  const f = { artikel: [...vorhanden], angelegt: [] as HabenArtikelNeu[], kaputt: null as null | "weg" | "rechte" | "liste-rechte" };
   const client = {
     pruefen: async () => ({ ok: true }),
     artikel: {
-      liste: async () => f.artikel,
+      liste: async () => {
+        if (f.kaputt === "liste-rechte") throw new HabenApiError(403, "forbidden", "Recht fehlt");
+        // Wie über das Netz: erst später antworten, damit gleichzeitige Aufrufe sich überholen könnten
+        await new Promise((fertig) => setTimeout(fertig, 20));
+        return [...f.artikel];
+      },
       lesen: async (id: string) => f.artikel.find((a) => a.id === id) ?? null,
       anlegen: async (daten: HabenArtikelNeu) => {
         if (f.kaputt === "weg") throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar");
@@ -262,20 +270,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, �
 
   describe("Haben-Artikel (Task 5)", () => {
     it("Kürzel: zwei Buchstaben je Wort, groß, höchstens sechs", () => {
-      expect(artikelKuerzel("Fugen füllen")).toBe("FUFÜ");
+      // Nur ASCII: Umlaute umgeschrieben, bevor die Buchstaben genommen werden
+      expect(artikelKuerzel("Fugen füllen")).toBe("FUFU");
       expect(artikelKuerzel("Fenster")).toBe("FE");
       expect(artikelKuerzel("Dach und Rinne reinigen sauber")).toBe("DAUNRI");
-      expect(artikelKuerzel("Fassade 2 / Ölen")).toBe("FAÖL");
+      expect(artikelKuerzel("Fassade 2 / Ölen")).toBe("FAOE");
+      expect(artikelKuerzel("Straße außen Café")).toBe("STAUCA");
+      expect(artikelKuerzel("Über Äste")).toBe("UEAE");
       expect(artikelKuerzel("!!!")).toBe("LE");
     });
 
     it("Anlegen mit erreichbarem Haben legt L-<Kürzel> an und verknüpft ihn", async () => {
-      const haben = artikelHaben([habenArtikel("00000000-0000-4000-8000-0000000000f1", "L-FUFÜ")]);
+      const haben = artikelHaben([habenArtikel("00000000-0000-4000-8000-0000000000f1", "L-FUFU")]);
       const neu = await leistungAnlegen(u.db, { name: "Fugen füllen", startArt: "aussen" });
       expect(neu.hinweis).toBeNull();
-      // L-FUFÜ gibt es schon: eindeutig mit Ziffer
+      // L-FUFU gibt es schon: eindeutig mit Ziffer
       expect(haben.angelegt[0]).toEqual({
-        number: "L-FUFÜ2",
+        number: "L-FUFU2",
         description: "Fugen füllen",
         detail: "",
         unit: "Psch.",
@@ -284,7 +295,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, �
         priceIncludesTax: true,
         arbeitskosten: true,
       });
-      const id = haben.artikel.find((a) => a.number === "L-FUFÜ2")?.id;
+      const id = haben.artikel.find((a) => a.number === "L-FUFU2")?.id;
       expect((await zeile("fugen-fuellen"))?.haben_artikel_id).toBe(id);
     });
 
@@ -311,6 +322,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, �
       const neu = await leistungAnlegen(u.db, { name: "Fassade", startArt: "aussen" });
       expect(neu.hinweis).toBe(`${ARTIKEL_HINWEIS} Dem Haben-Token fehlt das Recht artikel:schreiben.`);
       expect(await habenArtikelAnlegen(u.db, "fassade")).toEqual({ fehler: "Dem Haben-Token fehlt das Recht artikel:schreiben." });
+    });
+
+    it("ein 403 beim Lesen nennt nicht artikel:schreiben, sondern die allgemeine Meldung", async () => {
+      artikelHaben().kaputt = "liste-rechte";
+      const neu = await leistungAnlegen(u.db, { name: "Fassade", startArt: "aussen" });
+      expect(neu.hinweis).toBe(ARTIKEL_HINWEIS);
+      const ergebnis = await habenArtikelAnlegen(u.db, "fassade");
+      expect(ergebnis).toEqual({ fehler: expect.stringContaining("Dem API-Schlüssel für Haben fehlen Rechte.") });
+      expect(JSON.stringify(ergebnis)).not.toContain("artikel:schreiben");
+    });
+
+    it("zwei gleichzeitige Klicks legen nur einen Artikel an", async () => {
+      const haben = artikelHaben();
+      haben.kaputt = "weg";
+      await leistungAnlegen(u.db, { name: "Fassade", startArt: "aussen" });
+      haben.kaputt = null;
+      const [a, b] = await Promise.all([habenArtikelAnlegen(u.db, "fassade"), habenArtikelAnlegen(u.db, "fassade")]);
+      expect(a).toEqual(b);
+      expect(haben.angelegt.filter((x) => x.number.startsWith("L-FA"))).toHaveLength(1);
     });
 
     it("Material-Artikel L-MAT wird nur einmal angelegt und gemerkt; einen vorhandenen nutzt Betrieb", async () => {

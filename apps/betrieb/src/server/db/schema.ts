@@ -390,6 +390,11 @@ export const kalkulation = innen.table(
     reihenfolge: integer("reihenfolge").notNull().default(0),
     /** Text unter der Position; null = Detail des Haben-Artikels */
     text: text("text"),
+    /**
+     * Hauptleistung, unter der die Kalkulation beim Festschreiben in Haben gruppiert war (null = keine Gruppe). Nur außerhalb des
+     * Entwurfs gelesen; der Entwurf folgt den heutigen Einstellungen (`leistung.haupt_leistung_id`).
+     */
+    festHauptLeistungId: uuid("fest_haupt_leistung_id").references(() => leistung.id, { onDelete: "set null" }),
   },
   (t) => [unique("kalkulation_angebot_leistung").on(t.angebotId, t.leistungId)],
 );

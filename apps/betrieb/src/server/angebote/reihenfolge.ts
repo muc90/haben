@@ -52,6 +52,20 @@ export async function gruppenLaden(tx: Tx, angebotId: string): Promise<{ eintrae
   return { eintraege: gruppiert(eintraegeOrdnen(kalks, zeilen), kalkulationIdVon, haupt), haupt };
 }
 
+/**
+ * Friert die Gruppen beim Festschreiben ein (`kalkulation.fest_haupt_leistung_id`): so, wie der Abgleich direkt davor sie an Haben
+ * geschickt hat. Danach zeigt Betrieb das Angebot mit diesen Gruppen, auch wenn sich die Hauptleistung in den Einstellungen ändert.
+ */
+export async function gruppenEinfrieren(tx: Tx, angebotId: string): Promise<void> {
+  const kalks = await kalkulationenMitHaupt(tx).where(eq(kalkulation.angebotId, angebotId));
+  const haupt = hauptJeKalkulation(kalks);
+  for (const k of kalks) {
+    const hauptKalk = haupt.get(k.id);
+    const festHauptLeistungId = hauptKalk === undefined ? null : (kalks.find((x) => x.id === hauptKalk)?.leistungId ?? null);
+    await tx.update(kalkulation).set({ festHauptLeistungId }).where(eq(kalkulation.id, k.id));
+  }
+}
+
 /** Die Einträge des Angebots in ihrer Reihenfolge, Unterleistungen hinter ihrer Hauptleistung */
 export const eintraegeLaden = async (tx: Tx, angebotId: string): Promise<Eintrag[]> => (await gruppenLaden(tx, angebotId)).eintraege;
 

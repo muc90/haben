@@ -102,7 +102,7 @@ function fakeHaben(): Fake {
         return angebot(id);
       },
       loeschen: async () => {},
-      festschreiben: async (id) => angebot(id),
+      festschreiben: async (id) => ({ ...angebot(id), status: "final", number: "AN-2026-0001" }) as HabenAngebot,
       pdf: async () => new Uint8Array(),
       vorschau: async () => new Uint8Array(),
       gliederung: async (id, gegliedert) => {
@@ -425,25 +425,40 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
       ]);
     });
 
-    it("festgeschrieben: keine Gruppe nach den heutigen Einstellungen, die Reihenfolge bleibt wie gesendet", async () => {
+    it("festgeschrieben: die Gruppe bleibt, wie sie an Haben ging, auch wenn sich die Hauptleistung danach ändert; der Entwurf folgt", async () => {
       await mitMenge("stein", "flaeche", 950);
       await mitMenge("fugen-fuellen", "fugen-fuellen", 500);
       const { angebotStandVon } = await import("./stand.ts");
-      const reihe = async () => {
+      const { festschreiben } = await import("./festschreiben.ts");
+      const [wintergarten] = await eigentuemer`select id from innen.leistung where schluessel = 'wintergarten'`;
+      const [stein] = await eigentuemer`select id from innen.leistung where schluessel = 'stein'`;
+      const fugenUnter = async (hauptId: string) => eigentuemer`update innen.leistung set haupt_leistung_id = ${hauptId} where name = 'Fugen füllen'`;
+      /** Reihenfolge mit Hauptleistung je Eintrag, als „<schlüssel>“ oder „<schlüssel> unter <haupt>“ */
+      const bild = async () => {
         const st = await angebotStandVon(db, angebotId);
-        return st?.eintraege.map((x) => (x.art === "leistung" ? st.kalkulationen.find((k) => k.id === x.kalkulationId)?.leistungSchluessel : "zeile"));
+        const name = (leistungId: string | null) => st?.kalkulationen.find((k) => k.leistungId === leistungId)?.leistungSchluessel;
+        return st?.eintraege.map((x) => {
+          const k = x.art === "leistung" ? st.kalkulationen.find((y) => y.id === x.kalkulationId) : undefined;
+          return k?.hauptLeistungId ? `${k.leistungSchluessel} unter ${name(k.hauptLeistungId)}` : k?.leistungSchluessel;
+        });
       };
-      // Im Entwurf: Fugen in der Gruppe von Stein
-      expect(await reihe()).toEqual(["wintergarten", "stein", "fugen-fuellen"]);
-      expect((await angebotStandVon(db, angebotId))?.kalkulationen.find((k) => k.leistungSchluessel === "fugen-fuellen")?.hauptLeistungId).not.toBeNull();
-      await eigentuemer`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
-      // Später wird Fugen in den Einstellungen Unterleistung von Wintergarten: das festgeschriebene Angebot ordnet nicht um
-      await eigentuemer`update innen.leistung set haupt_leistung_id = (select id from innen.leistung where schluessel = 'wintergarten') where name = 'Fugen füllen'`;
       try {
-        expect(await reihe()).toEqual(["wintergarten", "stein", "fugen-fuellen"]);
-        expect((await angebotStandVon(db, angebotId))?.kalkulationen.map((k) => k.hauptLeistungId)).toEqual([null, null, null]);
+        // Entwurf: folgt den heutigen Einstellungen, auch nach einer Änderung
+        expect(await bild()).toEqual(["wintergarten", "stein", "fugen-fuellen unter stein"]);
+        await fugenUnter(wintergarten?.id);
+        expect(await bild()).toEqual(["wintergarten", "fugen-fuellen unter wintergarten", "stein"]);
+        await fugenUnter(stein?.id);
+
+        await festschreiben(db, angebotId);
+        expect((await eigentuemer`select status from innen.angebot where id = ${angebotId}`)[0]?.status).toBe("festgeschrieben");
+        expect(await bild()).toEqual(["wintergarten", "stein", "fugen-fuellen unter stein"]);
+        // Später wird Fugen Unterleistung von Wintergarten, dann eigenständig: das festgeschriebene Angebot bleibt wie das PDF in Haben
+        await fugenUnter(wintergarten?.id);
+        expect(await bild()).toEqual(["wintergarten", "stein", "fugen-fuellen unter stein"]);
+        await eigentuemer`update innen.leistung set haupt_leistung_id = null where name = 'Fugen füllen'`;
+        expect(await bild()).toEqual(["wintergarten", "stein", "fugen-fuellen unter stein"]);
       } finally {
-        await eigentuemer`update innen.leistung set haupt_leistung_id = (select id from innen.leistung where schluessel = 'stein') where name = 'Fugen füllen'`;
+        await fugenUnter(stein?.id);
       }
     });
 
