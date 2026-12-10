@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endpreise, positionenVon, rechnerTestumgebung } from "./rechner-testumgebung.ts";
+import { endpreise, leistungOhneBereich, positionenVon, rechnerTestumgebung } from "./rechner-testumgebung.ts";
 
 const VERSCHMUTZUNG = { gruppe: "verschmutzung" as const, name: "Starke Verschmutzung" };
 
@@ -11,10 +11,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
   const bereiche = () => u.sql`
     select b.id, b.art, b.name, b.ebene, b.zuschlaege, b.reihenfolge from innen.angebot_bereich b join innen.leistung l on l.id = b.leistung_id
     where b.angebot_id = ${u.angebotId} order by l.reihenfolge, b.reihenfolge`;
-  const umfang = async () => (await u.sql`select ergebnis from innen.kalkulation`)[0]?.ergebnis.umfangText;
+  const umfang = async () => (await u.sql`select ergebnis from innen.kalkulation where leistung_id = ${u.fenster}`)[0]?.ergebnis.umfangText;
 
   it("bereichAnlegen: Art und Ebene aus dem Namen; Bereich „Hof“ für Stein: aussen, Leistung Stein", async () => {
     const { bereichAnlegen } = await b();
+    await leistungOhneBereich(u, u.stein);
     const hof = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: " Hof " });
     const [zeile] = await u.sql`select art, name, ebene, leistung_id, reihenfolge from innen.angebot_bereich where id = ${hof.id}`;
     expect(zeile).toEqual({ art: "aussen", name: "Hof", ebene: null, leistung_id: u.stein, reihenfolge: 0 });
@@ -60,6 +61,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
       ["geschoss", "ug"],
       ["geschoss", "og1"],
     ]);
+  });
+
+  it("bereichAnlegen: nur für eine aktive Leistung mit Kalkulation in diesem Angebot", async () => {
+    const { bereichAnlegen } = await b();
+    // Stein ist nicht angefragt: keine Kalkulation
+    await expect(bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: "Hof" })).rejects.toThrow("Die Leistung ist nicht im Angebot");
+    await u.sql`update innen.leistung set aktiv = false where id = ${u.solar}`;
+    await expect(bereichAnlegen(u.db, u.angebotId, { leistungId: u.solar, name: "Süddach" })).rejects.toThrow("Die Leistung ist abgeschaltet");
+    expect(await u.sql`select id from innen.angebot_bereich where name in ('Hof', 'Süddach')`).toHaveLength(0);
   });
 
   it("bereichAnlegen an einer Stelle der Leistung: Keller vorn, hinter dem Ende = hinten", async () => {
@@ -200,6 +210,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
   it("bereichKopieren: „Terrasse“ → „Terrasse (Kopie)“ direkt dahinter mit Positionen, Maßen, Zuschlägen; ein umbenanntes Geschoss auch", async () => {
     const { bereichAnlegen, bereichKopieren, bereichZuschlag } = await b();
     const { bausteinEinfuegen, positionAendern, positionZuschlag } = await p();
+    await leistungOhneBereich(u, u.stein);
     const terrasse = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: "Terrasse" });
     const hof = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: "Hof" });
     await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.stein}, 'erschwernis', 'Treppe', 'prozent', 1000)`;
@@ -256,8 +267,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
     expect((await bereiche())[0]?.zuschlaege).toEqual([]);
     expect(await endpreise(u)).toEqual({ fenster: 800 });
     await expect(bereichZuschlag(u.db, u.eg, { gruppe: "erschwernis", name: "Gibt es nicht" }, true)).rejects.toThrow(
-      "Den Zuschlag „Gibt es nicht“ gibt es nicht",
+      "„Gibt es nicht“ gibt es bei Fensterreinigung nicht",
     );
+    // Geprüft wird die Leistung des Bereichs: Solar kennt „Starke Verschmutzung“ nicht, auch wenn Fenster sie kennt
+    await expect(bereichZuschlag(u.db, u.dach, VERSCHMUTZUNG, true)).rejects.toThrow("„Starke Verschmutzung“ gibt es bei Solarreinigung nicht");
+    expect((await bereiche()).find((x) => x.id === u.dach)?.zuschlaege).toEqual([]);
     await expect(bereichZuschlag(u.db, u.eg, { gruppe: "hoehe", name: "Höhe" } as never, true)).rejects.toThrow("Die Gruppe des Zuschlags ist ungültig");
   });
   it("bereichZuschlag an den Bereich: an dessen Positionen gilt er wieder (aus fällt weg), derselbe Zuschlag an der Position fällt weg", async () => {

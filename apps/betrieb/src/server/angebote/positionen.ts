@@ -131,8 +131,8 @@ function massPruefen(regeln: Regeln, art: string, mass: string, mengeZehntel: nu
 }
 
 /**
- * Menge (mit Maß; eine Menge ohne Maß löscht das Maß), Art (derselben Leistung), Einzelpreis von Hand (null = Listenpreis), Höhe von
- * Hand
+ * Menge (mit Maß; eine Menge ohne Maß löscht das Maß), Art (derselben Leistung; eine andere Art löscht das Maß), Einzelpreis von Hand
+ * (null = Listenpreis), Höhe von Hand
  */
 export async function positionAendern(
   db: Db,
@@ -143,7 +143,8 @@ export async function positionAendern(
   if (mass != null && werte.mengeZehntel === undefined) throw new EingabeFehler("Zum Maß gehört die Menge");
   await positionAenderung(db, positionId, async (tx, p) => {
     if (werte.art !== undefined) await artPruefen(tx, p.leistungId, werte.art);
-    let neuesMass: string | null | undefined = mass === null ? null : undefined;
+    // Eine andere Art löscht das Maß (es gehörte zur alten Art), außer es kommt mit der Menge neu
+    let neuesMass: string | null | undefined = mass === null || (werte.art !== undefined && werte.art !== p.art) ? null : undefined;
     if (werte.mengeZehntel !== undefined) {
       neuesMass = mass == null ? null : massPruefen(await regelnLaden(tx as unknown as Db, p.leistungId), werte.art ?? p.art, mass, werte.mengeZehntel);
     }

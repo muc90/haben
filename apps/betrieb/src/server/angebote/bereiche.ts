@@ -4,12 +4,12 @@ import { EBENEN, type Ebene } from "../../lib/katalog.ts";
 import type { BereichArt, ZuschlagRef } from "../../lib/rechner/typen.ts";
 import { startBereich } from "../../lib/vorbelegung.ts";
 import type { Db } from "../db/index.ts";
-import { angebotBereich, angebotPosition, leistung } from "../db/schema.ts";
+import { angebotBereich, angebotPosition, kalkulation, leistung } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { zuschlagBekannt } from "./bereinigen.ts";
 import { bereichAenderungEingabe, bereichNeuEingabe, richtungEingabe, stelleEingabe, uuid, zuschlagRefEingabe } from "./eingabe.ts";
 import { imEntwurf, leistungenIn } from "./neuberechnung.ts";
-import { leistungenLaden } from "./regeln.ts";
+import { regelnLaden } from "./regeln.ts";
 import type { Tx } from "./sperre.ts";
 
 const bereichsId = uuid("Die Bereichs-ID ist ungültig");
@@ -79,7 +79,7 @@ async function bereichEinfuegen(
 
 /**
  * Bereich der Leistung hinten anfügen oder, mit `stelle`, an dieser Stelle unter den Bereichen der Leistung (0 = vorn; hinter dem Ende =
- * hinten). Ohne Art und Ebene kommen beide aus dem Namen.
+ * hinten). Ohne Art und Ebene kommen beide aus dem Namen. Die Leistung muss aktiv und im Angebot sein (eine Kalkulation haben).
  */
 export async function bereichAnlegen(
   db: Db,
@@ -91,8 +91,15 @@ export async function bereichAnlegen(
   const d = pruefe(bereichNeuEingabe, daten);
   const s = stelle === undefined ? undefined : pruefe(stelleEingabe, stelle);
   return imEntwurf(db, angebotId, async (tx) => {
-    const [l] = await tx.select({ schluessel: leistung.schluessel }).from(leistung).where(eq(leistung.id, d.leistungId));
+    const [l] = await tx.select({ schluessel: leistung.schluessel, aktiv: leistung.aktiv }).from(leistung).where(eq(leistung.id, d.leistungId));
     if (!l) throw new EingabeFehler("Die Leistung gibt es nicht");
+    if (!l.aktiv) throw new EingabeFehler("Die Leistung ist abgeschaltet");
+    const [k] = await tx
+      .select({ id: kalkulation.id })
+      .from(kalkulation)
+      .where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, d.leistungId)));
+    // Ein Bereich gehört zu einer Leistung im Angebot; ohne sie stünde er unsichtbar da
+    if (!k) throw new EingabeFehler("Die Leistung ist nicht im Angebot");
     const { art, ebene } = d.art === undefined ? artAusName(d.name, l.schluessel) : { art: d.art, ebene: d.ebene ?? null };
     const id = await bereichEinfuegen(tx, { angebotId, leistungId: d.leistungId, name: d.name, art, ebene }, s);
     return { wert: { id }, leistungen: [] };
@@ -216,7 +223,7 @@ async function positionenAngleichen(tx: Tx, bereichId: string, z: ZuschlagRef): 
 }
 
 /**
- * Zuschlag am ganzen Bereich an (ersetzt den der Gruppe) oder aus; er wirkt auf alle Positionen, deren Leistung ihn kennt. Danach gilt
+ * Zuschlag am ganzen Bereich an (ersetzt den der Gruppe) oder aus; anschalten lässt er sich nur, wenn die Leistung des Bereichs ihn kennt. Danach gilt
  * die Gruppe an jeder Position des Bereichs wieder, und derselbe Zuschlag an einer Position fällt weg (wie im Entwurf).
  */
 export async function bereichZuschlag(db: Db, bereichId: string, ref: ZuschlagRef, an: boolean): Promise<void> {
@@ -224,8 +231,10 @@ export async function bereichZuschlag(db: Db, bereichId: string, ref: ZuschlagRe
   const angebotId = await angebotVon(db, bereichId);
   await imEntwurf(db, angebotId, async (tx) => {
     const b = await bereichLesen(tx, bereichId, angebotId);
-    if (an && !(await leistungenLaden(tx as unknown as Db)).some((l) => zuschlagBekannt(l.regeln, z))) {
-      throw new EingabeFehler(`Den Zuschlag „${z.name}“ gibt es nicht`);
+    // Nur ein Zuschlag, den die Leistung des Bereichs kennt (nicht irgendeine Leistung), wie bei `positionZuschlag`
+    if (an && !zuschlagBekannt(await regelnLaden(tx as unknown as Db, b.leistungId), z)) {
+      const [l] = await tx.select({ name: leistung.name }).from(leistung).where(eq(leistung.id, b.leistungId));
+      throw new EingabeFehler(`„${z.name}“ gibt es bei ${l?.name ?? "dieser Leistung"} nicht`);
     }
     const ohne = b.zuschlaege.filter((x) => (an ? x.gruppe !== z.gruppe : !(x.gruppe === z.gruppe && x.name === z.name)));
     await tx

@@ -1,11 +1,9 @@
 /** Einträge des Angebotsblatts: Leistungen und freie Zeilen verschieben, Texte setzen, Leistung hinzufügen, entfernen und wiederherstellen. */
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { z } from "zod";
-import { rechnenLeistung } from "../../lib/rechner/rechnen.ts";
 import { startBereich } from "../../lib/vorbelegung.ts";
 import type { Db } from "../db/index.ts";
 import { angebot, angebotBereich, angebotPosition, angebotZeile, kalkulation, leistung } from "../db/schema.ts";
-import { hoehenLaden } from "../einstellungen/hoehen.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import {
   type Schnappschuss as GepruefterSchnappschuss,
@@ -16,8 +14,7 @@ import {
   uuid,
   zeileWiederherstellenEingabe,
 } from "./eingabe.ts";
-import { imEntwurf } from "./neuberechnung.ts";
-import { regelnLaden } from "./regeln.ts";
+import { imEntwurf, leereKalkulation } from "./neuberechnung.ts";
 import { type Eintrag, eintraegeLaden, gleicherEintrag, naechsteStelle, nummerieren } from "./reihenfolge.ts";
 import type { Tx } from "./sperre.ts";
 
@@ -88,14 +85,6 @@ export async function angebotTexteSetzen(db: Db, angebotId: string, texte: { ein
   });
 }
 
-/** Werte einer Kalkulation ohne Position (Endpreis 0, im Stand `leer`); die Neuberechnung überschreibt sie, sobald es Positionen gibt */
-async function leereKalkulation(tx: Tx, leistungId: string) {
-  const db = tx as unknown as Db;
-  const [regeln, hoehen] = await Promise.all([regelnLaden(db, leistungId), hoehenLaden(db)]);
-  const ergebnis = rechnenLeistung(regeln, [], [], hoehen);
-  return { eingabe: null, regeln: { ...regeln, hoehen }, ergebnis, endpreisCent: ergebnis.endpreisCent };
-}
-
 /**
  * Neue Leistung im Angebot: Kalkulation hinten (vor der Anfahrt) und der Startbereich der Leistung wie in der Vorbelegung. Hat die
  * Leistung aus früherer Arbeit noch einen Bereich, wird kein zweiter angelegt.
@@ -128,7 +117,7 @@ export async function leistungHinzufuegen(db: Db, angebotId: string, leistungId:
       .values({ angebotId, leistungId, ...(await leereKalkulation(tx, leistungId)), reihenfolge: naechsteStelle(angebotId) })
       .returning({ id: kalkulation.id });
     if (!bereich || !k) throw new Error("Die Leistung wurde nicht angelegt");
-    // Ohne Position nicht neu rechnen: die Neuberechnung entfernt eine Kalkulation ohne Position
+    // Ohne Position gibt es nichts zu rechnen; sie bleibt leer stehen
     return { wert: { kalkulationId: k.id, bereichId: bereich.id }, leistungen: [] };
   });
 }
@@ -218,7 +207,7 @@ export async function leistungWiederherstellen(db: Db, angebotId: string, schnap
     if (s.bereiche.length > 0) await tx.insert(angebotBereich).values(s.bereiche);
     if (s.positionen.length > 0) await tx.insert(angebotPosition).values(s.positionen);
     await nummerieren(tx, angebotId, { eintrag: { art: "leistung", id: k.id }, stelle: reihenfolge });
-    // Ohne Position bleibt sie leer stehen (die Neuberechnung würde sie entfernen)
+    // Ohne Position bleibt sie leer stehen
     return { wert: undefined, leistungen: s.positionen.length > 0 ? [k.leistungId] : [] };
   });
 }

@@ -46,8 +46,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Ze
   async function setzen(leistung: "wintergarten" | "solar", mengeZehntel: number): Promise<string> {
     const [l] = await sql()`select id from innen.leistung where schluessel = ${leistung}`;
     const [b] = await sql()`select id from innen.angebot_bereich where angebot_id = ${angebotId} and leistung_id = ${l?.id} order by reihenfolge limit 1`;
-    const { bereichAnlegen } = await import("./bereiche.ts");
-    const bereichId = b?.id ?? (await bereichAnlegen(db, angebotId, { leistungId: l?.id, name: "Carport", art: "aussen" })).id;
+    let bereichId = b?.id as string | undefined;
+    if (!bereichId) {
+      // Leistung dazu; ihr Startbereich wird ein „Carport“ ohne Höhe
+      bereichId = (await (await import("./eintraege.ts")).leistungHinzufuegen(db, angebotId, l?.id)).bereichId;
+      await sql()`update innen.angebot_bereich set art = 'aussen', name = 'Carport', ebene = null where id = ${bereichId}`;
+    }
     const { positionId } = await p.bausteinEinfuegen(db, angebotId, bereichId, { leistung, art: "menge" });
     await p.positionAendern(db, positionId, { mengeZehntel });
     return positionId;
@@ -154,8 +158,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Entwurf, Festpreis von Hand, Ze
     ]);
     await k.angebotKmSetzen(db, angebotId, null);
     expect((await s.angebotStand(db, ANFRAGE))?.anfahrt).toBeNull();
+    // Ohne Position bleibt Solar leer stehen und zählt nicht mehr
     await p.positionEntfernen(db, solarPosition);
-    expect((await s.angebotStand(db, ANFRAGE))?.kalkulationen).toHaveLength(1);
+    const danach = await s.angebotStand(db, ANFRAGE);
+    expect(danach?.kalkulationen.map((x) => [x.leistungSchluessel, x.leer])).toEqual([
+      ["wintergarten", false],
+      ["solar", true],
+    ]);
+    expect(danach?.summeBruttoCent).toBe(9000 + 6000 + 1070);
   });
 
   it("Anfahrt ist ein Schnappschuss: Einstellungen ändern lässt die Summe stehen, anfahrtGeaendert = true, km neu setzen aktualisiert", async () => {

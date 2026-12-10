@@ -52,6 +52,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
   /** Alter Entwurf: Kalkulationen mit Eingabe (Phase 4), keine Bereiche */
   async function alterEntwurf() {
     await u.sql`delete from innen.angebot_bereich where angebot_id = ${u.angebotId}`;
+    await u.sql`delete from innen.kalkulation where angebot_id = ${u.angebotId}`;
     const [v] = await u.sql`select id from innen.zuschlag where name = 'Starke Verschmutzung'`;
     const [e] =
       await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.fenster}, 'erschwernis', 'Zugang schwierig', 'cent_je_einheit', 100) returning id`;
@@ -111,14 +112,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
     expect(await endpreise({ ...u, angebotId })).toEqual({ fenster: 9 * 800 + 2 * 1200, solar: 11_700, stein: 12_150 });
     const kalks =
       await u.sql`select l.schluessel, k.reihenfolge from innen.kalkulation k join innen.leistung l on l.id = k.leistung_id where k.angebot_id = ${angebotId} order by k.reihenfolge`;
+    // Wintergarten ohne Angabe steht leer dabei (angefragt, noch keine Menge)
     expect(kalks.map((x) => [x.schluessel, x.reihenfolge])).toEqual([
       ["fenster", 0],
-      ["solar", 1],
-      ["stein", 2],
+      ["wintergarten", 1],
+      ["solar", 2],
+      ["stein", 3],
     ]);
     // Anlegen gilt nicht als Änderung (Hinweis „Vom Kunden …“ nur bei unverändertem Stand)
     const [a] = await u.sql`select erstellt_am, geaendert_am from innen.angebot where id = ${angebotId}`;
     expect(a?.geaendert_am.getTime()).toBe(a?.erstellt_am.getTime());
+  });
+
+  it("neuer Entwurf ohne Angaben: je angefragter Leistung Startbereich und leere Kalkulation; Summe und Haben-Zeilen ohne sie", async () => {
+    await u.sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ZWEITE}, 'website', 'Max', 'Miesbach', ${["fenster", "solar"]})`;
+    const { angebotId } = await (await k()).angebotEntwurfHolen(u.db, ZWEITE);
+    expect((await bereiche(angebotId)).map((x) => [x.leistung, x.name])).toEqual([
+      ["fenster", "Erdgeschoss"],
+      ["solar", "Dach"],
+    ]);
+    expect(await positionenVon({ ...u, angebotId })).toHaveLength(0);
+    const stand = await (await import("./stand.ts")).angebotStand(u.db, ZWEITE);
+    expect(stand?.kalkulationen.map((x) => [x.leistungSchluessel, x.titel, x.leer, x.endpreisCent, x.reihenfolge])).toEqual([
+      ["fenster", "Fensterreinigung", true, 0, 0],
+      ["solar", "Solarreinigung", true, 0, 1],
+    ]);
+    expect(stand?.eintraege.map((e) => e.art)).toEqual(["leistung", "leistung"]);
+    expect(stand?.summeBruttoCent).toBe(0);
+    // Keine Zeile an Haben, nur die Anfahrt, falls es eine gibt
+    const { angebotZeilen } = await import("../../lib/angebot-zeilen.ts");
+    if (!stand) throw new Error("Stand fehlt");
+    expect(angebotZeilen({ ...stand, anfahrt: null }, {})).toEqual([]);
   });
 
   it("alter Entwurf: je Leistung ein Erdgeschoss, je Menge eine Position, Zuschläge auf ganze Mengen übernommen, Teilmengen mit Hinweis", async () => {

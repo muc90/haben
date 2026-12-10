@@ -5,17 +5,18 @@ import type { ZuschlagGruppe, ZuschlagRef } from "../../lib/rechner/typen.ts";
 import { vorbelegungBereiche } from "../../lib/vorbelegung.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, angebotBereich, angebotPosition, kalkulation } from "../db/schema.ts";
-import { geaendert, neuRechnen } from "./neuberechnung.ts";
+import { geaendert, leereKalkulation, neuRechnen } from "./neuberechnung.ts";
 import { leistungenLaden } from "./regeln.ts";
-import { eintraegeLaden, reiheSchreiben } from "./reihenfolge.ts";
+import { eintraegeLaden, naechsteStelle, reiheSchreiben } from "./reihenfolge.ts";
 import type { Tx } from "./sperre.ts";
 
 const GRUPPEN: readonly string[] = ["verschmutzung", "erschwernis", "erstreinigung"];
 export const TEILMENGEN_HINWEIS = "Zuschläge auf Teilmengen wurden nicht übernommen.";
 
 /**
- * Neuer Entwurf: je angefragter Leistung ihr Startbereich mit den Positionen aus der Anfrage, gleich gerechnet; die Leistungen stehen in
- * der Reihenfolge der Einstellungen. Gilt nicht als Änderung (`geaendert_am` bleibt).
+ * Neuer Entwurf: je angefragter Leistung ihr Startbereich mit den Positionen aus der Anfrage und ihre Kalkulation, gleich gerechnet; auch
+ * ohne Menge steht die Leistung so im Blatt („angefragt, noch keine Menge“, zählt nicht zur Summe). Die Leistungen stehen in der
+ * Reihenfolge der Einstellungen vor vorhandenen freien Zeilen. Gilt nicht als Änderung (`geaendert_am` bleibt).
  */
 export async function vorbelegungAnlegen(tx: Tx, angebotId: string, anfrageId: string): Promise<void> {
   const db = tx as unknown as Db;
@@ -32,13 +33,18 @@ export async function vorbelegungAnlegen(tx: Tx, angebotId: string, anfrageId: s
       .returning({ id: angebotBereich.id });
     if (!neu) throw new Error("Der Bereich wurde nicht angelegt");
     if (b.positionen.length > 0) await tx.insert(angebotPosition).values(b.positionen.map((p, i) => ({ ...p, bereichId: neu.id, reihenfolge: i })));
+    // Je Leistung eine Kalkulation, in der Reihenfolge der Bereiche (Einstellungen); die Neuberechnung füllt sie, wo es Positionen gibt
+    await tx
+      .insert(kalkulation)
+      .values({ angebotId, leistungId: b.leistungId, ...(await leereKalkulation(tx, b.leistungId)), reihenfolge: naechsteStelle(angebotId) })
+      .onConflictDoNothing();
   }
   await neuRechnen(
     tx,
     angebotId,
     bereiche.flatMap((b) => b.positionen.map((p) => p.leistungId)),
   );
-  // Die Leistungen (angelegt in der Reihenfolge der Einstellungen) vorn, vorhandene freie Zeilen dahinter
+  // Die Leistungen vorn, vorhandene freie Zeilen dahinter
   const reihe = await eintraegeLaden(tx, angebotId);
   await reiheSchreiben(tx, [...reihe.filter((e) => e.art === "leistung"), ...reihe.filter((e) => e.art === "zeile")]);
 }

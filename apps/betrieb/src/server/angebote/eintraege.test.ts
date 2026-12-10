@@ -66,6 +66,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     expect(await stellen()).toEqual([0, 1, 2]);
   });
 
+  it("angefragte Leistung ohne Menge: steht leer im Blatt, × entfernt sie mit Bereich, Rückgängig stellt sie leer wieder her", async () => {
+    const { leistungEntfernen, leistungWiederherstellen } = await e();
+    expect(await reihe()).toEqual(["Fensterreinigung", "Solarreinigung"]);
+    const solar = await kalkVon(u.solar);
+    const s = await leistungEntfernen(u.db, solar);
+    expect(s.bereiche.map((b) => b.name)).toEqual(["Dach"]);
+    expect(s.positionen).toEqual([]);
+    expect(await reihe()).toEqual(["Fensterreinigung"]);
+    await leistungWiederherstellen(u.db, u.angebotId, s);
+    expect(await reihe()).toEqual(["Fensterreinigung", "Solarreinigung"]);
+    expect((await stand()).kalkulationen.find((k) => k.id === solar)).toMatchObject({ leer: true, endpreisCent: 0 });
+    // „Neu rechnen“ lässt eine leere Leistung stehen
+    await (await import("./neuberechnung.ts")).angebotNeuRechnen(u.db, u.angebotId);
+    expect(await reihe()).toEqual(["Fensterreinigung", "Solarreinigung"]);
+  });
+
   it("verschieben: Zusatzzeile vor Fenster, danach Reihenfolge Zusatz, Fenster, Solar", async () => {
     const ids = await aufbauen();
     await (await e()).eintragVerschieben(u.db, u.angebotId, { art: "zeile", id: ids.zusatz }, { art: "leistung", id: ids.fenster });
@@ -187,9 +203,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     const { leistungEntfernen, leistungWiederherstellen } = await e();
     const s = await leistungEntfernen(u.db, ids.solar);
     // Ein neuer Bereich der Leistung (ohne Kalkulation) ist schon Weiterarbeit an ihr
-    const sued = await (await import("./bereiche.ts")).bereichAnlegen(u.db, u.angebotId, { leistungId: u.solar, name: "Süddach" });
+    const [sued] =
+      await u.sql`insert into innen.angebot_bereich (angebot_id, leistung_id, art, name, reihenfolge) values (${u.angebotId}, ${u.solar}, 'dach', 'Süddach', 0) returning id`;
     await expect(leistungWiederherstellen(u.db, u.angebotId, s)).rejects.toThrow("Die Leistung ist schon wieder im Angebot");
-    await u.sql`delete from innen.angebot_bereich where id = ${sued.id}`;
+    await u.sql`delete from innen.angebot_bereich where id = ${sued?.id}`;
     const unbekannt = crypto.randomUUID();
     const fremd = {
       kalkulation: { ...s.kalkulation, leistungId: unbekannt },
