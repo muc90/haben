@@ -24,39 +24,53 @@ Bewusst, aus Spec §5:
 - **Bereichsname bestimmt die Art.** `bereichAnlegen` leitet Art und Ebene aus dem Namen ab, wenn sie fehlen (Geschossname gibt Geschoss
   mit Ebene, sonst Startbereich der Leistung). Aliase: „Keller“ gibt Untergeschoss, „Wintergarten“ gibt Wintergarten.
 - **Eigener Helfer für die Reihenfolge** (`reihenfolge.ts`). Die Zeilen eines Angebots werden gemeinsam gezählt, die Anfahrt steht zuletzt.
-- **Leere hinzugefügte Leistung** verschwindet bei „Neu rechnen“. Darum fügt der Rechner sofort einen Baustein ein.
+- **Leistung ohne Position bleibt stehen** (Wunsch des Inhabers, 10.12.): Die Vorbelegung legt je angefragter Leistung eine Kalkulation
+  an, auch ohne Menge. Im Blatt steht dann nur der Name mit „angefragt, noch keine Menge“, ohne Nummer und Preise; sie zählt nicht zur
+  Summe und geht nicht an Haben (Stand `leer`). Die Neuberechnung löscht keine Kalkulation mehr, auch nicht nach dem Entfernen der
+  letzten Position; weg ist eine Leistung nur mit dem roten × (mit Rückgängig). Gibt es noch keine Position mit Menge, ist beim Öffnen
+  der Seite die erste solche Leistung offen.
+- **Baustein auf dem Bereich einer anderen Leistung** wird angenommen (leise getönt) und geht wie beim Antippen in einen Bereich seiner
+  Leistung; deren Position ist danach offen. Ist die Leistung nicht im Angebot, legt der Server sie an. Antippen mit einem Ziel in einer
+  anderen Leistung öffnet ebenso die Position der Kachel.
+- **Bereiche und Bereichszuschläge prüfen die Leistung:** `bereichAnlegen` nur für eine aktive Leistung mit Kalkulation im Angebot,
+  `bereichZuschlag` nur mit einem Zuschlag, den die Leistung des Bereichs kennt. Ein Art-Wechsel einer Position löscht ihr Maß.
 - **Umschalter heißt „Vorschau“** (vorher „Wie PDF“). Im Vorschau-Modus bleibt der Zuschlag-Streifen rechts sichtbar, das Banner nicht.
 - **Zuschlag-Kachel antippen** wendet den Zuschlag auf den Ziel-Bereich an, wie im Entwurf. Ziehen bleibt möglich. Der Modus „scharf“
   für Einzelpositionen ist entfallen. Einzelne Positionen: ziehen oder die Zuschlagszellen der Zeile.
-- **§35a-Satz** erscheint erst, wenn die Haben-Artikel geladen sind (vorher falsch angezeigt, weil ein Ersatz mit `arbeitskosten: true` galt).
-- Fensterreinigung hat in Haben `arbeitskosten=false`. Darum fehlt der §35a-Satz dort zu Recht.
+- **§35a-Satz** erscheint erst, wenn die Haben-Artikel geladen sind, und nicht bei 0 € (etwa nur eine neue freie Position). Ein
+  Ersatz-Artikel zählt nur dann als Arbeitskosten, wenn Haben nicht erreichbar ist (vorläufig); ist eine Leistung nur nicht verknüpft,
+  zählt sie nicht.
 - Blattbreite und Spalten richten sich nach dem Entwurf (Blatt 720 bis 820 px, Fotos je nach Breite in der Spalte oder als Streifen).
 
 ## Offene Punkte
 
 - **Anrede im echten Haben-PDF ansehen** (siehe oben).
-- **Hinweis „Artikel aus Haben nicht erreichbar“** statt stillem Fallback (Task 6/7 vorgemerkt). Ohne Haben-Erreichbarkeit rechnet die
-  Vorschau mit Ersatzwerten, auch mit §35a-Satz.
-- **Toter Code:** `useScharf` in `use-zuschlaege.ts` und das „+“ in den Zuschlagszellen sind nach dem Entfernen des Modus „scharf“
-  übrig geblieben.
-- **`spaltenVorlage`** (`ansicht.ts`, um Zeile 495) hat noch die alten Breiten 102/58/64.
 - **Bereichskopf mit Höhen-Chip:** Das Notizfeld bricht in eine zweite Zeile um.
 - **Hover-Scope** `.in-arbeit` und ein Test für die Namen der Ebenen-Chips fehlen.
 - **Griff zum Ziehen fehlt bei `hover:none`** (Tablets).
 - **Flackern nach „Vorab“:** Es wird vor der Aktion geladen.
 - **Fehlende Tests:** `freiePosition` ablegen per Ziehen und fehlgeschlagenes Entfernen.
+
+### Kann warten (aus der Abschlussprüfung)
+
+- **Freie Position in zwei Aufrufen:** Anlegen und Verschieben an die Stelle sind zwei Server-Aufrufe (`use-eintraege.ts`,
+  `freiePosition`); scheitert der zweite, steht die Zeile hinten.
+- **Blatt-Datum bei festgeschriebenem Angebot:** Der Blattkopf zeigt immer das heutige Datum, nicht das Datum des Festschreibens.
+- **Empfänger aus der Anfrage statt Haben-Kontakt:** Ohne gewählten Haben-Kontakt steht „Kunde noch nicht gewählt“; Name und Anschrift
+  aus der Anfrage wären ein besserer Vorschlag.
+- **Überlange Funktionen:** `standAus` (stand.ts), `PositionZeile`, `FotoSpalte`, `FreieZeile`, `AngebotSeite` liegen über ~80 Zeilen.
+- **intro/note überschreiben Texte in Haben:** Einleitung (`intro`) und Schluss (`note`) gehen an Haben und ersetzen dort geänderte
+  Texte.
+- **19-%-Aufteilung:** Hinweis aus der Abschlussprüfung, noch nicht näher untersucht.
 - **Kleinigkeiten im Code:**
   - Freie Zeilen kommen nicht aus der Vorschau (Parallelrechnung).
-  - `AngebotSeite` ist eine Funktion mit rund 100 Zeilen.
   - `TextFeld` zeigt nach fehlgeschlagenem Speichern den ungespeicherten Text.
-  - Ein Stop-gap ohne Kalkulation tut nichts.
-  - `positionAendern` lässt beim Art-Wechsel das Maß stehen.
   - Die Notiz-Länge wird vor dem Trim geprüft.
   - Der Zeittest nutzt 300 ms.
   - Der Kommentar zur ae/oe/ue-Faltung fehlt.
-  - `use-bausteine` kehrt stillschweigend zurück.
+  - `use-bausteine` kehrt stillschweigend zurück, wenn es die Gruppe einer Kachel nicht gibt.
   - Der Fallback-Text „zu neuer Position …“ ist holprig.
-- **Testangebot „test“** wurde am 10.12. um 20:18 geändert (Höhe von Hand an EG Fenster klein aus, 182,24 auf 181,14 €). Beim Inhaber nachfragen.
+  - Ein Festpreis von Hand lässt sich auch an einer Leistung ohne Position setzen; er zählt erst mit einer Menge.
 
 ## Bekannte Testprobleme
 
