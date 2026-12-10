@@ -77,8 +77,10 @@ export function useStammdatenAktionen(suche: StammdatenSuche) {
       setFrage(f);
     },
     frageZu: () => setFrage(null),
-    angelegt: (schluessel: string) => {
+    /** Die Seite zeigt die neue Leistung; ging der Haben-Artikel nicht, steht der Hinweis oben (Review Focus 5) */
+    angelegt: (schluessel: string, hinweis: string | null) => {
       selbstGeoeffnet.current = false;
+      setErgebnis(hinweis ? { art: "fehler", text: hinweis } : null);
       void navigate({ search: { leistung: schluessel }, replace: true });
     },
     loeschen(f: NonNullable<Frage>) {

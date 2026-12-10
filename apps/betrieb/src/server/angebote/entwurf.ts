@@ -130,8 +130,11 @@ export async function entwurfInHaben(db: Db, angebotId: string): Promise<HabenAn
       const habenId = a.id;
       try {
         await habenClient().angebote.aendern(habenId, felder);
-        // Gruppen nummeriert Haben nur gegliedert (2. / 2.1); ohne Gruppe wieder 1, 2, 3. Unter derselben Sperre wie die Positionen.
-        await ausHaben(() => habenClient().angebote.gliederung(habenId, istGegliedert(felder.lines)));
+        // Gruppen nummeriert Haben nur gegliedert (2. / 2.1); ohne Gruppe wieder 1, 2, 3. Unter derselben Sperre wie die Positionen. Ohne
+        // ausHaben: Ein 404 (Entwurf eben in Haben gelöscht) geht wie beim PATCH in „neu anlegen“; gibt es ihn doch noch, liefert Haben
+        // ihn zur externen Referenz zurück (kein zweiter Entwurf), und der zweite 404 wird unten zur Meldung. Scheitert die Gliederung
+        // anders, bleibt der Stand in Betrieb „geändert“, und der nächste Abgleich schickt Positionen und Gliederung noch einmal.
+        await habenClient().angebote.gliederung(habenId, istGegliedert(felder.lines));
         return { id: habenId, weiter: false };
       } catch (error) {
         if (!neuAngelegt && error instanceof HabenApiError && error.status === 404) {

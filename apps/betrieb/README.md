@@ -195,6 +195,7 @@ Unter Einstellungen › API-Token in Haben ein Token anlegen und in `apps/betrie
 - `angebote:antwort`
 - `rechnungen:entwuerfe`
 - `artikel:lesen`
+- `artikel:schreiben` (Betrieb legt für neue Leistungen den Artikel „L-<Kürzel>“ und einmal „L-MAT“ für Material an)
 
 Bewusst nicht dabei: `rechnungen:festschreiben`. Rechnungen schreibt der Inhaber in Haben selbst fest.
 

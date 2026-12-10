@@ -9,6 +9,12 @@ export type HabenArtikel = Pick<
   "id" | "number" | "description" | "detail" | "unit" | "unitPrice" | "taxRate" | "priceIncludesTax" | "arbeitskosten"
 >;
 
+/** Neuer Artikel für Haben; die Felder stammen aus `ArticleCreate` in api.d.ts (englische Texte und Notiz nimmt Haben leer) */
+export type HabenArtikelNeu = Pick<
+  components["schemas"]["ArticleCreate"],
+  "number" | "description" | "detail" | "unit" | "unitPrice" | "taxRate" | "priceIncludesTax" | "arbeitskosten"
+>;
+
 /** Kontakt, wie ihn Betrieb braucht; die Felder stammen aus dem Schema `Contact` in api.d.ts */
 export type HabenKontakt = Pick<
   components["schemas"]["Contact"],
@@ -51,6 +57,8 @@ export type HabenClient = {
     liste(): Promise<HabenArtikel[]>;
     /** `null`, wenn es den Artikel nicht gibt */
     lesen(id: string): Promise<HabenArtikel | null>;
+    /** Legt einen Artikel an (Recht `artikel:schreiben`); jeder Aufruf legt einen neuen an, Haben prüft die Nummer nicht auf Doppel */
+    anlegen(daten: HabenArtikelNeu): Promise<HabenArtikel>;
   };
   kontakte: {
     /** Sucht in Name, E-Mail und Kundennummer (ohne archivierte); höchstens 10 Treffer. Leere Suche: keine Treffer, ohne Aufruf */
@@ -210,6 +218,9 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
       },
       async lesen(id) {
         return lesenJson<HabenArtikel>(`/artikel/${encodeURIComponent(id)}`, true);
+      },
+      async anlegen(daten) {
+        return senden<HabenArtikel>("POST", "/artikel", daten);
       },
     },
     kontakte: {

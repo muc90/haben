@@ -25,6 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Vertrag zwischen Betrieb und Haben 
     "angebote:antwort",
     "rechnungen:entwuerfe",
     "artikel:lesen",
+    "artikel:schreiben",
   ] as Scope[];
 
   const objekt = { name: "Familie Müller", strasse: "Seestraße 12", plz: "83703", ort: "Gmund", land: "DE" };
@@ -175,6 +176,17 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Vertrag zwischen Betrieb und Haben 
 
   it("Artikelkatalog ist lesbar", async () => {
     expect((await send("GET", "/artikel")).status).toBe(200);
+  });
+
+  it("Artikel für Leistungen und Material lassen sich anlegen (wie Betrieb sie schickt) und per Nummer finden", async () => {
+    const leistung = { number: "L-FUFÜ", description: "Fugen füllen", detail: "", unit: "Psch.", unitPrice: 0, taxRate: 1900 };
+    const neu = await send("POST", "/artikel", { ...leistung, priceIncludesTax: true, arbeitskosten: true });
+    expect(neu.status).toBe(201);
+    expect(neu.json).toMatchObject({ number: "L-FUFÜ", unit: "Psch.", taxRate: 1900, priceIncludesTax: true, arbeitskosten: true });
+    const material = await send("POST", "/artikel", { ...leistung, number: "L-MAT", description: "Material", priceIncludesTax: true, arbeitskosten: false });
+    expect(material.status).toBe(201);
+    const liste = await send("GET", "/artikel?q=L-MAT");
+    expect((liste.json as unknown as { data: { number: string }[] }).data.map((a) => a.number)).toContain("L-MAT");
   });
 
   it("das Token von Betrieb kann keine Rechnung festschreiben", async () => {

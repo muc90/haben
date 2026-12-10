@@ -70,6 +70,17 @@ describe("Haben-Artikel der Leistung", () => {
     expect(h).toContain('class="banner banner-danger"');
     expect(h).not.toContain("<select");
   });
+
+  it("„Artikel in Haben anlegen“ nur ohne gewählten Artikel und wenn Haben antwortet; ein Fehler steht darüber", () => {
+    const anlegen = { onAnlegen: () => {}, busy: false, fehler: null };
+    expect(karte({ anlegen })).not.toContain("Artikel in Haben anlegen");
+    const ohne = karte({ anlegen, artikelId: "", gewaehlt: null });
+    expect(ohne).toContain("Noch kein Artikel verknüpft.");
+    expect(ohne).toContain('<button type="button" class="btn">Artikel in Haben anlegen</button>');
+    expect(karte({ anlegen, artikelId: "", gewaehlt: null, habenGrund: "nicht_erreichbar" })).not.toContain("Artikel in Haben anlegen");
+    const fehler = karte({ anlegen: { ...anlegen, fehler: "Dem Haben-Token fehlt das Recht artikel:schreiben." }, artikelId: "", gewaehlt: null });
+    expect(fehler).toContain("Dem Haben-Token fehlt das Recht artikel:schreiben.");
+  });
 });
 
 describe("Preise", () => {

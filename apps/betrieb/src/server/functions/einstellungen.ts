@@ -18,6 +18,7 @@ import {
   zuschlagSpeichern,
   zuschlagVerschieben,
 } from "../einstellungen/leistungen.ts";
+import { habenArtikelAnlegen } from "../einstellungen/haben-artikel.ts";
 import { typAendern, typAnlegen, typLoeschen, typVerschieben } from "../einstellungen/arten.ts";
 import type {
   AnfahrtEingabe,
@@ -66,6 +67,12 @@ export const leistungAnlegenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(durchreichen<LeistungAnlegenEingabe>)
   .handler(async ({ data }) => leistungAnlegen(db, data));
+
+/** „Artikel in Haben anlegen“: legt den Artikel der Leistung an und verknüpft ihn; Haben-Fehler kommen als `fehler`, nicht als Ausnahme */
+export const habenArtikelAnlegenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(durchreichen<string>)
+  .handler(async ({ data }) => habenArtikelAnlegen(db, data));
 
 export const leistungAendernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)

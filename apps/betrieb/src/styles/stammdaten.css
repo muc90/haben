@@ -65,6 +65,7 @@
 .sd-abschnitt { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .sd-abschnitt h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .sd-abschnitt p { margin: 0; }
+.sd-abschnitt > .btn { align-self: flex-start; }
 .sd-drawer-fuss { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sd-loeschen { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 240px; }
 .sd-loeschen small { font-size: 12px; }

@@ -4,7 +4,7 @@ import type { HabenGrund } from "../../lib/haben-grund.ts";
 import type { BereichArt } from "../../lib/rechner/typen.ts";
 import type { LeistungMitArtikel } from "../../server/einstellungen/leistungen.ts";
 import type { LeistungAendernEingabe } from "../../server/einstellungen/schema.ts";
-import { leistungAendernFn, leistungAnlegenFn } from "../../server/functions/einstellungen.ts";
+import { habenArtikelAnlegenFn, leistungAendernFn, leistungAnlegenFn } from "../../server/functions/einstellungen.ts";
 import type { HabenArtikel } from "../../server/haben/client.ts";
 import { Auswahl } from "../Auswahl.tsx";
 import { EuroFeld, Meldung, ZahlFeld } from "../einstellungen/felder.tsx";
@@ -20,8 +20,8 @@ type Gemeinsam = {
   artikelListe: HabenArtikel[] | null;
   habenGrund: HabenGrund | null;
   zu: () => void;
-  /** Nach dem Anlegen: die Seite zeigt die neue Leistung */
-  onAngelegt: (schluessel: string) => void;
+  /** Nach dem Anlegen: die Seite zeigt die neue Leistung, mit `hinweis`, wenn der Haben-Artikel nicht angelegt werden konnte */
+  onAngelegt: (schluessel: string, hinweis: string | null) => void;
   onLoeschen: (leistung: LeistungMitArtikel) => void;
 };
 
@@ -60,6 +60,32 @@ function weitereAus(leistung: LeistungMitArtikel | null): Weitere {
   };
 }
 
+/**
+ * „Artikel in Haben anlegen“ für eine Leistung ohne Artikel: Betrieb legt ihn an und verknüpft ihn gleich (gespeichert). Das Formular
+ * übernimmt die ID, damit „Speichern“ die Verknüpfung nicht wieder löst.
+ */
+function useArtikelAnlegen(leistung: LeistungMitArtikel, setze: (teil: Partial<Weitere>) => void) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  async function onAnlegen() {
+    if (busy) return;
+    setBusy(true);
+    setFehler(null);
+    try {
+      const ergebnis = await habenArtikelAnlegenFn({ data: leistung.schluessel });
+      if ("fehler" in ergebnis) return setFehler(ergebnis.fehler);
+      setze({ artikelId: ergebnis.id });
+      await router.invalidate();
+    } catch (e) {
+      setFehler(fehlerText(e, "Der Artikel ließ sich nicht anlegen."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { onAnlegen, busy, fehler };
+}
+
 /** Name in der Gruppe (nur ohne Hauptleistung), Mindestpreis, Rüstzeit, Erinnerung, Haben-Artikel und aktiv einer bestehenden Leistung */
 function WeitereFelder(props: {
   leistung: LeistungMitArtikel;
@@ -71,6 +97,7 @@ function WeitereFelder(props: {
 }) {
   const [artikel, artikelGrund] = typeof props.leistung.artikel === "string" ? [null, props.leistung.artikel] : [props.leistung.artikel, null];
   const gewaehlt = props.artikelListe?.find((a) => a.id === props.w.artikelId) ?? (artikel?.id === props.w.artikelId ? artikel : null);
+  const anlegen = useArtikelAnlegen(props.leistung, props.setze);
   return (
     <>
       {props.mitGruppenName ? (
@@ -127,6 +154,7 @@ function WeitereFelder(props: {
         gewaehlt={gewaehlt}
         habenGrund={props.habenGrund}
         artikelGrund={props.artikelListe ? artikelGrund : null}
+        anlegen={anlegen}
       />
       <div className="feld">
         <label className="feld-haken">
@@ -187,7 +215,7 @@ function useLeistungSpeichern(props: Gemeinsam & { leistung: LeistungMitArtikel 
       if (!props.leistung) {
         const neu = await leistungAnlegenFn({ data: { name: g.name, startArt: g.startArt, hauptLeistungId: eingabe.hauptLeistungId } });
         await router.invalidate();
-        return props.onAngelegt(neu.schluessel);
+        return props.onAngelegt(neu.schluessel, neu.hinweis);
       }
       await leistungAendernFn({ data: { schluessel: props.leistung.schluessel, eingabe } });
       await router.invalidate();

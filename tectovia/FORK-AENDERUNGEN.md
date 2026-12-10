@@ -26,8 +26,8 @@ eingebunden werden müssen. Bei Konflikten nach einem Update aus dem Original-Pr
   hätte `router.ts` und `routes.ts` geändert.
 - `apps/web/src/server/modules/api/tectovia-angebote.test.ts`: Tests der Endpunkte und ihrer OpenAPI-Beschreibung (auch `GET /angebote/{id}/vorschau`
   und `POST /angebote/{id}/gliederung`)
-- `apps/web/src/server/modules/api/tectovia-vertrag.test.ts`: Vertragstests für alles, was Betrieb von der API braucht (auch die Vorschau
-  und die Gliederung)
+- `apps/web/src/server/modules/api/tectovia-vertrag.test.ts`: Vertragstests für alles, was Betrieb von der API braucht (auch die Vorschau,
+  die Gliederung und das Anlegen von Artikeln mit `artikel:schreiben`)
 - `apps/web/src/server/modules/mcp/tectovia-rechte.test.ts`: Tests der zwei Rechte
 - `apps/betrieb/`: die App Betrieb (Workspace `@tectovia/betrieb`); README mit Start, Rollen, Migrationen, Token-Rechten und Einbindung in Haben
 - `apps/betrieb/haben-api/`: aus der laufenden Haben-Instanz erzeugte Typen (`haben:typen`), nach einem Update neu erzeugen

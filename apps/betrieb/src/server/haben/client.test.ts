@@ -99,6 +99,32 @@ describe("artikel", () => {
     expect((await c.artikel.lesen("x"))?.number).toBe("A-1");
   });
 
+  it("anlegen sendet POST /artikel mit JSON und liefert den Artikel; 403 wirft HabenApiError", async () => {
+    const angefragt: { url?: string; methode?: string; koerper?: unknown } = {};
+    const f = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      Object.assign(angefragt, { url: String(url), methode: init?.method, koerper: JSON.parse(String(init?.body)) });
+      return json(201, artikel(4));
+    }) as typeof fetch;
+    const daten = {
+      number: "L-FU",
+      description: "Fugen",
+      detail: "",
+      unit: "Psch.",
+      unitPrice: 0,
+      taxRate: 1900 as const,
+      priceIncludesTax: true,
+      arbeitskosten: true,
+    };
+    expect((await client(f).artikel.anlegen(daten)).number).toBe("A-4");
+    expect(angefragt).toEqual({ url: "http://haben.test/api/v1/artikel", methode: "POST", koerper: daten });
+    const f403 = fake(() => json(403, { error: { code: "forbidden", message: "Recht fehlt" } })).fetch;
+    expect(
+      await client(f403)
+        .artikel.anlegen(daten)
+        .catch((e: unknown) => e),
+    ).toMatchObject({ status: 403 });
+  });
+
   it("lesen wirft bei 422 HabenApiError mit issues", async () => {
     const issues = [{ path: "id", message: "Ungültig" }];
     const c = client(fake(() => json(422, { error: { code: "unprocessable", message: "Abgelehnt", issues } })).fetch);

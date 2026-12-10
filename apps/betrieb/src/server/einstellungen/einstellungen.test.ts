@@ -20,6 +20,7 @@ function fakeHaben(modus: "da" | "weg" | "token" | "rechte"): HabenClient {
       async liste() {
         return [artikel];
       },
+      anlegen: async () => Promise.reject(new Error("nicht vorgesehen")),
       async lesen(id) {
         if (modus === "weg") throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar");
         if (modus === "token") throw new HabenApiError(401, "unauthorized", "Missing token");

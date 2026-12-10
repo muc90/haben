@@ -42,6 +42,8 @@ export function HabenArtikelWahl(props: {
   habenGrund: HabenGrund | null;
   /** Der Artikel ist verknüpft, aber Haben liefert ihn nicht (anderer Grund als beim Laden der Liste) */
   artikelGrund: HabenGrund | null;
+  /** Knopf „Artikel in Haben anlegen“, solange kein Artikel gewählt ist; `fehler` steht darunter */
+  anlegen?: { onAnlegen: () => void; busy: boolean; fehler: string | null };
 }) {
   const grund = props.habenGrund ?? props.artikelGrund;
   return (
@@ -61,6 +63,14 @@ export function HabenArtikelWahl(props: {
         <ArtikelFakten artikel={props.gewaehlt} />
       ) : !grund ? (
         <p className="muted">{props.artikelId ? "Artikel gewählt, die Angaben erscheinen nach dem Speichern." : "Noch kein Artikel verknüpft."}</p>
+      ) : null}
+      {props.anlegen && !props.gewaehlt && !grund ? (
+        <>
+          {props.anlegen.fehler ? <Meldung art="fehler">{props.anlegen.fehler}</Meldung> : null}
+          <button type="button" className="btn" onClick={props.anlegen.onAnlegen} disabled={props.anlegen.busy}>
+            Artikel in Haben anlegen
+          </button>
+        </>
       ) : null}
     </section>
   );

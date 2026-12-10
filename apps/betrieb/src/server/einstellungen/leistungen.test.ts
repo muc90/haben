@@ -1,16 +1,57 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bausteine } from "../../lib/rechner/bausteine.ts";
 import { leistungenLaden as rechnerLeistungen } from "../angebote/regeln.ts";
 import { rechnerTestumgebung } from "../angebote/rechner-testumgebung.ts";
-import { setHabenClientForTests } from "../haben/client.ts";
+import { type HabenArtikel, type HabenArtikelNeu, type HabenClient, setHabenClientForTests } from "../haben/client.ts";
+import { HabenApiError } from "../haben/fehler.ts";
 import { typAendern, typAnlegen, typLoeschen, typVerschieben } from "./arten.ts";
+import { ARTIKEL_HINWEIS, artikelKuerzel, habenArtikelAnlegen, materialArtikel } from "./haben-artikel.ts";
 import { leistungAendern, leistungAnlegen, leistungLoeschen, leistungVerschieben, leistungenLaden, schluesselAus } from "./leistungen.ts";
+
+/** Haben mit Artikeln im Speicher; `kaputt` lässt jedes Anlegen scheitern (nicht erreichbar oder Recht fehlt) */
+function artikelHaben(vorhanden: HabenArtikel[] = []) {
+  const f = { artikel: [...vorhanden], angelegt: [] as HabenArtikelNeu[], kaputt: null as null | "weg" | "rechte" };
+  const client = {
+    pruefen: async () => ({ ok: true }),
+    artikel: {
+      liste: async () => f.artikel,
+      lesen: async (id: string) => f.artikel.find((a) => a.id === id) ?? null,
+      anlegen: async (daten: HabenArtikelNeu) => {
+        if (f.kaputt === "weg") throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar");
+        if (f.kaputt === "rechte") throw new HabenApiError(403, "forbidden", "Recht fehlt");
+        f.angelegt.push(daten);
+        const neu = { id: `00000000-0000-4000-8000-${String(f.artikel.length + 1).padStart(12, "0")}`, ...daten };
+        f.artikel.push(neu);
+        return neu;
+      },
+    },
+  } as unknown as HabenClient;
+  setHabenClientForTests(client);
+  return f;
+}
+
+const habenArtikel = (id: string, number: string): HabenArtikel => ({
+  id,
+  number,
+  description: number,
+  detail: "",
+  unit: "Psch.",
+  unitPrice: 0,
+  taxRate: 1900,
+  priceIncludesTax: true,
+  arbeitskosten: false,
+});
 
 /** Leistungen und Arten selbst anlegen (Plan 2, Task 2). Die Umgebung legt vor jedem Test ein Angebot mit Fenster und Solar an. */
 describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, ändern, ordnen, löschen", () => {
   const u = rechnerTestumgebung();
+  beforeEach(() => {
+    // Nie das echte Haben: jeder Test hat ein Haben im Speicher, das anlegen kann
+    artikelHaben();
+  });
   afterEach(async () => {
     setHabenClientForTests(null);
+    await u.sql`update innen.planung set material_artikel_id = null`;
     // Selbst angelegte Leistungen wieder weg, damit jeder Test bei den fünf aus der Migration beginnt
     await u.sql`update innen.leistung set haupt_leistung_id = null`;
     await u.sql`delete from innen.leistung where schluessel not in ('fenster', 'wintergarten', 'solar', 'stein', 'dachrinne')`;
@@ -193,6 +234,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, �
   });
 
   it("leistungenLaden liefert Leistungen mit Arten, ohne Haben-Artikel ohne Verknüpfung, und was Angebote nutzen", async () => {
+    // Ohne Verknüpfung: Haben legt hier keinen Artikel an
+    artikelHaben().kaputt = "weg";
     await leistungAnlegen(u.db, { name: "Fugen füllen", startArt: "aussen", hauptLeistungId: u.stein });
     const alle = await leistungenLaden(u.db);
     const fugen = alle.find((l) => l.schluessel === "fugen-fuellen");
@@ -215,5 +258,79 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, �
     await expect(leistungLoeschen(u.db, "")).rejects.toThrow("Die Leistung gibt es nicht");
     await expect(leistungLoeschen(u.db, "Fenster; drop")).rejects.toThrow("Die Leistung gibt es nicht");
     await expect(leistungVerschieben(u.db, "fenster", 0 as 1)).rejects.toThrow("Die Richtung ist ungültig");
+  });
+
+  describe("Haben-Artikel (Task 5)", () => {
+    it("Kürzel: zwei Buchstaben je Wort, groß, höchstens sechs", () => {
+      expect(artikelKuerzel("Fugen füllen")).toBe("FUFÜ");
+      expect(artikelKuerzel("Fenster")).toBe("FE");
+      expect(artikelKuerzel("Dach und Rinne reinigen sauber")).toBe("DAUNRI");
+      expect(artikelKuerzel("Fassade 2 / Ölen")).toBe("FAÖL");
+      expect(artikelKuerzel("!!!")).toBe("LE");
+    });
+
+    it("Anlegen mit erreichbarem Haben legt L-<Kürzel> an und verknüpft ihn", async () => {
+      const haben = artikelHaben([habenArtikel("00000000-0000-4000-8000-0000000000f1", "L-FUFÜ")]);
+      const neu = await leistungAnlegen(u.db, { name: "Fugen füllen", startArt: "aussen" });
+      expect(neu.hinweis).toBeNull();
+      // L-FUFÜ gibt es schon: eindeutig mit Ziffer
+      expect(haben.angelegt[0]).toEqual({
+        number: "L-FUFÜ2",
+        description: "Fugen füllen",
+        detail: "",
+        unit: "Psch.",
+        unitPrice: 0,
+        taxRate: 1900,
+        priceIncludesTax: true,
+        arbeitskosten: true,
+      });
+      const id = haben.artikel.find((a) => a.number === "L-FUFÜ2")?.id;
+      expect((await zeile("fugen-fuellen"))?.haben_artikel_id).toBe(id);
+    });
+
+    it("Review Focus 5: Haben nicht erreichbar: Leistung ohne Artikel mit Hinweis; „Artikel in Haben anlegen“ holt es nach", async () => {
+      const haben = artikelHaben();
+      haben.kaputt = "weg";
+      const neu = await leistungAnlegen(u.db, { name: "Fassade", startArt: "aussen" });
+      expect(neu.hinweis).toBe("Haben-Artikel konnte nicht angelegt werden – später unter Haben-Artikel wählen oder neu anlegen.");
+      expect(neu.hinweis).toBe(ARTIKEL_HINWEIS);
+      expect(await zeile("fassade")).toMatchObject({ name: "Fassade", haben_artikel_id: null });
+
+      expect(await habenArtikelAnlegen(u.db, "fassade")).toEqual({ fehler: "Haben ist gerade nicht erreichbar." });
+      haben.kaputt = null;
+      const nach = await habenArtikelAnlegen(u.db, "fassade");
+      expect(nach).toEqual({ id: haben.artikel.find((a) => a.number === "L-FA")?.id });
+      expect((await zeile("fassade"))?.haben_artikel_id).toBe("id" in nach ? nach.id : "");
+      // Ein zweiter Klick legt keinen zweiten an
+      expect(await habenArtikelAnlegen(u.db, "fassade")).toEqual(nach);
+      expect(haben.angelegt.filter((a) => a.number.startsWith("L-FA"))).toHaveLength(1);
+    });
+
+    it("fehlt dem Token das Recht, sagt der Hinweis es", async () => {
+      artikelHaben().kaputt = "rechte";
+      const neu = await leistungAnlegen(u.db, { name: "Fassade", startArt: "aussen" });
+      expect(neu.hinweis).toBe(`${ARTIKEL_HINWEIS} Dem Haben-Token fehlt das Recht artikel:schreiben.`);
+      expect(await habenArtikelAnlegen(u.db, "fassade")).toEqual({ fehler: "Dem Haben-Token fehlt das Recht artikel:schreiben." });
+    });
+
+    it("Material-Artikel L-MAT wird nur einmal angelegt und gemerkt; einen vorhandenen nutzt Betrieb", async () => {
+      const haben = artikelHaben();
+      const erst = await materialArtikel(u.db);
+      const zweit = await materialArtikel(u.db);
+      expect(zweit).toEqual(erst);
+      expect(haben.angelegt).toEqual([
+        { number: "L-MAT", description: "Material", detail: "", unit: "Psch.", unitPrice: 0, taxRate: 1900, priceIncludesTax: true, arbeitskosten: false },
+      ]);
+      expect((await u.sql`select material_artikel_id from innen.planung`)[0]?.material_artikel_id).toBe("id" in erst ? erst.id : "");
+      // Eine neue Leistung legt L-MAT nicht noch einmal an
+      await leistungAnlegen(u.db, { name: "Fassade", startArt: "aussen" });
+      expect(haben.angelegt.filter((a) => a.number === "L-MAT")).toHaveLength(1);
+
+      // Gibt es L-MAT in Haben schon (etwa von Hand), wird er nur verknüpft
+      await u.sql`update innen.planung set material_artikel_id = null`;
+      const vorhanden = artikelHaben([habenArtikel("00000000-0000-4000-8000-0000000000f2", "L-MAT")]);
+      expect(await materialArtikel(u.db)).toEqual({ id: "00000000-0000-4000-8000-0000000000f2" });
+      expect(vorhanden.angelegt).toEqual([]);
+    });
   });
 });

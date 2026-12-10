@@ -42,7 +42,11 @@ const ARTIKEL: HabenArtikel = {
 };
 
 type Aufruf = { art: "anlegen" | "aendern" | "lesen" | "gliederung"; id?: string; koerper?: unknown };
-type Fake = { client: HabenClient; aufrufe: Aufruf[]; steuern: Partial<Record<"anlegen" | "aendern" | "lesen", () => never>> & { id: string } };
+type Fake = {
+  client: HabenClient;
+  aufrufe: Aufruf[];
+  steuern: Partial<Record<"anlegen" | "aendern" | "lesen" | "gliederung", () => never>> & { id: string };
+};
 
 function fakeHaben(): Fake {
   const f: Fake = { client: {} as HabenClient, aufrufe: [], steuern: { id: Q1 } };
@@ -69,6 +73,9 @@ function fakeHaben(): Fake {
           [ART_STEIN]: { ...ARTIKEL, id, description: "Steinreinigung", detail: "" },
           [ART_FUGEN]: { ...ARTIKEL, id, description: "Fugen füllen", detail: "" },
         })[id] ?? null,
+      anlegen: async () => {
+        throw new HabenApiError(403, "forbidden", "Artikel legt dieser Test nicht an");
+      },
     },
     kontakte: {
       suchen: async () => [],
@@ -100,6 +107,7 @@ function fakeHaben(): Fake {
       vorschau: async () => new Uint8Array(),
       gliederung: async (id, gegliedert) => {
         f.aufrufe.push({ art: "gliederung", id, koerper: gegliedert });
+        f.steuern.gliederung?.();
         return angebot(id);
       },
     },
@@ -370,6 +378,73 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
         ["gliederung", true],
         ["lesen", null],
       ]);
+    });
+
+    it("Gliederung scheitert nach dem PATCH: deutsche Meldung; der nächste Abgleich schickt beides noch einmal und klappt", async () => {
+      await mitMenge("stein", "flaeche", 950);
+      await mitMenge("fugen-fuellen", "fugen-fuellen", 500);
+      await e.entwurfInHaben(db, angebotId);
+      haben.aufrufe.length = 0;
+      haben.steuern.gliederung = () => {
+        throw new HabenApiError(0, "nicht_erreichbar", "weg");
+      };
+      await expect(e.entwurfInHaben(db, angebotId)).rejects.toThrow("Haben ist gerade nicht erreichbar.");
+      expect(haben.aufrufe.map((a) => a.art)).toEqual(["aendern", "gliederung"]);
+      haben.steuern.gliederung = undefined;
+      haben.aufrufe.length = 0;
+      await e.entwurfInHaben(db, angebotId);
+      expect(haben.aufrufe.map((a) => [a.art, a.koerper === true || a.koerper === false ? a.koerper : null])).toEqual([
+        ["aendern", null],
+        ["gliederung", true],
+        ["lesen", null],
+      ]);
+      expect((await gespeichert())?.haben_angebot_id).toBe(Q1);
+    });
+
+    it("Gliederung meldet 404 (Entwurf in Haben gelöscht): ein neuer Entwurf wird angelegt und gegliedert", async () => {
+      await mitMenge("stein", "flaeche", 950);
+      await mitMenge("fugen-fuellen", "fugen-fuellen", 500);
+      await e.entwurfInHaben(db, angebotId);
+      haben.aufrufe.length = 0;
+      let einmal = true;
+      haben.steuern.gliederung = () => {
+        if (!einmal) return undefined as never;
+        einmal = false;
+        throw new HabenApiError(404, "not_found", "Unbekannt");
+      };
+      haben.steuern.id = Q2;
+      await e.entwurfInHaben(db, angebotId);
+      expect((await gespeichert())?.haben_angebot_id).toBe(Q2);
+      expect(haben.aufrufe.map((a) => [a.art, a.id ?? null])).toEqual([
+        ["aendern", Q1],
+        ["gliederung", Q1],
+        ["anlegen", null],
+        ["aendern", Q2],
+        ["gliederung", Q2],
+        ["lesen", Q2],
+      ]);
+    });
+
+    it("festgeschrieben: keine Gruppe nach den heutigen Einstellungen, die Reihenfolge bleibt wie gesendet", async () => {
+      await mitMenge("stein", "flaeche", 950);
+      await mitMenge("fugen-fuellen", "fugen-fuellen", 500);
+      const { angebotStandVon } = await import("./stand.ts");
+      const reihe = async () => {
+        const st = await angebotStandVon(db, angebotId);
+        return st?.eintraege.map((x) => (x.art === "leistung" ? st.kalkulationen.find((k) => k.id === x.kalkulationId)?.leistungSchluessel : "zeile"));
+      };
+      // Im Entwurf: Fugen in der Gruppe von Stein
+      expect(await reihe()).toEqual(["wintergarten", "stein", "fugen-fuellen"]);
+      expect((await angebotStandVon(db, angebotId))?.kalkulationen.find((k) => k.leistungSchluessel === "fugen-fuellen")?.hauptLeistungId).not.toBeNull();
+      await eigentuemer`update innen.angebot set status = 'festgeschrieben' where id = ${angebotId}`;
+      // Später wird Fugen in den Einstellungen Unterleistung von Wintergarten: das festgeschriebene Angebot ordnet nicht um
+      await eigentuemer`update innen.leistung set haupt_leistung_id = (select id from innen.leistung where schluessel = 'wintergarten') where name = 'Fugen füllen'`;
+      try {
+        expect(await reihe()).toEqual(["wintergarten", "stein", "fugen-fuellen"]);
+        expect((await angebotStandVon(db, angebotId))?.kalkulationen.map((k) => k.hauptLeistungId)).toEqual([null, null, null]);
+      } finally {
+        await eigentuemer`update innen.leistung set haupt_leistung_id = (select id from innen.leistung where schluessel = 'stein') where name = 'Fugen füllen'`;
+      }
     });
 
     it("Review Focus 4: nur Fugen ohne Stein: keine Gruppe, Gliederung aus", async () => {

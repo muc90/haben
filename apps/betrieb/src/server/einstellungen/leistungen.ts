@@ -5,6 +5,7 @@ import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import { type HabenArtikel, habenClient } from "../haben/client.ts";
 import { grundAus } from "../haben/grund.ts";
+import { artikelHinweis, habenArtikelAnlegen } from "./haben-artikel.ts";
 import {
   EingabeFehler,
   type LeistungAendernEingabe,
@@ -164,8 +165,19 @@ async function reihenfolgeSchreiben(db: Tx, liste: readonly Platz[]): Promise<vo
   }
 }
 
-/** Legt eine Leistung an, am Ende (als Unterleistung am Ende ihrer Gruppe), mit einer Art „<Name>“ je Stück zu 0 € */
-export async function leistungAnlegen(db: Db, eingabe: LeistungAnlegenEingabe): Promise<{ schluessel: string; id: string }> {
+/**
+ * Legt eine Leistung an, am Ende (als Unterleistung am Ende ihrer Gruppe), mit einer Art „<Name>“ je Stück zu 0 €, und danach ihren
+ * Haben-Artikel. Die Leistung steht auch, wenn Haben scheitert; dann kommt `hinweis` (Review Focus 5), und „Artikel in Haben anlegen“
+ * holt den Artikel nach.
+ */
+export async function leistungAnlegen(db: Db, eingabe: LeistungAnlegenEingabe): Promise<{ schluessel: string; id: string; hinweis: string | null }> {
+  const neu = await leistungSpeichern(db, eingabe);
+  // Nach dem Commit: Haben wird nicht unter einer offenen Transaktion gefragt, und die Leistung bleibt, auch wenn Haben scheitert
+  const artikel = await habenArtikelAnlegen(db, neu.schluessel);
+  return { ...neu, hinweis: "id" in artikel ? null : artikelHinweis(artikel.fehler) };
+}
+
+async function leistungSpeichern(db: Db, eingabe: LeistungAnlegenEingabe): Promise<{ schluessel: string; id: string }> {
   const werte = pruefe(leistungAnlegenEingabe, eingabe);
   return db.transaction(async (tx) => {
     if (werte.hauptLeistungId) await hauptleistungPruefen(tx, null, werte.hauptLeistungId);

@@ -22,6 +22,11 @@ export const planung = innen.table(
     mittagAb: integer("mittag_ab").notNull().default(720),
     mittagMinuten: integer("mittag_minuten").notNull().default(60),
     besichtigungMinuten: integer("besichtigung_minuten").notNull().default(30),
+    /**
+     * Haben-Artikel „L-MAT“ für Materialzeilen (`materialArtikel`); null, solange Betrieb ihn nicht gefunden oder angelegt hat. Steht hier,
+     * weil `planung` die einfachste vorhandene Einstellung mit genau einer Zeile ist; `planungLaden` gibt ihn nicht an die Plantafel.
+     */
+    materialArtikelId: uuid("material_artikel_id"),
   },
   (t) => [
     check("planung_eine_zeile", sql`${t.id} = 1`),

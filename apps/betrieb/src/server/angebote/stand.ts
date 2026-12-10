@@ -105,7 +105,14 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     favoritenLaden(db),
   ]);
   const istEntwurf = kopf.status === "entwurf";
-  const kalkulationen = kalks.map(({ k, schluessel, name, hauptLeistungId, gruppenName }) => {
+  const kalkulationen = kalks.map(({ k, schluessel, name, hauptLeistungId: hauptHeute, gruppenName }) => {
+    /*
+     * Gruppen nur im Entwurf. Die Hauptleistung kommt aus den heutigen Einstellungen; ein festgeschriebenes oder ersetztes Angebot würde
+     * sonst nach einer späteren Änderung anders geordnet und nummeriert als gesendet. Statt die Gruppe beim Festschreiben einzufrieren
+     * (neue Spalten, Migration), zeigt Betrieb es flach in der gespeicherten Reihenfolge: Die ist die gesendete, denn jedes Schreiben im
+     * Entwurf hat sie schon gruppiert (`reiheSchreiben`). Die Nummern mit Gruppe stehen im Angebot in Haben, das dann maßgeblich ist.
+     */
+    const hauptLeistungId = istEntwurf ? hauptHeute : null;
     const neu = k.eingabe === null;
     const gespeichert = k.ergebnis as Ergebnis | LeistungErgebnis;
     const aktuell = leistungen.find((l) => l.id === k.leistungId)?.regeln;

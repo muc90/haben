@@ -86,6 +86,7 @@ function fakeHaben(): Fake {
     pruefen: async () => ({ ok: true }),
     artikel: {
       liste: async () => [],
+      anlegen: async () => Promise.reject(new Error("nicht vorgesehen")),
       lesen: async (id) => {
         f.aufrufe.push({ art: "artikel" });
         f.beimArtikel?.();
