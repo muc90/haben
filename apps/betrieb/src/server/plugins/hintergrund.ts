@@ -1,5 +1,6 @@
 import { definePlugin } from "nitro";
 import { env } from "../env.ts";
+import { laeufe } from "../hintergrund-laeufe.ts";
 
 const ERSTER_LAUF_MS = 10_000;
 const ABSTAND_MS = 60_000;
@@ -24,17 +25,23 @@ async function wetter(): Promise<void> {
   }
 }
 
-// Nur im Innenteil und nie unter vitest. Die Timer halten den Prozess nicht am Leben (unref).
+// Nur im Innenteil und nie unter vitest; der Anfragen-Lauf nur mit BETRIEB_ANFRAGEN_LAUF=an (`laeufe`). Die Timer halten den
+// Prozess nicht am Leben (unref).
 export default definePlugin(() => {
-  if (env().teil !== "innen" || process.env.VITEST) return;
+  const wahl = laeufe(env());
+  if (!wahl.wetter || process.env.VITEST) return;
   // Der Dev-Server lädt Nitro-Plugins je Umgebung; die Zeitgeber laufen trotzdem nur einmal je Prozess
   const g = globalThis as { betriebHintergrund?: boolean };
   if (g.betriebHintergrund) return;
   g.betriebHintergrund = true;
-  console.info("Hintergrundlauf: gestartet (Anfragen jede Minute, Wetter stündlich)");
+  console.info(
+      `Hintergrundlauf: gestartet (${wahl.anfragen ? "Anfragen jede Minute" : "Anfragen aus, einschalten mit BETRIEB_ANFRAGEN_LAUF=an"}, Wetter stündlich)`,
+  );
   setTimeout(() => {
-    void lauf();
-    setInterval(() => void lauf(), ABSTAND_MS).unref();
+    if (wahl.anfragen) {
+      void lauf();
+      setInterval(() => void lauf(), ABSTAND_MS).unref();
+    }
     void wetter();
     setInterval(() => void wetter(), WETTER_ABSTAND_MS).unref();
   }, ERSTER_LAUF_MS).unref();
