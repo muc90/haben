@@ -4325,7 +4325,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description Nicht gefunden */
+      /** @description Angebot nicht gefunden */
       404: {
         headers: {
           [name: string]: unknown;

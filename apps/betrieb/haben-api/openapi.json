@@ -1831,7 +1831,7 @@
             }
           },
           "404": {
-            "description": "Nicht gefunden",
+            "description": "Angebot nicht gefunden",
             "content": {
               "application/json": {
                 "schema": {

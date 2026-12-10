@@ -195,6 +195,7 @@ export const TECTOVIA_QUOTE_ROUTES: ApiRoute[] = [
     responses: { 200: { schema: "Quote", description: "Der Entwurf" } },
     errors: {
       403: "Dem Token fehlt das Recht angebote:entwuerfe",
+      404: "Angebot nicht gefunden",
       409: "Das Angebot ist festgeschrieben oder hat nicht die externe Quelle „betrieb“",
     },
     handler: gliederungHandler,

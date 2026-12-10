@@ -381,11 +381,14 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
   describe("OpenAPI", () => {
     it("beschreibt die Tectovia-Pfade mit ihren Rechten", async () => {
       const response = await api.handleApiRequest(new Request("http://localhost:3000/api/v1/openapi.json"));
-      const doc = (await response.json()) as { paths: Record<string, Record<string, { security: { token: string[] }[] }>> };
+      const doc = (await response.json()) as {
+        paths: Record<string, Record<string, { security: { token: string[] }[]; responses: Record<string, { description: string }> }>>;
+      };
       expect(doc.paths["/angebote/{id}/festschreiben"]!.post!.security).toEqual([{ token: ["angebote:festschreiben"] }]);
       expect(doc.paths["/angebote/{id}/antwort"]!.post!.security).toEqual([{ token: ["angebote:antwort"] }]);
       expect(doc.paths["/angebote/{id}/vorschau"]!.get!.security).toEqual([{ token: ["angebote:entwuerfe"] }]);
       expect(doc.paths["/angebote/{id}/gliederung"]!.post!.security).toEqual([{ token: ["angebote:entwuerfe"] }]);
+      expect(doc.paths["/angebote/{id}/gliederung"]!.post!.responses["404"]!.description).toBe("Angebot nicht gefunden");
     });
   });
 });
