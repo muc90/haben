@@ -14,6 +14,8 @@ export function TextFeld(props: {
   klasse?: string;
   maxLength?: number;
   inputMode?: "decimal" | "numeric";
+  /** `data-k`, damit der Fokus nach einer Aktion hierher springen kann */
+  datenK?: string;
   onSpeichern: (text: string) => unknown;
 }) {
   const [text, setText] = useState(props.wert);
@@ -42,6 +44,7 @@ export function TextFeld(props: {
     className: ["ab-feld", props.klasse].filter(Boolean).join(" "),
     value: text,
     "aria-label": props.label,
+    "data-k": props.datenK,
     placeholder: props.placeholder,
     maxLength: props.maxLength ?? 2000,
     onFocus: () => {

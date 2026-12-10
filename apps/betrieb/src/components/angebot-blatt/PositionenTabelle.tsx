@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { mengeText } from "../../lib/angebot-blatt.ts";
 import { centZuEuro, euroZuCent } from "../../lib/geld.ts";
 import { malZehntel } from "../../lib/kalkulation.ts";
@@ -12,20 +12,24 @@ import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
 import { useKmVorschlag } from "./use-blatt-daten.ts";
 import { TextFeld } from "./TextFeld.tsx";
+import { type Eintrag, type EintragBedienung, zeilenSchluessel } from "./use-eintraege.ts";
 
 type Kalk = AngebotStand["kalkulationen"][number];
 type Zeile = AngebotStand["zeilen"][number];
 type Anfahrt = ReturnType<typeof useAnfahrtAmStand>;
 
 /** Spalten rechts: Menge, Einheit, Preis, Gesamt; optionale Beträge in Klammern (zählen nicht zur Summe) */
-function Zahlen(props: { menge: string; einheit: string; preisCent: number | null; gesamtCent: number | null; optional?: boolean }) {
+function Zahlen(props: { menge: string; einheit: string; preisCent: number | null; gesamtCent: number | null; optional?: boolean; weg?: ReactNode }) {
   const gesamt = props.gesamtCent === null ? "" : euroText(props.gesamtCent);
   return (
     <>
       <td className="num ab-c-menge">{props.menge}</td>
       <td className="ab-c-einh">{props.einheit}</td>
       <td className="num ab-c-ep">{props.preisCent === null ? "" : euroText(props.preisCent)}</td>
-      <td className="num ab-c-ges">{props.optional ? <span className="ab-gedaempft">({gesamt})</span> : gesamt}</td>
+      <td className="num ab-c-ges">
+        {props.optional ? <span className="ab-gedaempft">({gesamt})</span> : gesamt}
+        {props.weg}
+      </td>
     </>
   );
 }
@@ -42,6 +46,58 @@ const KurzMenge = (props: { menge: string; einheit: string; preisCent: number | 
 /** Text unter der Position wie im PDF: Absätze und Zeilenumbrüche bleiben */
 const Kundentext = ({ text }: { text: string }) => (text.trim() ? <p className="ab-kundentext">{text}</p> : null);
 
+/** Griff ⠿ links neben der Nummer: ziehen oder mit Pfeil hoch/runter verschieben; öffnet die Position nicht */
+function Griff({ ez, e, name }: { ez: EintragBedienung; e: Eintrag; name: string }) {
+  return (
+    <button
+      type="button"
+      className="ab-griff"
+      draggable
+      data-k={`griff-${e.id}`}
+      aria-label={`${name} verschieben (Pfeil hoch oder runter)`}
+      title="Ziehen zum Verschieben"
+      onClick={(x) => x.stopPropagation()}
+      onDragStart={(x) => ez.ziehen.start(x, e)}
+      onDragEnd={ez.ziehen.ende}
+      onKeyDown={(x) => {
+        const richtung = x.key === "ArrowUp" ? "hoch" : x.key === "ArrowDown" ? "runter" : null;
+        if (!richtung) return;
+        x.preventDefault();
+        void ez.taste(e, richtung);
+      }}
+    >
+      ⠿
+    </button>
+  );
+}
+
+/** Rotes × im Blattrand: entfernt sofort, danach „Position entfernt · Rückgängig“ */
+const Weg = ({ ez, e, name }: { ez: EintragBedienung; e: Eintrag; name: string }) => (
+  <button
+    type="button"
+    className="ab-weg"
+    aria-label={`${name} entfernen`}
+    title="Position entfernen"
+    onClick={(x) => {
+      x.stopPropagation();
+      void ez.entfernen(e);
+    }}
+  >
+    ×
+  </button>
+);
+
+/** Zeile als Ziel beim Ziehen (vor `vor`, null = ans Ende): blaue Linie darüber, die gezogene Zeile blass */
+function ablage(ez: EintragBedienung | undefined, vor: Eintrag | null, gezogen?: Eintrag) {
+  if (!ez) return { klasse: "", props: {} };
+  const z = ez.ziehen;
+  const blass = gezogen && z.blass?.art === gezogen.art && z.blass.id === gezogen.id;
+  return {
+    klasse: [z.linie === zeilenSchluessel(vor) ? "einfuegen" : "", blass ? "gezogen" : ""].filter(Boolean).join(" "),
+    props: { onDragOver: (x: React.DragEvent) => z.ueber(x, vor), onDrop: (x: React.DragEvent) => z.ablegen(x, vor) },
+  };
+}
+
 /**
  * Leistung: Titel und Text wie an Haben (aus `vorschau`), ohne Zeile (alle Mengen 0) mit dem Namen und ohne Nummer. Geschlossen
  * öffnet ein Klick in die Zeile (oder auf den Titel, mit der Tastatur) den Rechner; der Text ist direkt änderbar.
@@ -54,16 +110,22 @@ function LeistungZeile(props: {
   bearbeiten: boolean;
   offen: boolean;
   onOeffnen: () => void;
+  ez?: EintragBedienung;
 }) {
-  const { k, z, r, bearbeiten, offen } = props;
+  const { k, z, r, bearbeiten, offen, ez } = props;
+  const e: Eintrag = { art: "leistung", id: k.id };
+  const ziel = ablage(ez, e, e);
   const titel = z?.description ?? k.titel;
   const text = z?.detail ?? k.text ?? "";
   const klickbar = bearbeiten && !offen;
   const menge = z ? mengeText(z.quantity) : "";
-  const klassen = ["ab-pos", klickbar ? "zu-oeffnen" : "", offen ? "in-arbeit" : "", z ? "" : "ab-pos-leer"].filter(Boolean).join(" ");
+  const klassen = ["ab-pos", klickbar ? "zu-oeffnen" : "", offen ? "in-arbeit" : "", z ? "" : "ab-pos-leer", ziel.klasse].filter(Boolean).join(" ");
   return (
-    <tr className={klassen} onClick={klickbar ? props.onOeffnen : undefined} title={klickbar ? "Klicken zum Bearbeiten" : undefined}>
-      <td className="ab-pos-nr">{props.nr}</td>
+    <tr className={klassen} onClick={klickbar ? props.onOeffnen : undefined} title={klickbar ? "Klicken zum Bearbeiten" : undefined} {...ziel.props}>
+      <td className="ab-pos-nr">
+        {ez ? <Griff ez={ez} e={e} name={k.leistungName} /> : null}
+        {props.nr}
+      </td>
       <td className="ab-pos-beschr">
         {klickbar ? (
           <button
@@ -100,14 +162,22 @@ function LeistungZeile(props: {
         {z ? null : <p className="ab-gedaempft">Noch nichts gewählt.</p>}
         <KurzMenge menge={menge} einheit={z?.unit ?? ""} preisCent={z?.unitPrice ?? null} />
       </td>
-      <Zahlen menge={menge} einheit={z?.unit ?? ""} preisCent={z?.unitPrice ?? null} gesamtCent={z?.betragCent ?? null} />
+      <Zahlen
+        menge={menge}
+        einheit={z?.unit ?? ""}
+        preisCent={z?.unitPrice ?? null}
+        gesamtCent={z?.betragCent ?? null}
+        weg={ez ? <Weg ez={ez} e={e} name={k.leistungName} /> : null}
+      />
     </tr>
   );
 }
 
 /** Freie Zeile: Bezeichnung, Text, Preis und „optional“ direkt im Blatt; jede Änderung speichert die ganze Zeile */
-function FreieZeile(props: { z: Zeile; nr: string; r: RechnerStand; bearbeiten: boolean }) {
-  const { z, r, bearbeiten } = props;
+function FreieZeile(props: { z: Zeile; nr: string; r: RechnerStand; bearbeiten: boolean; ez?: EintragBedienung }) {
+  const { z, r, bearbeiten, ez } = props;
+  const e: Eintrag = { art: "zeile", id: z.id };
+  const ziel = ablage(ez, e, e);
   const optional = z.art === "optional";
   const menge = zehntelText(z.mengeZehntel);
   const speichern = (aenderung: Partial<{ art: "zusatz" | "optional"; bezeichnung: string; detail: string | null; preisCent: number }>) => {
@@ -119,14 +189,18 @@ function FreieZeile(props: { z: Zeile; nr: string; r: RechnerStand; bearbeiten: 
     void r.ausfuehren(() => zeileSpeichernFn({ data: { angebotId: r.stand.angebot.id, zeile } }), { ansage: `${zeile.bezeichnung} gespeichert` });
   };
   return (
-    <tr className={optional ? "ab-pos ab-pos-optional" : "ab-pos"}>
-      <td className="ab-pos-nr">{props.nr}</td>
+    <tr className={["ab-pos", optional ? "ab-pos-optional" : "", ziel.klasse].filter(Boolean).join(" ")} {...ziel.props}>
+      <td className="ab-pos-nr">
+        {ez ? <Griff ez={ez} e={e} name={z.bezeichnung} /> : null}
+        {props.nr}
+      </td>
       <td className="ab-pos-beschr">
         <div className="ab-pos-titel">
           {bearbeiten ? (
             <TextFeld
               wert={z.bezeichnung}
               label="Bezeichnung"
+              datenK={`zeile-${z.id}-name`}
               maxLength={200}
               onSpeichern={(t) => {
                 if (t.trim() === "") return false;
@@ -179,7 +253,14 @@ function FreieZeile(props: { z: Zeile; nr: string; r: RechnerStand; bearbeiten: 
         ) : null}
         <KurzMenge menge={menge} einheit={z.einheit} preisCent={z.preisCent} />
       </td>
-      <Zahlen menge={menge} einheit={z.einheit} preisCent={z.preisCent} gesamtCent={malZehntel(z.mengeZehntel, z.preisCent)} optional={optional} />
+      <Zahlen
+        menge={menge}
+        einheit={z.einheit}
+        preisCent={z.preisCent}
+        gesamtCent={malZehntel(z.mengeZehntel, z.preisCent)}
+        optional={optional}
+        weg={ez ? <Weg ez={ez} e={e} name={z.bezeichnung} /> : null}
+      />
     </tr>
   );
 }
@@ -219,11 +300,13 @@ function KmFeld({ anf, angebotId }: { anf: Anfahrt; angebotId: string }) {
 }
 
 /** Anfahrt: immer zuletzt, „<km> km“; beim Bearbeiten auch ohne Entfernung da, damit sie sich eintragen lässt */
-function AnfahrtZeile(props: { z: VorschauZeile | undefined; nr: string; r: RechnerStand; anf: Anfahrt; bearbeiten: boolean }) {
+function AnfahrtZeile(props: { z: VorschauZeile | undefined; nr: string; r: RechnerStand; anf: Anfahrt; bearbeiten: boolean; ez?: EintragBedienung }) {
   const { z, bearbeiten } = props;
+  // Kein Griff, kein ×; Ablegen hier heißt „ans Ende“, also davor
+  const ziel = ablage(props.ez, null);
   if (!z && !bearbeiten) return null;
   return (
-    <tr className="ab-pos ab-pos-anfahrt">
+    <tr className={["ab-pos ab-pos-anfahrt", ziel.klasse].filter(Boolean).join(" ")} {...ziel.props}>
       <td className="ab-pos-nr">{z ? props.nr : ""}</td>
       <td className="ab-pos-beschr">
         <div className="ab-pos-titel">Anfahrt{bearbeiten ? <span className="ab-anfahrt-hinweis">steht immer zuletzt</span> : null}</div>
@@ -237,8 +320,9 @@ function AnfahrtZeile(props: { z: VorschauZeile | undefined; nr: string; r: Rech
 
 /**
  * Positionen des Blatts in Angebotsreihenfolge (`stand.eintraege`), die Anfahrt zuletzt. Nummern zählen nur Zeilen, die an Haben
- * gehen. Ist `offenId` (Kalkulation) gesetzt, steht unter dieser Position `kinder`: ihr Rechner. Mit `bearbeiten` = false (wie
- * PDF, festgeschrieben) sind alle Felder Text, und keine Zeile lässt sich öffnen.
+ * gehen. Ist `offenId` (Kalkulation) gesetzt, steht unter dieser Position `kinder`: ihr Rechner. Beim Bearbeiten hat jeder Eintrag
+ * den Griff ⠿ und das rote × (`ez`), die Anfahrt nicht. Mit `bearbeiten` = false (wie PDF, festgeschrieben) sind alle Felder Text,
+ * keine Zeile lässt sich öffnen, verschieben oder entfernen.
  */
 export function PositionenTabelle(props: {
   r: RechnerStand;
@@ -248,14 +332,16 @@ export function PositionenTabelle(props: {
   offenId: string | null;
   onOeffnen: (kalkulationId: string) => void;
   kinder: ReactNode;
+  ez: EintragBedienung;
 }) {
   const { r, v, bearbeiten } = props;
+  const ez = bearbeiten ? props.ez : undefined;
   const { stand } = r;
   let nr = 0;
   const zeilen = stand.eintraege.map((e) => {
     if (e.art === "zeile") {
       const z = stand.zeilen.find((x) => x.id === e.zeileId);
-      return z ? <FreieZeile key={z.id} z={z} nr={`${++nr}.`} r={r} bearbeiten={bearbeiten} /> : null;
+      return z ? <FreieZeile key={z.id} z={z} nr={`${++nr}.`} r={r} bearbeiten={bearbeiten} ez={ez} /> : null;
     }
     const k = stand.kalkulationen.find((x) => x.id === e.kalkulationId);
     if (!k) return null;
@@ -263,18 +349,21 @@ export function PositionenTabelle(props: {
     // Leere Leistungen gehen nicht an Haben: im Blatt nur beim Bearbeiten
     if (!z && !bearbeiten) return null;
     const offen = bearbeiten && props.offenId === k.id;
-    return [
-      <LeistungZeile key={k.id} k={k} z={z} nr={z ? `${++nr}.` : ""} r={r} bearbeiten={bearbeiten} offen={offen} onOeffnen={() => props.onOeffnen(k.id)} />,
-      offen ? (
-        <tr key={`${k.id}-rechner`} className="ab-rechner-zeile in-arbeit">
-          <td colSpan={6}>{props.kinder}</td>
-        </tr>
-      ) : null,
-    ];
+    // Mit Schlüssel: beim Verschieben zieht React die Zeilen um, statt sie neu zu bauen
+    return (
+      <Fragment key={k.id}>
+        <LeistungZeile k={k} z={z} nr={z ? `${++nr}.` : ""} r={r} bearbeiten={bearbeiten} offen={offen} onOeffnen={() => props.onOeffnen(k.id)} ez={ez} />
+        {offen ? (
+          <tr className="ab-rechner-zeile in-arbeit">
+            <td colSpan={6}>{props.kinder}</td>
+          </tr>
+        ) : null}
+      </Fragment>
+    );
   });
   const anfahrt = v.zeilen.find((x) => x.quelle === "anfahrt");
   return (
-    <table className="ab-tabelle">
+    <table className="ab-tabelle" onDragLeave={ez?.ziehen.verlassen}>
       <thead>
         <tr>
           <th className="ab-pos-nr">Pos.</th>
@@ -295,7 +384,7 @@ export function PositionenTabelle(props: {
             </td>
           </tr>
         ) : null}
-        <AnfahrtZeile z={anfahrt} nr={`${nr + 1}.`} r={r} anf={props.anf} bearbeiten={bearbeiten} />
+        <AnfahrtZeile z={anfahrt} nr={`${nr + 1}.`} r={r} anf={props.anf} bearbeiten={bearbeiten} ez={ez} />
       </tbody>
     </table>
   );

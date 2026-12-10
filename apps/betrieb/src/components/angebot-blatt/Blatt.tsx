@@ -10,6 +10,7 @@ import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
 import { PositionenTabelle } from "./PositionenTabelle.tsx";
 import { TextFeld } from "./TextFeld.tsx";
+import type { EintragBedienung } from "./use-eintraege.ts";
 import { useVorschauArtikel } from "./use-blatt-daten.ts";
 
 /** „Gültig bis“: Datumsfeld, gespeichert beim Verlassen (auch in Haben, wenn es den Entwurf dort schon gibt); ohne Wert die Vorgabe von Haben */
@@ -114,6 +115,7 @@ export function Blatt(props: {
   offenId: string | null;
   onOeffnen: (kalkulationId: string) => void;
   kinder: ReactNode;
+  ez: EintragBedienung;
 }) {
   const { r, bearbeiten } = props;
   const art = useVorschauArtikel();
@@ -131,7 +133,16 @@ export function Blatt(props: {
           Artikel aus Haben nicht erreichbar – Titel, Texte und § 35a vorläufig
         </p>
       )}
-      <PositionenTabelle r={r} v={v} anf={props.anf} bearbeiten={bearbeiten} offenId={props.offenId} onOeffnen={props.onOeffnen} kinder={props.kinder} />
+      <PositionenTabelle
+        r={r}
+        v={v}
+        anf={props.anf}
+        bearbeiten={bearbeiten}
+        offenId={props.offenId}
+        onOeffnen={props.onOeffnen}
+        kinder={props.kinder}
+        ez={props.ez}
+      />
       <dl className="ab-summen">
         <dt>Summe netto</dt>
         <dd className="num">{euroText(summen.nettoCent)}</dd>

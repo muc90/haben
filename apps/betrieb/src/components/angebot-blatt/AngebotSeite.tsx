@@ -20,6 +20,7 @@ import { useZuschlaege } from "../rechner/use-zuschlaege.ts";
 import { Zuschlagleiste } from "../rechner/Zuschlagleiste.tsx";
 import { Blatt } from "./Blatt.tsx";
 import { PositionRechner } from "./PositionRechner.tsx";
+import { type EintragBedienung, useEintraege } from "./use-eintraege.ts";
 
 const STATUS: Record<string, string | undefined> = { entwurf: "Entwurf", festgeschrieben: "Festgeschrieben", ersetzt: "Ersetzt" };
 
@@ -178,9 +179,13 @@ function useBausteinBlatt(r: RechnerStand, setZiel: (id: string) => void) {
   };
 }
 
-/** Seitenkopf, Meldungen und Hinweise über dem Raster; „Mit aktuellen Preisen neu rechnen“ rechnet auch die Anfahrt neu */
+/**
+ * Seitenkopf, Meldungen und Hinweise über dem Raster; „Mit aktuellen Preisen neu rechnen“ rechnet auch die Anfahrt neu. „Position
+ * entfernt · Rückgängig“ bleibt oben stehen, auch wenn die Seite rollt, bis die nächste Entfernung ihn ersetzt oder er geschlossen wird.
+ */
 function Oben(props: {
   r: RechnerStand;
+  ez: EintragBedienung;
   anf: ReturnType<typeof useAnfahrtAmStand>;
   anfrage: AnfrageDetail;
   nurLesen: boolean;
@@ -199,6 +204,15 @@ function Oben(props: {
       {r.meldungen.map((m) => (
         <MeldungBanner key={m.quelle} meldung={m.meldung} />
       ))}
+      {props.ez.entfernt ? (
+        <MeldungBanner
+          meldung={{ ton: "ok", text: "Position entfernt" }}
+          aktion={{ text: "Rückgängig", onClick: () => void props.ez.rueckgaengig(), k: "rueckgaengig" }}
+          onSchliessen={props.ez.schliessen}
+          rollen={false}
+          klasse="ab-rueck"
+        />
+      ) : null}
       <Hinweise
         stand={stand}
         uebernahme={uebernahme}
@@ -228,6 +242,8 @@ function useOffen(stand: AngebotStand, bearbeiten: boolean, setZiel: (id: string
       setOffenId(null);
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-k="pos-${offenId}"]`)?.focus());
     },
+    /** Ihre Leistung wurde entfernt: zu, ohne Fokus (der geht an „Rückgängig“) */
+    zuWenn: (kalkulationId: string) => setOffenId((alt) => (alt === kalkulationId ? null : alt)),
   };
 }
 
@@ -264,7 +280,8 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
   const bearbeiten = !nurLesen && !pdf;
   const ziehbar = useZiehbar() && !nurLesen;
   const [gewaehlt, setZiel] = useState<string | null>(null);
-  const { offen, oeffnen, schliessen } = useOffen(stand, bearbeiten, setZiel);
+  const { offen, oeffnen, schliessen, zuWenn } = useOffen(stand, bearbeiten, setZiel);
+  const ez = useEintraege(r, zuWenn);
   // null: die Breite entscheidet (CSS, Container-Grenze in angebot-blatt.css), bis der Inhaber auf- oder zuklappt
   const [fotosZu, setFotosZu] = useState<boolean | null>(null);
   const [reiter, setReiter] = useState<"blatt" | "fotos">("blatt");
@@ -286,7 +303,7 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
   const klassen = ["ab-raster", fotosZu === true ? "fotos-zu" : "", nurLesen ? "nur-lesen" : ""].filter(Boolean).join(" ");
   return (
     <div className={bearbeiten ? "ab-seite" : "ab-seite nur-pdf"}>
-      <Oben r={r} anf={anf} anfrage={anfrage} nurLesen={nurLesen} pdf={pdf} onPdf={setPdf} fertig={fertig} />
+      <Oben r={r} ez={ez} anf={anf} anfrage={anfrage} nurLesen={nurLesen} pdf={pdf} onPdf={setPdf} fertig={fertig} />
       <Reiter reiter={reiter} onReiter={setReiter} />
       <div className={klassen} data-reiter={reiter} onDragOver={() => markiert && setMarkiert(null)}>
         <FotoSpalte anfrage={anfrage} zu={fotosZu} onZu={setFotosZu} />
@@ -298,6 +315,7 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
             bearbeiten={bearbeiten}
             offenId={offen?.id ?? null}
             onOeffnen={oeffnen}
+            ez={ez}
             kinder={
               offen ? (
                 <PositionRechner

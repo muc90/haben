@@ -5,6 +5,7 @@ import { vorschau } from "../../lib/rechner/vorschau.ts";
 import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
 import { PositionenTabelle } from "./PositionenTabelle.tsx";
+import type { EintragBedienung } from "./use-eintraege.ts";
 
 // Ohne Server: die Tabelle ruft Server Functions erst bei einer Änderung
 vi.mock("../../server/functions/angebote.ts", () => ({}));
@@ -56,8 +57,16 @@ const r = { stand, ausfuehren: async () => true, melden: () => {} } as unknown a
 const anf = { text: "14", km: 14, status: undefined, aendern: () => {} } as unknown as ReturnType<typeof useAnfahrtAmStand>;
 const v = vorschau(stand as never, {});
 
-const html = (bearbeiten: boolean, offenId: string | null = null) =>
-  renderToStaticMarkup(createElement(PositionenTabelle, { r, v, anf, bearbeiten, offenId, onOeffnen: () => {}, kinder: createElement("p", null, "RECHNER") }));
+/** Bedienung ohne Hook; `linie` und `blass` wie während des Ziehens */
+const bedienung = (ziehen: { linie?: string | null; blass?: { art: "leistung" | "zeile"; id: string } | null } = {}) =>
+  ({ ziehen: { linie: null, blass: null, ...ziehen } }) as unknown as EintragBedienung;
+
+const html = (bearbeiten: boolean, offenId: string | null = null, ez = bedienung()) =>
+  renderToStaticMarkup(
+    createElement(PositionenTabelle, { r, v, anf, bearbeiten, offenId, onOeffnen: () => {}, kinder: createElement("p", null, "RECHNER"), ez }),
+  );
+/** Nummern der Zeilen (ohne den Griff davor) */
+const nummern = (h: string) => [...h.matchAll(/<td class="ab-pos-nr">(?:<button[^>]*>⠿<\/button>)?([^<]*)<\/td>/g)].map((m) => m[1]);
 
 describe("PositionenTabelle", () => {
   it("zeigt beim Bearbeiten die Leistungen zum Öffnen, die freie Zeile mit Feldern und die Anfahrt zuletzt", () => {
@@ -67,7 +76,7 @@ describe("PositionenTabelle", () => {
     expect(h).toContain("Fensterreinigung, 16 Stück");
     // Leere Leistung: ohne Nummer, mit Hinweis; die Nummern zählen nur Zeilen, die an Haben gehen
     expect(h).toContain("Noch nichts gewählt.");
-    expect([...h.matchAll(/<td class="ab-pos-nr">([^<]*)<\/td>/g)].map((m) => m[1])).toEqual(["1.", "", "2.", "3."]);
+    expect(nummern(h)).toEqual(["1.", "", "2.", "3."]);
     // Optional: Kennzeichen, Betrag in Klammern, Haken
     expect(h).toContain('<span class="ab-opt">Optional</span>');
     expect(h).toContain("(45,00 €)");
@@ -92,6 +101,34 @@ describe("PositionenTabelle", () => {
     expect(h).not.toContain("steht immer zuletzt");
     expect(h).toContain('<p class="ab-kundentext">14 km</p>');
     expect(h).toContain('<p class="ab-kundentext">alle Fenster</p>');
-    expect([...h.matchAll(/<td class="ab-pos-nr">([^<]*)<\/td>/g)].map((m) => m[1])).toEqual(["1.", "2.", "3."]);
+    expect(nummern(h)).toEqual(["1.", "2.", "3."]);
+    expect(h).not.toContain("ab-griff");
+    expect(h).not.toContain("ab-weg");
+  });
+
+  it("jeder Eintrag hat Griff und rotes ×, die Anfahrt keins", () => {
+    const h = html(true);
+    const griffe = [...h.matchAll(/class="ab-griff"[^>]*data-k="griff-([^"]+)"[^>]*aria-label="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+    expect(griffe).toEqual([
+      [K1, "Fensterreinigung verschieben (Pfeil hoch oder runter)"],
+      [K2, "Solarreinigung verschieben (Pfeil hoch oder runter)"],
+      [Z1, "Rahmen reinigen verschieben (Pfeil hoch oder runter)"],
+    ]);
+    expect([...h.matchAll(/class="ab-weg" aria-label="([^"]+)" title="Position entfernen">×</g)].map((m) => m[1])).toEqual([
+      "Fensterreinigung entfernen",
+      "Solarreinigung entfernen",
+      "Rahmen reinigen entfernen",
+    ]);
+    const anfahrt = h.slice(h.indexOf('<tr class="ab-pos ab-pos-anfahrt'));
+    expect(anfahrt).not.toMatch(/ab-griff|ab-weg/);
+    // Die Bezeichnung der freien Zeile ist ein Fokusziel (nach „Freie Position“)
+    expect(h).toContain(`data-k="zeile-${Z1}-name"`);
+  });
+
+  it("beim Ziehen: blaue Linie über der Zielzeile (auch über der Anfahrt = ans Ende), die gezogene Zeile blass", () => {
+    const h = html(true, null, bedienung({ linie: `zeile-${Z1}`, blass: { art: "leistung", id: K1 } }));
+    expect(h).toMatch(/<tr class="ab-pos ab-pos-optional einfuegen">[\s\S]*?Rahmen reinigen/);
+    expect(h).toMatch(/<tr class="ab-pos zu-oeffnen gezogen"[^>]*>[\s\S]*?Fensterreinigung/);
+    expect(html(true, null, bedienung({ linie: "ende" }))).toContain('<tr class="ab-pos ab-pos-anfahrt einfuegen">');
   });
 });
