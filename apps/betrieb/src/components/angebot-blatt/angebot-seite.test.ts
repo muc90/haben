@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -60,7 +61,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () =>
     expect(h).toContain("Gesamtbetrag");
     expect(h).toMatch(/Darin sind Arbeits-, Maschinen- und Fahrtkosten von [\d.,]+ € inkl\. USt enthalten \(§ 35a EStG\)\./);
     expect(h).toMatch(/<textarea[^>]*aria-label="Schlusstext"[^>]*>Grundlage des Festpreises/);
-    expect(h).toContain('aria-label="Zuschläge, nur intern"');
-    expect(h).toContain("rk-bausteine");
+    expect(h).toMatch(/<div class="ab-rechts"><aside class="ab-streifen" aria-label="Zuschläge, nur intern">[\s\S]*rk-bausteine/);
+    // Fotos ohne Wahl des Inhabers: Streifen und Inhalt, die Breite der Seite entscheidet (CSS), kein Aufblitzen
+    expect(h).toMatch(/<aside class="card rk-fotos vorgabe"[^>]*><button[^>]*class="rk-foto-streifen"/);
+    expect(h).toContain('data-k="fotos-zu"');
+  });
+});
+
+describe("Breiten des Angebotsblatts", () => {
+  const css = readFileSync(new URL("../../styles/angebot-blatt.css", import.meta.url), "utf8");
+  it("richten sich nach der Seite ohne Navigation, damit das Blatt 680 px behält", () => {
+    expect(css).toContain(".ab-seite { container: abseite / inline-size; }");
+    // 322 + 680 + 96 + 300 + 36 = 1434; 40 + 680 + 96 + 300 + 36 = 1152
+    expect(css).toContain("@container abseite (min-width: 1434px)");
+    expect(css).toContain("@container abseite (max-width: 1433px)");
+    expect(css).toContain("@container abseite (max-width: 1151px)");
+    expect(css).toContain("calc(100cqi - 1112px)");
+    expect(css).not.toMatch(/@media \(max-width: 1549px\)/);
   });
 });

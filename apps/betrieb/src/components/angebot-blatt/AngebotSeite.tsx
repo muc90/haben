@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { massgeblicheSumme } from "../../lib/festschreiben.ts";
 import { hatMenge, vorbelegungHinweis, zielBereich } from "../../lib/rechner/ansicht.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
@@ -250,9 +250,10 @@ function Streifen({ zus, ziehbar }: { zus: ReturnType<typeof useZuschlaege>; zie
 type Props = { anfrage: AnfrageDetail; stand: AngebotStand; regeln: { leistungen: RechnerLeistung[]; anfahrt: AnfahrtRegel } };
 
 /**
- * Angebot als Blatt (Plan Angebotsblatt, Task 6). Desktop: Fotos links (ab 1550 px offen, darunter zu; geöffnet liegen sie dann über
- * dem Blattrand), das Blatt in der Mitte, der Streifen „Zuschläge“ und die Bausteine rechts; die Seite rollt, die Spalten bleiben
- * stehen. Handy: Reiter „Angebot“/„Fotos“, Bausteine als Blatt von unten. Ein Klick in eine Leistung öffnet ihren Rechner. Jede
+ * Angebot als Blatt (Plan Angebotsblatt, Task 6). Desktop: Fotos links, das Blatt in der Mitte, der Streifen „Zuschläge“ und die
+ * Bausteine rechts; die Seite rollt, die Spalten bleiben stehen. Wie breit was ist, entscheidet die Breite der Seite (ohne
+ * Navigation, angebot-blatt.css): ist sie zu schmal, liegen geöffnete Fotos über dem Blattrand, noch schmaler steht der Streifen
+ * über den Bausteinen. Handy: Reiter „Angebot“/„Fotos“, Bausteine als Blatt von unten. Ein Klick in eine Leistung öffnet ihren Rechner. Jede
  * Bedienung speichert sofort (`useRechnerStand`), danach gilt der Stand des Servers. Festgeschrieben: nur lesen.
  */
 export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
@@ -264,14 +265,12 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
   const ziehbar = useZiehbar() && !nurLesen;
   const [gewaehlt, setZiel] = useState<string | null>(null);
   const { offen, oeffnen, schliessen } = useOffen(stand, bearbeiten, setZiel);
-  const [fotosZu, setFotosZu] = useState(false);
+  // null: die Breite entscheidet (CSS, Container-Grenze in angebot-blatt.css), bis der Inhaber auf- oder zuklappt
+  const [fotosZu, setFotosZu] = useState<boolean | null>(null);
   const [reiter, setReiter] = useState<"blatt" | "fotos">("blatt");
   const [hinweisWeg, hinweisWegklicken] = useHinweisWeg(stand.angebot.id);
   const anf = useAnfahrtAmStand(r, regeln.anfahrt);
   const blatt = useBausteinBlatt(r, setZiel);
-
-  // Unter 1550 px starten die Fotos zu, damit das Blatt Platz hat (am Handy gibt es dafür den Reiter)
-  useEffect(() => setFotosZu(innerWidth >= 900 && innerWidth < 1550), []);
 
   const bereiche = [...stand.bereiche].sort((a, b) => a.reihenfolge - b.reihenfolge);
   const zielId = zielBereich(bereiche, gewaehlt);
@@ -284,7 +283,7 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
   const hinweis = vorbelegungHinweis(stand.angebot, stand.bereiche, stand.positionen, hinweisWeg);
   const fertig = async () => (await Promise.all([r.fertig(), anf.fertig()])).every(Boolean);
 
-  const klassen = ["ab-raster", fotosZu ? "fotos-zu" : "", nurLesen ? "nur-lesen" : ""].filter(Boolean).join(" ");
+  const klassen = ["ab-raster", fotosZu === true ? "fotos-zu" : "", nurLesen ? "nur-lesen" : ""].filter(Boolean).join(" ");
   return (
     <div className={bearbeiten ? "ab-seite" : "ab-seite nur-pdf"}>
       <Oben r={r} anf={anf} anfrage={anfrage} nurLesen={nurLesen} pdf={pdf} onPdf={setPdf} fertig={fertig} />
@@ -318,17 +317,19 @@ export function AngebotSeite({ anfrage, stand: start, regeln }: Props) {
             }
           />
         </div>
-        {bearbeiten ? <Streifen zus={zus} ziehbar={ziehbar} /> : null}
         {nurLesen ? null : (
-          <Bausteine
-            gruppen={stand.bausteine}
-            zielName={ziel?.name ?? null}
-            ziehbar={ziehbar}
-            onEinfuegen={(k) => zielId && a.einfuegen(k, zielId)}
-            onFavorit={a.favorit}
-            onZiehStart={ziehStart}
-            onZiehEnde={ende}
-          />
+          <div className="ab-rechts">
+            {bearbeiten ? <Streifen zus={zus} ziehbar={ziehbar} /> : null}
+            <Bausteine
+              gruppen={stand.bausteine}
+              zielName={ziel?.name ?? null}
+              ziehbar={ziehbar}
+              onEinfuegen={(k) => zielId && a.einfuegen(k, zielId)}
+              onFavorit={a.favorit}
+              onZiehStart={ziehStart}
+              onZiehEnde={ende}
+            />
+          </div>
         )}
       </div>
       {nurLesen ? null : (

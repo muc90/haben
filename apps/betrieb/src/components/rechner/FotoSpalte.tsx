@@ -6,9 +6,10 @@ import { Icon } from "../Icon.tsx";
 /**
  * Fotos neben dem Rechner: ein großes Foto mit Blättern, darunter alle Fotos klein nach Schritt (das gewählte markiert), die Nachricht des
  * Kunden. Einklappbar zu einem schmalen Streifen; ein Klick auf das große Foto öffnet die Bildansicht. Nur ansehen. Im Angebotsblatt
- * liegen die geöffneten Fotos unter 1550 px über dem Blattrand (angebot-blatt.css); Esc klappt sie dann wieder zu.
+ * liegen geöffnete Fotos über dem Blattrand, wenn das Blatt sonst zu schmal würde (angebot-blatt.css); Esc klappt sie wieder zu.
+ * `zu` = null: noch nicht gewählt, beide Formen sind da und die CSS entscheidet nach der Breite (kein Aufblitzen beim ersten Zeichnen).
  */
-export function FotoSpalte(props: { anfrage: AnfrageDetail; zu: boolean; onZu: (zu: boolean) => void }) {
+export function FotoSpalte(props: { anfrage: AnfrageDetail; zu: boolean | null; onZu: (zu: boolean) => void }) {
   const { anfrage } = props;
   const [index, setIndex] = useState(0);
   const [gross, setGross] = useState<number | null>(null);
@@ -20,20 +21,23 @@ export function FotoSpalte(props: { anfrage: AnfrageDetail; zu: boolean; onZu: (
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-k="${zu ? "fotos-auf" : "fotos-zu"}"]`)?.focus());
   };
 
-  if (props.zu) {
+  const streifen = (
+    <button
+      type="button"
+      className="rk-foto-streifen"
+      data-k="fotos-auf"
+      aria-expanded={false}
+      aria-label={`Fotos aufklappen (${alle.length})`}
+      onClick={() => umschalten(false)}
+    >
+      <Icon name="camera" size={16} />
+      <span>Fotos · {alle.length}</span>
+    </button>
+  );
+  if (props.zu === true) {
     return (
       <aside className="card rk-fotos zu" aria-label="Fotos des Kunden">
-        <button
-          type="button"
-          className="rk-foto-streifen"
-          data-k="fotos-auf"
-          aria-expanded={false}
-          aria-label={`Fotos aufklappen (${alle.length})`}
-          onClick={() => umschalten(false)}
-        >
-          <Icon name="camera" size={16} />
-          <span>Fotos · {alle.length}</span>
-        </button>
+        {streifen}
       </aside>
     );
   }
@@ -42,13 +46,14 @@ export function FotoSpalte(props: { anfrage: AnfrageDetail; zu: boolean; onZu: (
   let n = 0;
   return (
     <aside
-      className="card rk-fotos"
+      className={props.zu === null ? "card rk-fotos vorgabe" : "card rk-fotos"}
       aria-label="Fotos des Kunden"
       onKeyDown={(e) => {
         // Nur Tasten aus der Spalte selbst, nicht aus der Bildansicht (die liegt als Portal außerhalb)
         if (e.key === "Escape" && e.currentTarget.contains(e.target as Node)) umschalten(true);
       }}
     >
+      {props.zu === null ? streifen : null}
       <div className="rk-spalte-kopf">
         <h2>Fotos</h2>
         <button type="button" className="btn btn-ghost btn-sm" data-k="fotos-zu" aria-expanded aria-label="Fotos einklappen" onClick={() => umschalten(true)}>

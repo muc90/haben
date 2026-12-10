@@ -1,6 +1,10 @@
 /* Angebot als Blatt (Plan 2026-12-10-angebotsblatt, Werte aus tectovia/docs/entwuerfe/phase-6-kalkulation-als-angebot.html).
    Desktop ab 900 px: Fotos | Blatt | Streifen „Zuschläge“ | Bausteine; die Seite rollt, die Spalten neben dem Blatt bleiben stehen.
-   Unter 1550 px ist die Fotospalte ein Streifen von 40 px; geöffnet liegt sie 340 px breit über dem Blattrand. „Wie PDF“ (.nur-pdf)
+   Die Breiten richten sich nach der Seite ohne Navigation (Container „abseite“), damit das Blatt mindestens 680 px behält (Entwurf):
+   - ab 1434 px (Fotos 322 + Blatt 680 + Streifen 96 + Bausteine 300 + 3 × 12 Abstand): Fotos in ihrer Spalte;
+   - 1152 bis 1433 px (40 + 680 + 96 + 300 + 36): Fotos ein Streifen von 40 px, geöffnet 340 px breit über dem Blattrand;
+   - darunter steht der Streifen „Zuschläge“ über den Bausteinen in einer Spalte von 280 px (40 + 12 + 680 + 12 + 280 = 1024).
+   Solange der Inhaber die Fotos nicht auf- oder zugeklappt hat (.vorgabe), entscheidet nur diese CSS. „Wie PDF“ (.nur-pdf)
    blendet alles aus, was nur zum Bearbeiten da ist. Am Handy eine Spalte mit Reitern „Angebot“/„Fotos“. */
 
 .ab-seite { --pos-bg: color-mix(in srgb, var(--ink) 6%, var(--surface)); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -14,35 +18,57 @@
 .ab-segment button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
 
 /* Raster */
-.ab-raster { --fw: clamp(300px, calc(18vw + 40px), 360px); display: grid; grid-template-columns: var(--fw) minmax(0, 820px) 96px 300px; justify-content: center; gap: 12px; align-items: start; }
+.ab-seite { container: abseite / inline-size; }
+/* Fotospalte so breit, dass das Blatt 680 px behält: ab 1434 px Seite 322 px, höchstens 360 px */
+.ab-raster { --fw: clamp(300px, calc(100cqi - 1112px), 360px); display: grid; grid-template-columns: var(--fw) minmax(0, 820px) 96px 300px; justify-content: center; gap: 12px; align-items: start; }
 .ab-raster.fotos-zu { --fw: 40px; }
 .ab-seite.nur-pdf .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 300px; gap: 24px; }
 .ab-raster.nur-lesen, .ab-seite.nur-pdf .ab-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 820px); }
 .ab-mitte { min-width: 0; }
+.ab-rechts { display: contents; }
+.ab-rechts .rk-palette { position: static; }
 .ab-raster > .card.rk-fotos.zu { padding: 2px; }
 .ab-raster > .card.rk-fotos.zu .rk-foto-streifen { width: 100%; }
-/* Unter 1550 px: geöffnete Fotos liegen über dem Blattrand, das Raster behält den schmalen Streifen */
-@media (max-width: 1549px) {
-  .ab-raster { --fw: 40px; }
-  .ab-raster:not(.fotos-zu) > .rk-fotos { width: 340px; z-index: 12; box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
-}
 @media (min-width: 900px) {
   /* 12 px an den Seiten, damit das Blatt neben Streifen und Bausteinen Platz hat */
   .main:has(> .ab-seite) { padding-left: 12px; padding-right: 12px; }
   .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
-  .ab-raster > .rk-fotos, .ab-raster > .ab-streifen, .ab-raster > .rk-bausteine {
+  .ab-raster > .rk-fotos, .ab-rechts > .ab-streifen, .ab-rechts > .rk-bausteine {
     position: sticky; top: 16px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+  }
+  /* Breit: Fotos in der Spalte; ohne Wahl des Inhabers offen */
+  @container abseite (min-width: 1434px) {
+    .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { display: none; }
+  }
+  /* Mittel: Fotos als Streifen; ohne Wahl zu, geöffnet über dem Blattrand, ohne die Seite zu verbreitern */
+  @container abseite (max-width: 1433px) {
+    .ab-raster { --fw: 40px; }
+    .ab-raster:not(.fotos-zu) > .rk-fotos:not(.vorgabe) { width: 340px; z-index: 12; box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+    .ab-raster > .card.rk-fotos.vorgabe { padding: 2px; }
+    .ab-raster > .rk-fotos.vorgabe > :not(.rk-foto-streifen) { display: none; }
+    .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { width: 100%; }
+  }
+  /* Schmal: Streifen „Zuschläge“ über den Bausteinen in einer Spalte */
+  @container abseite (max-width: 1151px) {
+    .ab-raster, .ab-seite.nur-pdf .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 280px; gap: 12px; }
+    .ab-rechts {
+      position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
+      max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+    }
+    .ab-rechts > .ab-streifen, .ab-rechts > .rk-bausteine { position: static; max-height: none; overflow: visible; }
   }
 }
 
-/* Streifen „Zuschläge“ (bis Task 9 die bisherige Leiste, senkrecht gestellt) */
-.ab-streifen .rk-palette { position: static; padding: 0; border: 0; background: none; }
-.ab-streifen .rk-palette-zeile { flex-direction: column; align-items: stretch; }
-.ab-streifen .rk-palette-marken { grid-template-columns: minmax(0, 1fr); }
-.ab-streifen .rk-zchip { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 56px; padding: 4px 8px; border-radius: 6px; white-space: normal; text-align: left; }
-.ab-streifen .rk-zchip-name { overflow-wrap: anywhere; }
-.ab-streifen .rk-zchip-wert { margin-left: 0; }
-.ab-streifen .rk-palette > p, .ab-streifen .rk-scharf-leiste { font-size: 11px; line-height: 1.35; }
+/* Streifen „Zuschläge“ (bis Task 9 die bisherige Leiste, senkrecht gestellt, nur in seiner eigenen Spalte) */
+@container abseite (min-width: 1152px) {
+  .ab-streifen .rk-palette { position: static; padding: 0; border: 0; background: none; }
+  .ab-streifen .rk-palette-zeile { flex-direction: column; align-items: stretch; }
+  .ab-streifen .rk-palette-marken { grid-template-columns: minmax(0, 1fr); }
+  .ab-streifen .rk-zchip { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 56px; padding: 4px 8px; border-radius: 6px; white-space: normal; text-align: left; }
+  .ab-streifen .rk-zchip-name { overflow-wrap: anywhere; }
+  .ab-streifen .rk-zchip-wert { margin-left: 0; }
+  .ab-streifen .rk-palette > p, .ab-streifen .rk-scharf-leiste { font-size: 11px; line-height: 1.35; }
+}
 
 /* ===== Das Blatt: bleibt Papier, auch im dunklen Modus (eigene helle Werte) ===== */
 .blatt {
@@ -136,8 +162,9 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
 .ab-35a { margin: 14px 0 0; color: var(--ink-2); font-size: 12px; }
 .ab-schluss { margin-top: 24px; }
 
-/* Schmales Blatt (schmales Fenster, Handy): Menge, Einheit und Preis stehen unter der Beschreibung */
-@container blatt (max-width: 620px) {
+/* Schmales Blatt (Handy): Menge, Einheit und Preis stehen unter der Beschreibung. Gemessen wird die Inhaltsbreite: ein Blatt
+   von 680 px hat 552 px und zeigt alle Spalten */
+@container blatt (max-width: 500px) {
   .ab-tabelle .ab-c-menge, .ab-tabelle .ab-c-einh, .ab-tabelle .ab-c-ep { display: none; }
   .ab-kurz-menge { display: block; }
   .ab-adresse-meta { grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -163,6 +190,7 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
   .ab-kopf-knoepfe { justify-content: flex-start; align-self: stretch; }
   .ab-raster, .ab-seite.nur-pdf .ab-raster, .ab-raster.nur-lesen { display: block; }
   .ab-raster > .rk-fotos { width: auto; box-shadow: none; }
+  .ab-raster > .rk-fotos.vorgabe > .rk-foto-streifen { display: none; }
   .ab-streifen { display: none; }
   .ab-reiter { position: sticky; top: var(--nav-height); z-index: 25; display: flex; margin: 0 calc(-1 * var(--main-pad-x, 16px)); padding: 0 var(--main-pad-x, 16px); background: var(--ground); border-bottom: 1px solid var(--line); }
   .ab-reiter button { flex: 1; min-height: 44px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
