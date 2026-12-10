@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { dauerText } from "../../lib/angebot-summe.ts";
-import type { ArtikelJeLeistung } from "../../lib/angebot-zeilen.ts";
 import { basispunkteZuProzent, centZuEuro, euroZuCent } from "../../lib/geld.ts";
 import { kmVorschlagAnzeige, kmVorschlagText } from "../../lib/rechner/km-vorschlag.ts";
 import { type VorschauZeile, vorschau } from "../../lib/rechner/vorschau.ts";
 import { euroText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
-import { kmVorschlagFn, vorschauArtikelFn } from "../../server/functions/angebote.ts";
+import { useKmVorschlag, useVorschauArtikel } from "../angebot-blatt/use-blatt-daten.ts";
 import { Field } from "../Field.tsx";
 import { MitEinheit } from "../einstellungen/felder.tsx";
 import { Zusatzzeilen } from "../angebot/Zusatzzeilen.tsx";
@@ -16,36 +15,6 @@ import type { useAnfahrtAmStand } from "./use-seite.ts";
 import type { RechnerStand } from "./use-rechner-stand.ts";
 
 type Kalk = AngebotStand["kalkulationen"][number];
-
-/** Artikel aus Haben einmal je Seite; Haben nicht erreichbar: die Vorschau zeigt die Namen der Leistungen */
-function useVorschauArtikel(): { artikel: ArtikelJeLeistung; verfuegbar: boolean } {
-  const [stand, setStand] = useState<{ artikel: ArtikelJeLeistung; verfuegbar: boolean }>({ artikel: {}, verfuegbar: true });
-  useEffect(() => {
-    let aktiv = true;
-    vorschauArtikelFn()
-      .then((v) => aktiv && setStand(v))
-      .catch(() => aktiv && setStand({ artikel: {}, verfuegbar: false }));
-    return () => {
-      aktiv = false;
-    };
-  }, []);
-  return stand;
-}
-
-/** Fahrstrecke Startort → Einsatzort in km (geschätzt bei Luftlinie), einmal je Seite; null, solange nichts da ist oder der Ort fehlt */
-function useKmVorschlag(angebotId: string): { km: number; geschaetzt: boolean } | null {
-  const [km, setKm] = useState<{ km: number; geschaetzt: boolean } | null>(null);
-  useEffect(() => {
-    let aktiv = true;
-    kmVorschlagFn({ data: angebotId })
-      .then((v) => aktiv && setKm(v))
-      .catch(() => aktiv && setKm(null));
-    return () => {
-      aktiv = false;
-    };
-  }, [angebotId]);
-  return km;
-}
 
 /** Entfernung ab Hausham über dem Blatt; der Betrag steht im Blatt als Zeile „Anfahrt“, darunter der Vorschlag aus der Fahrstrecke */
 function AnfahrtFeld({ anf, angebotId }: { anf: ReturnType<typeof useAnfahrtAmStand>; angebotId: string }) {
@@ -77,7 +46,7 @@ function AnfahrtFeld({ anf, angebotId }: { anf: ReturnType<typeof useAnfahrtAmSt
 }
 
 /** Festpreis einer Leistung: Klick öffnet das Feld „von Hand“, Enter oder Verlassen übernimmt, Esc bricht ab */
-function Festpreis(props: { k: Kalk; name: string; cent: number; a: RechnerAktionen }) {
+export function Festpreis(props: { k: Kalk; name: string; cent: number; a: RechnerAktionen }) {
   const { k } = props;
   const [feld, setFeld] = useState<string | null>(null);
   const offen = useRef(false);
@@ -127,7 +96,7 @@ function Festpreis(props: { k: Kalk; name: string; cent: number; a: RechnerAktio
 }
 
 /** Unter einer Leistung: Mindestpreis, Festpreis von Hand (veraltet, wenn die Rechnung seitdem etwas anderes ergibt) */
-function LeistungHinweise(props: { k: Kalk; name: string; nurLesen: boolean; a: RechnerAktionen }) {
+export function LeistungHinweise(props: { k: Kalk; name: string; nurLesen: boolean; a: RechnerAktionen }) {
   const { k } = props;
   const hand = k.ueberschriebenCent !== null;
   return (

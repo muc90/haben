@@ -1,0 +1,179 @@
+/* Angebot als Blatt (Plan 2026-12-10-angebotsblatt, Werte aus tectovia/docs/entwuerfe/phase-6-kalkulation-als-angebot.html).
+   Desktop ab 900 px: Fotos | Blatt | Streifen „Zuschläge“ | Bausteine; die Seite rollt, die Spalten neben dem Blatt bleiben stehen.
+   Unter 1550 px ist die Fotospalte ein Streifen von 40 px; geöffnet liegt sie 340 px breit über dem Blattrand. „Wie PDF“ (.nur-pdf)
+   blendet alles aus, was nur zum Bearbeiten da ist. Am Handy eine Spalte mit Reitern „Angebot“/„Fotos“. */
+
+.ab-seite { --pos-bg: color-mix(in srgb, var(--ink) 6%, var(--surface)); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ab-seite, .ab-seite * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+.ab-klein { font-size: 13px; }
+
+/* Seitenkopf: rechts Ansicht, „Echtes PDF aus Haben“, „Weiter“ */
+.ab-kopf-knoepfe { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; align-self: flex-end; }
+.ab-segment { display: inline-flex; padding: 2px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); }
+.ab-segment button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.ab-segment button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Raster */
+.ab-raster { --fw: clamp(300px, calc(18vw + 40px), 360px); display: grid; grid-template-columns: var(--fw) minmax(0, 820px) 96px 300px; justify-content: center; gap: 12px; align-items: start; }
+.ab-raster.fotos-zu { --fw: 40px; }
+.ab-seite.nur-pdf .ab-raster { grid-template-columns: var(--fw) minmax(0, 820px) 300px; gap: 24px; }
+.ab-raster.nur-lesen, .ab-seite.nur-pdf .ab-raster.nur-lesen { grid-template-columns: var(--fw) minmax(0, 820px); }
+.ab-mitte { min-width: 0; }
+.ab-raster > .card.rk-fotos.zu { padding: 2px; }
+.ab-raster > .card.rk-fotos.zu .rk-foto-streifen { width: 100%; }
+/* Unter 1550 px: geöffnete Fotos liegen über dem Blattrand, das Raster behält den schmalen Streifen */
+@media (max-width: 1549px) {
+  .ab-raster { --fw: 40px; }
+  .ab-raster:not(.fotos-zu) > .rk-fotos { width: 340px; z-index: 12; box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+}
+@media (min-width: 900px) {
+  /* 12 px an den Seiten, damit das Blatt neben Streifen und Bausteinen Platz hat */
+  .main:has(> .ab-seite) { padding-left: 12px; padding-right: 12px; }
+  .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
+  .ab-raster > .rk-fotos, .ab-raster > .ab-streifen, .ab-raster > .rk-bausteine {
+    position: sticky; top: 16px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+  }
+}
+
+/* Streifen „Zuschläge“ (bis Task 9 die bisherige Leiste, senkrecht gestellt) */
+.ab-streifen .rk-palette { position: static; padding: 0; border: 0; background: none; }
+.ab-streifen .rk-palette-zeile { flex-direction: column; align-items: stretch; }
+.ab-streifen .rk-palette-marken { grid-template-columns: minmax(0, 1fr); }
+.ab-streifen .rk-zchip { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 56px; padding: 4px 8px; border-radius: 6px; white-space: normal; text-align: left; }
+.ab-streifen .rk-zchip-name { overflow-wrap: anywhere; }
+.ab-streifen .rk-zchip-wert { margin-left: 0; }
+.ab-streifen .rk-palette > p, .ab-streifen .rk-scharf-leiste { font-size: 11px; line-height: 1.35; }
+
+/* ===== Das Blatt: bleibt Papier, auch im dunklen Modus (eigene helle Werte) ===== */
+.blatt {
+  color-scheme: light;
+  --ink: #152030; --ink-2: #3c4859; --muted: #5d6878; --ground: #f3f5f8; --surface: #fff;
+  --line: #dbe1e8; --line-soft: #edf0f4; --line-strong: #c6cfda; --control-border: #858f9c;
+  --accent: #1d5fa8; --accent-hover: #164a84; --accent-ink: #174d8a; --accent-soft: #e4eefa; --accent-fg: #fff;
+  --link: #1d5fa8; --link-hover: #164a84;
+  --danger-ink: #9b1c1c; --danger-soft: #fbe4e4; --warn-ink: #8a3f05; --warn-soft: #fbebdd; --warn-dot: #c2610c;
+  --info-ink: #1d4e89; --info-soft: #e6eef8;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05); --hover: #f1f4f7; --pos-bg: #f6f8fa;
+  container: blatt / inline-size;
+  display: flex; flex-direction: column; min-height: 1100px; padding: 48px 64px 32px;
+  border-radius: 4px; background: #fff; color: var(--ink); font-size: 13px; line-height: 1.5;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.06);
+}
+.blatt .btn { box-shadow: none; }
+:root[data-mode="dark"] .blatt { box-shadow: 0 0 0 1px #2c2c31; }
+@media (prefers-color-scheme: dark) { :root:not([data-mode]) .blatt { box-shadow: 0 0 0 1px #2c2c31; } }
+.ab-gedaempft { color: var(--muted); }
+.ab-warn { color: var(--warn-ink); font-size: 12px; }
+
+/* Felder, die wie Text aussehen */
+.ab-feld { display: block; width: calc(100% + 10px); margin: -2px -5px; padding: 1px 4px; border: 1px solid transparent; border-radius: 4px; background: none; color: inherit; font: inherit; }
+.ab-feld:hover { background: var(--hover); }
+.ab-feld:focus { outline: none; border-color: var(--accent); background: #fff; }
+.ab-feld::placeholder { color: var(--muted); opacity: 0.8; }
+textarea.ab-feld { min-height: 1.5em; resize: none; field-sizing: content; }
+
+/* Kopf: Empfänger links, Datum, gültig bis, Leistungsort rechts */
+.ab-adresse-meta { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 24px; }
+.ab-empfaenger p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.ab-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 0; align-self: end; font-size: 12px; }
+.ab-meta dt { color: var(--muted); }
+.ab-meta dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.ab-meta .ab-datum { width: auto; margin: -2px -5px -2px auto; text-align: right; }
+.ab-text-block { margin-top: 40px; }
+.ab-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+textarea.ab-text { white-space: pre-wrap; }
+
+/* Positionen */
+.ab-tabelle { width: 100%; margin-top: 24px; border-collapse: collapse; }
+.ab-tabelle th { padding: 6px; border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; }
+.ab-tabelle th.num { text-align: right; }
+.ab-tabelle td { padding: 10px 6px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.ab-tabelle .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ab-pos-nr { width: 36px; color: var(--muted); white-space: nowrap; }
+.ab-c-menge { width: 56px; } .ab-c-einh { width: 48px; } .ab-c-ep { width: 84px; } .ab-c-ges { width: 92px; }
+.ab-pos-beschr { min-width: 0; overflow-wrap: anywhere; }
+.ab-pos-titel { display: block; font-weight: 600; }
+button.ab-pos-titel { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.ab-pos-titel .ab-feld { display: inline-block; width: auto; min-width: 12ch; field-sizing: content; font-weight: 600; }
+.ab-opt { margin-left: 6px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.ab-pos-optional td { color: var(--ink-2); }
+.ab-kundentext { margin: 4px 0 0; color: var(--ink-2); white-space: pre-line; }
+textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-wrap; }
+.ab-pos-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.ab-pos-aktionen label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ab-pos-aktionen input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.ab-preis-feld.ab-feld { display: inline-block; width: 80px; margin: 0; border-color: var(--line-strong); text-align: right; }
+.ab-anfahrt-hinweis { margin-left: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.ab-km { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 12px; }
+.ab-km .ab-kundentext { font-size: 13px; }
+.ab-km-feld.ab-feld { display: inline-block; width: 56px; margin: 0; border-color: var(--line-strong); text-align: right; }
+.ab-km-feld[aria-invalid="true"] { border-color: var(--danger-ink); }
+.ab-kurz-menge { display: none; color: var(--muted); font-size: 12px; }
+.ab-pos-leer .ab-pos-titel { color: var(--ink-2); }
+
+/* Geschlossene Leistung: Zeiger, zarte Tönung beim Darüberfahren */
+.ab-tabelle tr.zu-oeffnen { cursor: pointer; }
+.ab-tabelle tr.zu-oeffnen td { transition: background-color var(--fade); }
+.ab-tabelle tr.zu-oeffnen:hover td { background: var(--hover); }
+.ab-tabelle tr.zu-oeffnen .ab-feld { cursor: text; }
+/* Offene Position: ganz getönt, links ein Balken */
+.ab-tabelle tr.in-arbeit td { background: #f3f7fd; }
+.ab-tabelle tr.in-arbeit td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.ab-tabelle tr.ab-pos.in-arbeit td { border-bottom-color: transparent; }
+.ab-tabelle tr.ab-rechner-zeile td { padding: 0 12px 12px; }
+
+/* Vorläufiger Rechner in der offenen Position (Task 7 ersetzt ihn) */
+.ab-rechner { display: flex; flex-direction: column; gap: 8px; }
+.ab-bereiche.rk-bereiche { padding: 0; gap: 8px; }
+.ab-rechner .rk-bereich { background: #fff; }
+.ab-rechner-fuss { display: flex; align-items: center; justify-content: flex-end; gap: 8px 12px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
+
+/* Summen, § 35a, Schluss */
+.ab-summen { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; width: 280px; margin: 16px 0 0 auto; font-size: 12.5px; }
+.ab-summen dt, .ab-summen dd { margin: 0; }
+.ab-summen .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ab-summen .ab-brutto { margin-top: 3px; padding-top: 5px; border-top: 1px solid var(--ink); font-size: 13.5px; font-weight: 700; }
+.ab-35a { margin: 14px 0 0; color: var(--ink-2); font-size: 12px; }
+.ab-schluss { margin-top: 24px; }
+
+/* Schmales Blatt (schmales Fenster, Handy): Menge, Einheit und Preis stehen unter der Beschreibung */
+@container blatt (max-width: 620px) {
+  .ab-tabelle .ab-c-menge, .ab-tabelle .ab-c-einh, .ab-tabelle .ab-c-ep { display: none; }
+  .ab-kurz-menge { display: block; }
+  .ab-adresse-meta { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ab-meta { align-self: start; }
+  .ab-meta dd { text-align: left; }
+  .ab-meta .ab-datum { margin-left: -5px; text-align: left; }
+  .ab-summen { width: 100%; }
+}
+@container blatt (max-width: 680px) {
+  .ab-text-block { margin-top: 24px; }
+}
+
+
+/* Nur am Handy */
+.ab-reiter, .ab-handy-leiste { display: none; }
+
+@media (max-width: 1100px) and (min-width: 900px) {
+  .blatt { padding: 32px 32px 24px; }
+}
+@media (max-width: 899px) {
+  .ab-seite > .page-head { position: static; margin: 0; padding: 0; }
+  .main:has(> .ab-seite) { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .ab-kopf-knoepfe { justify-content: flex-start; align-self: stretch; }
+  .ab-raster, .ab-seite.nur-pdf .ab-raster, .ab-raster.nur-lesen { display: block; }
+  .ab-raster > .rk-fotos { width: auto; box-shadow: none; }
+  .ab-streifen { display: none; }
+  .ab-reiter { position: sticky; top: var(--nav-height); z-index: 25; display: flex; margin: 0 calc(-1 * var(--main-pad-x, 16px)); padding: 0 var(--main-pad-x, 16px); background: var(--ground); border-bottom: 1px solid var(--line); }
+  .ab-reiter button { flex: 1; min-height: 44px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+  .ab-reiter button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .ab-raster[data-reiter="blatt"] > .rk-fotos, .ab-raster[data-reiter="fotos"] > .ab-mitte { display: none; }
+  .ab-raster > .rk-fotos .rk-spalte-kopf .btn { display: none; }
+  .blatt { min-height: 0; margin: 0 calc(-1 * var(--main-pad-x, 16px)); padding: 20px 16px 24px; border-radius: 0; box-shadow: none; }
+  .ab-handy-leiste { position: fixed; inset: auto 0 0 0; z-index: 30; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+  .ab-handy-leiste .btn { flex: 1; }
+  .ab-seite.nur-pdf .ab-handy-leiste { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-tabelle tr.zu-oeffnen td { transition: none; }
+}

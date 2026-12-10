@@ -1,0 +1,66 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
+import { ANFRAGE, rechnerTestumgebung } from "../../server/angebote/rechner-testumgebung.ts";
+
+// Ohne Server Functions und Router: die Seite ruft sie erst nach dem Zeichnen oder bei einer Bedienung
+vi.mock("../../server/functions/angebote.ts", () => ({}));
+vi.mock("../../server/functions/einstellungen.ts", () => ({}));
+vi.mock("@tanstack/react-router", async () => {
+  const { createElement: h } = await import("react");
+  const Link = ({ to, params, children, preload: _p, ...rest }: { to: string; params?: { id: string }; preload?: unknown; children?: unknown }) =>
+    h("a", { href: to.replace("$id", params?.id ?? ""), ...rest }, children as never);
+  return { Link, useNavigate: () => vi.fn() };
+});
+
+const anfrage = {
+  id: ANFRAGE,
+  name: "Maria Huber",
+  strasse: null,
+  plz: null,
+  ort: "Hausham",
+  leistungen: ["fenster", "solar"],
+  nachricht: null,
+  hinweise: null,
+  fotoSchritte: [],
+} as unknown as AnfrageDetail;
+
+/** Die ganze Seite mit einem echten Stand aus der Testdatenbank, auf dem Server gezeichnet (wie beim ersten Laden) */
+describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsseite als Blatt", () => {
+  const u = rechnerTestumgebung();
+  const zeichnen = async () => {
+    const { angebotStandVon } = await import("../../server/angebote/stand.ts");
+    const { rechnerRegelnLaden } = await import("../../server/angebote/regeln.ts");
+    const { AngebotSeite } = await import("./AngebotSeite.tsx");
+    const stand = await angebotStandVon(u.db, u.angebotId);
+    if (!stand) throw new Error("kein Stand");
+    return renderToStaticMarkup(createElement(AngebotSeite, { anfrage, stand, regeln: await rechnerRegelnLaden(u.db) }));
+  };
+
+  it("zeigt Kopf, Blatt mit Texten, Positionen und Summen, Streifen und Bausteine", async () => {
+    const { bausteinEinfuegen } = await import("../../server/angebote/positionen.ts");
+    await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
+    const h = await zeichnen();
+    expect(h).toContain("<h1>Angebot für Maria Huber</h1>");
+    expect(h).toMatch(/<a href="\/anfragen\/[^"]+"[^>]*>‹ Anfrage<\/a>/);
+    expect(h).toContain(">Wie PDF</button>");
+    expect(h).toContain(`href="/anfragen/${ANFRAGE}/angebot/haben"`);
+    expect(h).toContain("Weiter zu Kunde und Angebot");
+    // Blatt: ohne Kunde der Hinweis mit Link, Datum und gültig bis, Einleitung als Feld
+    expect(h).toContain('<article class="blatt" aria-label="Angebot als Blatt">');
+    expect(h).toContain("Kunde noch nicht gewählt");
+    expect(h).toContain(`<a href="/anfragen/${ANFRAGE}/angebot/kunde">Kunde wählen</a>`);
+    expect(h).toContain('aria-label="Gültig bis"');
+    expect(h).toContain("<dd>wie Anschrift</dd>");
+    expect(h).toMatch(/<textarea[^>]*aria-label="Einleitung"[^>]*>Guten Tag,/);
+    expect(h).toContain("Fensterreinigung, 1 Stück");
+    expect(h).toContain("Summe netto");
+    expect(h).toContain("zzgl. 19 % USt");
+    expect(h).toContain("Gesamtbetrag");
+    expect(h).toMatch(/Darin sind Arbeits-, Maschinen- und Fahrtkosten von [\d.,]+ € inkl\. USt enthalten \(§ 35a EStG\)\./);
+    expect(h).toMatch(/<textarea[^>]*aria-label="Schlusstext"[^>]*>Grundlage des Festpreises/);
+    expect(h).toContain('aria-label="Zuschläge, nur intern"');
+    expect(h).toContain("rk-bausteine");
+  });
+});

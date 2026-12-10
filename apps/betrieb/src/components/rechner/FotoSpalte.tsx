@@ -5,7 +5,8 @@ import { Icon } from "../Icon.tsx";
 
 /**
  * Fotos neben dem Rechner: ein großes Foto mit Blättern, darunter alle Fotos klein nach Schritt (das gewählte markiert), die Nachricht des
- * Kunden. Einklappbar zu einem schmalen Streifen; ein Klick auf das große Foto öffnet die Bildansicht. Nur ansehen.
+ * Kunden. Einklappbar zu einem schmalen Streifen; ein Klick auf das große Foto öffnet die Bildansicht. Nur ansehen. Im Angebotsblatt
+ * liegen die geöffneten Fotos unter 1550 px über dem Blattrand (angebot-blatt.css); Esc klappt sie dann wieder zu.
  */
 export function FotoSpalte(props: { anfrage: AnfrageDetail; zu: boolean; onZu: (zu: boolean) => void }) {
   const { anfrage } = props;
@@ -26,6 +27,7 @@ export function FotoSpalte(props: { anfrage: AnfrageDetail; zu: boolean; onZu: (
           type="button"
           className="rk-foto-streifen"
           data-k="fotos-auf"
+          aria-expanded={false}
           aria-label={`Fotos aufklappen (${alle.length})`}
           onClick={() => umschalten(false)}
         >
@@ -39,10 +41,17 @@ export function FotoSpalte(props: { anfrage: AnfrageDetail; zu: boolean; onZu: (
   const blaettern = (d: number) => setIndex((i) => (i + d + alle.length) % alle.length);
   let n = 0;
   return (
-    <aside className="card rk-fotos" aria-label="Fotos des Kunden">
+    <aside
+      className="card rk-fotos"
+      aria-label="Fotos des Kunden"
+      onKeyDown={(e) => {
+        // Nur Tasten aus der Spalte selbst, nicht aus der Bildansicht (die liegt als Portal außerhalb)
+        if (e.key === "Escape" && e.currentTarget.contains(e.target as Node)) umschalten(true);
+      }}
+    >
       <div className="rk-spalte-kopf">
         <h2>Fotos</h2>
-        <button type="button" className="btn btn-ghost btn-sm" data-k="fotos-zu" aria-label="Fotos einklappen" onClick={() => umschalten(true)}>
+        <button type="button" className="btn btn-ghost btn-sm" data-k="fotos-zu" aria-expanded aria-label="Fotos einklappen" onClick={() => umschalten(true)}>
           <Icon name="chevron-left" size={16} /> Einklappen
         </button>
       </div>
