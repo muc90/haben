@@ -1,0 +1,3 @@
+ALTER TABLE "innen"."leistung_typ" DROP CONSTRAINT "leistung_typ_material";--> statement-breakpoint
+ALTER TABLE "innen"."leistung" ADD CONSTRAINT "leistung_nicht_eigene_hauptleistung" CHECK ("innen"."leistung"."haupt_leistung_id" <> "innen"."leistung"."id");--> statement-breakpoint
+ALTER TABLE "innen"."leistung_typ" ADD CONSTRAINT "leistung_typ_material" CHECK ("innen"."leistung_typ"."material_cent" >= 0 and "innen"."leistung_typ"."material_cent" <= "innen"."leistung_typ"."preis_cent");

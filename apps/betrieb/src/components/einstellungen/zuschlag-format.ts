@@ -21,10 +21,6 @@ export const ARTEN = [
   ["cent_fest", "Euro fest"],
 ] as const;
 
-/** Name der Einheit einer Leistung im Satz „je 10 …“ und „je …“ */
-export const EINHEIT_PLURAL = { m2: "m²", modul: "Module", meter: "m", pauschale: "Pauschalen", typen: "Einheiten" } as const;
-export const EINHEIT_EINZAHL = { m2: "m²", modul: "Modul", meter: "m", pauschale: "Pauschale", typen: "Einheit" } as const;
-
 /** Wert eines Zuschlags mit Vorzeichen: „+20 %“, „+1,50 € / m²“, „+25,00 €“ */
 export function wertText(z: Pick<Zuschlag, "art" | "wert">, einheit: string): string {
   if (z.art === "prozent") return `+${basispunkteZuProzent(z.wert)} %`;

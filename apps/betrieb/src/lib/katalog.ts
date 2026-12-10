@@ -27,38 +27,20 @@ export const EBENEN: readonly { schluessel: Ebene; name: string; kurz: string }[
   { schluessel: "dg", name: "Dachgeschoss", kurz: "DG" },
 ];
 
-/** Kurznamen der Leistungen in der Reihenfolge der Kundenliste; andere Schlüssel dahinter mit ihrem Namen aus `namen`, sonst wie gespeichert */
-export function leistungenKurz(schluessel: readonly string[], namen?: ReadonlyMap<string, string>): string {
+/** Kurznamen der Leistungen in der Reihenfolge der Kundenliste (Anfragen nennen nur diese); Unbekanntes dahinter, wie gespeichert */
+export function leistungenKurz(schluessel: readonly string[]): string {
   const stelle = (s: string) => {
     const i = KUNDEN_LEISTUNGEN.findIndex((l) => l.schluessel === s);
     return i < 0 ? KUNDEN_LEISTUNGEN.length : i;
   };
   return [...schluessel]
     .sort((a, b) => stelle(a) - stelle(b))
-    .map((s) => KUNDEN_LEISTUNGEN.find((l) => l.schluessel === s)?.kurz ?? namen?.get(s) ?? s)
+    .map((s) => KUNDEN_LEISTUNGEN.find((l) => l.schluessel === s)?.kurz ?? s)
     .join(", ");
 }
 
 /** Alle Preise in Betrieb sind Bruttopreise (inkl. 19 % USt) */
 export const PREISE_BRUTTO = true;
-
-/** Einheit hinter einem Preis: „€ je Stück“, „€ je m²“, „€ je Modul“, „€ je Meter“, „€ pauschal“ */
-export function preisEinheitText(einheit: string): string {
-  switch (einheit) {
-    case "stueck":
-      return "€ je Stück";
-    case "m2":
-      return "€ je m²";
-    case "modul":
-      return "€ je Modul";
-    case "meter":
-      return "€ je Meter";
-    case "pauschale":
-      return "€ pauschal";
-    default:
-      return "€ je Typ";
-  }
-}
 
 /** Einheit einer Art (`leistung_typ.einheit`) */
 export type TypEinheit = "stueck" | "m2" | "meter" | "pauschale";

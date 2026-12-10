@@ -36,9 +36,9 @@ function aufbau(extra: { bereiche?: object[]; kalkulationen?: object[] } = {}) {
       { id: "k-solar", leistungSchluessel: "solar", regeln: { leistung: { startArt: "dach" } } },
     ],
     bausteine: [
-      { gruppe: "Fensterreinigung", leistung: "fenster", leistungId: "l-fenster", kacheln: [] },
-      { gruppe: "Solarreinigung", leistung: "solar", leistungId: "l-solar", kacheln: [] },
-      { gruppe: "Steinreinigung", leistung: "stein", leistungId: "l-stein", kacheln: [] },
+      { gruppe: "Fensterreinigung", leistung: "fenster", leistungId: "l-fenster", startArt: "geschoss", kacheln: [] },
+      { gruppe: "Solarreinigung", leistung: "solar", leistungId: "l-solar", startArt: "aussen", kacheln: [] },
+      { gruppe: "Steinreinigung", leistung: "stein", leistungId: "l-stein", startArt: "aussen", kacheln: [] },
     ],
   };
   const laeufe: Promise<unknown>[] = [];
@@ -98,11 +98,12 @@ describe("bausteinEinsetzen", () => {
     expect(h.oeffnen).toHaveBeenCalledWith("k-neu", "b-neu");
   });
 
-  it("Leistung im Angebot, aber ohne Bereich: ihr Startbereich wird angelegt, die Kachel landet darin, die Position ist offen", async () => {
+  it("Leistung im Angebot, aber ohne Bereich: ihr Startbereich aus den aktuellen Einstellungen wird angelegt, die Kachel landet darin, die Position ist offen", async () => {
+    // Im Schnappschuss steht noch „dach“, in den Stammdaten ist der Startbereich inzwischen der Außenbereich
     const { einsetzen, h, fertig } = aufbau({ bereiche: [{ id: "eg", leistung: "fenster", reihenfolge: 0 }] });
     einsetzen(kachel("solar", "modul"), "eg");
     await fertig();
-    expect(server.bereichAnlegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", bereich: { leistungId: "l-solar", name: "Dach" } } });
+    expect(server.bereichAnlegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", bereich: { leistungId: "l-solar", name: "Außenbereich" } } });
     expect(server.bausteinEinfuegenFn).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ bereichId: "b-start" }) }));
     expect(h.oeffnen).toHaveBeenCalledWith("k-solar", "b-start");
   });

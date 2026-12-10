@@ -47,6 +47,8 @@ const START = { to: "/", label: "Start", icon: "overview" } as const;
 const EINGANG = { to: "/eingang", label: "Eingang", icon: "mail" } as const;
 /** Plantafel direkt unter Eingang, wie im Entwurf (tectovia/docs/entwuerfe/phase-5-plantafel.html) */
 const PLANTAFEL = { to: "/plan", label: "Plantafel", icon: "calendar" } as const;
+/** Stammdaten (Leistungen, Arten, Zuschläge) zwischen Plantafel und Einstellungen, wie bei Plancraft; Symbol „article“ wie Artikel in Haben */
+const STAMMDATEN = { to: "/stammdaten", label: "Stammdaten", icon: "article" } as const;
 export interface NavGruppe {
   label: string;
   icon: IconName;
@@ -82,6 +84,11 @@ export function eingangAktiv(pfad: string): boolean {
 /** Plantafel ist auf /plan aktiv (mit jeder Woche) und auf jeder Seite darunter */
 export function plantafelAktiv(pfad: string): boolean {
   return pfad === "/plan" || pfad.startsWith("/plan/");
+}
+
+/** Stammdaten sind auf /stammdaten aktiv (mit jeder Leistung, jedem Reiter und jedem Drawer) */
+export function stammdatenAktiv(pfad: string): boolean {
+  return pfad === "/stammdaten";
 }
 
 /**
@@ -301,6 +308,7 @@ export function NavVarianten(props: LeistenProps) {
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} />
         <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} zahl={props.eingangWartet} />
         <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} />
+        <Eintrag link={STAMMDATEN} aktiv={stammdatenAktiv(pfad)} Verweis={Verweis} />
         {NAV_GRUPPEN.map((gruppe) => (
           <GruppeVoll key={gruppe.label} gruppe={gruppe} aktivBereich={bereich} Verweis={Verweis} />
         ))}
@@ -315,6 +323,7 @@ export function NavVarianten(props: LeistenProps) {
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} rail />
         <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} rail zahl={props.eingangWartet} />
         <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} rail />
+        <Eintrag link={STAMMDATEN} aktiv={stammdatenAktiv(pfad)} Verweis={Verweis} rail />
         {NAV_GRUPPEN.map((gruppe) => (
           <NavFlyout key={gruppe.label} label={gruppe.label} icon={gruppe.icon} active={bereich !== null} {...flyout(gruppe.label)}>
             {gruppe.links.map((link) => (

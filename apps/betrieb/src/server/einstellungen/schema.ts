@@ -10,30 +10,66 @@ const betrag = z
 const name = z.string().trim().min(1, "Der Name braucht 1 bis 60 Zeichen").max(60, "Der Name braucht 1 bis 60 Zeichen");
 const artikelId = z.guid("Die Artikel-ID ist ungültig");
 
-export const EINHEITEN = ["m2", "modul", "meter", "pauschale", "typen"] as const;
 export const GRUPPEN = ["hoehe", "verschmutzung", "erschwernis", "erstreinigung"] as const;
 export const ARTEN = ["prozent", "cent_je_einheit", "cent_fest"] as const;
+/** Startbereich einer Leistung (Art des ersten Bereichs im Angebot) */
+export const START_ARTEN = ["geschoss", "dach", "aussen", "wintergarten"] as const;
+/** Einheit einer Art (`leistung_typ.einheit`) */
+export const TYP_EINHEITEN = ["stueck", "m2", "meter", "pauschale"] as const;
 
-/** `habenArtikelId`: fehlt = Verknüpfung bleibt, null = lösen, sonst verknüpfen (nur dann wird Haben gefragt, und nur bei einer Änderung) */
-export const leistungEingabe = z.object({
-  habenArtikelId: artikelId.nullable().optional(),
-  /** Brutto je Eingabeeinheit; bei Leistungen mit Typen ignoriert */
-  grundpreisCent: betrag,
-  mindestpreisCent: betrag,
+export const MATERIAL_MELDUNG = "Material darf nicht mehr kosten als der Preis.";
+
+const startArt = z.enum(START_ARTEN, { error: "Der Startbereich ist ungültig" });
+const hauptLeistungId = z.guid("Die Hauptleistung ist ungültig").nullable();
+
+/** Neue Leistung; Schlüssel und erste Art bildet der Server aus dem Namen */
+export const leistungAnlegenEingabe = z.object({ name, startArt, hauptLeistungId: hauptLeistungId.optional() });
+export type LeistungAnlegenEingabe = z.infer<typeof leistungAnlegenEingabe>;
+
+/**
+ * Änderung einer Leistung; nur die genannten Felder ändern sich. `habenArtikelId`: fehlt = Verknüpfung bleibt, null = lösen, sonst
+ * verknüpfen (nur dann wird Haben gefragt, und nur bei einer Änderung). Preise und Minuten stehen in den Arten.
+ */
+export const leistungAendernEingabe = z
+  .object({
+    name,
+    startArt,
+    hauptLeistungId,
+    gruppenName: z.string().trim().min(1, "Der Name in der Gruppe braucht 1 bis 60 Zeichen").max(60, "Der Name in der Gruppe braucht 1 bis 60 Zeichen"),
+    habenArtikelId: artikelId.nullable(),
+    mindestpreisCent: betrag,
+    ruestzeitMinuten: betrag,
+    erinnerungMonate: z
+      .number({ error: "Die Erinnerung braucht ganze Monate ab 1" })
+      .int("Die Erinnerung braucht ganze Monate ab 1")
+      .min(1, "Die Erinnerung braucht ganze Monate ab 1")
+      .max(120, "Die Erinnerung braucht ganze Monate ab 1")
+      .nullable(),
+    aktiv: z.boolean({ error: "Aktiv muss ja oder nein sein" }),
+  })
+  .partial();
+export type LeistungAendernEingabe = z.infer<typeof leistungAendernEingabe>;
+
+const typFelder = z.object({
+  name,
+  einheit: z.enum(TYP_EINHEITEN, { error: "Die Einheit ist ungültig" }),
+  /** Brutto je Einheit, Material eingeschlossen */
+  preisCent: betrag,
+  /** Brutto-Materialanteil je Einheit; nie mehr als der Preis, damit der Arbeitsanteil (§ 35a) nicht negativ wird */
+  materialCent: betrag,
   minutenJe10Einheiten: betrag,
-  ruestzeitMinuten: betrag,
-  erinnerungMonate: z
-    .number({ error: "Die Erinnerung braucht ganze Monate ab 1" })
-    .int("Die Erinnerung braucht ganze Monate ab 1")
-    .min(1, "Die Erinnerung braucht ganze Monate ab 1")
-    .max(120, "Die Erinnerung braucht ganze Monate ab 1")
-    .nullable(),
-  aktiv: z.boolean().optional(),
+  aktiv: z.boolean({ error: "Aktiv muss ja oder nein sein" }),
 });
-export type LeistungEingabe = z.infer<typeof leistungEingabe>;
+const materialHoechstensPreis = (t: { preisCent: number; materialCent: number }) => t.materialCent <= t.preisCent;
 
-export const typEingabe = z.object({ preisCent: betrag, minutenJe10Einheiten: betrag, aktiv: z.boolean({ error: "Aktiv muss ja oder nein sein" }) });
-export type TypEingabe = z.infer<typeof typEingabe>;
+/** Neue Art; sie ist aktiv */
+export const typAnlegenEingabe = typFelder.omit({ aktiv: true }).refine(materialHoechstensPreis, { message: MATERIAL_MELDUNG, path: ["materialCent"] });
+export type TypAnlegenEingabe = z.infer<typeof typAnlegenEingabe>;
+
+/** Änderung einer Art; nur die genannten Felder. Material gegen Preis prüft `typVollstaendig` mit den gespeicherten Werten zusammen. */
+export const typAendernEingabe = typFelder.partial();
+export type TypAendernEingabe = z.infer<typeof typAendernEingabe>;
+export const typVollstaendig = typFelder.refine(materialHoechstensPreis, { message: MATERIAL_MELDUNG, path: ["materialCent"] });
 
 export const zuschlagEingabe = z
   .object({

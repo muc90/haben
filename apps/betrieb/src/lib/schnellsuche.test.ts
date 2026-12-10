@@ -68,10 +68,11 @@ describe("schliesstSchnellsuche", () => {
 });
 
 describe("Seiten und Aktionen", () => {
-  it("führt Eingang, Plantafel, Einstellungen und Start; Neue Anfrage öffnet das Formular", () => {
+  it("führt Eingang, Plantafel, Stammdaten, Einstellungen und Start; Neue Anfrage öffnet das Formular", () => {
     expect(SEITEN.map((s) => [s.titel, s.to])).toEqual([
       ["Eingang", "/eingang"],
       ["Plantafel", "/plan"],
+      ["Stammdaten", "/stammdaten"],
       ["Einstellungen", "/einstellungen"],
       ["Start", "/"],
     ]);

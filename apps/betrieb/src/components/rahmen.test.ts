@@ -295,18 +295,11 @@ describe("Fehlerseiten", () => {
     expect(links(html)).toEqual(["/eingang"]);
   });
 
-  it("die Seite einer Anfrage und einer Leistung nutzen die Seite „Nicht gefunden“", () => {
-    for (const datei of ["../routes/_innen/anfragen/$id.tsx", "../routes/_innen/einstellungen/leistungen.$schluessel.tsx"]) {
+  it("die Seite einer Anfrage nutzt die Seite „Nicht gefunden“", () => {
+    for (const datei of ["../routes/_innen/anfragen/$id.tsx"]) {
       const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
       expect(quelle).toMatch(/notFoundComponent: \(\) => \(\s*<InnenNichtGefunden/);
     }
-  });
-
-  it("Fehler bei Preis und Minuten der Fenstertypen sind rot (feld-fehler)", () => {
-    const quelle = readFileSync(new URL("./einstellungen/TypenKarte.tsx", import.meta.url), "utf8");
-    const meldungen = [...quelle.matchAll(/<small[^>]*role="alert"[^>]*>/g)].map((m) => m[0]);
-    expect(meldungen).toHaveLength(2);
-    for (const m of meldungen) expect(m).toContain('className="feld-fehler"');
   });
 
   it("zeigt im Kundenteil einen neutralen Text in Sie-Form ohne Verweise in die App", () => {

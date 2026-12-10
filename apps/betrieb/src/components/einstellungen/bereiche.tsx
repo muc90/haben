@@ -3,7 +3,7 @@ import { EinfacherVerweis, type VerweisKomponente } from "../verweis.tsx";
 
 export const BEREICHE = [
   { id: "verbindung", name: "Verbindung", text: "Haben-Verbindung, Status", titel: "Verbindung zu Haben" },
-  { id: "leistungen", name: "Leistungen", text: "Preise, Zuschläge, Zeitschätzung", titel: "Leistungen" },
+  { id: "leistungen", name: "Leistungen", text: "Jetzt in den Stammdaten", titel: "Leistungen" },
   { id: "hoehe", name: "Höhe", text: "Aufschlag je Ebene", titel: "Höhe" },
   { id: "planung", name: "Planung", text: "Blöcke, Pausen, Puffer", titel: "Planung" },
   { id: "anfahrt", name: "Anfahrt", text: "Startort, Kilometer, Pauschale", titel: "Anfahrt" },

@@ -57,7 +57,9 @@ describe("bausteine", () => {
     const aus = leistung("solar", solarRegeln, false);
     const g = bausteine([leistung("fenster", fensterRegeln), aus, pausch], ["fenster:tuer"]);
     expect(g.map((x) => x.gruppe)).toEqual(["Favoriten", "fenster", "dachrinne"]);
-    expect(g[0]).toMatchObject({ leistung: null, leistungId: null });
+    expect(g[0]).toMatchObject({ leistung: null, leistungId: null, startArt: null });
+    // Der Startbereich kommt aus den aktuellen Regeln der Leistung
+    expect(g[1]?.startArt).toBe(fensterRegeln.leistung.startArt);
     expect(g[0]?.kacheln).toHaveLength(1);
     expect(g[0]?.kacheln[0]).toMatchObject({ schluessel: "fenster:tuer", favorit: true });
     expect(g[1]?.kacheln.map((k) => [k.art, k.favorit])).toEqual([
@@ -83,20 +85,22 @@ const kachel = (leistungS: string, art: string, name: string): Kachel => ({
   favorit: false,
 });
 const GRUPPEN: BausteinGruppe[] = [
-  { gruppe: "Favoriten", leistung: null, leistungId: null, kacheln: [{ ...kachel("fenster", "normal", "Fenster normal"), favorit: true }] },
+  { gruppe: "Favoriten", leistung: null, leistungId: null, startArt: null, kacheln: [{ ...kachel("fenster", "normal", "Fenster normal"), favorit: true }] },
   {
     gruppe: "Fensterreinigung",
     leistung: "fenster",
     leistungId: "l1",
+    startArt: "geschoss",
     kacheln: [kachel("fenster", "normal", "Fenster normal"), kachel("fenster", "tuer", "Tür")],
   },
   {
     gruppe: "Steinreinigung",
     leistung: "stein",
     leistungId: "l2",
+    startArt: "aussen",
     kacheln: [kachel("stein", "harz", "Harz entfernen"), kachel("stein", "fugen", "Fugen auskratzen")],
   },
-  { gruppe: "Außenflächen", leistung: "solar", leistungId: "l3", kacheln: [kachel("solar", "modul", "Solarmodul")] },
+  { gruppe: "Außenflächen", leistung: "solar", leistungId: "l3", startArt: "dach", kacheln: [kachel("solar", "modul", "Solarmodul")] },
 ];
 
 describe("bausteineFiltern", () => {

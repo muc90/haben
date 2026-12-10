@@ -30,10 +30,11 @@ export function ArtikelFakten(props: { artikel: HabenArtikel }) {
 }
 
 /**
- * Karte „Text und Steuer aus Haben“: Auswahl des Artikels und seine Angaben zum Lesen. Probleme mit Haben stehen nur hier, als kompakter
- * Hinweis mit dem tatsächlichen Grund (Schlüssel ungültig, Rechte, nicht erreichbar).
+ * Haben-Artikel der Leistung: Auswahl eines vorhandenen Artikels und seine Angaben zum Lesen. Steht im Drawer der Leistung ohne eigenen
+ * Rahmen (keine Karte in der Karte). Probleme mit Haben stehen nur hier, als kompakter Hinweis mit dem tatsächlichen Grund (Schlüssel
+ * ungültig, Rechte, nicht erreichbar).
  */
-export function PreisKarte(props: {
+export function HabenArtikelWahl(props: {
   artikelListe: HabenArtikel[] | null;
   artikelId: string;
   onArtikel: (id: string) => void;
@@ -44,8 +45,8 @@ export function PreisKarte(props: {
 }) {
   const grund = props.habenGrund ?? props.artikelGrund;
   return (
-    <section className="card preis-karte" aria-labelledby="preis-titel">
-      <h2 id="preis-titel">Text und Steuer aus Haben</h2>
+    <section className="sd-abschnitt" aria-labelledby="artikel-titel">
+      <h3 id="artikel-titel">Haben-Artikel</h3>
       <p className="muted">Bezeichnung und Steuersatz für das Angebot. Die Preise stehen hier in Betrieb.</p>
       {grund ? <Meldung art="fehler">{`${habenMeldung(grund)} Der Artikel lässt sich gerade nicht anzeigen.`}</Meldung> : null}
       {props.artikelListe ? (

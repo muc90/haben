@@ -1,14 +1,33 @@
-import { and, asc, eq, sql } from "drizzle-orm";
-import { db, schema } from "../db/index.ts";
+import { and, asc, eq, like, sql } from "drizzle-orm";
+import { KUNDEN_LEISTUNGEN } from "../../lib/katalog.ts";
 import { type HabenGrund, habenMeldung } from "../../lib/haben-grund.ts";
+import type { Db } from "../db/index.ts";
+import * as schema from "../db/schema.ts";
 import { type HabenArtikel, habenClient } from "../haben/client.ts";
 import { grundAus } from "../haben/grund.ts";
-import { EingabeFehler, type LeistungEingabe, type TypEingabe, type ZuschlagEingabe, leistungEingabe, pruefe, typEingabe, zuschlagEingabe } from "./schema.ts";
+import {
+  EingabeFehler,
+  type LeistungAendernEingabe,
+  type LeistungAnlegenEingabe,
+  type ZuschlagEingabe,
+  leistungAendernEingabe,
+  leistungAnlegenEingabe,
+  pruefe,
+  zuschlagEingabe,
+} from "./schema.ts";
 
 export type Leistung = typeof schema.leistung.$inferSelect;
 export type Zuschlag = typeof schema.zuschlag.$inferSelect;
 export type LeistungTyp = typeof schema.leistungTyp.$inferSelect;
-export type LeistungMitArtikel = Leistung & { zuschlaege: Zuschlag[]; typen: LeistungTyp[]; artikel: HabenArtikel | null | HabenGrund };
+/** Art mit der Angabe, ob ein Angebot sie nutzt (dann ist ihre Einheit fest und sie lässt sich nicht löschen) */
+export type ArtMitNutzung = LeistungTyp & { imAngebot: boolean };
+/** `imAngebot`: Ein Angebot nutzt die Leistung (Kalkulation, Bereich oder Position); dann lässt sie sich nicht löschen */
+export type LeistungMitArtikel = Leistung & { zuschlaege: Zuschlag[]; typen: ArtMitNutzung[]; artikel: HabenArtikel | null | HabenGrund; imAngebot: boolean };
+
+/** Transaktion oder Datenbank: beide können lesen und schreiben */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0] | Db;
+
+export const IN_ANGEBOT_LEISTUNG = "Diese Leistung steckt in einem Angebot. Du kannst sie ausblenden.";
 
 /** Artikel zur Leistung: null ohne Verknüpfung oder wenn es ihn in Haben nicht mehr gibt, den Grund (nicht_erreichbar, token_ungueltig, rechte_fehlen, unbekannt) bei jedem anderen Fehler */
 async function artikelZu(leistung: Leistung): Promise<LeistungMitArtikel["artikel"]> {
@@ -20,24 +39,64 @@ async function artikelZu(leistung: Leistung): Promise<LeistungMitArtikel["artike
   }
 }
 
-/** Alle Leistungen in Reihenfolge, mit Zuschlägen und dem Artikel aus Haben (nur für Text und Steuer) */
-export async function leistungenLaden(): Promise<LeistungMitArtikel[]> {
-  const [leistungen, zuschlaege, typen] = await Promise.all([
-    db.select().from(schema.leistung).orderBy(asc(schema.leistung.reihenfolge)),
+/** Was Angebote nutzen: Leistungen (Kalkulation, Bereich, Position) und Arten (Position, als „<leistungId>:<artSchluessel>“) */
+async function nutzungLaden(db: Tx): Promise<{ leistungen: Set<string>; arten: Set<string> }> {
+  const [leistungen, arten] = await Promise.all([
+    db.execute<{ id: string }>(sql`
+      select leistung_id as id from innen.kalkulation
+      union select leistung_id from innen.angebot_bereich
+      union select leistung_id from innen.angebot_position`),
+    db.selectDistinct({ leistungId: schema.angebotPosition.leistungId, art: schema.angebotPosition.art }).from(schema.angebotPosition),
+  ]);
+  return { leistungen: new Set(leistungen.map((z) => z.id)), arten: new Set(arten.map((z) => `${z.leistungId}:${z.art}`)) };
+}
+
+/** Alle Leistungen in Reihenfolge (Unterleistungen direkt hinter ihrer Hauptleistung), mit Arten, Zuschlägen und dem Artikel aus Haben */
+export async function leistungenLaden(db: Db): Promise<LeistungMitArtikel[]> {
+  const [leistungen, zuschlaege, typen, nutzung] = await Promise.all([
+    db.select().from(schema.leistung).orderBy(asc(schema.leistung.reihenfolge), asc(schema.leistung.name)),
     db.select().from(schema.zuschlag).orderBy(asc(schema.zuschlag.reihenfolge), asc(schema.zuschlag.name)),
     db.select().from(schema.leistungTyp).orderBy(asc(schema.leistungTyp.reihenfolge), asc(schema.leistungTyp.name)),
+    nutzungLaden(db),
   ]);
   return Promise.all(
     leistungen.map(async (leistung) => ({
       ...leistung,
       zuschlaege: zuschlaege.filter((z) => z.leistungId === leistung.id),
-      typen: typen.filter((t) => t.leistungId === leistung.id),
+      typen: typen.filter((t) => t.leistungId === leistung.id).map((t) => ({ ...t, imAngebot: nutzung.arten.has(`${t.leistungId}:${t.schluessel}`) })),
       artikel: await artikelZu(leistung),
+      imAngebot: nutzung.leistungen.has(leistung.id),
     })),
   );
 }
 
-async function leistungMitSchluessel(schluessel: string): Promise<Leistung> {
+/**
+ * Schlüssel aus dem Namen: klein, Umlaute umgeschrieben (ä → ae, ß → ss), alles außer Buchstaben und Ziffern zu „-“. Er steht in
+ * Bausteinen („<leistung>:<art>“) und Favoriten und bleibt nach dem Anlegen fest, auch wenn der Name sich ändert.
+ */
+export function schluesselAus(name: string): string {
+  const s = name
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return s === "" ? "leistung" : s;
+}
+
+/** Erster freier Schlüssel: der Grundschlüssel, sonst mit „-2“, „-3“ … */
+export function freierSchluessel(basis: string, vergeben: readonly string[]): string {
+  if (!vergeben.includes(basis)) return basis;
+  let n = 2;
+  while (vergeben.includes(`${basis}-${n}`)) n++;
+  return `${basis}-${n}`;
+}
+
+export async function leistungMitSchluessel(db: Tx, schluessel: string): Promise<Leistung> {
   const [leistung] = await db.select().from(schema.leistung).where(eq(schema.leistung.schluessel, schluessel));
   if (!leistung) throw new EingabeFehler("Die Leistung gibt es nicht");
   return leistung;
@@ -54,30 +113,143 @@ async function artikelPruefen(id: string): Promise<void> {
   if (!artikel) throw new EingabeFehler("Artikel gibt es in Haben nicht");
 }
 
-export async function leistungSpeichern(schluessel: string, eingabe: LeistungEingabe): Promise<void> {
-  const werte = pruefe(leistungEingabe, eingabe);
-  const leistung = await leistungMitSchluessel(schluessel);
-  const { habenArtikelId, ...rest } = werte;
-  // Bei Leistungen mit Typen stehen die Preise in den Typen
-  if (leistung.eingabeEinheit === "typen") rest.grundpreisCent = 0;
-  if (habenArtikelId && habenArtikelId !== leistung.habenArtikelId) await artikelPruefen(habenArtikelId);
-  await db
-    .update(schema.leistung)
-    .set({ ...rest, ...(habenArtikelId === undefined ? {} : { habenArtikelId }) })
-    .where(eq(schema.leistung.id, leistung.id));
+async function hatUnterleistungen(db: Tx, leistungId: string): Promise<boolean> {
+  const unter = await db.select({ id: schema.leistung.id }).from(schema.leistung).where(eq(schema.leistung.hauptLeistungId, leistungId)).limit(1);
+  return unter.length > 0;
 }
 
-/** Ändert Preis, Zeit und Aktiv eines Typs; Typen gibt es fest (lib/katalog.ts), sie werden weder angelegt noch gelöscht */
-export async function typSpeichern(id: string, eingabe: TypEingabe): Promise<void> {
-  const werte = pruefe(typEingabe, eingabe);
-  const geaendert = await db.update(schema.leistungTyp).set(werte).where(eq(schema.leistungTyp.id, id)).returning({ id: schema.leistungTyp.id });
-  if (geaendert.length === 0) throw new EingabeFehler("Den Typ gibt es nicht");
+/**
+ * Prüft eine Hauptleistung für `leistung` (null = neue Leistung). Nur eine Ebene: Die Hauptleistung ist selbst keine Unterleistung, und
+ * eine Leistung mit eigenen Unterleistungen kommt unter keine andere. So bleibt die Gruppe in Haben einfach (2. / 2.1 / 2.2).
+ */
+async function hauptleistungPruefen(db: Tx, leistung: Pick<Leistung, "id" | "name"> | null, hauptId: string): Promise<void> {
+  if (leistung && hauptId === leistung.id) throw new EingabeFehler("Eine Leistung kann nicht ihre eigene Hauptleistung sein.");
+  const [haupt] = await db.select().from(schema.leistung).where(eq(schema.leistung.id, hauptId));
+  if (!haupt) throw new EingabeFehler("Die Hauptleistung gibt es nicht");
+  if (haupt.hauptLeistungId) throw new EingabeFehler(`„${haupt.name}“ ist selbst eine Unterleistung und kann keine Hauptleistung sein.`);
+  if (leistung && (await hatUnterleistungen(db, leistung.id)))
+    throw new EingabeFehler(`„${leistung.name}“ hat Unterleistungen und kann deshalb keiner Hauptleistung zugeordnet werden.`);
+}
+
+type Platz = { id: string; hauptLeistungId: string | null };
+
+/** Baumordnung: Hauptleistungen in der gegebenen Reihenfolge, jede gefolgt von ihren Unterleistungen (ebenfalls in der gegebenen Reihenfolge) */
+function baumOrdnen<T extends Platz>(liste: readonly T[]): T[] {
+  const ids = new Set(liste.map((l) => l.id));
+  const oben = liste.filter((l) => !l.hauptLeistungId || !ids.has(l.hauptLeistungId));
+  return oben.flatMap((h) => [h, ...liste.filter((l) => l.hauptLeistungId === h.id)]);
+}
+
+async function leistungenGeordnet(db: Tx): Promise<Platz[]> {
+  const zeilen = await db
+    .select({ id: schema.leistung.id, hauptLeistungId: schema.leistung.hauptLeistungId })
+    .from(schema.leistung)
+    .orderBy(asc(schema.leistung.reihenfolge), asc(schema.leistung.name));
+  return baumOrdnen(zeilen);
+}
+
+/**
+ * Schreibt die Reihenfolge 1, 2, 3 … in Baumordnung: Bausteine und Angebot folgen `reihenfolge`, so stehen Unterleistungen dort direkt
+ * unter ihrer Hauptleistung (Spec §7, Unterleistungen)
+ */
+async function reihenfolgeSchreiben(db: Tx, liste: readonly Platz[]): Promise<void> {
+  for (const [index, l] of baumOrdnen(liste).entries()) {
+    await db
+      .update(schema.leistung)
+      .set({ reihenfolge: index + 1 })
+      .where(eq(schema.leistung.id, l.id));
+  }
+}
+
+/** Legt eine Leistung an, am Ende (als Unterleistung am Ende ihrer Gruppe), mit einer Art „<Name>“ je Stück zu 0 € */
+export async function leistungAnlegen(db: Db, eingabe: LeistungAnlegenEingabe): Promise<{ schluessel: string; id: string }> {
+  const werte = pruefe(leistungAnlegenEingabe, eingabe);
+  return db.transaction(async (tx) => {
+    if (werte.hauptLeistungId) await hauptleistungPruefen(tx, null, werte.hauptLeistungId);
+    const vergeben = (await tx.select({ s: schema.leistung.schluessel }).from(schema.leistung)).map((z) => z.s);
+    const schluessel = freierSchluessel(schluesselAus(werte.name), vergeben);
+    const [neu] = await tx
+      .insert(schema.leistung)
+      .values({
+        schluessel,
+        name: werte.name,
+        startArt: werte.startArt,
+        hauptLeistungId: werte.hauptLeistungId ?? null,
+        reihenfolge: sql`(select coalesce(max(reihenfolge), 0) + 1 from innen.leistung)`,
+      })
+      .returning({ id: schema.leistung.id });
+    if (!neu) throw new Error("Die Leistung wurde nicht gespeichert");
+    await tx.insert(schema.leistungTyp).values({
+      leistungId: neu.id,
+      schluessel: schluesselAus(werte.name),
+      name: werte.name,
+      einheit: "stueck",
+      preisCent: 0,
+      reihenfolge: 1,
+    });
+    await reihenfolgeSchreiben(tx, await leistungenGeordnet(tx));
+    return { schluessel, id: neu.id };
+  });
+}
+
+/** Ändert die genannten Felder einer Leistung; der Schlüssel bleibt */
+export async function leistungAendern(db: Db, schluessel: string, eingabe: LeistungAendernEingabe): Promise<void> {
+  const { habenArtikelId, ...rest } = pruefe(leistungAendernEingabe, eingabe);
+  const leistung = await leistungMitSchluessel(db, schluessel);
+  if (habenArtikelId && habenArtikelId !== leistung.habenArtikelId) await artikelPruefen(habenArtikelId);
+  await db.transaction(async (tx) => {
+    const hauptNeu = rest.hauptLeistungId !== undefined && rest.hauptLeistungId !== leistung.hauptLeistungId;
+    if (hauptNeu && rest.hauptLeistungId) await hauptleistungPruefen(tx, leistung, rest.hauptLeistungId);
+    const aenderung = { ...rest, ...(habenArtikelId === undefined ? {} : { habenArtikelId }) };
+    if (Object.keys(aenderung).length > 0) await tx.update(schema.leistung).set(aenderung).where(eq(schema.leistung.id, leistung.id));
+    if (hauptNeu) await reihenfolgeSchreiben(tx, await leistungenGeordnet(tx));
+  });
+}
+
+/** Tauscht die Leistung mit ihrem Nachbarn unter derselben Hauptleistung (oder oben); Unterleistungen wandern mit */
+export async function leistungVerschieben(db: Db, schluessel: string, richtung: -1 | 1): Promise<void> {
+  await db.transaction(async (tx) => {
+    const leistung = await leistungMitSchluessel(tx, schluessel);
+    const liste = await leistungenGeordnet(tx);
+    const geschwister = liste.filter((l) => l.hauptLeistungId === leistung.hauptLeistungId);
+    const stelle = geschwister.findIndex((l) => l.id === leistung.id);
+    const nachbar = geschwister[stelle + richtung];
+    const selbst = geschwister[stelle];
+    if (!nachbar || !selbst) return;
+    await reihenfolgeSchreiben(
+      tx,
+      liste.map((l) => (l.id === selbst.id ? nachbar : l.id === nachbar.id ? selbst : l)),
+    );
+  });
+}
+
+/**
+ * Löscht eine Leistung samt Arten, Zuschlägen und Favoriten. Abgelehnt, solange ein Angebot sie nutzt (Kalkulation, Bereich oder Position,
+ * auch in festgeschriebenen Angeboten), sie Unterleistungen hat oder Kunden sie anfragen können (Anfrageformular und Foto-Seite kennen
+ * nur die fünf festen Schlüssel). Ausblenden geht immer.
+ */
+export async function leistungLoeschen(db: Db, schluessel: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const leistung = await leistungMitSchluessel(tx, schluessel);
+    const genutzt = await tx.execute(sql`
+      select 1 from innen.kalkulation where leistung_id = ${leistung.id}
+      union all select 1 from innen.angebot_bereich where leistung_id = ${leistung.id}
+      union all select 1 from innen.angebot_position where leistung_id = ${leistung.id}
+      limit 1`);
+    if (genutzt.length > 0) throw new EingabeFehler(IN_ANGEBOT_LEISTUNG);
+    if (KUNDEN_LEISTUNGEN.some((k) => k.schluessel === schluessel)) throw new EingabeFehler("Diese Leistung können Kunden anfragen. Du kannst sie ausblenden.");
+    if (await hatUnterleistungen(tx, leistung.id))
+      throw new EingabeFehler(`„${leistung.name}“ hat Unterleistungen. Ordne sie zuerst einer anderen Hauptleistung zu oder lösche sie.`);
+    await tx.delete(schema.bausteinFavorit).where(like(schema.bausteinFavorit.schluessel, `${leistung.schluessel}:%`));
+    // Arten und Zuschläge gehen mit (on delete cascade)
+    await tx.delete(schema.leistung).where(eq(schema.leistung.id, leistung.id));
+  });
 }
 
 /** Legt einen Zuschlag an (ohne `id`) oder ändert ihn; neue Zuschläge kommen ans Ende ihrer Gruppe */
-export async function zuschlagSpeichern(leistungSchluessel: string, eingabe: ZuschlagEingabe): Promise<{ id: string }> {
+export async function zuschlagSpeichern(db: Db, leistungSchluessel: string, eingabe: ZuschlagEingabe): Promise<{ id: string }> {
   const { id, ...werte } = pruefe(zuschlagEingabe, eingabe);
-  const leistung = await leistungMitSchluessel(leistungSchluessel);
+  const leistung = await leistungMitSchluessel(db, leistungSchluessel);
   if (id) {
     const geaendert = await db
       .update(schema.zuschlag)
@@ -99,12 +271,12 @@ export async function zuschlagSpeichern(leistungSchluessel: string, eingabe: Zus
   return { id: neu.id };
 }
 
-export async function zuschlagLoeschen(id: string): Promise<void> {
+export async function zuschlagLoeschen(db: Db, id: string): Promise<void> {
   await db.delete(schema.zuschlag).where(eq(schema.zuschlag.id, id));
 }
 
 /** Tauscht den Zuschlag mit seinem Nachbarn in derselben Gruppe derselben Leistung */
-export async function zuschlagVerschieben(id: string, richtung: "hoch" | "runter"): Promise<void> {
+export async function zuschlagVerschieben(db: Db, id: string, richtung: "hoch" | "runter"): Promise<void> {
   await db.transaction(async (tx) => {
     const [zuschlag] = await tx.select().from(schema.zuschlag).where(eq(schema.zuschlag.id, id));
     if (!zuschlag) throw new EingabeFehler("Den Zuschlag gibt es nicht");

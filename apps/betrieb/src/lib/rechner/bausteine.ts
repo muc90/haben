@@ -1,9 +1,19 @@
 import type { LeistungSchluessel } from "../katalog";
 import type { RechnerLeistung } from "../vorbelegung";
+import type { BereichArt } from "./typen";
 
 export type Kachel = { schluessel: string; leistung: LeistungSchluessel; art: string; name: string; preisCent: number; einheit: string; favorit: boolean };
-/** Gruppe der Bausteine: je Leistung eine (mit ihrer ID, für „Leistung hinzufügen“); „Favoriten“ hat keine Leistung */
-export type BausteinGruppe = { gruppe: string; leistung: LeistungSchluessel | null; leistungId: string | null; kacheln: Kachel[] };
+/**
+ * Gruppe der Bausteine: je Leistung eine (mit ihrer ID, für „Leistung hinzufügen“, und ihrem Startbereich aus den aktuellen Einstellungen);
+ * „Favoriten“ hat keine Leistung
+ */
+export type BausteinGruppe = {
+  gruppe: string;
+  leistung: LeistungSchluessel | null;
+  leistungId: string | null;
+  startArt: BereichArt | null;
+  kacheln: Kachel[];
+};
 
 /** Alle Kacheln einer Leistung, je aktive Art eine; Schlüssel „<leistung>:<art>“ (so stehen auch die Favoriten) */
 function kachelnVon(l: RechnerLeistung, favoriten: string[]): Kachel[] {
@@ -28,11 +38,19 @@ function kachelnVon(l: RechnerLeistung, favoriten: string[]): Kachel[] {
 export function bausteine(regeln: RechnerLeistung[], favoriten: string[]): BausteinGruppe[] {
   const gruppen = regeln
     .filter((l) => l.aktiv)
-    .map((l): BausteinGruppe => ({ gruppe: l.name, leistung: l.regeln.leistung.schluessel, leistungId: l.id, kacheln: kachelnVon(l, favoriten) }))
+    .map(
+      (l): BausteinGruppe => ({
+        gruppe: l.name,
+        leistung: l.regeln.leistung.schluessel,
+        leistungId: l.id,
+        startArt: l.regeln.leistung.startArt,
+        kacheln: kachelnVon(l, favoriten),
+      }),
+    )
     .filter((g) => g.kacheln.length > 0);
   const alle = gruppen.flatMap((g) => g.kacheln);
   const favs = favoriten.map((f) => alle.find((k) => k.schluessel === f)).filter((k) => k !== undefined);
-  return favs.length > 0 ? [{ gruppe: "Favoriten", leistung: null, leistungId: null, kacheln: favs }, ...gruppen] : gruppen;
+  return favs.length > 0 ? [{ gruppe: "Favoriten", leistung: null, leistungId: null, startArt: null, kacheln: favs }, ...gruppen] : gruppen;
 }
 
 /** Für die Suche: klein, ä/ö/ü wie a/o/u (auch als ae/oe/ue geschrieben), ß wie ss */

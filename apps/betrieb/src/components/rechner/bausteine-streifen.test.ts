@@ -23,14 +23,15 @@ const kachel = (leistung: string, art: string, name: string, preisCent = 800, ei
   favorit: false,
 });
 const gruppen: BausteinGruppe[] = [
-  { gruppe: "Favoriten", leistung: null, leistungId: null, kacheln: [{ ...kachel("fenster", "tuer", "Tür"), favorit: true }] },
+  { gruppe: "Favoriten", leistung: null, leistungId: null, startArt: null, kacheln: [{ ...kachel("fenster", "tuer", "Tür"), favorit: true }] },
   {
     gruppe: "Fensterreinigung",
     leistung: "fenster",
     leistungId: "l-fenster",
+    startArt: "geschoss",
     kacheln: [kachel("fenster", "normal", "Fenster normal"), kachel("fenster", "tuer", "Tür")],
   },
-  { gruppe: "Steinreinigung", leistung: "stein", leistungId: "l-stein", kacheln: [kachel("stein", "harz", "Harz entfernen", 350, "m2")] },
+  { gruppe: "Steinreinigung", leistung: "stein", leistungId: "l-stein", startArt: "aussen", kacheln: [kachel("stein", "harz", "Harz entfernen", 350, "m2")] },
 ];
 const leer = () => undefined;
 const basis = {

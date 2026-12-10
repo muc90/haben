@@ -232,6 +232,7 @@ export const leistung = innen.table(
       sql`${t.grundpreisCent} >= 0 and ${t.mindestpreisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0 and ${t.ruestzeitMinuten} >= 0`,
     ),
     check("leistung_erinnerung", sql`${t.erinnerungMonate} is null or ${t.erinnerungMonate} > 0`),
+    check("leistung_nicht_eigene_hauptleistung", sql`${t.hauptLeistungId} <> ${t.id}`),
   ],
 );
 
@@ -258,7 +259,7 @@ export const leistungTyp = innen.table(
     unique("leistung_typ_schluessel").on(t.leistungId, t.schluessel),
     check("leistung_typ_einheit", sql`${t.einheit} in ('stueck', 'm2', 'meter', 'pauschale')`),
     check("leistung_typ_nicht_negativ", sql`${t.preisCent} >= 0 and ${t.minutenJe10Einheiten} >= 0`),
-    check("leistung_typ_material", sql`${t.materialCent} >= 0`),
+    check("leistung_typ_material", sql`${t.materialCent} >= 0 and ${t.materialCent} <= ${t.preisCent}`),
   ],
 );
 
