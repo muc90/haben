@@ -13,7 +13,8 @@ export type Wahl = { dauerMinuten: number; ort: Ort; eintragId?: string; datum?:
 
 /**
  * `passt`: Start-Minuten der freien Kästchen, in die es passt; `nah`: Blöcke mit einem Ort höchstens 10 Min. entfernt.
- * `ganzerTag`: ein langer Auftrag passt über den ganzen Tag (dann stehen alle freien Kästchen beider Blöcke in `passt`).
+ * `ganzerTag`: ein langer Auftrag passt über den ganzen Tag; die Tafel zeigt das am ganzen Tag (beide Blöcke), nie an einzelnen
+ * Kästchen (`passt` bleibt dann leer: in ein Kästchen allein passt er nicht).
  */
 export type TagHinweise = { nah: Block[]; passt: number[]; ganzerTag: boolean };
 
@@ -45,7 +46,7 @@ export function hinweiseFuer(
   if (tag.gesperrt) return { nah: [], passt: [], ganzerTag: false };
   const eigen = (b: Block) => wahl.datum === tag.datum && (wahl.ganzerTag || wahl.block === b);
   const ganzerTag = wahl.umfang === "tag" && !!umfeld && ganzerTagPasst(tag, eintraege, wahl, vorbei, umfeld);
-  const passt: number[] = ganzerTag ? tag.segmente.filter((s) => s.art === "frei").map((s) => s.start) : [];
+  const passt: number[] = [];
   for (const b of wahl.umfang && wahl.umfang !== "block" ? [] : BLOECKE) {
     if (eigen(b) || vorbei?.(b) || !passtIn(tag, b, wahl.dauerMinuten)) continue;
     for (const s of tag.segmente)

@@ -97,7 +97,7 @@ function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: Eintr
   const f = freiKurz(tag.frei[b], !a.leer);
   const wahl = tag.vonHand[b];
   const namen = hier.map(marke);
-  const hinweis = `${m.passt ? (m.ganzerTag ? ", passt (ganzer Tag)" : ", passt") : ""}${m.nah ? ", in der Nähe" : ""}`;
+  const hinweis = `${m.passt ? (m.ganzerTag ? ", passt · ganzer Tag" : ", passt") : ""}${m.nah ? ", in der Nähe" : ""}`;
   const satz = `${BLOCK_NAME[b]}: ${a.leer ? "frei" : `${f.text}, ${a.prozent} % belegt`}${wahl !== "auto" ? `, von dir ${wahl}` : ""}${namen.length ? `, ${namen.join(", ")}` : ""}${hinweis}`;
   return { b, a, hier, f, wahl, satz, m };
 }

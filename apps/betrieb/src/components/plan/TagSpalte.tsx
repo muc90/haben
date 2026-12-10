@@ -135,7 +135,6 @@ function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
           key={`frei-${x.segment.start}`}
           r={x}
           passt={p.hinweise?.passt.includes(x.segment.start) ?? false}
-          ganzerTag={p.hinweise?.ganzerTag === true}
           nah={b !== null && (p.hinweise?.nah.includes(b) ?? false)}
           blockName={name(b)}
           kurz={p.schmal === true}
@@ -226,6 +225,12 @@ export function TagLeib(p: LeibProps) {
                 {tag.vonHand[f.block] === "voll" ? <Icon name="lock" size={11} /> : null}
                 {tag.vonHand[f.block]}
                 <span className="visually-hidden"> (von dir gesetzt, {BLOCK_WORT[f.block]})</span>
+              </span>
+            ) : null}
+            {p.hinweise?.ganzerTag ? (
+              <span className="hinweis-passt block-passt" style={{ top: f.top + f.hoehe - (p.hinweise.nah.includes(f.block) && !freiIn(f.block) ? 38 : 20) }}>
+                <Icon name="check" size={14} /> <span className="frei-wort">passt · </span>ganzer Tag
+                <span className="visually-hidden"> ({BLOCK_WORT[f.block]})</span>
               </span>
             ) : null}
             {p.hinweise?.nah.includes(f.block) && !freiIn(f.block) ? (

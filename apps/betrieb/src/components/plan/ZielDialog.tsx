@@ -22,7 +22,7 @@ function Zeichen(props: { passt: boolean; nah: boolean; ganzerTag?: boolean }) {
     <>
       {props.passt ? (
         <span className="hinweis-passt">
-          <Icon name="check" size={14} /> {props.ganzerTag ? "ganzer Tag · passt" : "passt"}
+          <Icon name="check" size={14} /> {props.ganzerTag ? "passt · ganzer Tag" : "passt"}
         </span>
       ) : null}
       {props.nah ? (
@@ -100,7 +100,8 @@ function AuftragListe(props: { B: Bedienung; datum: string; block: Block | null;
       tag && wahl
         ? hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(datum, b, B.stand.planung, jetzt), umfeldVon(B.stand))
         : { passt: [], nah: [], ganzerTag: false };
-    const passt = props.start !== null ? h.passt.includes(props.start) : false;
+    // Langer Auftrag: passt er über den ganzen Tag, gilt das für jedes Kästchen des Tages (er wird ganztags eingeplant)
+    const passt = h.ganzerTag || (props.start !== null ? h.passt.includes(props.start) : false);
     return { g, passt, ganzerTag: h.ganzerTag, nah: props.block !== null && h.nah.includes(props.block), dauer: wahl?.dauerMinuten ?? 0 };
   });
   zeilen.sort((x, y) => Number(y.passt) - Number(x.passt));

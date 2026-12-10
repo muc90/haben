@@ -140,6 +140,10 @@
 .hinweis-nah { color: var(--info-ink); }
 .hinweis-passt { color: var(--ok-ink); }
 .block-nah { position: absolute; left: 6px; right: 6px; z-index: 2; pointer-events: none; }
+/* Langer Auftrag passt über den ganzen Tag: ein Schild unten in jedem Blockfenster (statt „passt“ an einzelnen Kästchen),
+   unter Terminen und Fahrten; in 2 Wochen nur „✓ ganzer Tag“ */
+.block-passt { position: absolute; left: 6px; right: 6px; z-index: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.raster.zeit.schmal .block-passt .frei-wort { display: none; }
 
 /* Rechtecke: volle Spaltenbreite mit 2 px Abstand zur Linie, 3 px Ecken, Lage nach Uhrzeit (Höhe ohne die 3 px Lücke) */
 .raster.zeit .karten { display: block; gap: 0; }

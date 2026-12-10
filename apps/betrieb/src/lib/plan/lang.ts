@@ -33,12 +33,20 @@ function fahrtenDesTages(tag: LangTag, startort: Ort): FahrtZwischen {
 }
 
 /**
- * Passt ein Einsatz über den ganzen Tag (`dauerMinuten` = Zeit vor Ort mit Abbau) an diesen Tag? Er kommt ans Ende des
- * Vormittags (wie `einplanen` mit `ganzerTag`), läuft um Mittagspause und Blockiert herum, schiebt den Nachmittag nach
- * hinten; es passt, wenn danach kein Block überbucht ist (Restzeit beider Blöcke ≥ 0, Puffer des Nachmittags inklusive).
+ * Passt ein Einsatz über den ganzen Tag (`dauerMinuten` = Zeit vor Ort mit Abbau) an diesen Tag? Regel (Spec §11.9, Wunsch
+ * des Inhabers): er beginnt im Vormittag, also braucht der Vormittag ein freies Kästchen; Dauer + Fahrt dorthin reichen in die
+ * Restzeit beider Blöcke, so wie die Tafel sie zeigt (der Puffer beider Blöcke bleibt Reserve, die Zeit zwischen den Blöcken
+ * zählt nicht). Zuletzt rechnet der Kern den Tag mit dem Einsatz am Ende des Vormittags (wie `einplanen` mit `ganzerTag`):
+ * rückt der Nachmittag dahinter, darf kein Block überbucht sein.
  */
 export function passtGanzerTag(tag: LangTag, neu: { dauerMinuten: number; ort: Ort }, u: Umfeld): boolean {
   if (tag.gesperrt) return false;
+  const fahrt = u.fahrt ?? fahrtenDesTages(tag, u.startort);
+  const start = tag.segmente.filter((s) => s.art === "frei" && s.block === "vormittag").at(-1);
+  if (!start) return false;
+  const von = start.vonOrt ?? u.startort;
+  const hin = von && neu.ort ? Math.round(fahrt(von, neu.ort).sekunden / 60) : 0;
+  if (neu.dauerMinuten + hin > tag.frei.vormittag + tag.frei.nachmittag) return false;
   const e: Eintrag = {
     id: NEU,
     art: "einsatz",
@@ -49,12 +57,11 @@ export function passtGanzerTag(tag: LangTag, neu: { dauerMinuten: number; ort: O
     ganzerTag: true,
     ort: neu.ort,
   };
-  const fahrt = u.fahrt ?? fahrtenDesTages(tag, u.startort);
   const t = tagesablauf(tag.datum, [...tag.eintraege, e], u.planung, u.startort, tag.tagStatus, fahrt, null);
   return t.frei.vormittag >= 0 && t.frei.nachmittag >= 0;
 }
 
-/** Was ein leerer Block (größtes freies Kästchen) und ein leerer Tag (Einsatz über den ganzen Tag) fassen, in Minuten mit Abbau */
+/** Was ein leerer Block (größtes freies Kästchen) und ein leerer Tag (Einsatz über den ganzen Tag) fassen, in Minuten mit Abbau; mit den Vorgaben 210 und 420 */
 export type Fassung = { block: number; tag: number };
 
 /** Ein gewöhnlicher Montag ohne Feiertag: nur für die Rechnung „leerer Tag“ */

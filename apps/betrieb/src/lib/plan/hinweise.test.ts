@@ -61,10 +61,12 @@ describe("Hinweise: lange Aufträge über den ganzen Tag", () => {
   const umfeld = { planung: PLANUNG, startort: ORTE.Hausham, fahrt: fahrtWieImEntwurf };
   const starts = (t: typeof leer) => t.segmente.filter((s) => s.art === "frei").map((s) => s.start);
 
-  it("ein Auftrag für den ganzen Tag (280 Min.) markiert den leeren Tag als Ganzes: beide Blöcke passen", () => {
+  it("ein Auftrag für den ganzen Tag (280 Min.) markiert den leeren Tag als Ganzes, nicht seine Kästchen", () => {
     const h = hinweiseFuer(leer, [], { dauerMinuten: 280, ort: null, umfang: "tag" }, undefined, umfeld);
     expect(h.ganzerTag).toBe(true);
-    expect(h.passt).toEqual(starts(leer));
+    // Kein einzelnes Kästchen gilt als „passt“: in einen Block allein passt er nicht
+    expect(h.passt).toEqual([]);
+    expect(starts(leer)).toHaveLength(2);
   });
 
   it("passt er nicht (Mo 14.12. mit Hofer, Rieder und Bichler), bleibt der Tag ohne „passt“", () => {

@@ -42,7 +42,7 @@ function TagWahl(props: { B: Bedienung; a: NochEinzuplanen; minuten: number | nu
           <span className="zeichen">
             {t.passt ? (
               <span className="hinweis-passt">
-                <Icon name="check" size={14} /> ganzer Tag · passt
+                <Icon name="check" size={14} /> passt · ganzer Tag
               </span>
             ) : (
               <span className="kap-text">ganzer Tag · passt nicht ganz</span>

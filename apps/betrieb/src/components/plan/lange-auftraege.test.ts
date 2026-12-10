@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AuftragKarte } from "./NochEinzuplanen.tsx";
+import { Zeitachse } from "./Zeitachse.tsx";
 import { type Gewaehlt, ganzerTagNoetig, umfangFuer, wahlFuer } from "./plan-daten.ts";
 import { stand } from "./plan-teststand.ts";
 import { BedienKontext, type Bedienung } from "./use-bedienung.ts";
@@ -43,9 +44,9 @@ function karte(minuten: number, teil: string | null = null) {
 }
 
 describe("Lange Aufträge in der Tafel", () => {
-  it("Umfang mit Abbau (Einstellungen des Entwurfs): bis 190 Min. ein Block, bis 430 der ganze Tag, darüber länger als ein Tag", () => {
+  it("Umfang mit Abbau (Einstellungen des Entwurfs): bis 190 Min. ein Block, bis 400 der ganze Tag, darüber länger als ein Tag", () => {
     const s = stand();
-    expect([190, 191, 240, 420, 430, 431].map((m) => umfangFuer(s, m))).toEqual(["block", "tag", "tag", "tag", "tag", "zuLang"]);
+    expect([190, 191, 240, 400, 401, 420].map((m) => umfangFuer(s, m))).toEqual(["block", "tag", "tag", "tag", "zuLang", "zuLang"]);
     const g: Gewaehlt = { art: "auftrag", schluessel: "auftrag:a1", a: auftrag(240) };
     expect(wahlFuer(s, g)).toMatchObject({ dauerMinuten: 260, umfang: "tag" });
     expect(ganzerTagNoetig(s, g)).toBe(true);
@@ -60,5 +61,23 @@ describe("Lange Aufträge in der Tafel", () => {
     const teil = karte(600, "2/2");
     expect(teil).toContain("Länger als ein Tag");
     expect(teil).not.toContain("Teilen …");
+  });
+
+  it("Woche: passt er über den ganzen Tag, tragen beide Blöcke „passt · ganzer Tag“, kein einzelnes Kästchen „passt“", () => {
+    const s = stand();
+    const hinweise = new Map([["2026-12-15", { passt: [], nah: [], ganzerTag: true }]]);
+    const h = renderToStaticMarkup(
+      Zeitachse({
+        stand: s,
+        heute: "2026-12-14",
+        hinweise,
+        eintragVon: new Map(s.eintraege.map((e) => [e.id, e])),
+        bedienung: { gewaehlt: null, schritt: () => {} },
+      }),
+    );
+    expect(h).not.toContain('class="frei passt"');
+    expect(h.match(/class="hinweis-passt block-passt"/g)).toHaveLength(2);
+    expect(h.match(/class="fenster passt-ganz"/g)).toHaveLength(2);
+    expect(h).toContain('<span class="frei-wort">passt · </span>ganzer Tag');
   });
 });
