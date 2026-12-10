@@ -48,7 +48,9 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde .chip input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:inherit; }
 .kunde .chip:has(input:checked) { box-shadow:inset 0 0 0 1px var(--lake); }
 .kunde .chip small { font-weight:400; }
-.kunde .tun .unterschrift { height:6.5rem; margin-top:.5rem; }
+.kunde .tun .unterschrift { height:6.5rem; margin-top:.5rem; transition:height 220ms var(--ease-out), border-color 160ms var(--ease-out); }
+.kunde .tun .unterschrift.offen { height:11rem; border-style:solid; border-color:var(--lake); }
+.kunde .unterschrift .sign-neu { position:absolute; z-index:2; top:.35rem; right:.7rem; min-height:2rem; font-size:.85rem; }
 .kunde .tun .unterschrift::after { bottom:1.9rem; }
 .kunde .tun .unter-zeile h2 { margin-bottom:.6rem; }
 .kunde .abschnitt > .meta { margin-bottom:.75rem; }
@@ -359,10 +361,10 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
       </section>
 
       <section class="abschnitt" aria-labelledby="h-unterschrift">
-        <div class="unter-zeile"><h2 id="h-unterschrift">Ihre Unterschrift</h2><button type="button" class="textlink" id="sign-neu" style="min-height:0">Neu</button></div>
+        <h2 id="h-unterschrift">Ihre Unterschrift</h2>
         <label class="sr-only" for="name">Vor- und Nachname</label>
         <input type="text" id="name" autocomplete="name" placeholder="Vor- und Nachname" value="Maria Huber">
-        <div class="unterschrift"><canvas id="sign" aria-label="Unterschrift" role="img"></canvas><span id="sign-tipp">Mit Finger oder Maus hier unterschreiben</span></div>
+        <div class="unterschrift" id="sign-feld"><canvas id="sign" aria-label="Unterschrift" role="img"></canvas><span id="sign-tipp">Zum Unterschreiben hier tippen</span><button type="button" class="textlink sign-neu" id="sign-neu" hidden>Neu unterschreiben</button></div>
       </section>
 
       <section class="abschluss" aria-label="Zusammenfassung">
@@ -671,13 +673,26 @@ function groesse() {
   canvas.height = r.height * devicePixelRatio;
   stift.scale(devicePixelRatio, devicePixelRatio);
   stift.lineWidth = 2.2; stift.lineCap = "round"; stift.lineJoin = "round"; stift.strokeStyle = "#13222e";
-  document.getElementById("sign-tipp").hidden = false;
+  tipp.hidden = false;
 }
 const punkt = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-canvas.addEventListener("pointerdown", (e) => { zeichnet = true; canvas.setPointerCapture(e.pointerId); stift.beginPath(); stift.moveTo(...punkt(e)); document.getElementById("sign-tipp").hidden = true; });
+const feld = document.getElementById("sign-feld");
+const tipp = document.getElementById("sign-tipp");
+const neu = document.getElementById("sign-neu");
+// Erstes Tippen macht das Feld größer, erst danach wird gezeichnet
+canvas.addEventListener("pointerdown", (e) => {
+  if (!feld.classList.contains("offen")) {
+    feld.classList.add("offen");
+    tipp.textContent = "Mit Finger oder Maus hier unterschreiben";
+    return;
+  }
+  zeichnet = true; canvas.setPointerCapture(e.pointerId); stift.beginPath(); stift.moveTo(...punkt(e));
+  tipp.hidden = true; neu.hidden = false;
+});
+feld.addEventListener("transitionend", (e) => { if (e.propertyName === "height") groesse(); });
 canvas.addEventListener("pointermove", (e) => { if (!zeichnet) return; stift.lineTo(...punkt(e)); stift.stroke(); });
 canvas.addEventListener("pointerup", () => { zeichnet = false; });
-document.getElementById("sign-neu").addEventListener("click", groesse);
+neu.addEventListener("click", () => { groesse(); neu.hidden = true; });
 
 // Innen: höchstens drei Vorschläge
 function vorschlaege() {
