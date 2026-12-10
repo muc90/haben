@@ -15,6 +15,9 @@
   --t-fenster: color-mix(in srgb, var(--ink) 1.5%, transparent);
   /* Samstag und Sonntag in allen Ansichten: kaum sichtbar getönt (hell und dunkel, da aus --ink gemischt) */
   --t-we: color-mix(in srgb, var(--ink) 2.5%, var(--surface));
+  /* Zeitleiste: jeder zweite Monat noch leiser getönt; Wochenende darin kaum stärker (beides bleibt unter der Belegung) */
+  --t-monat: color-mix(in srgb, var(--ink) 1.5%, var(--surface));
+  --t-we-monat: color-mix(in srgb, var(--ink) 3.5%, var(--surface));
   /* Linien der Zeitleiste: leise wie Tabellenzeilen; dunkel etwas kräftiger, sonst verschwinden sie im Wochenende */
   --t-zl-linie: var(--line);
   --info-ink: #0f5560; --info-soft: #dff1f3; --ok-ink: #1d6b3a; --ok-soft: #e2f3e8; --warn-dot: #c2610c;

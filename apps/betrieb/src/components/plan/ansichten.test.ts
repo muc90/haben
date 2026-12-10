@@ -163,7 +163,15 @@ describe("Zeitleiste", () => {
 
   it("zeigt acht Wochen mit Kalenderwoche, je Tag eine Zelle", () => {
     expect(html.match(/class="zl-kw"/g)).toHaveLength(8);
-    expect(html).toContain('<div class="zl-kw">KW 51</div>');
+    // Monat in der KW-Spalte: in der ersten Zeile und wo ein Monat beginnt (KW 53 mit dem 1. Januar, KW 5 mit dem 1. Februar)
+    expect(html).toContain('<div class="zl-kw">KW 51<span class="zl-kw-monat">Dez.</span></div>');
+    expect(html).toContain('<div class="zl-kw">KW 52</div>');
+    expect(html).toContain('<div class="zl-kw">KW 53<span class="zl-kw-monat">Jan.</span></div>');
+    expect(html).toContain('<div class="zl-kw">KW 5<span class="zl-kw-monat">Feb.</span></div>');
+    // Monate abwechselnd getönt: Dezember und Februar, Januar nicht
+    expect(html).toMatch(/class="zl-tag[^"]* monat-b"[^>]*data-datum="2026-12-31"/);
+    expect(html).toMatch(/class="zl-tag[^"]*"[^>]*data-datum="2027-01-01"/);
+    expect(html).not.toMatch(/monat-b"[^>]*data-datum="2027-01-01"/);
     expect(html.match(/class="zl-tag/g)).toHaveLength(56);
   });
 
@@ -253,13 +261,13 @@ describe("Zeitleiste", () => {
     expect(html).toContain("1. Weihnachtstag");
     // Sonntag ist ein Wochenendtag wie der Samstag: Tönung, keine Schraffur, kein Schild, kein „Sonntag“
     expect(html).not.toContain('zl-sperre-text">Sonntag');
-    expect(html).toMatch(/class="zl-tag we"[^>]*title="Sonntag, 20\. Dezember/);
+    expect(html).toMatch(/class="zl-tag we monat-b"[^>]*title="Sonntag, 20\. Dezember/);
     expect(html).toContain("1. Weihnachtstag");
     expect(html).toContain("Urlaub");
   });
 
   it("öffnet mit einem Klick die Woche des Tages", () => {
-    expect(html).toContain('href="/plan?tag=2026-12-14" class="zl-tag heute"');
+    expect(html).toContain('href="/plan?tag=2026-12-14" class="zl-tag heute monat-b"');
     expect(html).toContain('href="/plan?woche=2026-12-21&amp;tag=2026-12-21"');
   });
 
@@ -355,8 +363,10 @@ describe("Kopf", () => {
     expect(h).toContain('href="/plan?woche=2026-12-21&amp;ansicht=2wochen"');
   });
 
-  it("führt aus der Zeitleiste mit „Heute“ in die Woche", () => {
-    expect(kopf("zeitleiste")).toContain('<a href="/plan" class="btn btn-sm">Heute</a>');
+  it("bleibt mit „Heute“ in der Ansicht (Zeitleiste und 2 Wochen ab dieser Woche)", () => {
+    expect(kopf("zeitleiste")).toContain('<a href="/plan?ansicht=zeitleiste" class="btn btn-sm">Heute</a>');
+    expect(kopf("2wochen")).toContain('<a href="/plan?ansicht=2wochen" class="btn btn-sm">Heute</a>');
+    expect(kopf("woche")).toContain('<a href="/plan" class="btn btn-sm">Heute</a>');
   });
 
   it("kürzt die Einstellungszeile und nennt sie ganz im Tooltip", () => {

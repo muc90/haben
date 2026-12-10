@@ -3,7 +3,7 @@ import { plusTage } from "./datum.ts";
 import { tagesablauf } from "./tagesablauf.ts";
 import { eintrag, fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "./testdaten.ts";
 import { TAGSTATUS_LEER } from "./typen.ts";
-import { auslastung, blockInZelle, freiKurz, haelfteMarken, imBlock, wochenZeilen } from "./zeitleiste.ts";
+import { auslastung, blockInZelle, freiKurz, haelfteMarken, imBlock, monatGetoent, monatInZeile, wochenZeilen } from "./zeitleiste.ts";
 
 const tag = (datum: string, ein = MONTAG.slice()) => tagesablauf(datum, ein, PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, null);
 
@@ -108,5 +108,18 @@ describe("Zeitleiste: Ablegen auf eine Tageshälfte", () => {
     const aus = { passt: false, nah: false, hier: false };
     expect(haelfteMarken(mo, "vormittag", h, { vorbei: true, gesperrt: false, hier: "vormittag" })).toEqual(aus);
     expect(haelfteMarken(mo, "nachmittag", h, { vorbei: false, gesperrt: true, hier: "nachmittag" })).toEqual(aus);
+  });
+});
+
+describe("Zeitleiste: Monate", () => {
+  it("tönt jeden zweiten Monat (gerade Monate), damit die Grenze wie im Kalender sichtbar ist", () => {
+    expect(monatGetoent("2026-12-31")).toBe(true);
+    expect(monatGetoent("2027-01-01")).toBe(false);
+    expect(monatGetoent("2027-02-01")).toBe(true);
+  });
+
+  it("nennt den Monat in der KW-Spalte, wo er beginnt, und in der ersten Zeile", () => {
+    const zeilen = wochenZeilen(Array.from({ length: 28 }, (_, i) => ({ datum: plusTage("2026-12-14", i) })));
+    expect(zeilen.map((z, i) => monatInZeile(z.tage, i === 0))).toEqual([12, null, 1, null]);
   });
 });

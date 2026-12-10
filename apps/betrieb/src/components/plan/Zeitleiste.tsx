@@ -13,7 +13,17 @@ import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import { BLOECKE, type Block } from "../../lib/plan/typen.ts";
 import { montagVon, tagLang } from "../../lib/plan/woche.ts";
-import { auslastung, blockInZelle, freiKurz, type HaelfteMarken, haelfteMarken, imBlock, wochenZeilen } from "../../lib/plan/zeitleiste.ts";
+import {
+  auslastung,
+  blockInZelle,
+  freiKurz,
+  type HaelfteMarken,
+  haelfteMarken,
+  imBlock,
+  monatGetoent,
+  monatInZeile,
+  wochenZeilen,
+} from "../../lib/plan/zeitleiste.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { BLOCK_NAME } from "./BlockListe.tsx";
@@ -164,7 +174,9 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
     hier: ablage.hier?.datum === tag.datum ? ablage.hier.block : null,
   });
   const haelften = grund ? [] : BLOECKE.map((b) => haelfteDaten(tag, stand, b, eintraege, haelfteMarken(tag, b, h, lage(b))));
-  const klassen = ["zl-tag", grund ? "gesperrt" : "", istHeute ? "heute" : "", wochentag(tag.datum) >= 5 ? "we" : ""].filter(Boolean).join(" ");
+  const klassen = ["zl-tag", grund ? "gesperrt" : "", istHeute ? "heute" : "", wochentag(tag.datum) >= 5 ? "we" : "", monatGetoent(tag.datum) ? "monat-b" : ""]
+    .filter(Boolean)
+    .join(" ");
   // Ein Tooltip für die ganze Karte (die Hälften haben keinen eigenen, der ihn verdecken würde)
   const wetter = tag.wetter ? wetterInfo(tag.wetter).text : null;
   const titel = [tagLang(tag.datum), grund?.text, wetter, ...haelften.map((h) => h.satz)].filter(Boolean).join("\n");
@@ -227,23 +239,27 @@ export function ZeitleisteRaster(props: ZeitleisteProps & { k: TagKlick; ablage?
           {w}
         </div>
       ))}
-      {zeilen.flatMap((z) => [
-        <div key={`kw-${z.montag}`} className="zl-kw">
-          KW {z.kw}
-        </div>,
-        ...z.tage.map((t) => (
-          <ZeitleisteTag
-            key={`zl-${t.datum}`}
-            tag={t}
-            stand={props.stand}
-            heute={props.heute}
-            heuteMontag={props.heuteMontag}
-            k={k}
-            ablage={ablage}
-            jetzt={jetzt}
-          />
-        )),
-      ])}
+      {zeilen.flatMap((z, i) => {
+        const monat = monatInZeile(z.tage, i === 0);
+        return [
+          <div key={`kw-${z.montag}`} className="zl-kw">
+            KW {z.kw}
+            {monat ? <span className="zl-kw-monat">{MON[monat - 1]}</span> : null}
+          </div>,
+          ...z.tage.map((t) => (
+            <ZeitleisteTag
+              key={`zl-${t.datum}`}
+              tag={t}
+              stand={props.stand}
+              heute={props.heute}
+              heuteMontag={props.heuteMontag}
+              k={k}
+              ablage={ablage}
+              jetzt={jetzt}
+            />
+          )),
+        ];
+      })}
     </div>
   );
 }

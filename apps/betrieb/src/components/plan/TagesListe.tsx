@@ -117,7 +117,7 @@ function Streifen(p: { stand: PlanStand; datum: string; heute: string; heuteMont
           <button type="button" className="btn btn-ghost btn-icon" aria-label="Woche zurück" onClick={schritt(-7)}>
             <Icon name="chevron-left" />
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => p.gehe({ tag: p.heute, woche: daten.includes(p.heute) ? null : p.heuteMontag })}>
+          <button type="button" className="btn btn-sm" onClick={() => p.gehe({ tag: p.heute, woche: p.heuteMontag })}>
             Heute
           </button>
           <button type="button" className="btn btn-ghost btn-icon" aria-label="Woche vor" onClick={schritt(7)}>

@@ -64,12 +64,16 @@
 .zl-kopf { position: sticky; top: 0; z-index: 2; padding: 8px var(--zl-innen) 4px; background: var(--ground); font-size: 12px; font-weight: 600; color: var(--muted); }
 /* Unterkante der Wochentage = Oberkante des Rasters */
 .zl-kopf + .zl-kopf { border-bottom: 1px solid var(--zl-linie); }
-.zl-kw { padding: var(--zl-innen) 0; font-size: 12px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.zl-kw { display: flex; flex-direction: column; padding: var(--zl-innen) 0; font-size: 12px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Monat in der KW-Spalte, wo er beginnt (und in der ersten Zeile) */
+.zl-kw-monat { font-weight: 600; color: var(--ink-2); }
 .zl-tag { container-type: inline-size; position: relative; display: grid; grid-template-rows: 18px 1fr 1fr; height: 104px; box-sizing: border-box; min-width: 0; padding: 4px var(--zl-innen) 0; overflow: hidden; border-right: 1px solid var(--zl-linie); border-bottom: 1px solid var(--zl-linie); background: var(--surface); color: var(--ink); text-decoration: none; }
 /* Linke Außenkante: der Montag jeder Zeile steht direkt hinter seiner KW */
 .zl-kw + .zl-tag { border-left: 1px solid var(--zl-linie); }
 /* Wochenende: dieselbe kaum sichtbare Tönung wie in Woche und Tagesstreifen (--t-we), nie stärker als Belegung oder Heute */
 .zl-tag.we { background: var(--t-we); }
+.zl-tag.monat-b { background: var(--t-monat); }
+.zl-tag.monat-b:where(.we) { background: var(--t-we-monat); }
 .zl-tag:hover { background: var(--hover); }
 /* Ring nach innen: überdeckt weder die Linien noch die Nachbarn */
 .zl-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }

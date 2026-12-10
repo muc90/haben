@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ansichtAusParam, kopfText, planSuche, zeitraum } from "./ansicht.ts";
+import { ansichtAusParam, blaetternSuche, kopfText, planSuche, zeitraum } from "./ansicht.ts";
 
 describe("Ansicht der Plantafel aus der Adresse", () => {
   it("kennt Woche, 2 Wochen und Zeitleiste; alles andere ist die Woche", () => {
@@ -33,5 +33,18 @@ describe("Ansicht der Plantafel aus der Adresse", () => {
     expect(kopfText("woche", "2026-12-14")).toBe("KW 51 · Mo 14.12. bis So 20.12.");
     expect(kopfText("2wochen", "2026-12-14")).toBe("KW 51–52 · Mo 14.12. bis So 27.12.");
     expect(kopfText("zeitleiste", "2026-12-14")).toBe("KW 51–5 · Mo 14.12. bis So 7.2.");
+  });
+});
+
+describe("‹ Heute › behält die Ansicht", () => {
+  const H = "2026-12-14";
+  it("Heute führt in jeder Ansicht zum Zeitraum ab dieser Woche, die Pfeile gehen eine Woche", () => {
+    expect(blaetternSuche("woche", "2027-01-04", H)).toEqual({ zurueck: { woche: "2026-12-28" }, heute: {}, vor: { woche: "2027-01-11" } });
+    expect(blaetternSuche("2wochen", "2027-01-04", H).heute).toEqual({ ansicht: "2wochen" });
+    expect(blaetternSuche("zeitleiste", "2027-01-04", H)).toEqual({
+      zurueck: { woche: "2026-12-28", ansicht: "zeitleiste" },
+      heute: { ansicht: "zeitleiste" },
+      vor: { woche: "2027-01-11", ansicht: "zeitleiste" },
+    });
   });
 });

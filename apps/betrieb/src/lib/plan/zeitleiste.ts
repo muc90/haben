@@ -56,6 +56,18 @@ export function wochenZeilen<T extends { datum: string }>(tage: readonly T[]): {
   return zeilen;
 }
 
+const monatVon = (datum: string) => Number(datum.slice(5, 7));
+
+/** Jeder zweite Monat (die geraden) trägt eine kaum sichtbare Tönung: so liest sich die Monatsgrenze wie im Kalender */
+export const monatGetoent = (datum: string): boolean => monatVon(datum) % 2 === 0;
+
+/** Monat (1–12) für die KW-Spalte: wo in der Zeile ein Monat beginnt, in der ersten Zeile der Monat ihres ersten Tages */
+export function monatInZeile(tage: readonly { datum: string }[], ersteZeile: boolean): number | null {
+  const erster = tage.find((t) => t.datum.endsWith("-01"));
+  if (erster) return monatVon(erster.datum);
+  return ersteZeile && tage[0] ? monatVon(tage[0].datum) : null;
+}
+
 const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 
 /**

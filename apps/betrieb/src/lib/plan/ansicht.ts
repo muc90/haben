@@ -32,6 +32,15 @@ export function planSuche(o: { montag: string; heuteMontag: string; ansicht: Ans
   return s;
 }
 
+/**
+ * ‹ Heute › im Kopf: die Ansicht bleibt (Woche, 2 Wochen, Zeitleiste). „Heute“ zeigt den Zeitraum ab dieser Woche,
+ * die Pfeile gehen eine Woche zurück bzw. vor.
+ */
+export function blaetternSuche(ansicht: Ansicht, montag: string, heuteMontag: string): { zurueck: PlanSuche; heute: PlanSuche; vor: PlanSuche } {
+  const nach = (m: string) => planSuche({ montag: m, heuteMontag, ansicht });
+  return { zurueck: nach(plusTage(montag, -7)), heute: nach(heuteMontag), vor: nach(plusTage(montag, 7)) };
+}
+
 /** „KW 51 · Mo 14.12. bis So 20.12.“, über mehrere Wochen „KW 51–52 · …“ */
 export function kopfText(ansicht: Ansicht, montag: string): string {
   const { bis } = zeitraum(ansicht, montag);
