@@ -15,7 +15,11 @@ export default defineConfig(({ command }) => {
     plugins: [
       tanstackStart(),
       // Der Server läuft unter Bun über node:http, wie bei Haben (apps/web/vite.config.ts)
-      nitro({ preset: "node-server", plugins: ["./src/server/plugins/umgebung.ts", "./src/server/plugins/einrichtungscode.ts"] }),
+      // Jedes Plugin muss hier stehen: Nitro sucht in diesem Aufbau nicht selbst in src/server/plugins (Test vite-plugins.test.ts)
+      nitro({
+        preset: "node-server",
+        plugins: ["./src/server/plugins/umgebung.ts", "./src/server/plugins/einrichtungscode.ts", "./src/server/plugins/hintergrund.ts"],
+      }),
       viteReact(),
       // TanStack Redact statt React, wie in Haben
       redact(),

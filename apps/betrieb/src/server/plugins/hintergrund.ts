@@ -27,6 +27,11 @@ async function wetter(): Promise<void> {
 // Nur im Innenteil und nie unter vitest. Die Timer halten den Prozess nicht am Leben (unref).
 export default definePlugin(() => {
   if (env().teil !== "innen" || process.env.VITEST) return;
+  // Der Dev-Server lädt Nitro-Plugins je Umgebung; die Zeitgeber laufen trotzdem nur einmal je Prozess
+  const g = globalThis as { betriebHintergrund?: boolean };
+  if (g.betriebHintergrund) return;
+  g.betriebHintergrund = true;
+  console.info("Hintergrundlauf: gestartet (Anfragen jede Minute, Wetter stündlich)");
   setTimeout(() => {
     void lauf();
     setInterval(() => void lauf(), ABSTAND_MS).unref();
