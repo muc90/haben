@@ -339,12 +339,8 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 
       <section class="abschnitt" data-nicht="k-firma" aria-labelledby="h-beginn">
         <h2 id="h-beginn">Wann dürfen wir beginnen?</h2>
-        <div class="wahlen chips zwei">
-          <label class="wahl chip"><input type="radio" name="beginn" value="sofort"><span>Sofort<small>auch vor dem 25.12.</small></span></label>
-          <label class="wahl chip"><input type="radio" name="beginn" value="spaeter"><span>Nach 14 Tagen<small>frühestens am 25.12.</small></span></label>
-        </div>
-        <p class="klein" data-sofort-text hidden>Mit „Sofort“ verlange ich ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</p>
-        <p class="klein" data-sofort-leer>Sie haben 14 Tage Widerrufsrecht. Für einen früheren Termin brauchen wir Ihr ausdrückliches Einverständnis.</p>
+        <label class="wahl"><input type="checkbox" name="beginn" value="sofort"><span>Sofort beginnen<small>Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</small></span></label>
+        <p class="klein">Sie haben 14 Tage Widerrufsrecht. Ohne Haken beginnen wir frühestens am 25. Dezember.</p>
       </section>
 
       <section class="abschnitt" data-nicht="k-alle-weg" aria-labelledby="h-termin">
@@ -354,7 +350,7 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
           <label class="wahl chip" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh data-text="Fr 18.12., nachmittags"><span>Fr 18.12.<small>nachmittags</small></span></label>
           <label class="wahl chip"><input type="radio" name="termin" data-text="Di 12.01., vormittags"><span>Di 12.01.<small>vormittags</small></span></label>
         </div>
-        <p class="klein"><span data-fruehtext hidden>Termine im Dezember nur mit „Sofort“. </span>Beginn vormittags 8–9 Uhr, nachmittags 13–14 Uhr, Dauer etwa 3 Stunden.</p>
+        <p class="klein"><span data-fruehtext hidden>Termine im Dezember nur mit „Sofort beginnen“. </span>Beginn vormittags 8–9 Uhr, nachmittags 13–14 Uhr, Dauer etwa 3 Stunden.</p>
       </section>
 
       <section class="abschnitt" data-nur="k-alle-weg" aria-labelledby="h-weg">
@@ -365,7 +361,7 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
       <section class="abschnitt" aria-labelledby="h-unterschrift">
         <div class="unter-zeile"><h2 id="h-unterschrift">Ihre Unterschrift</h2><button type="button" class="textlink" id="sign-neu" style="min-height:0">Neu</button></div>
         <label class="sr-only" for="name">Vor- und Nachname</label>
-        <input type="text" id="name" autocomplete="name" placeholder="Vor- und Nachname">
+        <input type="text" id="name" autocomplete="name" placeholder="Vor- und Nachname" value="Maria Huber">
         <div class="unterschrift"><canvas id="sign" aria-label="Unterschrift" role="img"></canvas><span id="sign-tipp">Mit Finger oder Maus hier unterschreiben</span></div>
       </section>
 
@@ -661,8 +657,6 @@ function fruehRegel() {
     if (gesperrt) t.checked = false;
   }
   document.querySelector("[data-fruehtext]").hidden = !gesperrt;
-  document.querySelector("[data-sofort-text]").hidden = !sofort;
-  document.querySelector("[data-sofort-leer]").hidden = sofort;
   terminText();
 }
 
