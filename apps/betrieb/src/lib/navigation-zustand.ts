@@ -1,5 +1,6 @@
 // Portiert aus apps/web/src/routes/_app.tsx (Haben): useRailState, useNavTipEscape, useMobileMenuEscape; und aus
-// apps/web/src/lib/use-einklapp-kuerzel.ts. Ohne Flyouts, Firmen und Schnellsuche, die Betrieb nicht hat.
+// apps/web/src/lib/use-einklapp-kuerzel.ts. Ohne Flyouts und Firmen, die Betrieb nicht hat; das Kürzel der Schnellsuche steht in
+// components/Schnellsuche.tsx.
 import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
 import type { FlyoutWeg } from "./flyout-logik.ts";
 import { readNavCollapsed, schalteNavUm, setzeNavPfad, subscribeNavCollapsed } from "./nav-rail.ts";
@@ -8,7 +9,8 @@ import { EINKLAPP_KUERZEL, passtTaste } from "./tastatur.ts";
 
 /** Ab dieser Breite steht die Seitenleiste neben der Seite (innen.css) */
 export const DESKTOP_MEDIA = "(min-width: 861px)";
-const FELD = 'input, select, textarea, [contenteditable], [role="combobox"]';
+/** Wo getippt wird: Dort gelten Kürzel ohne Strg/⌘ nicht */
+export const FELD = 'input, select, textarea, [contenteditable], [role="combobox"]';
 
 /** Zustand der eingeklappten Leiste; welche Fassung zu sehen ist, entscheidet allein CSS ([data-nav] und die Breite) */
 export function useEingeklappt(): boolean {

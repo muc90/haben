@@ -1,17 +1,16 @@
 /* Eingang und Anfragen; Bausteine aus apps/web/src/styles.css (Haben): Tabellenlisten (.table, .table-row), Chips, Segmented,
    Kontrollkästchen, Aktionsleiste am Handy (.action-bar), lange Texte (textarea.autogrow) */
 
-/* Tabellenlisten (Haben): Zeilen als Raster, eine Zeile ist ein Link */
+/* Tabellenlisten (Haben): Zeilen als Raster; der Link am Namen spannt sich über die Zeile, Knöpfe liegen darüber */
 .table { display: flex; flex-direction: column; }
-.table-row { display: grid; gap: 12px; align-items: center; min-height: 52px; padding: 0 12px; border-top: 1px solid var(--line-soft); color: var(--ink); text-decoration: none; }
-a.table-row:hover { background: var(--ground); color: var(--ink); }
-.table-row.head { min-height: 32px; border-top: 0; font-size: 13px; color: var(--muted); }
-.table-row .row-title { font-weight: 500; color: var(--accent-ink); }
+.table-row { position: relative; display: grid; gap: 12px; align-items: first baseline; padding: 8px 12px; border-top: 1px solid var(--line-soft); color: var(--ink); transition: background-color var(--fade); }
+.table-row.head { align-items: center; min-height: 32px; padding-block: 0; border-top: 0; font-size: 13px; color: var(--muted); }
 .small { font-size: 13px; line-height: 1.4; }
 
 /* Filter als Chip (Haben, „Archivierte zeigen“ bei den Kontakten) */
 .chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--control-border); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
-.chip:hover { color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .chip:hover { color: var(--ink); } }
 .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (pointer: coarse) { .chip { min-height: 44px; } }
 
@@ -44,38 +43,128 @@ textarea.autogrow { field-sizing: content; max-height: 70vh; }
 /* Ein Feld, das den Fokus bekommt, rutscht nicht unter die Leiste */
 html:has(.action-bar) { scroll-padding-bottom: 80px; }
 
-/* Eingang: je Gruppe eine Karte mit Überschrift und Anzahl, darin die Tabellenliste */
-.card.eingang-gruppe { gap: 8px; padding: 16px 8px 8px; }
-.eingang-titel { display: flex; align-items: baseline; gap: 8px; padding: 0 12px; font-size: 16px; }
-.eingang-anzahl { color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.eingang-cols { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.4fr) 90px 110px 90px; }
-.eingang-cols > * { min-width: 0; overflow-wrap: anywhere; }
-.table-row.ungelesen .row-title { font-weight: 700; }
-.table-row.ungelesen .eingang-ort { font-weight: 600; }
-.eingang-fotos { display: flex; flex-direction: column; align-items: flex-end; }
-.eingang-einheit { display: none; }
-.eingang-link-hinweis { color: var(--danger-ink); font-size: 12px; }
-.leer-aktion { align-self: flex-start; }
+/* Eingang (Entwurf phase-6-eingang.html): Filterleiste, je Gruppe eine Karte, Zeilen mit Status vor den Knöpfen */
+.eingang-anzahl, .gruppe-anzahl { color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.eingang { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.filter { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.suche { display: flex; align-items: center; gap: 8px; min-height: 36px; width: min(360px, 100%); padding: 0 6px 0 12px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--muted); }
+.suche.suche-breit { width: 100%; }
+.suche input { flex: 1; min-width: 0; min-height: 34px; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.suche input::placeholder { color: var(--muted); opacity: 1; }
+.suche input::-webkit-search-cancel-button { display: none; }
+.suche:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.suche .leeren { width: 28px; min-height: 28px; padding: 0; border-radius: 6px; }
+.zaehler { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .suche { min-height: 44px; } .suche .leeren { width: 36px; min-height: 36px; } .suche input { font-size: 16px; } }
 
-/* Handy: jede Anfrage eine Karte; Name fett, darunter Ort und Leistungen, rechts Fotos und Datum. Kopfzeile und Kanal entfallen */
-@media (max-width: 760px) {
-  .card.eingang-gruppe { padding: 0; border: 0; background: none; box-shadow: none; }
-  .eingang-titel { padding: 0; }
-  .eingang-gruppe .table { gap: 8px; }
-  .table-row.head.eingang-cols { display: none; }
-  .table-row.eingang-cols {
-    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name fotos" "ort datum" "leistungen leistungen";
-    gap: 2px 12px; align-items: baseline; min-height: 0; padding: 12px 16px;
-    border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs);
-  }
-  .eingang-name { grid-area: name; }
-  .eingang-ort { grid-area: ort; }
-  .eingang-leistungen { grid-area: leistungen; }
-  .eingang-kanal { display: none; }
-  .eingang-datum { grid-area: datum; text-align: right; font-size: 13px; }
-  .eingang-fotos { grid-area: fotos; font-size: 13px; }
-  .eingang-einheit { display: inline; }
+.gruppen { display: flex; flex-direction: column; gap: 16px; }
+.gruppe { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 16px 8px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs); }
+.gruppe-kopf { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: 32px; padding: 0 12px; }
+.gruppe-titel { display: flex; align-items: baseline; gap: 8px; font-size: 16px; }
+.gruppe-hinweis { color: var(--muted); font-size: 13px; }
+.gruppe-kopf .rechts { margin-left: auto; }
+.gruppe-leer { margin: 0; padding: 10px 12px; color: var(--muted); border-top: 1px solid var(--line-soft); }
+.untertitel { display: flex; align-items: baseline; gap: 8px; padding: 14px 12px 6px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; font-weight: 500; }
+.untertitel + .table-row { border-top: 0; }
+.table-row.head + .untertitel { border-top: 0; padding-top: 6px; }
+
+.cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 1fr) 112px minmax(0, 1.5fr) 196px; }
+.cols > * { min-width: 0; overflow-wrap: anywhere; }
+.cols > .z-stand { margin-left: 12px; }
+.z-stand .status { min-height: 38px; }
+.row-link { font-weight: 500; color: var(--ink); text-decoration: none; }
+.row-link::after { content: ""; position: absolute; inset: 0; }
+.row-link:hover { color: var(--ink); }
+.row-link:focus-visible { outline: none; }
+.table-row:has(.row-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+@media (hover: hover) and (pointer: fine) { .table-row:not(.head):hover { background: var(--ground); } }
+.ungelesen .row-link, .ungelesen .row-link:hover { font-weight: 700; color: var(--accent-ink); }
+.ungelesen .row-link::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px -14px; border-radius: 4px; background: var(--accent); }
+.z-name { padding-left: 14px; margin-left: -14px; }
+.z-zuletzt { display: flex; flex-direction: column; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.z-kanal { font-size: 12px; line-height: 16px; }
+.z-aktionen { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; align-self: center; }
+.z-aktionen .btn-icon { width: 36px; min-height: 36px; }
+/* Offenes Menü ⋯ über den Knöpfen der Zeilen darunter */
+.z-aktionen:has([aria-expanded="true"]) { z-index: 2; }
+.z-aktionen .menue-liste { min-width: 232px; }
+.z-aktionen .menue-punkt { white-space: nowrap; }
+/* Zielzeile beim Zusammenführen: zarte Fläche, solange Knopf oder Dialog darauf zeigt (im Entwurf `.ziel`; der Name gehört in Betrieb schon der Plantafel) */
+.table-row.ziel-zeile { background: var(--accent-soft); }
+/* Nach dem Zusammenführen kurz hervorgehoben, damit das Auge die gewanderte Zeile findet; nur die Farbe bewegt sich */
+@keyframes markiert { from { background-color: var(--accent-soft); } to { background-color: transparent; } }
+.table-row.markiert { animation: markiert 1.6s ease 300ms both; }
+.keine-treffer { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.keine-treffer p { margin: 0; }
+.leer-eingang { align-items: flex-start; gap: 8px; padding: 24px; }
+.leer-eingang h2 { font-size: 16px; }
+/* Schmaler als die sechs Spalten: Leistungen und Kopf fallen weg, Stand und Knöpfe rücken unter die Angaben (Handy: Task 5) */
+@media (max-width: 1099px) {
+  .cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) 112px minmax(0, 1.5fr) 196px; }
+  .cols > .z-leistungen, .cols.head > :nth-child(3) { display: none; }
 }
+@media (max-width: 760px) {
+  .cols { grid-template-columns: minmax(0, 1fr) auto; }
+  .table-row.head.cols { display: none; }
+  .cols > .z-stand { margin-left: 0; }
+  .cols > .z-aktionen { justify-content: flex-start; }
+}
+
+/* Handy bis 899 px (Grenze wie Haben, Entwurf phase-6-eingang.html): je Zeile eine Karte, Status und Schritt im Fuß, Wartet und Angenommen zugeklappt.
+   Am Desktop bleiben Sprungleiste, Zuklapp-Knopf, Warnhinweis, Telefon-Knopf und Ort · Leistungen verborgen. */
+.sprung, .handy-leistung, .gruppe-kopf .gruppe-schalter, .gruppe-kopf .gruppe-warn, .z-aktionen .handy-anrufen { display: none; }
+.gruppe-schalter { margin-left: auto; }
+.gruppe-schalter svg { transition: transform var(--fade); }
+.gruppe-schalter.offen svg { transform: rotate(180deg); }
+.sprung { position: sticky; top: var(--nav-height); z-index: 20; margin: -4px calc(-1 * var(--main-pad-x)) 0; padding: 6px var(--main-pad-x); background: var(--ground); }
+.sprung-leiste { display: flex; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.sprung a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 8px; border-left: 1px solid var(--line); color: var(--ink-2); font-size: 13px; text-decoration: none; }
+.sprung a:first-child { border-left: 0; }
+.sprung a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sprung b { color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .gruppe-schalter svg { transition: none; } }
+@media (max-width: 899px) {
+  .sprung { display: flex; }
+  /* Die Sprungleiste übernimmt den Platz unter der Kopfleiste; der Seitenkopf rollt mit */
+  .main:has(.sprung) > .page-head { position: static; }
+  .gruppe { scroll-margin-top: calc(var(--nav-height) + 68px); padding: 0; border: 0; background: none; box-shadow: none; gap: 8px; }
+  .gruppe-kopf { padding: 0 2px; min-height: 44px; }
+  .gruppe-kopf:has(.gruppe-schalter) { cursor: pointer; }
+  .gruppe-kopf .rechts { display: none; }
+  .gruppe-kopf .gruppe-schalter { display: inline-flex; width: 44px; min-height: 44px; }
+  .gruppe-kopf .gruppe-warn { display: inline-flex; }
+  .gruppe.zu .table, .gruppe.zu .gruppe-leer, .gruppe.zu .gruppe-hinweis { display: none; }
+  .gruppe .table { gap: 8px; }
+  .gruppe-leer { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .untertitel { padding: 8px 2px 0; border: 0; }
+  .table-row.head { display: none; }
+  .table-row.cols { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name eingang" "ort ort" "stand stand" "aktionen aktionen"; gap: 2px 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs); }
+  .cols > .z-name { grid-area: name; padding-left: 0; margin-left: 0; }
+  .cols > .z-zuletzt { grid-area: eingang; flex-direction: row; gap: 4px; justify-self: end; max-width: 52vw; }
+  .z-zuletzt time { flex: none; white-space: nowrap; }
+  /* Viele Kanäle kürzt „…“, damit der Name Platz behält */
+  .z-kanal { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; font-size: 13px; line-height: inherit; }
+  .z-kanal::before { content: "· "; }
+  .cols > .z-ort { grid-area: ort; color: var(--ink-2); }
+  .handy-leistung { display: inline; color: var(--muted); font-weight: 400; }
+  .cols > .z-stand { grid-area: stand; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line-soft); align-self: stretch; }
+  .z-stand .status { min-height: 0; }
+  .z-stand .status-detail { white-space: normal; }
+  .cols > .z-aktionen { grid-area: aktionen; margin-top: 6px; justify-content: flex-end; gap: 8px; }
+  .z-aktionen .btn { min-height: 44px; }
+  .z-aktionen .btn-icon { width: 44px; min-height: 44px; }
+  .z-aktionen .handy-anrufen { display: inline-flex; margin-right: auto; }
+  .ungelesen .row-link::before { margin-left: 0; }
+}
+
+/* Zusammenführen: Treffer als Auswahl, die gewählte mit Akzentrand */
+.kandidaten { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; overscroll-behavior: contain; }
+.wahl { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.wahl:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.wahl input { margin-top: 3px; accent-color: var(--accent); }
+.wahl .grund { color: var(--accent-ink); }
+.zus-dialog { width: min(520px, calc(100vw - 32px)); }
+@media (max-width: 640px) { .zus-dialog { width: 100%; } }
 
 /* Neue Anfrage: Kontakt links, Anfrage rechts ab 900 px; darunter eine Spalte, der Kanal zuerst */
 .anfrage-form { display: flex; flex-direction: column; gap: 16px; }

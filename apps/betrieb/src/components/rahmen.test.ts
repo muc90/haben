@@ -53,6 +53,32 @@ describe("InnenRahmen", () => {
     expect(aufEingang).toMatch(/<a href="\/eingang"[^>]*aria-current="page"/);
   });
 
+  it("zeigt statt des Buchstabens das Tectovia-Zeichen und daneben den Namen", () => {
+    expect(html).toMatch(/class="brand[^"]*"[^>]*><svg class="tv-mark"[^>]*role="img" aria-label="Tectovia"/);
+    expect(html).not.toContain("brand-mark");
+    expect(html).toContain("#D9A05B");
+  });
+
+  it("zeigt die Zahl am Eingang nur über 0, ohne Hilfstechnik zu stören, und nennt sie im Namen des Links", () => {
+    const leiste = (eingangWartet?: number) =>
+      renderToStaticMarkup(
+        createElement(NavVarianten, {
+          pfad: "/",
+          eingeklappt: false,
+          onToggleCollapse: () => {},
+          onAbmelden: () => {},
+          Verweis: EinfacherVerweis,
+          eingangWartet,
+        }),
+      );
+    for (const keine of [undefined, 0, -1]) expect(leiste(keine)).not.toContain("nav-zahl");
+    expect(leiste(0)).not.toContain("warten auf Antwort");
+    const mit = leiste(3);
+    // ausgeklappt und eingeklappt je einmal, beide mit Namen samt Zahl
+    expect(mit.match(/<span class="nav-zahl" aria-hidden="true">3<\/span>/g)).toHaveLength(2);
+    expect(mit.match(/aria-label="Eingang, 3 warten auf Antwort"/g)).toHaveLength(2);
+  });
+
   it("verlinkt Haben und bietet Abmelden an, ausgeklappt mit Text", () => {
     expect(links(html)).toContain("http://haben.test");
     expect(voll).toContain("Zu Haben</a>");
@@ -116,6 +142,22 @@ describe("InnenRahmen", () => {
     expect(html).toMatch(/<button[^>]*class="nav-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="hauptmenue"/);
     expect(html).toContain('id="hauptmenue"');
     expect(html).toContain("Menü</button>");
+  });
+
+  it("hat den Knopf „Suche“ unter der Marke, vor „Menü“ und außerhalb des rollenden Menüs, mit Kürzeln und Hinweis", () => {
+    const marke = html.indexOf('class="brand-text"');
+    const suche = html.indexOf('class="nav-suche nav-tip-anker"');
+    expect(suche).toBeGreaterThan(marke);
+    expect(suche).toBeLessThan(html.indexOf('class="nav-toggle"'));
+    expect(suche).toBeLessThan(html.indexOf('id="hauptmenue"'));
+    const knopf = html.slice(suche, html.indexOf("</button>", suche));
+    expect(knopf).toContain('aria-keyshortcuts="Control+K Meta+K /"');
+    expect(knopf).toContain('data-icon="search"');
+    expect(knopf).toContain('<span class="nav-suche-text">Suche</span>');
+    expect(knopf).toContain('<span aria-hidden="true" class="kuerzel nav-kbd"><kbd>Strg</kbd><kbd>K</kbd></span>');
+    expect(knopf).toContain('<span class="nav-tip" aria-hidden="true">Suche <span class="kuerzel"><kbd>Strg</kbd><kbd>K</kbd></span>');
+    // Geschlossen steht die Schnellsuche nicht im Dokument
+    expect(html).not.toContain("ss-dialog");
   });
 });
 

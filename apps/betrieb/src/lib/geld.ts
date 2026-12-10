@@ -24,3 +24,9 @@ export function prozentZuBasispunkte(eingabe: string): number | null {
 export function basispunkteZuProzent(basispunkte: number): string {
   return String(basispunkte / 100).replace(".", ",");
 }
+
+/** Betrag mit Währungszeichen und Tausenderpunkt, runde Beträge ohne Nachkomma: 186000 → "1.860 €", 49050 → "490,50 €" */
+export function centKurz(cent: number): string {
+  const euro = String(Math.trunc(cent / 100)).replace(/\B(?=(\d{3})+$)/g, ".");
+  return `${cent % 100 === 0 ? euro : `${euro},${String(cent % 100).padStart(2, "0")}`} €`;
+}

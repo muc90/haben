@@ -1,5 +1,4 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { neueAnfragenText } from "../../lib/anfrage.ts";
 import { startStandFn } from "../../server/functions/anfragen.ts";
 
 export const Route = createFileRoute("/_innen/")({
@@ -10,13 +9,13 @@ export const Route = createFileRoute("/_innen/")({
 
 /** Solange keine Leistung einen Artikel in Haben hat, steht hier der Hinweis zur Einrichtung, danach der Stand des Eingangs */
 function Start() {
-  const { eingerichtet, neu } = Route.useLoaderData();
+  const { eingerichtet, wartet } = Route.useLoaderData();
   return (
     <section className="stack seite">
       <h1>Start</h1>
       {eingerichtet ? (
         <p>
-          <Link to="/eingang">Eingang: {neueAnfragenText(neu)}</Link>
+          <Link to="/eingang">{wartet > 0 ? `Eingang: ${wartet} warten auf Antwort` : "Eingang: niemand wartet auf Antwort"}</Link>
         </p>
       ) : (
         <>

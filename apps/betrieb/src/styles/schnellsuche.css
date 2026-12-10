@@ -1,0 +1,49 @@
+/* Schnellsuche (components/Schnellsuche.tsx) wie die Befehlspalette in Haben (.cmd-* in apps/web/src/styles.css), Aussehen nach
+   tectovia/docs/entwuerfe/phase-6-eingang.html (#schnell): bis 720px breit, fester Abstand oben, die Treffer rollen zwischen Kopf und Fuß.
+   innen.css bindet diese Datei vor ihren eigenen Regeln ein: Was .btn oder .status überschreibt, braucht zwei Klassen. */
+.ss-dialog { width: min(720px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 160px)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: hidden; box-shadow: 0 16px 48px rgb(0 0 0 / 0.2); }
+.ss-dialog[open] { display: flex; flex-direction: column; }
+.ss-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.ss-kopf { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.ss-kopf .suche { flex: 1; width: auto; min-width: 0; min-height: 44px; }
+.ss-kopf .ss-abbrechen { display: none; }
+.ss-treffer { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
+.ss-gruppe { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.ss-gruppe a { font-weight: 500; }
+.ss-zeile { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 240px) 16px; align-items: center; gap: 12px; min-height: 48px; padding: 6px 8px; border-radius: 8px; color: var(--ink); cursor: pointer; transition: background-color var(--fade); }
+.ss-zeile[aria-selected="true"] { background: var(--hover); }
+.ss-kachel { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--line-soft); color: var(--ink-2); }
+.ss-zeile[aria-selected="true"] .ss-kachel { background: var(--surface); }
+.ss-text { display: flex; flex-direction: column; min-width: 0; }
+/* Titel und Kontext brechen um statt abzuschneiden (wie .cmd-option-text in Haben) */
+.ss-text { overflow-wrap: anywhere; }
+.ss-titel { font-weight: 500; }
+.ss-kontext { color: var(--muted); font-size: 12px; }
+.ss-titel strong, .ss-kontext strong { color: var(--ink); font-weight: 600; }
+.ss-pfeil { display: flex; visibility: hidden; color: var(--muted); }
+.ss-zeile[aria-selected="true"] .ss-pfeil { visibility: visible; }
+/* Der Status steht rechts und wird nicht gekürzt: Wort und Auskunft brechen eher um */
+.ss-zeile .status { justify-self: end; align-items: flex-end; }
+.ss-zeile .status-text { overflow: visible; }
+.ss-zeile .status-detail { padding-left: 0; overflow: visible; white-space: normal; text-align: right; }
+.ss-leer { margin: 0; padding: 24px 8px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+.ss-fuss { flex: none; display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.ss-fuss .kuerzel { color: var(--ink-2); }
+
+/* Am Handy füllt die Suche den Bildschirm, „Abbrechen“ steht neben dem Feld, der Fuß entfällt; der Status bekommt eine eigene Zeile */
+@media (max-width: 640px) {
+  .ss-dialog { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding-top: env(safe-area-inset-top); }
+  .ss-kopf { padding: 12px 8px 12px 16px; }
+  .ss-kopf .ss-abbrechen { display: inline-flex; flex: none; }
+  .ss-fuss { display: none; }
+  .ss-zeile { grid-template-columns: 32px minmax(0, 1fr) 16px; grid-template-areas: "kachel text pfeil" "kachel status status"; row-gap: 2px; column-gap: 12px; }
+  .ss-kachel { grid-area: kachel; align-self: start; }
+  .ss-text { grid-area: text; }
+  .ss-pfeil { grid-area: pfeil; }
+  .ss-zeile .status { grid-area: status; justify-self: start; flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+  .ss-zeile .status-detail { text-align: left; }
+  .ss-zeile > span:empty { display: none; }
+}
+@media (forced-colors: active) {
+  .ss-zeile[aria-selected="true"] { outline: 2px solid Highlight; }
+}

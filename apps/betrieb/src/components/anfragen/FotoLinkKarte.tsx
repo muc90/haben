@@ -117,7 +117,7 @@ export function FotoLinkKarte(props: {
       ];
 
   return (
-    <section className="anfrage-teil anfrage-link" aria-label="Foto-Link">
+    <section id="foto-link" className="anfrage-teil anfrage-link" aria-label="Foto-Link">
       <p className="small foto-link-zeile">
         Foto-Link: <span className="muted">{standText(link)}</span>
         {aktionen.map((a) => (

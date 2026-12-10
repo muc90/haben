@@ -2,7 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen/anfragen.ts";
 import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
-import { eingangLaden, startStand } from "../anfragen/eingang.ts";
+import { eingangLaden, eingerichtet, kundeWartetZahl } from "../anfragen/eingang.ts";
+import { anfrageZusammenfuehren, zusammenfuehrenKandidaten } from "../anfragen/zusammenfuehren.ts";
+import { anfragenSuchen } from "../anfragen/suche.ts";
+import { env } from "../env.ts";
 import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
 import { kundeHinweis, kundeVormerken } from "../angebote/kunde.ts";
 import { db } from "../db/index.ts";
@@ -15,8 +18,7 @@ const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware];
 
 export const eingangLadenFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
-  .validator(z.object({ archiv: z.boolean() }))
-  .handler(async ({ data }) => eingangLaden(db, { archiv: data.archiv }));
+  .handler(async () => eingangLaden(db));
 
 /** Die Prüfung mit deutschen Meldungen schon an der Grenze; anfrageAnlegen prüft für andere Aufrufer noch einmal */
 export const anfrageAnlegenFn = createServerFn({ method: "POST" })
@@ -24,9 +26,23 @@ export const anfrageAnlegenFn = createServerFn({ method: "POST" })
   .validator((eingabe: AnfrageEingabe) => pruefe(anfrageEingabe, eingabe))
   .handler(async ({ data }) => anfrageAnlegen(db, data));
 
+/** Treffer der Schnellsuche; leer liefert die neuesten offenen Anfragen */
+export const anfragenSuchenFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ suche: z.string().max(100, "Die Suche darf höchstens 100 Zeichen lang sein.") }))
+  .handler(async ({ data }) => anfragenSuchen(db, data.suche));
+
+export const kundeWartetZahlFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .handler(async () => kundeWartetZahl(db));
+
+/** Für die Startseite: Ist eine Leistung mit einem Artikel in Haben verknüpft, und wie viele Anfragen warten auf Antwort? */
 export const startStandFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
-  .handler(async () => startStand(db));
+  .handler(async () => {
+    const [eingerichtetJa, wartet] = await Promise.all([eingerichtet(db), kundeWartetZahl(db)]);
+    return { eingerichtet: eingerichtetJa, wartet };
+  });
 
 /** Alles für die Seite der Anfrage; null, wenn es sie nicht gibt. Ohne Nebenwirkung, der Router lädt beim Überfahren vor. */
 export const anfrageDetailFn = createServerFn({ method: "GET" })
@@ -76,3 +92,15 @@ export const kundeVormerkenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(z.object({ id: z.guid(), habenKontaktId: z.guid().nullable() }))
   .handler(async ({ data }) => kundeVormerken(db, data.id, data.habenKontaktId));
+
+/** Führt die Quelle in die Ziel-Anfrage ein (Fotos, Angaben, Mails, Link); die Quelle wird gelöscht */
+export const anfrageZusammenfuehrenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ quelleId: z.guid(), zielId: z.guid() }))
+  .handler(async ({ data }) => anfrageZusammenfuehren(db, env().dateien, data.quelleId, data.zielId));
+
+/** Offene Anfragen, die sich als Ziel eignen; gleiches Telefon oder gleiche E-Mail zuerst */
+export const zusammenfuehrenKandidatenFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ quelleId: z.guid(), suche: z.string().max(100) }))
+  .handler(async ({ data }) => zusammenfuehrenKandidaten(db, data.quelleId, data.suche));

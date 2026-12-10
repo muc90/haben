@@ -299,7 +299,7 @@ Betrieb wiederholt ihn.
 
 | Bildschirm | Inhalt |
 |---|---|
-| Eingang | Neue und offene Anfragen, wartend auf Fotos, Kalkulation offen, Angebot verschickt, abgelaufen; dazu Rückmeldungen von Kunden (Termin passt nicht, Mangel gerügt, neue Termine gewünscht) |
+| Eingang | Neue und offene Anfragen, wartend auf Fotos, Kalkulation offen, Angebot verschickt, abgelaufen; dazu Rückmeldungen von Kunden (Termin passt nicht, Mangel gerügt, neue Termine gewünscht). Umgebaut nach `docs/entwuerfe/phase-6-eingang.html` mit drei Gruppen nach „Wer ist dran?“: Zu tun, Wartet, Angenommen (noch einzuplanen); Abweichungen und offene Punkte in `docs/plans/2026-12-10-eingang-umbau-offen.md` |
 | Anfrage | Kontaktdaten, Wunschzeitraum, Fotos nach Schritten, Rechner, Knopf „Angebot erstellen“ |
 | Kunde | Daten aus Haben (nur lesend mit Link nach Haben), Objekte, Aufträge, Einsätze mit Berichten, Angebote und Rechnungen mit Status aus Haben |
 | Objekt | Adresse, Zugang und Hinweise, Fotos, letzte Kalkulation |

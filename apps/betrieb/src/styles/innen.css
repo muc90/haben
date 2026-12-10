@@ -6,6 +6,7 @@
 @import "./haben-angebot.css";
 @import "./plan.css";
 @import "./plan-ansichten.css";
+@import "./schnellsuche.css";
 
 /* Innenteil: Gestaltung nach DESIGN.md von Haben (schlichtes CSS mit Variablen, Farbe nur mit Bedeutung, keine Verläufe,
    Leuchteffekte oder Endlos-Animationen). Werte aus apps/web/src/styles.css, Farbthema „Ozean“, kopiert statt importiert.
@@ -34,6 +35,9 @@
   --danger-soft: #fbe4e4;
   --warn-ink: #8a3f05;
   --warn-soft: #fbebdd;
+  --warn-dot: #c2610c;
+  --info-ink: #1d4e89;
+  --info-soft: #e6eef8;
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
   --hover: var(--line-soft);
   --fade: 0.15s ease;
@@ -52,7 +56,8 @@
     --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-ink: #93bdf0; --accent-soft: #1b2d47; --accent-fg: #111113;
     --link: var(--accent-ink); --link-hover: var(--ink);
     --danger-ink: #f2a8a8; --danger-soft: #371d1e;
-    --warn-ink: #f0bd8c; --warn-soft: #30241a;
+    --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
+    --info-ink: #a3c4ee; --info-soft: #1a2536;
     --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 @media (prefers-color-scheme: dark) {
@@ -64,7 +69,8 @@
     --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-ink: #93bdf0; --accent-soft: #1b2d47; --accent-fg: #111113;
     --link: var(--accent-ink); --link-hover: var(--ink);
     --danger-ink: #f2a8a8; --danger-soft: #371d1e;
-    --warn-ink: #f0bd8c; --warn-soft: #30241a;
+    --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
+    --info-ink: #a3c4ee; --info-soft: #1a2536;
     --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
   }
 }
@@ -226,11 +232,25 @@ small { font-size: 12px; }
 }
 @media (max-height: 300px) { .page-head { position: static; } }
 h1 { font-size: 24px; line-height: 32px; }
-.status { display: inline-flex; align-items: center; }
-.status-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; line-height: 20px; color: var(--ink-2); }
-.status-label::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--muted); flex: none; }
-.status-ok .status-label { color: var(--accent-ink); }
-.status-ok .status-label::before { background: var(--accent); }
+/* Status (Haben, components/Status.tsx und DESIGN.md › Status): Punkt, Wort, Auskunft darunter. Ruhig ist der Normalfall;
+   `notice` färbt das Wort (es fehlt etwas), `urgent` gibt ihm eine Fläche (Frist ≤ 7 Tage), `draft` zeigt einen Ring (Entwurf) */
+.status { --status-dot: var(--muted); --status-ink: var(--ink-2); --status-soft: var(--line-soft); display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.status-ok { --status-dot: var(--accent); --status-ink: var(--accent-ink); --status-soft: var(--accent-soft); }
+.status-info { --status-dot: var(--info-ink); --status-ink: var(--info-ink); --status-soft: var(--info-soft); }
+.status-warn { --status-dot: var(--warn-dot); --status-ink: var(--warn-ink); --status-soft: var(--warn-soft); }
+.status-label { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: nowrap; font-size: 13px; line-height: 20px; color: var(--ink-2); }
+.status-label::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--status-dot); flex: none; }
+.status-draft .status-label::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--status-dot); }
+.status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status-detail { max-width: 100%; padding-left: 16px; font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-notice .status-label { color: var(--status-ink); }
+.status-urgent .status-label { padding: 2px 8px 2px 6px; line-height: 16px; border-radius: 6px; background: var(--status-soft); color: var(--status-ink); font-weight: 500; }
+.table-row .status-urgent .status-label { margin-left: -6px; }
+.status-urgent .status-detail { color: var(--status-ink); }
+/* Bisher: Wort in Akzentfarbe bei „ok“ nur im Seitenkopf (Anfrage, Angebot, Leistung) und in der Angebotskarte; in Listen und in der
+   Schnellsuche färbt „ok“ wie in Haben nur den Punkt */
+:is(.title-with-status, .anfrage-angebot-karte) .status-ok .status-label { color: var(--accent-ink); }
+.title-with-status .status { flex-direction: row; align-items: center; gap: 12px; }
 
 /* Karten (Haben): Fläche, Linie, Radius 12, Innenabstand 20 */
 .card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs); }
@@ -297,6 +317,7 @@ h1 { font-size: 24px; line-height: 32px; }
 .menue-punkt:hover:not(:disabled) { background: var(--hover); }
 .menue-punkt:disabled { color: var(--muted); cursor: default; }
 .menue-punkt-danger { color: var(--danger-ink); }
+.menue-linie { height: 1px; margin: 4px 0; background: var(--line); }
 .fehlerseite { max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
 /* „Nicht gefunden“ im Rahmen einer Seite, wie .fehlerseite in Haben */
 .nicht-gefunden { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 0; }

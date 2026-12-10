@@ -7,6 +7,8 @@ export interface MenuePunkt {
   gesperrt?: boolean;
   /** Entfernen und alles, was sich nicht zurückholen lässt, in Rot */
   danger?: boolean;
+  /** Eine Linie davor trennt folgenreiche Punkte von den übrigen */
+  linieDavor?: boolean;
 }
 
 /**
@@ -65,7 +67,8 @@ export function ZeilenMenue(props: { label: string; punkte: readonly MenuePunkt[
       </button>
       {offen ? (
         <div id={id} role="menu" aria-label={props.label} className="menue-liste" onKeyDown={taste}>
-          {props.punkte.map((p) => (
+          {props.punkte.map((p) => [
+            p.linieDavor ? <div key={`${p.text}-linie`} role="separator" className="menue-linie" /> : null,
             <button
               key={p.text}
               type="button"
@@ -78,8 +81,8 @@ export function ZeilenMenue(props: { label: string; punkte: readonly MenuePunkt[
               }}
             >
               {p.text}
-            </button>
-          ))}
+            </button>,
+          ])}
         </div>
       ) : null}
     </div>

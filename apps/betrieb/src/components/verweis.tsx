@@ -18,8 +18,9 @@ export const EinfacherVerweis: VerweisKomponente = ({ to, children, ...rest }) =
   </a>
 );
 
-/** Ein Ziel mit `?bereich=…` geht als Suchparameter an den Router; die Pfade stammen aus festen Listen der Seiten */
+/** Ein Ziel mit `?bereich=…` geht als Suchparameter an den Router, `#foto-link` als Sprungmarke; die Pfade stammen aus festen Listen der Seiten */
 export const RouterVerweis: VerweisKomponente = ({ to, ...rest }) => {
-  const [pfad = "/", query] = to.split("?");
-  return <Link to={pfad as "/"} search={query ? (Object.fromEntries(new URLSearchParams(query)) as never) : undefined} {...rest} />;
+  const [ohneMarke = "/", hash] = to.split("#");
+  const [pfad = "/", query] = ohneMarke.split("?");
+  return <Link to={pfad as "/"} search={query ? (Object.fromEntries(new URLSearchParams(query)) as never) : undefined} hash={hash} {...rest} />;
 };

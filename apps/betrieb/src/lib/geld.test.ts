@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basispunkteZuProzent, centZuEuro, euroZuCent, prozentZuBasispunkte } from "./geld.ts";
+import { basispunkteZuProzent, centKurz, centZuEuro, euroZuCent, prozentZuBasispunkte } from "./geld.ts";
 
 describe("Euro und Cent", () => {
   it("wandelt Eingaben ohne Rundungsfehler um", () => {
@@ -24,5 +24,14 @@ describe("Euro und Cent", () => {
     expect(prozentZuBasispunkte("x")).toBeNull();
     expect(basispunkteZuProzent(2000)).toBe("20");
     expect(basispunkteZuProzent(1250)).toBe("12,5");
+  });
+});
+
+describe("centKurz", () => {
+  it("lässt bei runden Beträgen den Nachkomma weg", () => {
+    expect(centKurz(49000)).toBe("490 €");
+    expect(centKurz(49050)).toBe("490,50 €");
+    expect(centKurz(186000)).toBe("1.860 €");
+    expect(centKurz(123456)).toBe("1.234,56 €");
   });
 });
