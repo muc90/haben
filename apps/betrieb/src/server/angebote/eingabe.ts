@@ -105,7 +105,7 @@ export const stelleEingabe = z
 export const richtungEingabe = z.union([z.literal(-1), z.literal(1)], { error: "Die Richtung ist ungültig" });
 
 export const bausteinEingabe = z.object({
-  leistung: z.enum(["fenster", "wintergarten", "solar", "stein", "dachrinne"], { error: "Die Leistung gibt es nicht" }),
+  leistung: z.string({ error: "Die Leistung gibt es nicht" }).min(1, "Die Leistung gibt es nicht"),
   art,
 });
 

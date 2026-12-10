@@ -41,7 +41,7 @@ describe("zuschlagSpalten", () => {
 
   it("je Leistung: Bereiche und Positionen anderer Leistungen zählen nicht", () => {
     const stein = bereich("hof", null, { art: "aussen", name: "Hof", leistung: "stein", zuschlaege: [{ gruppe: "erschwernis", name: "Hang" }] });
-    const p = position("s", "hof", "menge", 500, { leistung: "stein", zuschlaege: [{ gruppe: "erstreinigung", name: "Erst" }] });
+    const p = position("s", "hof", "flaeche", 500, { leistung: "stein", zuschlaege: [{ gruppe: "erstreinigung", name: "Erst" }] });
     expect(zuschlagSpalten([eg, og, stein], [p], hoehen, "fenster")).toEqual(["hoehe"]);
     expect(zuschlagSpalten([eg, og, stein], [p], hoehen, "stein")).toEqual(["erschwernis", "erstreinigung"]);
   });
@@ -165,6 +165,8 @@ describe("Texte", () => {
     expect(hoeheText(eg, hoehen)).toBeNull();
     expect(einheitKurz("stueck")).toBe("Stk");
     expect(einheitKurz("modul")).toBe("Mod.");
+    expect(einheitKurz("meter")).toBe("m");
+    expect(einheitKurz("pauschale")).toBe("Psch.");
     expect(euroKurz(800)).toBe("8 €");
     expect(euroKurz(1250)).toBe("12,50 €");
   });
@@ -193,12 +195,13 @@ describe("Hinweis „Vom Kunden“", () => {
 });
 
 describe("bereichVorschlaege und EBENEN_WAHL", () => {
-  it("Vorschläge ohne vorhandene Namen", () => {
-    expect(bereichVorschlaege("stein", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
-    expect(bereichVorschlaege("solar", [])).toContain("Süddach");
+  it("feste Leistungen behalten ihre eigenen Vorschläge, ohne vorhandene Namen", () => {
+    expect(bereichVorschlaege("stein", "aussen", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
+    expect(bereichVorschlaege("solar", "dach", [])).toContain("Süddach");
+    expect(bereichVorschlaege("dachrinne", "dach", [])).toEqual(["Nordseite", "Südseite", "Ostseite", "Westseite", "Garage"]);
   });
   it("Fenster nennt die Geschosse, Keller, Garage und Wintergarten", () => {
-    expect(bereichVorschlaege("fenster", ["Erdgeschoss"])).toEqual([
+    expect(bereichVorschlaege("fenster", "geschoss", ["Erdgeschoss"])).toEqual([
       "1. Obergeschoss",
       "2. Obergeschoss",
       "3. Obergeschoss",
@@ -207,6 +210,14 @@ describe("bereichVorschlaege und EBENEN_WAHL", () => {
       "Garage",
       "Wintergarten",
     ]);
+  });
+  it("selbst angelegte Leistungen: Vorschläge je Startbereich", () => {
+    expect(bereichVorschlaege("moos", "dach", [])).toEqual(["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"]);
+    expect(bereichVorschlaege("fugen-fuellen", "aussen", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
+    expect(bereichVorschlaege("glasdach", "wintergarten", ["Vordach"])).toEqual(["Wintergarten", "Terrassendach"]);
+    expect(bereichVorschlaege("rahmen", "geschoss", [])[0]).toBe("Erdgeschoss");
+    // Ein Schlüssel wie „constructor“ ist keine feste Leistung
+    expect(bereichVorschlaege("constructor", "aussen", [])[0]).toBe("Hof");
   });
   it("Ebenenwahl: Geschosse, Dach, Boden, Wintergarten", () => {
     expect(EBENEN_WAHL.map((e) => e.kurz)).toEqual(["UG", "EG", "1. OG", "2. OG", "3. OG", "DG", "Dach", "Boden", "Wintergarten"]);

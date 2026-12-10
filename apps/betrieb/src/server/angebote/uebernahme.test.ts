@@ -75,7 +75,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
     );
     await alteKalkulation(
       u.solar,
-      { mengen: { menge: 180 }, zuschlaege: [] },
+      // Nach der Migration 0024 steht die Menge unter der Art „modul“
+      { mengen: { modul: 180 }, zuschlaege: [] },
       altesErgebnis([{ text: "18 Module à 5,00 €", betragCent: 9000 }], 9000, "ca. 18 Module"),
       8000,
     );
@@ -102,8 +103,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
     expect(pos.map((x) => [x.leistung, x.art, x.menge_zehntel])).toEqual([
       ["fenster", "normal", 90],
       ["fenster", "tuer", 20],
-      ["solar", "menge", 180],
-      ["stein", "menge", 405],
+      ["solar", "modul", 180],
+      ["stein", "flaeche", 405],
     ]);
     // Jeder Bereich hat genau eine Leistung: Fenster, Solar und Stein stehen je in ihrem eigenen Bereich
     expect(new Set(pos.map((x) => x.bereich_id)).size).toBe(3);
@@ -158,7 +159,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Vorbelegung und Übernahme alte
     expect((await positionenVon(u)).map((x) => [x.leistung, x.art, x.menge_zehntel, x.zuschlaege, x.hoehe_hand])).toEqual([
       ["fenster", "normal", 60, [v], false],
       ["fenster", "tuer", 20, [v], true],
-      ["solar", "menge", 180, [], false],
+      ["solar", "modul", 180, [], false],
     ]);
     // normal 48 € + 15 %; Tür 24 € + 15 % + Höhe von Hand 20 %
     expect(await endpreise(u)).toEqual({ fenster: 5520 + 3240, solar: 9000 });

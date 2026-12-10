@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { angebotZeilen } from "../../lib/angebot-zeilen.ts";
-import type { HabenArtikel } from "../haben/client.ts";
+import { type HabenArtikel, type HabenClient, setHabenClientForTests } from "../haben/client.ts";
+import { HabenApiError } from "../haben/fehler.ts";
 import { rechnerTestumgebung } from "./rechner-testumgebung.ts";
 
 const artikel = (description: string): HabenArtikel => ({
@@ -55,7 +56,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     const dach = (await u.sql`select id from innen.angebot_bereich where angebot_id = ${u.angebotId} and leistung_id = ${u.solar}`)[0]?.id as string;
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
-    for (let i = 0; i < 3; i++) await bausteinEinfuegen(u.db, u.angebotId, dach, { leistung: "solar", art: "menge" });
+    for (let i = 0; i < 3; i++) await bausteinEinfuegen(u.db, u.angebotId, dach, { leistung: "solar", art: "modul" });
     const zusatz = (await zeileSpeichern(u.db, u.angebotId, ZUSATZ)).id;
     return { dach, zusatz, fenster: await kalkVon(u.fenster), solar: await kalkVon(u.solar) };
   }
@@ -134,7 +135,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     await expect(leistungHinzufuegen(u.db, u.angebotId, u.stein)).rejects.toThrow("ist schon im Angebot");
     // Die erste Kachel landet im neuen Bereich und rechnet; die Stelle bleibt
     const { bausteinEinfuegen } = await import("./positionen.ts");
-    await bausteinEinfuegen(u.db, u.angebotId, bereichId, { leistung: "stein", art: "menge" });
+    await bausteinEinfuegen(u.db, u.angebotId, bereichId, { leistung: "stein", art: "flaeche" });
     expect((await stand()).eintraege.at(-1)).toEqual({ art: "leistung", kalkulationId });
   });
 
@@ -277,5 +278,61 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einträge des Angebotsblatts", 
     expect(await reihe()).toEqual(["Fensterreinigung", "Leiter", "Solarreinigung"]);
     expect(await stellen()).toEqual([0, 1, 2]);
     await expect(zeileWiederherstellen(u.db, u.angebotId, zeile)).rejects.toThrow("schon wiederhergestellt");
+  });
+
+  describe("Unterleistungen stehen unter ihrer Hauptleistung", () => {
+    /** Unterleistung von Stein; legt sie beim ersten Mal an (die Datenbank gilt für die ganze Datei) */
+    // leistungAnlegen legt einen Haben-Artikel an: nie im echten Haben, hier scheitert es (die Leistung entsteht trotzdem)
+    beforeEach(() => {
+      const weg = async () => Promise.reject(new HabenApiError(0, "nicht_erreichbar", "Haben ist in diesem Test nicht da"));
+      setHabenClientForTests({ artikel: { liste: weg, lesen: weg, anlegen: weg } } as unknown as HabenClient);
+    });
+    afterEach(() => setHabenClientForTests(null));
+
+    const unterleistung = async (name: string) => {
+      const [da] = await u.sql`select id from innen.leistung where name = ${name}`;
+      if (da) return da.id as string;
+      const { leistungAnlegen } = await import("../einstellungen/leistungen.ts");
+      return (await leistungAnlegen(u.db, { name, startArt: "aussen", hauptLeistungId: u.stein })).id;
+    };
+
+    it("beim Hinzufügen rückt die Unterleistung unter die Hauptleistung, eine neue Hauptleistung holt ihre Unterleistungen zu sich", async () => {
+      await aufbauen();
+      const { leistungHinzufuegen } = await e();
+      const fugen = await unterleistung("Fugen füllen");
+      const impr = await unterleistung("Imprägnierung");
+      await leistungHinzufuegen(u.db, u.angebotId, fugen);
+      // Ohne Stein steht Fugen für sich am Ende
+      expect(await reihe()).toEqual(["Fensterreinigung", "Solarreinigung", "Leiter", "Fugen füllen"]);
+      await leistungHinzufuegen(u.db, u.angebotId, u.stein);
+      expect(await reihe()).toEqual(["Fensterreinigung", "Solarreinigung", "Leiter", "Steinreinigung", "Fugen füllen"]);
+      const { eintragVerschieben } = await e();
+      await eintragVerschieben(u.db, u.angebotId, { art: "leistung", id: await kalkVon(u.stein) }, { art: "leistung", id: await kalkVon(u.fenster) });
+      await leistungHinzufuegen(u.db, u.angebotId, impr);
+      expect(await reihe()).toEqual(["Steinreinigung", "Fugen füllen", "Imprägnierung", "Fensterreinigung", "Solarreinigung", "Leiter"]);
+      expect(await stellen()).toEqual([0, 1, 2, 3, 4, 5]);
+    });
+
+    it("die Hauptleistung nimmt ihre Unterleistungen mit; eine Unterleistung kommt aus ihrer Gruppe nicht heraus, in ihr lässt sie sich umstellen", async () => {
+      const ids = await aufbauen();
+      const { leistungHinzufuegen, eintragVerschieben } = await e();
+      const fugen = (await leistungHinzufuegen(u.db, u.angebotId, await unterleistung("Fugen füllen"))).kalkulationId;
+      const impr = (await leistungHinzufuegen(u.db, u.angebotId, await unterleistung("Imprägnierung"))).kalkulationId;
+      const stein = (await leistungHinzufuegen(u.db, u.angebotId, u.stein)).kalkulationId;
+      const leistung = (id: string) => ({ art: "leistung" as const, id });
+      expect(await reihe()).toEqual(["Fensterreinigung", "Solarreinigung", "Leiter", "Steinreinigung", "Fugen füllen", "Imprägnierung"]);
+      await eintragVerschieben(u.db, u.angebotId, leistung(stein), leistung(ids.solar));
+      expect(await reihe()).toEqual(["Fensterreinigung", "Steinreinigung", "Fugen füllen", "Imprägnierung", "Solarreinigung", "Leiter"]);
+      // Aus der Gruppe heraus (ans Ende, nach vorn): bleibt, wo sie ist
+      await eintragVerschieben(u.db, u.angebotId, leistung(fugen), null);
+      await eintragVerschieben(u.db, u.angebotId, leistung(impr), leistung(ids.fenster));
+      expect(await reihe()).toEqual(["Fensterreinigung", "Steinreinigung", "Fugen füllen", "Imprägnierung", "Solarreinigung", "Leiter"]);
+      await eintragVerschieben(u.db, u.angebotId, leistung(impr), leistung(fugen));
+      expect(await reihe()).toEqual(["Fensterreinigung", "Steinreinigung", "Imprägnierung", "Fugen füllen", "Solarreinigung", "Leiter"]);
+      // Eine freie Zeile zwischen die Unterleistungen landet hinter der Gruppe
+      await eintragVerschieben(u.db, u.angebotId, { art: "zeile", id: ids.zusatz }, leistung(fugen));
+      expect(await reihe()).toEqual(["Fensterreinigung", "Steinreinigung", "Imprägnierung", "Fugen füllen", "Leiter", "Solarreinigung"]);
+      expect(await stellen()).toEqual([0, 1, 2, 3, 4, 5]);
+    });
   });
 });

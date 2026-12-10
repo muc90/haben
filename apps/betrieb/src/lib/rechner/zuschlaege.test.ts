@@ -6,7 +6,7 @@ import { anBereich, anPosition, streifenMarken, zelleAnsicht, zelleKlick, zuschl
 const HOEHEN: Hoehen = { ug: 0, eg: 0, og1: 2000, og2: 2500, og3: 3000, dg: 2500, dach: 3000, hand: 2000 };
 
 const regeln = (zuschlaege: Regeln["zuschlaege"]): Regeln => ({
-  leistung: { schluessel: "fenster", eingabeEinheit: "typen", grundpreisCent: 0, mindestpreisCent: 0, minutenJe10Einheiten: 0, ruestzeitMinuten: 0 },
+  leistung: { schluessel: "fenster", startArt: "geschoss", mindestpreisCent: 0, ruestzeitMinuten: 0 },
   typen: [],
   zuschlaege,
 });

@@ -5,14 +5,22 @@
  */
 import type { HabenArtikel, HabenZeile } from "../../server/haben/client.ts";
 import { type SummenZeile, type UstZeile, summeRechnen } from "../angebot-summe.ts";
-import { type ArtikelJeLeistung, type ZeilenStand, angebotZeilen, geordnet } from "../angebot-zeilen.ts";
+import { positionsNummern } from "../angebot-gruppen.ts";
+import { type ArtikelJeLeistung, type ZeilenStand, angebotZeilen, geordnet, hatMaterialZeile } from "../angebot-zeilen.ts";
 import { EingabeFehler } from "../eingabe-fehler.ts";
 import { malZehntel } from "../kalkulation.ts";
 
 export type VorschauZeile = HabenZeile & {
-  quelle: "leistung" | "zusatz" | "anfahrt" | "optional";
-  /** Nur bei Leistungen: für den Festpreis von Hand */
+  /** „material“: die Materialzeile direkt unter ihrer Leistung (Arbeit und Material getrennt für § 35a) */
+  quelle: "leistung" | "material" | "zusatz" | "anfahrt" | "optional";
+  /** Nur bei Leistungen und ihrer Materialzeile: für den Festpreis von Hand */
   leistungId?: string;
+  /** Nur bei freien Zeilen (Zusatz, optional): ihre ID */
+  zeileId?: string;
+  /** Positionsnummer wie in Haben: „1“, in einer Gruppe „2.1“ (die Gruppe selbst ist „2“, `heading` steht an ihrer ersten Zeile) */
+  nr: string;
+  /** Nur an der letzten Zeile einer Gruppe (`subtotalAfter`): die Zwischensumme der Gruppe, wie Haben sie druckt */
+  zwischensummeCent?: number;
   /** Betrag der Zeile, wie Haben ihn rechnet (Menge × Preis, auf Cent) */
   betragCent: number;
   /** Text aus Haben fehlt oder passt nicht */
@@ -66,17 +74,32 @@ function artikelFuer(kalks: Kalk[], artikel: ArtikelJeLeistung, verfuegbar: bool
   return { nutzbar, hinweise };
 }
 
-/** Herkunft jeder Zeile in der Reihenfolge von `angebotZeilen`: die Einträge (ohne leere Leistungen), dann die Anfahrt */
-function quellen(stand: ZeilenStand): Pick<VorschauZeile, "quelle" | "leistungId">[] {
+type Herkunft = Pick<VorschauZeile, "quelle" | "leistungId" | "zeileId">;
+
+/** Herkunft jeder Zeile in der Reihenfolge von `angebotZeilen`: die Einträge (ohne leere Leistungen, mit Materialzeile), dann die Anfahrt */
+function quellen(stand: ZeilenStand): Herkunft[] {
   const anfahrt = stand.anfahrt && stand.anfahrt.betragCent > 0 ? 1 : 0;
   return [
-    ...geordnet(stand).map((e) =>
-      e.art === "leistung"
-        ? { quelle: "leistung" as const, leistungId: e.k.leistungId }
-        : { quelle: e.z.art === "optional" ? ("optional" as const) : ("zusatz" as const) },
-    ),
+    ...geordnet(stand).flatMap((e): Herkunft[] => {
+      if (e.art === "zeile") return [{ quelle: e.z.art === "optional" ? "optional" : "zusatz", zeileId: e.z.id }];
+      const leistung = { quelle: "leistung" as const, leistungId: e.k.leistungId };
+      return hatMaterialZeile(e.k) ? [leistung, { quelle: "material", leistungId: e.k.leistungId }] : [leistung];
+    }),
     ...Array.from({ length: anfahrt }, () => ({ quelle: "anfahrt" as const })),
   ];
+}
+
+/** Zwischensumme je Zeile wie Haben (`lineSubtotals`, gegliedert): ab der Überschrift summiert, an der Zeile mit `subtotalAfter` ausgegeben */
+function zwischensummen(zeilen: Pick<VorschauZeile, "heading" | "subtotalAfter" | "betragCent" | "quelle">[]): (number | undefined)[] {
+  let summe = 0;
+  return zeilen.map((z) => {
+    if (z.heading?.trim()) summe = 0;
+    if (z.quelle !== "optional") summe += z.betragCent;
+    if (!z.subtotalAfter) return undefined;
+    const ergebnis = summe;
+    summe = 0;
+    return ergebnis;
+  });
 }
 
 /** Zeilen und Summen der Vorschau; `verfuegbar` = false, wenn Haben die Artikel gerade nicht liefern konnte */
@@ -84,18 +107,26 @@ export function vorschau(stand: ZeilenStand, artikel: ArtikelJeLeistung, verfueg
   const kalks = stand.kalkulationen.filter((k) => !k.leer);
   const { nutzbar, hinweise } = artikelFuer(kalks, artikel, verfuegbar);
   const herkunft = quellen(stand);
-  const zeilen = angebotZeilen(stand, nutzbar).map((z, i): VorschauZeile => {
+  const haben = angebotZeilen(stand, nutzbar);
+  const nummern = positionsNummern(haben);
+  const ohneSumme = haben.map((z, i): VorschauZeile => {
     const q = herkunft[i] ?? { quelle: "zusatz" as const };
-    const hinweis = q.leistungId ? hinweise.get(q.leistungId) : undefined;
-    return { ...z, ...q, betragCent: malZehntel(z.quantity / 100, z.unitPrice), ...(hinweis ? { hinweis } : {}) };
+    // Der Hinweis zum Artikel steht an der Leistung, nicht an ihrer Materialzeile
+    const hinweis = q.quelle === "leistung" && q.leistungId ? hinweise.get(q.leistungId) : undefined;
+    return { ...z, ...q, nr: nummern[i] ?? String(i + 1), betragCent: malZehntel(z.quantity / 100, z.unitPrice), ...(hinweis ? { hinweis } : {}) };
+  });
+  const summen = zwischensummen(ohneSumme);
+  const zeilen = ohneSumme.map((z, i) => {
+    const zwischensummeCent = summen[i];
+    return zwischensummeCent === undefined ? z : { ...z, zwischensummeCent };
   });
   // Summen mit dem Satz jeder Zeile (aus dem Artikel, wo bekannt); Menge in Haben in Tausendsteln, hier in Zehnteln
-  const summen: SummenZeile[] = zeilen.map((z) => ({
+  const fuerSumme: SummenZeile[] = zeilen.map((z) => ({
     art: z.quelle === "optional" ? "optional" : "zusatz",
     mengeZehntel: z.quantity / 100,
     preisCent: z.unitPrice,
     steuersatz: z.taxRate,
   }));
-  const { gesamtCent, ust, optionalCent } = summeRechnen({ leistungenCent: [], anfahrtCent: 0, zeilen: summen });
+  const { gesamtCent, ust, optionalCent } = summeRechnen({ leistungenCent: [], anfahrtCent: 0, zeilen: fuerSumme });
   return { zeilen, gesamtCent, ust, optionalCent };
 }

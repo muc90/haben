@@ -1,9 +1,13 @@
-/** Feste Listen der Leistungen und Fenstertypen. Ohne Server-Importe, damit auch der Kundenteil und der Browser sie nutzen können. */
+/** Feste Listen für den Kundenteil (Leistungen, Fenstertypen) und Ebenen. Ohne Server-Importe, damit auch der Kundenteil und der Browser sie nutzen können. */
 
-export type LeistungSchluessel = "fenster" | "wintergarten" | "solar" | "stein" | "dachrinne";
+/** Schlüssel einer Leistung aus den Einstellungen; der Inhaber legt eigene an, der Schlüssel ist danach fest */
+export type LeistungSchluessel = string;
 
-/** `kurz` steht in Listen, etwa im Eingang */
-export const LEISTUNGEN: readonly { schluessel: LeistungSchluessel; name: string; kurz: string }[] = [
+/** Die fünf Leistungen, die Kunden anfragen können (Anfrageformular, Website-Schnittstelle, Foto-Seite) */
+export type KundenLeistung = "fenster" | "wintergarten" | "solar" | "stein" | "dachrinne";
+
+/** Leistungen für Anfrageformular, Foto-Seite und Eingang; `kurz` steht in Listen, etwa im Eingang */
+export const KUNDEN_LEISTUNGEN: readonly { schluessel: KundenLeistung; name: string; kurz: string }[] = [
   { schluessel: "fenster", name: "Fensterreinigung", kurz: "Fenster" },
   { schluessel: "wintergarten", name: "Wintergartenreinigung", kurz: "Wintergarten" },
   { schluessel: "solar", name: "Solarreinigung", kurz: "Solar" },
@@ -23,36 +27,26 @@ export const EBENEN: readonly { schluessel: Ebene; name: string; kurz: string }[
   { schluessel: "dg", name: "Dachgeschoss", kurz: "DG" },
 ];
 
-/** Kurznamen der Leistungen in der Reihenfolge des Katalogs, unbekannte Schlüssel wie gespeichert */
+/** Kurznamen der Leistungen in der Reihenfolge der Kundenliste (Anfragen nennen nur diese); Unbekanntes dahinter, wie gespeichert */
 export function leistungenKurz(schluessel: readonly string[]): string {
+  const stelle = (s: string) => {
+    const i = KUNDEN_LEISTUNGEN.findIndex((l) => l.schluessel === s);
+    return i < 0 ? KUNDEN_LEISTUNGEN.length : i;
+  };
   return [...schluessel]
-    .sort((a, b) => LEISTUNGEN.findIndex((l) => l.schluessel === a) - LEISTUNGEN.findIndex((l) => l.schluessel === b))
-    .map((s) => LEISTUNGEN.find((l) => l.schluessel === s)?.kurz ?? s)
+    .sort((a, b) => stelle(a) - stelle(b))
+    .map((s) => KUNDEN_LEISTUNGEN.find((l) => l.schluessel === s)?.kurz ?? s)
     .join(", ");
 }
 
 /** Alle Preise in Betrieb sind Bruttopreise (inkl. 19 % USt) */
 export const PREISE_BRUTTO = true;
 
-/** Einheit hinter dem Grundpreis: „€ je m²“, „€ je Modul“, „€ je Meter“, „€ pauschal“ */
-export function preisEinheitText(einheit: string): string {
-  switch (einheit) {
-    case "m2":
-      return "€ je m²";
-    case "modul":
-      return "€ je Modul";
-    case "meter":
-      return "€ je Meter";
-    case "pauschale":
-      return "€ pauschal";
-    default:
-      return "€ je Typ";
-  }
-}
+/** Einheit einer Art (`leistung_typ.einheit`) */
+export type TypEinheit = "stueck" | "m2" | "meter" | "pauschale";
 
-export type TypEinheit = "stueck" | "m2";
-
-export const FENSTERTYPEN: readonly { schluessel: string; name: string; einheit: TypEinheit; hinweis?: string }[] = [
+/** Fenstertypen der Foto-Seite; die Arten der Fensterreinigung tragen dieselben Schlüssel */
+export const FENSTERTYPEN: readonly { schluessel: string; name: string; einheit: "stueck" | "m2"; hinweis?: string }[] = [
   { schluessel: "klein", name: "Fenster klein", einheit: "stueck", hinweis: "z. B. Bad oder Keller" },
   { schluessel: "normal", name: "Fenster normal", einheit: "stueck", hinweis: "etwa 0,80 × 1,20 m" },
   { schluessel: "gross", name: "Fenster groß oder bodentief", einheit: "stueck" },

@@ -23,7 +23,9 @@ export type BausteinHilfen = { setZiel: (id: string) => void; oeffnen: (kalkulat
 /**
  * Eine Kachel einsetzen, angetippt (`zielId` = Ziel der Bausteine) oder auf einem Bereich abgelegt (`zielId` = dieser Bereich): in den
  * Bereich aus `bereichFuer` (gleiche Art +1). Ist die Leistung nicht im Angebot (keine Kalkulation), legt der Server sie an (am Ende,
- * vor der Anfahrt; ein Bereich aus früherer Arbeit wird ihr Bereich) und die Kachel landet gleich darin. Hat sie keinen Bereich mehr,
+ * vor der Anfahrt; eine Unterleistung direkt unter ihrer Hauptleistung; ein Bereich aus früherer Arbeit wird ihr Bereich) und die Kachel
+ * landet gleich darin. Fehlt die Hauptleistung einer Unterleistung im Angebot, kommt nur die Unterleistung dazu und steht für sich: Der
+ * Inhaber hat nur sie angetippt, eine Hauptleistung ohne Menge wäre eine leere Position mehr. Hat sie keinen Bereich mehr,
  * bekommt sie ihren Startbereich. Gehört `zielId` nicht zur Leistung der Kachel, ist danach ihre Position offen und der Bereich Ziel.
  */
 export function bausteinEinsetzen(r: RechnerStand, a: RechnerAktionen, h: BausteinHilfen) {
@@ -47,8 +49,9 @@ export function bausteinEinsetzen(r: RechnerStand, a: RechnerAktionen, h: Bauste
       h.oeffnen(neu.kalkulationId, neu.bereichId);
     };
     if (kalk) {
-      // Im Angebot, aber ohne Bereich: Startbereich anlegen
-      const name = startBereich(k.leistung).name;
+      // Im Angebot, aber ohne Bereich: Startbereich anlegen. Er kommt aus den aktuellen Einstellungen (Bausteine), nicht aus dem
+      // Schnappschuss der Regeln, damit ein in den Stammdaten geänderter Startbereich gleich gilt.
+      const name = startBereich(g.startArt ?? kalk.regeln.leistung.startArt).name;
       void r.ausfuehren(
         async () => {
           const { id } = await bereichAnlegenFn({ data: { angebotId, bereich: { leistungId, name } } });

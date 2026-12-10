@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { HabenClient } from "../haben/client.ts";
+import { setHabenClientForTests } from "../haben/client.ts";
+import { HabenApiError } from "../haben/fehler.ts";
 import { ANFRAGE, endpreise, leistungOhneBereich, positionenVon, rechnerTestumgebung } from "./rechner-testumgebung.ts";
 
 const VERSCHMUTZUNG = { gruppe: "verschmutzung" as const, name: "Starke Verschmutzung" };
@@ -28,16 +31,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
   });
 
   it("bausteinEinfuegen bei einer Pauschale: ein zweiter Klick lässt die Menge bei einer Pauschale", async () => {
-    await u.sql`update innen.leistung set eingabe_einheit = 'pauschale' where schluessel = 'solar'`;
+    await u.sql`update innen.leistung_typ set einheit = 'pauschale' where schluessel = 'modul'`;
     try {
       const { bausteinEinfuegen } = await p();
-      const a = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
-      const c = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+      const a = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
+      const c = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
       expect(c.positionId).toBe(a.positionId);
       const pos = await positionenVon(u);
       expect(pos.map((x) => [x.leistung, x.menge_zehntel])).toEqual([["solar", 10]]);
     } finally {
-      await u.sql`update innen.leistung set eingabe_einheit = 'modul' where schluessel = 'solar'`;
+      await u.sql`update innen.leistung_typ set einheit = 'stueck' where schluessel = 'modul'`;
     }
   });
 
@@ -86,7 +89,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
   it("positionAendern: Menge mit Maß speichern und mit +1 ohne Maß: Maß null; das Maß muss zur Menge passen", async () => {
     const { bausteinEinfuegen, positionAendern } = await p();
     const mass = async () => (await positionenVon(u))[0]?.mass;
-    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     await positionAendern(u.db, positionId, { mengeZehntel: 240, mass: "4 x 6" });
     expect(await mass()).toBe("4 × 6");
     expect(await endpreise(u)).toEqual({ solar: 24 * 650 });
@@ -95,7 +98,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     expect(await mass()).toBeNull();
     // Klick auf den Baustein erhöht die Menge ebenso ohne Maß
     await positionAendern(u.db, positionId, { mengeZehntel: 240, mass: "4 × 6" });
-    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     expect((await positionenVon(u))[0]).toMatchObject({ menge_zehntel: 250, mass: null });
     // Eine einzelne Zahl ist kein Maß
     await positionAendern(u.db, positionId, { mengeZehntel: 125, mass: "12,5" });
@@ -107,7 +110,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     const { bereichAnlegen } = await b();
     await leistungOhneBereich(u, u.stein);
     const hof = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: "Hof" });
-    const stein = await bausteinEinfuegen(u.db, u.angebotId, hof.id, { leistung: "stein", art: "menge" });
+    const stein = await bausteinEinfuegen(u.db, u.angebotId, hof.id, { leistung: "stein", art: "flaeche" });
     await positionAendern(u.db, stein.positionId, { mengeZehntel: 560, mass: "10x5 + 3*2" });
     expect((await u.sql`select mass from innen.angebot_position where id = ${stein.positionId}`)[0]?.mass).toBe("10 × 5 + 3 × 2 m");
     await positionAendern(u.db, stein.positionId, { mengeZehntel: 560, mass: "10 × 5 + 3 × 2 m" });
@@ -128,7 +131,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
 
   it("Review Focus 5: Solar-Baustein in Fenster-Bereich → Fehler „Dieser Baustein gehört zu Solarreinigung.“", async () => {
     const { bausteinEinfuegen } = await p();
-    await expect(bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "menge" })).rejects.toThrow("Dieser Baustein gehört zu Solarreinigung.");
+    await expect(bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "solar", art: "modul" })).rejects.toThrow("Dieser Baustein gehört zu Solarreinigung.");
     expect(await positionenVon(u)).toEqual([]);
     expect(await endpreise(u)).toEqual({});
   });
@@ -173,7 +176,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
 
   it("positionKopieren und positionEntfernen; ohne Position bleibt die Leistung leer stehen (Endpreis 0, zählt nicht), bis sie entfernt wird", async () => {
     const { bausteinEinfuegen, positionKopieren, positionEntfernen } = await p();
-    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     const kopie = await positionKopieren(u.db, positionId);
     expect((await positionenVon(u)).map((x) => x.id)).toEqual([positionId, kopie.id]);
     expect(await endpreise(u)).toEqual({ solar: 1300 });
@@ -191,7 +194,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     const { festpreisSetzen } = await import("./neuberechnung.ts");
     const { angebotStand } = await import("./stand.ts");
     await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
-    const s = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    const s = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     await festpreisSetzen(u.db, u.angebotId, u.solar, 700);
     await positionAendern(u.db, s.positionId, { mengeZehntel: 0 });
     let stand = await angebotStand(u.db, ANFRAGE);
@@ -209,7 +212,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
   it("Review Focus 1: Verschmutzung am EG wirkt auf Fenster, Solar ohne diesen Zuschlag bleibt leer, kein Fehler", async () => {
     const { bausteinEinfuegen, positionZuschlag, positionAus } = await p();
     const fenster = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
-    const solar = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    const solar = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     await (await b()).bereichZuschlag(u.db, u.eg, VERSCHMUTZUNG, true);
     expect(await endpreise(u)).toEqual({ fenster: 800 + 120, solar: 650 });
     const stand = await (await import("./stand.ts")).angebotStand(u.db, ANFRAGE);
@@ -250,7 +253,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     ]);
     expect(stand?.kalkulationen[0]).toMatchObject({ endpreisCent: 920, regelnGeaendert: true });
     // Eine andere Änderung speichert und bereinigt
-    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     expect((await positionenVon(u)).find((x) => x.id === fenster.positionId)?.zuschlaege).toEqual([]);
     expect(await endpreise(u)).toEqual({ fenster: 800, solar: 650 });
     expect((await angebotStand(u.db, ANFRAGE))?.hinweise).toEqual([]);
@@ -303,7 +306,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     const k = await import("./kalkulation.ts");
     const f = await bausteinEinfuegen(u.db, u.angebotId, u.eg, { leistung: "fenster", art: "normal" });
     await positionAendern(u.db, f.positionId, { mengeZehntel: 100 });
-    const s = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "menge" });
+    const s = await bausteinEinfuegen(u.db, u.angebotId, u.dach, { leistung: "solar", art: "modul" });
     await positionAendern(u.db, s.positionId, { mengeZehntel: 180 });
     await festpreisSetzen(u.db, u.angebotId, u.solar, 8000);
     await k.zeileSpeichern(u.db, u.angebotId, {
@@ -348,5 +351,71 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Positionen", () => {
     await festpreisSetzen(u.db, u.angebotId, u.solar, null);
     expect((await angebotStand(u.db, ANFRAGE))?.summeBruttoCent).toBe(8000 + 11700 + 6000 + 1500);
     await expect(festpreisSetzen(u.db, u.angebotId, u.stein, 100)).rejects.toThrow("keine Position");
+  });
+
+  describe("Unterleistung: erste Menge wie die Hauptleistung", () => {
+    // leistungAnlegen legt einen Haben-Artikel an: nie im echten Haben, hier scheitert es (die Leistung entsteht trotzdem)
+    beforeEach(() => {
+      const weg = async () => Promise.reject(new HabenApiError(0, "nicht_erreichbar", "Haben ist in diesem Test nicht da"));
+      setHabenClientForTests({ artikel: { liste: weg, lesen: weg, anlegen: weg } } as unknown as HabenClient);
+    });
+    afterEach(() => setHabenClientForTests(null));
+
+    /** Unterleistung von Stein mit genau einer aktiven Art in `einheit`; liefert ID, Schlüssel und Art */
+    const unterleistung = async (name: string, einheit: "m2" | "stueck" | "pauschale") => {
+      let [da] = await u.sql`select id, schluessel from innen.leistung where name = ${name}`;
+      if (!da) {
+        const { leistungAnlegen } = await import("../einstellungen/leistungen.ts");
+        await leistungAnlegen(u.db, { name, startArt: "aussen", hauptLeistungId: u.stein });
+        [da] = await u.sql`select id, schluessel from innen.leistung where name = ${name}`;
+      }
+      await u.sql`delete from innen.leistung_typ where leistung_id = ${da?.id} and schluessel = 'zweite'`;
+      await u.sql`update innen.leistung_typ set einheit = ${einheit} where leistung_id = ${da?.id}`;
+      const [t] = await u.sql`select schluessel from innen.leistung_typ where leistung_id = ${da?.id}`;
+      return { id: da?.id as string, schluessel: da?.schluessel as string, art: t?.schluessel as string };
+    };
+    /** Stein ins Angebot, mit `zehntel` m² Fläche (0 = ohne Position) */
+    const steinMit = async (zehntel: number) => {
+      const { leistungHinzufuegen } = await import("./eintraege.ts");
+      const { bereichId } = await leistungHinzufuegen(u.db, u.angebotId, u.stein);
+      if (zehntel === 0) return;
+      const { bausteinEinfuegen, positionAendern } = await p();
+      const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, bereichId, { leistung: "stein", art: "flaeche" });
+      await positionAendern(u.db, positionId, { mengeZehntel: zehntel });
+    };
+    /** Unterleistung ins Angebot und ihre Kachel antippen; liefert die Menge der neuen Position */
+    const antippen = async (unter: { id: string; schluessel: string; art: string }, art = unter.art) => {
+      const { leistungHinzufuegen } = await import("./eintraege.ts");
+      const [b] = await u.sql`select id from innen.angebot_bereich where angebot_id = ${u.angebotId} and leistung_id = ${unter.id}`;
+      const bereichId = (b?.id as string | undefined) ?? (await leistungHinzufuegen(u.db, u.angebotId, unter.id)).bereichId;
+      const { positionId } = await (await p()).bausteinEinfuegen(u.db, u.angebotId, bereichId, { leistung: unter.schluessel, art });
+      const [pos] = await u.sql`select menge_zehntel from innen.angebot_position where id = ${positionId}`;
+      return pos?.menge_zehntel as number;
+    };
+
+    it("Stein 40 m² → Fugen füllen (m²) beginnt mit 40 m²; eine weitere Art der Unterleistung beginnt wieder mit 1", async () => {
+      await steinMit(400);
+      const fugen = await unterleistung("Fugen füllen", "m2");
+      expect(await antippen(fugen)).toBe(400);
+      await u.sql`insert into innen.leistung_typ (leistung_id, schluessel, name, einheit, preis_cent, minuten_je_10_einheiten, reihenfolge)
+        values (${fugen.id}, 'zweite', 'Zweite Art', 'm2', 100, 10, 9)`;
+      expect(await antippen(fugen, "zweite")).toBe(10);
+      expect(await endpreise(u)).toMatchObject({ stein: 12_000 });
+    });
+
+    it("Stein im Angebot ohne Menge → wie bisher 1", async () => {
+      await steinMit(0);
+      expect(await antippen(await unterleistung("Fugen füllen", "m2"))).toBe(10);
+    });
+
+    it("Stein nicht im Angebot → wie bisher 1", async () => {
+      expect(await antippen(await unterleistung("Fugen füllen", "m2"))).toBe(10);
+    });
+
+    it("andere Einheit (Stück, Pauschale) als die Flächen der Hauptleistung → wie bisher 1", async () => {
+      await steinMit(400);
+      expect(await antippen(await unterleistung("Imprägnierung", "stueck"))).toBe(10);
+      expect(await antippen(await unterleistung("Polymersand", "pauschale"))).toBe(10);
+    });
   });
 });

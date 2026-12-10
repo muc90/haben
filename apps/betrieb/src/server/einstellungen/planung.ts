@@ -37,7 +37,8 @@ export async function planungLaden(db: Db): Promise<PlanungEingabe> {
     [zeile] = await db.select().from(planung).where(eq(planung.id, 1));
   }
   if (!zeile) throw new Error("Die Einstellungen der Planung fehlen");
-  const { id: _id, ...werte } = zeile;
+  // Der Haben-Artikel für Material steht nur aus Bequemlichkeit in dieser Zeile; zur Plantafel gehört er nicht
+  const { id: _id, materialArtikelId: _material, ...werte } = zeile;
   return werte;
 }
 

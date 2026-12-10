@@ -20,6 +20,7 @@ function fakeHaben(modus: "da" | "weg" | "token" | "rechte"): HabenClient {
       async liste() {
         return [artikel];
       },
+      anlegen: async () => Promise.reject(new Error("nicht vorgesehen")),
       async lesen(id) {
         if (modus === "weg") throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar");
         if (modus === "token") throw new HabenApiError(401, "unauthorized", "Missing token");
@@ -34,6 +35,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
   let testDb: BetriebTestDb;
   let l: typeof import("./leistungen.ts");
   let a: typeof import("./anfahrt.ts");
+  let db: import("../db/index.ts").Db;
+  let arten: typeof import("./arten.ts");
 
   beforeAll(async () => {
     const { betriebTestDb } = await import("../db/test-db.ts");
@@ -50,6 +53,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
     });
     l = await import("./leistungen.ts");
     a = await import("./anfahrt.ts");
+    db = (await import("../db/index.ts")).db;
+    arten = await import("./arten.ts");
   });
   afterEach(() => setHabenClientForTests(null));
   afterAll(async () => {
@@ -60,79 +65,64 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
 
   const eingabe = {
     habenArtikelId: ARTIKEL_ID,
-    grundpreisCent: 0,
     mindestpreisCent: 8000,
-    minutenJe10Einheiten: 30,
     ruestzeitMinuten: 20,
     erinnerungMonate: 3,
   };
-  const fenster = async () => (await l.leistungenLaden()).find((x) => x.schluessel === "fenster");
+  const fenster = async () => (await l.leistungenLaden(db)).find((x) => x.schluessel === "fenster");
   const zeile = async () => (await testDb.sql("eigentuemer")`select * from innen.leistung where schluessel = 'fenster'`)[0];
 
   it("die Migration legt fünf Leistungen und die Anfahrt mit 20 km an", async () => {
     setHabenClientForTests(fakeHaben("da"));
-    const alle = await l.leistungenLaden();
-    expect(alle.map((x) => [x.schluessel, x.eingabeEinheit])).toEqual([
-      ["fenster", "typen"],
-      ["wintergarten", "m2"],
-      ["solar", "modul"],
-      ["stein", "m2"],
-      ["dachrinne", "meter"],
+    const alle = await l.leistungenLaden(db);
+    // Seit 0024 rechnet jede Leistung über Arten
+    expect(alle.map((x) => [x.schluessel, x.eingabeEinheit, x.startArt])).toEqual([
+      ["fenster", "typen", "geschoss"],
+      ["wintergarten", "typen", "wintergarten"],
+      ["solar", "typen", "dach"],
+      ["stein", "typen", "aussen"],
+      ["dachrinne", "typen", "dach"],
     ]);
     expect(alle.every((x) => x.mindestpreisCent === 0 && x.zuschlaege.length === 0 && x.habenArtikelId === null)).toBe(true);
     expect(await a.anfahrtLaden()).toMatchObject({ inklusiveKm: 20, startort: "Hausham", pauschaleCent: 0, centJeKmDarueber: 0 });
   });
 
-  it("fenster hat genau die Fenstertypen aus dem Katalog mit Preis 0; nur fenster hat Typen", async () => {
+  it("fenster hat genau die Fenstertypen aus dem Katalog mit Preis 0; die anderen haben je eine Art", async () => {
     setHabenClientForTests(fakeHaben("da"));
-    const alle = await l.leistungenLaden();
+    const alle = await l.leistungenLaden(db);
     const f = alle.find((x) => x.schluessel === "fenster");
     expect(f?.typen.map((t) => [t.schluessel, t.name, t.einheit])).toEqual(FENSTERTYPEN.map((t) => [t.schluessel, t.name, t.einheit]));
     expect(f?.typen.every((t) => t.preisCent === 0 && t.minutenJe10Einheiten === 0 && t.aktiv)).toBe(true);
-    expect(alle.filter((x) => x.schluessel !== "fenster").every((x) => x.typen.length === 0)).toBe(true);
+    expect(alle.filter((x) => x.schluessel !== "fenster").map((x) => x.typen.map((t) => [t.schluessel, t.einheit, t.preisCent]))).toEqual([
+      [["glas", "m2", 0]],
+      [["modul", "stueck", 0]],
+      [["flaeche", "m2", 0]],
+      [["rinne", "meter", 0]],
+    ]);
   });
 
-  it("typSpeichern lehnt einen negativen Preis mit deutscher Meldung ab und speichert gültige Werte", async () => {
+  it("typAendern lehnt einen negativen Preis mit deutscher Meldung ab und speichert gültige Werte", async () => {
     setHabenClientForTests(fakeHaben("da"));
     const typ = (await fenster())?.typen[0];
     if (!typ) throw new Error("kein Typ");
-    await expect(l.typSpeichern(typ.id, { preisCent: -1, minutenJe10Einheiten: 0, aktiv: true })).rejects.toThrow("Der Betrag muss eine ganze Zahl ab 0 sein");
-    await l.typSpeichern(typ.id, { preisCent: 450, minutenJe10Einheiten: 12, aktiv: false });
+    await expect(arten.typAendern(db, typ.id, { preisCent: -1 })).rejects.toThrow("Der Betrag muss eine ganze Zahl ab 0 sein");
+    await arten.typAendern(db, typ.id, { preisCent: 450, minutenJe10Einheiten: 12, aktiv: false });
     expect((await fenster())?.typen[0]).toMatchObject({ preisCent: 450, minutenJe10Einheiten: 12, aktiv: false });
-    await l.typSpeichern(typ.id, { preisCent: 0, minutenJe10Einheiten: 0, aktiv: true });
-    await expect(l.typSpeichern("11111111-1111-4111-8111-999999999999", { preisCent: 1, minutenJe10Einheiten: 0, aktiv: true })).rejects.toThrow(
-      "Den Typ gibt es nicht",
-    );
+    await arten.typAendern(db, typ.id, { preisCent: 0, minutenJe10Einheiten: 0, aktiv: true });
+    await expect(arten.typAendern(db, "11111111-1111-4111-8111-999999999999", { preisCent: 1 })).rejects.toThrow("Die Art gibt es nicht");
   });
 
   it("speichert Artikel und Werte; leistungenLaden liefert den Artikel mit Preis aus Haben", async () => {
     setHabenClientForTests(fakeHaben("da"));
-    await l.leistungSpeichern("fenster", eingabe);
+    await l.leistungAendern(db, "fenster", eingabe);
     const f = await fenster();
-    expect(f).toMatchObject({ habenArtikelId: ARTIKEL_ID, mindestpreisCent: 8000, minutenJe10Einheiten: 30, ruestzeitMinuten: 20, erinnerungMonate: 3 });
+    expect(f).toMatchObject({ habenArtikelId: ARTIKEL_ID, mindestpreisCent: 8000, ruestzeitMinuten: 20, erinnerungMonate: 3 });
     expect(f?.artikel).toMatchObject({ id: ARTIKEL_ID });
-  });
-
-  it("grundpreisCent: Standard 0, ungültiger Wert wird deutsch abgelehnt, gültiger gespeichert, bei typen bleibt 0", async () => {
-    setHabenClientForTests(fakeHaben("da"));
-    const alle = await l.leistungenLaden();
-    expect(alle.every((x) => x.grundpreisCent === 0)).toBe(true);
-    await expect(l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: -1 })).rejects.toThrow(
-      "Der Betrag muss eine ganze Zahl ab 0 sein",
-    );
-    await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: 450 });
-    expect((await testDb.sql("eigentuemer")`select grundpreis_cent from innen.leistung where schluessel = 'wintergarten'`)[0]).toMatchObject({
-      grundpreis_cent: 450,
-    });
-    await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: undefined, grundpreisCent: 0 });
-    // Fenster hat Typen: Der Grundpreis wird ignoriert
-    await l.leistungSpeichern("fenster", { ...eingabe, grundpreisCent: 999 });
-    expect(await zeile()).toMatchObject({ grundpreis_cent: 0 });
   });
 
   it("lehnt eine unbekannte Artikel-ID ab und speichert nichts", async () => {
     setHabenClientForTests(fakeHaben("da"));
-    await expect(l.leistungSpeichern("fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
+    await expect(l.leistungAendern(db, "fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
       "Artikel gibt es in Haben nicht",
     );
     expect(await zeile()).toMatchObject({ haben_artikel_id: ARTIKEL_ID, mindestpreis_cent: 8000 });
@@ -149,21 +139,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
 
   it("lehnt eine neue Artikelverknüpfung mit dem echten Grund ab (Schlüssel ungültig, Rechte fehlen)", async () => {
     setHabenClientForTests(fakeHaben("token"));
-    await expect(l.leistungSpeichern("fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
+    await expect(l.leistungAendern(db, "fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
       "API-Schlüssel für Haben ist ungültig",
     );
     setHabenClientForTests(fakeHaben("rechte"));
-    await expect(l.leistungSpeichern("fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow("fehlen Rechte");
+    await expect(l.leistungAendern(db, "fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow("fehlen Rechte");
   });
 
   it("ohne Haben: Laden ohne Fehler, Speichern ohne Artikeländerung klappt, neuer Artikel wird abgelehnt", async () => {
     setHabenClientForTests(fakeHaben("weg"));
     expect((await fenster())?.artikel).toBe("nicht_erreichbar");
-    await l.leistungSpeichern("fenster", { ...eingabe, mindestpreisCent: 9000 });
+    await l.leistungAendern(db, "fenster", { ...eingabe, mindestpreisCent: 9000 });
     expect(await zeile()).toMatchObject({ mindestpreis_cent: 9000 });
-    await l.leistungSpeichern("fenster", { grundpreisCent: 0, mindestpreisCent: 9500, minutenJe10Einheiten: 30, ruestzeitMinuten: 20, erinnerungMonate: 3 });
+    await l.leistungAendern(db, "fenster", { mindestpreisCent: 9500, ruestzeitMinuten: 20, erinnerungMonate: 3 });
     expect(await zeile()).toMatchObject({ mindestpreis_cent: 9500, haben_artikel_id: ARTIKEL_ID });
-    await expect(l.leistungSpeichern("fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
+    await expect(l.leistungAendern(db, "fenster", { ...eingabe, habenArtikelId: FREMDE_ID, mindestpreisCent: 1 })).rejects.toThrow(
       "Haben ist gerade nicht erreichbar",
     );
     expect(await zeile()).toMatchObject({ mindestpreis_cent: 9500, haben_artikel_id: ARTIKEL_ID });
@@ -171,64 +161,63 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen", () => {
 
   it("Verknüpfung lösen geht auch ohne Haben; Artikel, den es nicht mehr gibt, ist null", async () => {
     setHabenClientForTests(fakeHaben("da"));
-    await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: ARTIKEL_ID });
-    expect((await l.leistungenLaden()).find((x) => x.schluessel === "wintergarten")?.artikel).not.toBeNull();
+    await l.leistungAendern(db, "wintergarten", { ...eingabe, habenArtikelId: ARTIKEL_ID });
+    expect((await l.leistungenLaden(db)).find((x) => x.schluessel === "wintergarten")?.artikel).not.toBeNull();
     setHabenClientForTests(fakeHaben("weg"));
-    await l.leistungSpeichern("wintergarten", { ...eingabe, habenArtikelId: null });
-    expect((await l.leistungenLaden()).find((x) => x.schluessel === "wintergarten")?.artikel).toBeNull();
+    await l.leistungAendern(db, "wintergarten", { ...eingabe, habenArtikelId: null });
+    expect((await l.leistungenLaden(db)).find((x) => x.schluessel === "wintergarten")?.artikel).toBeNull();
   });
 
   it("prüft Beträge und Namen", async () => {
     setHabenClientForTests(fakeHaben("da"));
-    await expect(l.leistungSpeichern("fenster", { ...eingabe, mindestpreisCent: -1 })).rejects.toThrow("Der Betrag muss eine ganze Zahl ab 0 sein");
-    await expect(l.leistungSpeichern("fenster", { ...eingabe, mindestpreisCent: 1.5 })).rejects.toThrow("Der Betrag muss eine ganze Zahl ab 0 sein");
-    await expect(l.leistungSpeichern("gibtsnicht", eingabe)).rejects.toThrow("Die Leistung gibt es nicht");
+    await expect(l.leistungAendern(db, "fenster", { ...eingabe, mindestpreisCent: -1 })).rejects.toThrow("Der Betrag muss eine ganze Zahl ab 0 sein");
+    await expect(l.leistungAendern(db, "fenster", { ...eingabe, mindestpreisCent: 1.5 })).rejects.toThrow("Der Betrag muss eine ganze Zahl ab 0 sein");
+    await expect(l.leistungAendern(db, "gibtsnicht", eingabe)).rejects.toThrow("Die Leistung gibt es nicht");
     expect((await zeile())?.mindestpreis_cent).toBe(9500);
   });
 
   it("legt Zuschläge an, ändert und löscht sie; -1 ist ein Validierungsfehler", async () => {
-    const { id } = await l.zuschlagSpeichern("fenster", { gruppe: "hoehe", name: "2. OG", art: "prozent", wert: 2000 });
+    const { id } = await l.zuschlagSpeichern(db, "fenster", { gruppe: "hoehe", name: "2. OG", art: "prozent", wert: 2000 });
     expect((await fenster())?.zuschlaege).toMatchObject([{ id, gruppe: "hoehe", name: "2. OG", art: "prozent", wert: 2000 }]);
-    await l.zuschlagSpeichern("fenster", { id, gruppe: "hoehe", name: "3. OG", art: "prozent", wert: 3500 });
+    await l.zuschlagSpeichern(db, "fenster", { id, gruppe: "hoehe", name: "3. OG", art: "prozent", wert: 3500 });
     expect((await fenster())?.zuschlaege).toMatchObject([{ id, name: "3. OG", wert: 3500 }]);
-    await expect(l.zuschlagSpeichern("fenster", { gruppe: "hoehe", name: "x", art: "prozent", wert: -1 })).rejects.toThrow(
+    await expect(l.zuschlagSpeichern(db, "fenster", { gruppe: "hoehe", name: "x", art: "prozent", wert: -1 })).rejects.toThrow(
       "Der Betrag muss eine ganze Zahl ab 0 sein",
     );
-    await expect(l.zuschlagSpeichern("fenster", { gruppe: "hoehe", name: "x", art: "prozent", wert: 50_001 })).rejects.toThrow(
+    await expect(l.zuschlagSpeichern(db, "fenster", { gruppe: "hoehe", name: "x", art: "prozent", wert: 50_001 })).rejects.toThrow(
       "Prozent liegen zwischen 0 und 500",
     );
-    await expect(l.zuschlagSpeichern("fenster", { gruppe: "hoehe", name: "", art: "cent_fest", wert: 1 })).rejects.toThrow("Der Name braucht 1 bis 60 Zeichen");
-    await expect(l.zuschlagSpeichern("fenster", { gruppe: "hoehe", name: "y".repeat(61), art: "cent_fest", wert: 1 })).rejects.toThrow(
+    await expect(l.zuschlagSpeichern(db, "fenster", { gruppe: "hoehe", name: "", art: "cent_fest", wert: 1 })).rejects.toThrow(
+      "Der Name braucht 1 bis 60 Zeichen",
+    );
+    await expect(l.zuschlagSpeichern(db, "fenster", { gruppe: "hoehe", name: "y".repeat(61), art: "cent_fest", wert: 1 })).rejects.toThrow(
       "Der Name braucht 1 bis 60 Zeichen",
     );
     // Ein Zuschlag einer anderen Leistung lässt sich nicht über diese ändern
-    await expect(l.zuschlagSpeichern("solar", { id, gruppe: "hoehe", name: "x", art: "cent_fest", wert: 1 })).rejects.toThrow("Den Zuschlag gibt es nicht");
-    await l.zuschlagLoeschen(id);
+    await expect(l.zuschlagSpeichern(db, "solar", { id, gruppe: "hoehe", name: "x", art: "cent_fest", wert: 1 })).rejects.toThrow("Den Zuschlag gibt es nicht");
+    await l.zuschlagLoeschen(db, id);
     expect((await fenster())?.zuschlaege).toEqual([]);
   });
 
   it("sortiert Zuschläge innerhalb einer Gruppe", async () => {
-    const eins = await l.zuschlagSpeichern("fenster", { gruppe: "erschwernis", name: "Eins", art: "cent_fest", wert: 100 });
-    const zwei = await l.zuschlagSpeichern("fenster", { gruppe: "erschwernis", name: "Zwei", art: "cent_je_einheit", wert: 20 });
-    await l.zuschlagVerschieben(zwei.id, "hoch");
+    const eins = await l.zuschlagSpeichern(db, "fenster", { gruppe: "erschwernis", name: "Eins", art: "cent_fest", wert: 100 });
+    const zwei = await l.zuschlagSpeichern(db, "fenster", { gruppe: "erschwernis", name: "Zwei", art: "cent_je_einheit", wert: 20 });
+    await l.zuschlagVerschieben(db, zwei.id, "hoch");
     expect((await fenster())?.zuschlaege.map((z) => z.name)).toEqual(["Zwei", "Eins"]);
-    await l.zuschlagVerschieben(zwei.id, "hoch");
+    await l.zuschlagVerschieben(db, zwei.id, "hoch");
     expect((await fenster())?.zuschlaege.map((z) => z.name)).toEqual(["Zwei", "Eins"]);
-    await l.zuschlagLoeschen(eins.id);
-    await l.zuschlagLoeschen(zwei.id);
+    await l.zuschlagLoeschen(db, eins.id);
+    await l.zuschlagLoeschen(db, zwei.id);
   });
 
-  it("eine Leistung lässt sich nur deaktivieren, nicht löschen", async () => {
-    await l.leistungSpeichern("stein", {
-      grundpreisCent: 0,
-      mindestpreisCent: 0,
-      minutenJe10Einheiten: 0,
-      ruestzeitMinuten: 0,
-      erinnerungMonate: null,
-      aktiv: false,
-    });
-    expect((await l.leistungenLaden()).find((x) => x.schluessel === "stein")?.aktiv).toBe(false);
-    expect(l).not.toHaveProperty("leistungLoeschen");
+  it("eine kaputte Zuschlag-ID wird deutsch abgelehnt, nicht als Datenbankfehler", async () => {
+    await expect(l.zuschlagLoeschen(db, "kaputt")).rejects.toThrow("Den Zuschlag gibt es nicht");
+    await expect(l.zuschlagVerschieben(db, "kaputt", "hoch")).rejects.toThrow("Den Zuschlag gibt es nicht");
+  });
+
+  it("eine Leistung lässt sich ausschalten", async () => {
+    await l.leistungAendern(db, "stein", { aktiv: false });
+    expect((await l.leistungenLaden(db)).find((x) => x.schluessel === "stein")?.aktiv).toBe(false);
   });
 
   it("speichert die Anfahrt und prüft sie", async () => {

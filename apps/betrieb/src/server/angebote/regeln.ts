@@ -1,7 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import type { Regeln } from "../../lib/kalkulation.ts";
 import type { RechnerLeistung } from "../../lib/vorbelegung.ts";
-import type { LeistungSchluessel } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfahrt, leistung, leistungTyp, zuschlag } from "../db/schema.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
@@ -16,18 +15,17 @@ export async function regelnLaden(db: Db, leistungId: string): Promise<Regeln> {
   ]);
   return {
     leistung: {
-      schluessel: l.schluessel as LeistungSchluessel,
-      eingabeEinheit: l.eingabeEinheit as Regeln["leistung"]["eingabeEinheit"],
-      grundpreisCent: l.grundpreisCent,
+      schluessel: l.schluessel,
+      startArt: l.startArt,
       mindestpreisCent: l.mindestpreisCent,
-      minutenJe10Einheiten: l.minutenJe10Einheiten,
       ruestzeitMinuten: l.ruestzeitMinuten,
     },
     typen: typen.map((t) => ({
       schluessel: t.schluessel,
       name: t.name,
-      einheit: t.einheit as "stueck" | "m2",
+      einheit: t.einheit,
       preisCent: t.preisCent,
+      materialCent: t.materialCent,
       minutenJe10Einheiten: t.minutenJe10Einheiten,
       aktiv: t.aktiv,
     })),
@@ -77,7 +75,7 @@ export async function rechnerRegelnLaden(db: Db): Promise<{ leistungen: RechnerL
 /** Alle Leistungen (auch abgeschaltete) mit ihren aktuellen Regeln, in der Reihenfolge der Einstellungen */
 export async function leistungenLaden(db: Db): Promise<RechnerLeistung[]> {
   const zeilen = await db
-    .select({ id: leistung.id, schluessel: leistung.schluessel, name: leistung.name, aktiv: leistung.aktiv })
+    .select({ id: leistung.id, schluessel: leistung.schluessel, name: leistung.name, aktiv: leistung.aktiv, hauptLeistungId: leistung.hauptLeistungId })
     .from(leistung)
     .orderBy(asc(leistung.reihenfolge), asc(leistung.name));
   return Promise.all(zeilen.map(async (l) => ({ ...l, regeln: await regelnLaden(db, l.id) })));

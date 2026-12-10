@@ -97,3 +97,16 @@ Zehntel werden mit Komma geschrieben („12,5 m²“).
    `apps/web/src/server/modules/api/tectovia-angebote.ts`, der `groupedNumbering` am Angebot setzt, eingetragen in
    `tectovia/FORK-AENDERUNGEN.md`. Plan 2 wird nach Plan 1 geschrieben.
 3. Anlage als PDF und Angebotsversand (Phase 6). Wird mit Phase 6 geplant.
+
+## 7. Plan 2: Leistungen selbst anlegen (Entscheidungen 10.12.2026)
+
+| Thema | Entscheidung |
+| --- | --- |
+| Wo | Neue Leistungen gibt es nur im Angebot (Bausteine im Rechner). Anfrageformular, Website-Schnittstelle und Foto-Seite bleiben bei den fünf festen Schlüsseln (fenster, wintergarten, solar, stein, dachrinne). |
+| Anlegen | In Einstellungen › Leistungen: „+ Leistung“ mit Name, Startbereich (Geschoss, Dach, Außenbereich, Wintergarten), optional Hauptleistung, Mindestpreis, Rüstzeit. Umbenennen, Reihenfolge ändern, ausblenden. Löschen nur, solange kein Angebot sie nutzt. Der Schlüssel wird aus dem Namen gebildet und ist danach fest. |
+| Arten | Jede Leistung hat Arten (bisher nur Fenster): Name, Einheit (Stück, m², Meter, Pauschale), Preis je Einheit (brutto), Material je Einheit (brutto, Vorgabe 0), Minuten je 10 Einheiten, aktiv. Anlegen, umbenennen, ausblenden, ordnen. Die bisherigen Leistungen mit einer Einheit werden zu einer Art (Solarmodul je Stück, Glasfläche je m², Fläche je m², Dachrinne je Meter). Titelmenge im Angebot: Haupteinheit = Einheit der ersten Art. |
+| § 35a | Arbeitsanteil = Preis − Material; Zuschläge, Höhe und Mindestpreis zählen zur Arbeit. Hat eine Leistung Material > 0, gehen zwei Haben-Zeilen: „<Titel>“ (Arbeit, § 35a wie Artikel) und „Material: <Arten>“ (ohne § 35a, Artikel „Material“). Summe beider = Festpreis. Ohne Material eine Zeile wie bisher. |
+| Haben-Artikel | Beim Anlegen einer Leistung legt Betrieb in Haben einen Artikel an (Nummer L-<Kürzel>, Name, Text leer, 19 %, brutto, § 35a an) und verknüpft ihn; für Materialzeilen einmalig einen Artikel „Material“ (L-MAT, § 35a aus). Auswahl eines vorhandenen Artikels bleibt möglich. |
+| Unterleistungen | Eine Leistung kann einer Hauptleistung zugeordnet sein (Fugen füllen, Imprägnierung → Steinreinigung). Im Angebot stehen sie direkt unter der Hauptleistung; in Haben als Gruppe: erste Zeile mit Überschrift = Name der Hauptleistung, Hauptleistung selbst als erste Unterposition mit ihrem Gruppennamen (Vorgabe „Reinigung“), letzte Zeile der Gruppe mit Zwischensumme, damit Folgendes wieder oben zählt. Nummern vergibt Haben (z. B. 2. / 2.1 / 2.2). |
+| Fork | Neuer Endpunkt in `apps/web/src/server/modules/api/tectovia-angebote.ts`: `POST /angebote/{id}/gliederung` (POST statt PUT: Habens Router nimmt Körper nur bei POST und PATCH) mit `{ gegliedert: boolean }`, setzt `groupedNumbering` eines Entwurfs der Quelle „betrieb“; Recht `angebote:entwuerfe`. Eintrag in `tectovia/FORK-AENDERUNGEN.md`. Betrieb setzt ihn bei jedem Abgleich (gegliedert, sobald eine Gruppe existiert). |
+| Nicht in Plan 2 | Anlage, Versand, Annahme (Phase 6, anderer Agent). Kein Anfassen des Satzes „Die genaue Aufstellung … in der Anlage“. |

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
-import { type Entfernt, bewegt, eintragAktionen, tastenZiel, verschoben } from "./use-eintraege.ts";
+import { type Entfernt, bewegt, eintragAktionen, landetVor, tastenZiel, verschoben } from "./use-eintraege.ts";
 
 const fn = vi.hoisted(() => ({
   eintragVerschiebenFn: vi.fn(async () => undefined),
@@ -53,6 +53,58 @@ describe("tastenZiel", () => {
   });
 });
 
+describe("Gruppe aus Hauptleistung und Unterleistungen", () => {
+  /** Fenster, Stein mit Fugen und Imprägnierung, Zusatzzeile */
+  const G = [L("F"), L("S"), L("U1"), L("U2"), Z("Z1")];
+  const haupt = new Map([
+    ["U1", "S"],
+    ["U2", "S"],
+  ]);
+  const l = (id: string) => ({ art: "leistung" as const, id });
+
+  it("die Hauptleistung nimmt ihre Unterleistungen mit", () => {
+    expect(ids(verschoben(G, l("S"), l("F"), haupt))).toEqual(["S", "U1", "U2", "F", "Z1"]);
+    expect(ids(verschoben(G, l("S"), null, haupt))).toEqual(["F", "Z1", "S", "U1", "U2"]);
+    expect(ids(verschoben(G, l("F"), null, haupt))).toEqual(["S", "U1", "U2", "Z1", "F"]);
+  });
+
+  it("eine Unterleistung lässt sich in ihrer Gruppe umstellen, aus ihr heraus nicht (sie springt zurück)", () => {
+    expect(ids(verschoben(G, l("U2"), l("U1"), haupt))).toEqual(["F", "S", "U2", "U1", "Z1"]);
+    expect(bewegt(G, l("U1"), l("F"), haupt)).toBe(false);
+    expect(bewegt(G, l("U1"), null, haupt)).toBe(false);
+    expect(bewegt(G, l("U2"), l("U1"), haupt)).toBe(true);
+    // Was zwischen die Unterleistungen fällt, landet hinter der Gruppe
+    expect(ids(verschoben(G, l("F"), l("U2"), haupt))).toEqual(["S", "U1", "U2", "F", "Z1"]);
+  });
+
+  it("Einfügelinie: dort, wo das Abgelegte nach dem Ordnen landet (zwischen Unterleistungen abgelegt hinter der Gruppe)", () => {
+    // Fenster oder eine neue freie Position zwischen Fugen und Imprägnierung: landet vor der Zusatzzeile
+    expect(landetVor(G, l("F"), l("U2"), haupt)).toEqual({ art: "zeile", id: "Z1" });
+    expect(landetVor(G, "frei", l("U2"), haupt)).toEqual({ art: "zeile", id: "Z1" });
+    expect(landetVor(G, "frei", l("U1"), haupt)).toEqual({ art: "zeile", id: "Z1" });
+    // Hinter der Gruppe ohne Folgendes: ans Ende (Linie über der Anfahrt)
+    expect(landetVor([L("F"), L("S"), L("U1"), L("U2")], "frei", l("U2"), haupt)).toBeNull();
+    // Innerhalb der Gruppe umgestellt und außerhalb abgelegt: wie gezielt
+    expect(landetVor(G, l("U2"), l("U1"), haupt)).toEqual(l("U1"));
+    expect(landetVor(G, "frei", l("S"), haupt)).toEqual(l("S"));
+    expect(landetVor(G, l("Z1"), l("F"), haupt)).toEqual(l("F"));
+    expect(landetVor(G, "frei", null, haupt)).toBeNull();
+  });
+
+  it("Pfeiltasten: die Gruppe springt als Ganzes, eine Unterleistung nur innerhalb ihrer Gruppe", () => {
+    expect(tastenZiel(G, l("S"), "hoch", haupt)).toEqual(l("F"));
+    expect(tastenZiel(G, l("S"), "runter", haupt)).toBeNull();
+    expect(tastenZiel(G, l("F"), "runter", haupt)).toEqual({ art: "zeile", id: "Z1" });
+    expect(ids(verschoben(G, l("F"), { art: "zeile", id: "Z1" }, haupt))).toEqual(["S", "U1", "U2", "F", "Z1"]);
+    expect(tastenZiel(G, { art: "zeile", id: "Z1" }, "hoch", haupt)).toEqual(l("S"));
+    expect(tastenZiel(G, l("U1"), "hoch", haupt)).toBeUndefined();
+    expect(tastenZiel(G, l("U1"), "runter", haupt)).toEqual({ art: "zeile", id: "Z1" });
+    expect(ids(verschoben(G, l("U1"), { art: "zeile", id: "Z1" }, haupt))).toEqual(["F", "S", "U2", "U1", "Z1"]);
+    expect(tastenZiel(G, l("U2"), "hoch", haupt)).toEqual(l("U1"));
+    expect(tastenZiel(G, l("U2"), "runter", haupt)).toBeUndefined();
+  });
+});
+
 describe("eintragAktionen", () => {
   let stand: AngebotStand;
   let merk: Entfernt | null;
@@ -88,7 +140,7 @@ describe("eintragAktionen", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    stand = { angebot: { id: "A1" }, eintraege: [...LISTE] } as unknown as AngebotStand;
+    stand = { angebot: { id: "A1" }, eintraege: [...LISTE], kalkulationen: [] } as unknown as AngebotStand;
     merk = null;
     nachher.length = 0;
   });

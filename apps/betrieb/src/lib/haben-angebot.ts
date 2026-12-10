@@ -1,5 +1,6 @@
 /** Angebot aus Haben für die Anzeige in Betrieb: rein, ohne Server-Importe. Zahlen kommen unverändert aus Haben. */
 import type { components } from "../../haben-api/api";
+import { istGegliedert, positionsNummern } from "./angebot-gruppen.ts";
 
 type Quote = components["schemas"]["Quote"];
 
@@ -8,11 +9,20 @@ export type AngebotAusHaben = Pick<
   Quote,
   "id" | "status" | "number" | "url" | "issueDate" | "validUntil" | "net" | "tax" | "gross" | "priceMode" | "taxTreatment" | "intro" | "note" | "updatedAt"
 > & {
-  lines: Pick<Quote["lines"][number], "position" | "description" | "detail" | "quantity" | "unit" | "unitPrice" | "taxRate" | "arbeitskosten" | "kind">[];
+  lines: Pick<
+    Quote["lines"][number],
+    "position" | "description" | "detail" | "quantity" | "unit" | "unitPrice" | "taxRate" | "arbeitskosten" | "kind" | "heading" | "subtotalAfter"
+  >[];
 };
 
 export type HabenPosition = {
   position: number;
+  /** Nummer wie im PDF von Haben: gegliedert „1.1“, „1.2“, „2“, sonst „1“, „2“, „3“ */
+  nr: string;
+  /** Überschrift über der Position (Kopf einer Gruppe), sonst null */
+  gruppe: string | null;
+  /** Zwischensumme nach der Position, wie Haben sie druckt; sonst null */
+  zwischensummeCent: number | null;
   bezeichnung: string;
   detail: string;
   /** „1 Psch.“, „2,5 Stk.“ */
@@ -66,9 +76,34 @@ const zaehlt = (line: AngebotAusHaben["lines"][number]) => line.kind === null ||
  */
 export const arbeitskostenMarke = (p: Pick<HabenPosition, "arbeitskosten">): string | null => (p.arbeitskosten ? "Arbeitskosten (§ 35a)" : null);
 
+/**
+ * Gegliedert nummeriert Haben, wenn der Schalter `groupedNumbering` am Beleg steht. Die Antwort `Quote` der API nennt ihn nicht;
+ * Betrieb setzt ihn selbst beim Entwurf genau dann, wenn eine Zeile eine Überschrift hat (`istGegliedert`, Route `/gliederung`).
+ * Darum leitet die Anzeige ihn ebenso aus den Überschriften ab.
+ */
+function gliederung(lines: AngebotAusHaben["lines"]) {
+  const gegliedert = istGegliedert(lines);
+  const nummern = gegliedert ? positionsNummern(lines) : lines.map((_, i) => String(i + 1));
+  // Wie lineSubtotals in @haben/core: Summe seit der vorigen Zwischensumme, gegliedert ab der Überschrift; optionale zählen nicht
+  let summe = 0;
+  const zwischensummen = lines.map((l) => {
+    if (gegliedert && l.heading.trim() && l.kind !== "alternative") summe = 0;
+    if (zaehlt(l)) summe += zeilenBetrag(l.quantity, l.unitPrice);
+    if (!l.subtotalAfter) return null;
+    const cent = summe;
+    summe = 0;
+    return cent;
+  });
+  return { nummern, zwischensummen };
+}
+
 export function habenAnsicht(q: AngebotAusHaben): HabenAnsicht {
-  const positionen = q.lines.map((l) => ({
+  const { nummern, zwischensummen } = gliederung(q.lines);
+  const positionen = q.lines.map((l, i) => ({
     position: l.position,
+    nr: nummern[i] ?? String(i + 1),
+    gruppe: l.heading.trim() ? l.heading.trim() : null,
+    zwischensummeCent: zwischensummen[i] ?? null,
     bezeichnung: l.description,
     detail: l.detail,
     mengeText: `${MENGE.format(l.quantity / 1000)} ${l.unit}`,

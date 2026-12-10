@@ -30,10 +30,11 @@ export function ArtikelFakten(props: { artikel: HabenArtikel }) {
 }
 
 /**
- * Karte „Text und Steuer aus Haben“: Auswahl des Artikels und seine Angaben zum Lesen. Probleme mit Haben stehen nur hier, als kompakter
- * Hinweis mit dem tatsächlichen Grund (Schlüssel ungültig, Rechte, nicht erreichbar).
+ * Haben-Artikel der Leistung: Auswahl eines vorhandenen Artikels und seine Angaben zum Lesen. Steht im Drawer der Leistung ohne eigenen
+ * Rahmen (keine Karte in der Karte). Probleme mit Haben stehen nur hier, als kompakter Hinweis mit dem tatsächlichen Grund (Schlüssel
+ * ungültig, Rechte, nicht erreichbar).
  */
-export function PreisKarte(props: {
+export function HabenArtikelWahl(props: {
   artikelListe: HabenArtikel[] | null;
   artikelId: string;
   onArtikel: (id: string) => void;
@@ -41,11 +42,13 @@ export function PreisKarte(props: {
   habenGrund: HabenGrund | null;
   /** Der Artikel ist verknüpft, aber Haben liefert ihn nicht (anderer Grund als beim Laden der Liste) */
   artikelGrund: HabenGrund | null;
+  /** Knopf „Artikel in Haben anlegen“, solange kein Artikel gewählt ist; `fehler` steht darunter */
+  anlegen?: { onAnlegen: () => void; busy: boolean; fehler: string | null };
 }) {
   const grund = props.habenGrund ?? props.artikelGrund;
   return (
-    <section className="card preis-karte" aria-labelledby="preis-titel">
-      <h2 id="preis-titel">Text und Steuer aus Haben</h2>
+    <section className="sd-abschnitt" aria-labelledby="artikel-titel">
+      <h3 id="artikel-titel">Haben-Artikel</h3>
       <p className="muted">Bezeichnung und Steuersatz für das Angebot. Die Preise stehen hier in Betrieb.</p>
       {grund ? <Meldung art="fehler">{`${habenMeldung(grund)} Der Artikel lässt sich gerade nicht anzeigen.`}</Meldung> : null}
       {props.artikelListe ? (
@@ -60,6 +63,14 @@ export function PreisKarte(props: {
         <ArtikelFakten artikel={props.gewaehlt} />
       ) : !grund ? (
         <p className="muted">{props.artikelId ? "Artikel gewählt, die Angaben erscheinen nach dem Speichern." : "Noch kein Artikel verknüpft."}</p>
+      ) : null}
+      {props.anlegen && !props.gewaehlt && !grund ? (
+        <>
+          {props.anlegen.fehler ? <Meldung art="fehler">{props.anlegen.fehler}</Meldung> : null}
+          <button type="button" className="btn" onClick={props.anlegen.onAnlegen} disabled={props.anlegen.busy}>
+            Artikel in Haben anlegen
+          </button>
+        </>
       ) : null}
     </section>
   );

@@ -883,7 +883,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       // Tectovia-Fork: eigene Pfade prüft tectovia-angebote.test.ts
       expect(
         Object.keys(doc.paths)
-          .filter((path) => !["/angebote/{id}/festschreiben", "/angebote/{id}/antwort", "/angebote/{id}/vorschau"].includes(path))
+          .filter((path) => !["/angebote/{id}/festschreiben", "/angebote/{id}/antwort", "/angebote/{id}/vorschau", "/angebote/{id}/gliederung"].includes(path))
           .sort(),
       ).toEqual([
         "/angebote",

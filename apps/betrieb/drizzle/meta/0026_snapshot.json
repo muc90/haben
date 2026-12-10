@@ -1,0 +1,2893 @@
+{
+  "id": "586f0e0f-c5e9-467f-8189-daf7e80ed94f",
+  "prevId": "d06fd448-43bb-4fd3-8d77-f299df8f27d4",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "innen.abwesenheit": {
+      "name": "abwesenheit",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "art": {
+          "name": "art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "von": {
+          "name": "von",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bis": {
+          "name": "bis",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notiz": {
+          "name": "notiz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "abwesenheit_art": {
+          "name": "abwesenheit_art",
+          "value": "\"innen\".\"abwesenheit\".\"art\" in ('urlaub', 'krank', 'sonstiges')"
+        },
+        "abwesenheit_zeitraum": {
+          "name": "abwesenheit_zeitraum",
+          "value": "\"innen\".\"abwesenheit\".\"bis\" >= \"innen\".\"abwesenheit\".\"von\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.account": {
+      "name": "account",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token": {
+          "name": "access_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_token": {
+          "name": "id_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_expires_at": {
+          "name": "access_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token_expires_at": {
+          "name": "refresh_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password": {
+          "name": "password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "account_user_id_idx": {
+          "name": "account_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "account_user_id_user_id_fk": {
+          "name": "account_user_id_user_id_fk",
+          "tableFrom": "account",
+          "tableTo": "user",
+          "schemaTo": "innen",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.anfahrt": {
+      "name": "anfahrt",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "inklusive_km": {
+          "name": "inklusive_km",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 20
+        },
+        "pauschale_cent": {
+          "name": "pauschale_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "cent_je_km_darueber": {
+          "name": "cent_je_km_darueber",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "startort": {
+          "name": "startort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Hausham'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "anfahrt_eine_zeile": {
+          "name": "anfahrt_eine_zeile",
+          "value": "\"innen\".\"anfahrt\".\"id\" = 1"
+        },
+        "anfahrt_nicht_negativ": {
+          "name": "anfahrt_nicht_negativ",
+          "value": "\"innen\".\"anfahrt\".\"inklusive_km\" >= 0 and \"innen\".\"anfahrt\".\"pauschale_cent\" >= 0 and \"innen\".\"anfahrt\".\"cent_je_km_darueber\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "kunde.anfrage": {
+      "name": "anfrage",
+      "schema": "kunde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kanal": {
+          "name": "kanal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "weitere_kanaele": {
+          "name": "weitere_kanaele",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'offen'"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "telefon": {
+          "name": "telefon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "strasse": {
+          "name": "strasse",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plz": {
+          "name": "plz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ort": {
+          "name": "ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "leistungen": {
+          "name": "leistungen",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wunschzeitraum": {
+          "name": "wunschzeitraum",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nachricht": {
+          "name": "nachricht",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notiz": {
+          "name": "notiz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "haben_kontakt_id": {
+          "name": "haben_kontakt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gelesen_am": {
+          "name": "gelesen_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "benachrichtigt_am": {
+          "name": "benachrichtigt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fotos_gemeldet_am": {
+          "name": "fotos_gemeldet_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "anfrage_kanal": {
+          "name": "anfrage_kanal",
+          "value": "\"kunde\".\"anfrage\".\"kanal\" in ('website', 'telefon', 'whatsapp', 'email', 'manuell')"
+        },
+        "anfrage_status": {
+          "name": "anfrage_status",
+          "value": "\"kunde\".\"anfrage\".\"status\" in ('offen', 'besichtigung', 'abgesagt', 'erledigt')"
+        },
+        "anfrage_leistungen": {
+          "name": "anfrage_leistungen",
+          "value": "cardinality(\"kunde\".\"anfrage\".\"leistungen\") > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "kunde.angabe": {
+      "name": "angabe",
+      "schema": "kunde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "anfrage_id": {
+          "name": "anfrage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menge": {
+          "name": "menge",
+          "type": "numeric(8, 1)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "angabe_anfrage_id_anfrage_id_fk": {
+          "name": "angabe_anfrage_id_anfrage_id_fk",
+          "tableFrom": "angabe",
+          "tableTo": "anfrage",
+          "schemaTo": "kunde",
+          "columnsFrom": ["anfrage_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "angabe_anfrage_id_schluessel": {
+          "name": "angabe_anfrage_id_schluessel",
+          "nullsNotDistinct": false,
+          "columns": ["anfrage_id", "schluessel"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "angabe_menge": {
+          "name": "angabe_menge",
+          "value": "\"kunde\".\"angabe\".\"menge\" is null or \"kunde\".\"angabe\".\"menge\" >= 0"
+        },
+        "angabe_text": {
+          "name": "angabe_text",
+          "value": "\"kunde\".\"angabe\".\"text\" is null or char_length(\"kunde\".\"angabe\".\"text\") <= 2000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.angebot": {
+      "name": "angebot",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "anfrage_id": {
+          "name": "anfrage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "haben_kontakt_id": {
+          "name": "haben_kontakt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "objekt_id": {
+          "name": "objekt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "haben_angebot_id": {
+          "name": "haben_angebot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'entwurf'"
+        },
+        "haben_nummer": {
+          "name": "haben_nummer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gueltig_bis": {
+          "name": "gueltig_bis",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "km": {
+          "name": "km",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anfahrt_regel": {
+          "name": "anfahrt_regel",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ersetzt_durch": {
+          "name": "ersetzt_durch",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "geaendert_am": {
+          "name": "geaendert_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "festgeschrieben_am": {
+          "name": "festgeschrieben_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "haben_brutto_cent": {
+          "name": "haben_brutto_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "einleitung": {
+          "name": "einleitung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "schluss": {
+          "name": "schluss",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "angebot_ein_entwurf": {
+          "name": "angebot_ein_entwurf",
+          "columns": [
+            {
+              "expression": "anfrage_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"innen\".\"angebot\".\"status\" = 'entwurf'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "angebot_anfrage_id_anfrage_id_fk": {
+          "name": "angebot_anfrage_id_anfrage_id_fk",
+          "tableFrom": "angebot",
+          "tableTo": "anfrage",
+          "schemaTo": "kunde",
+          "columnsFrom": ["anfrage_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "angebot_objekt_id_objekt_id_fk": {
+          "name": "angebot_objekt_id_objekt_id_fk",
+          "tableFrom": "angebot",
+          "tableTo": "objekt",
+          "schemaTo": "innen",
+          "columnsFrom": ["objekt_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "angebot_ersetzt_durch_angebot_id_fk": {
+          "name": "angebot_ersetzt_durch_angebot_id_fk",
+          "tableFrom": "angebot",
+          "tableTo": "angebot",
+          "schemaTo": "innen",
+          "columnsFrom": ["ersetzt_durch"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "angebot_haben_angebot_id_unique": {
+          "name": "angebot_haben_angebot_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["haben_angebot_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "angebot_status": {
+          "name": "angebot_status",
+          "value": "\"innen\".\"angebot\".\"status\" in ('entwurf', 'festgeschrieben', 'ersetzt')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.angebot_bereich": {
+      "name": "angebot_bereich",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "angebot_id": {
+          "name": "angebot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "leistung_id": {
+          "name": "leistung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "art": {
+          "name": "art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ebene": {
+          "name": "ebene",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zuschlaege": {
+          "name": "zuschlaege",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "notiz": {
+          "name": "notiz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "angebot_bereich_angebot_idx": {
+          "name": "angebot_bereich_angebot_idx",
+          "columns": [
+            {
+              "expression": "angebot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "angebot_bereich_angebot_id_angebot_id_fk": {
+          "name": "angebot_bereich_angebot_id_angebot_id_fk",
+          "tableFrom": "angebot_bereich",
+          "tableTo": "angebot",
+          "schemaTo": "innen",
+          "columnsFrom": ["angebot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "angebot_bereich_leistung_id_leistung_id_fk": {
+          "name": "angebot_bereich_leistung_id_leistung_id_fk",
+          "tableFrom": "angebot_bereich",
+          "tableTo": "leistung",
+          "schemaTo": "innen",
+          "columnsFrom": ["leistung_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "angebot_bereich_art": {
+          "name": "angebot_bereich_art",
+          "value": "\"innen\".\"angebot_bereich\".\"art\" in ('geschoss', 'dach', 'aussen', 'wintergarten')"
+        },
+        "angebot_bereich_ebene": {
+          "name": "angebot_bereich_ebene",
+          "value": "\"innen\".\"angebot_bereich\".\"ebene\" is null or \"innen\".\"angebot_bereich\".\"ebene\" in ('ug', 'eg', 'og1', 'og2', 'og3', 'dg')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.angebot_position": {
+      "name": "angebot_position",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "bereich_id": {
+          "name": "bereich_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "leistung_id": {
+          "name": "leistung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "art": {
+          "name": "art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menge_zehntel": {
+          "name": "menge_zehntel",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mass": {
+          "name": "mass",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hand_preis_cent": {
+          "name": "hand_preis_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zuschlaege": {
+          "name": "zuschlaege",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "aus": {
+          "name": "aus",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "hoehe_hand": {
+          "name": "hoehe_hand",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "angebot_position_bereich_idx": {
+          "name": "angebot_position_bereich_idx",
+          "columns": [
+            {
+              "expression": "bereich_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "angebot_position_bereich_id_angebot_bereich_id_fk": {
+          "name": "angebot_position_bereich_id_angebot_bereich_id_fk",
+          "tableFrom": "angebot_position",
+          "tableTo": "angebot_bereich",
+          "schemaTo": "innen",
+          "columnsFrom": ["bereich_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "angebot_position_leistung_id_leistung_id_fk": {
+          "name": "angebot_position_leistung_id_leistung_id_fk",
+          "tableFrom": "angebot_position",
+          "tableTo": "leistung",
+          "schemaTo": "innen",
+          "columnsFrom": ["leistung_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "angebot_position_menge": {
+          "name": "angebot_position_menge",
+          "value": "\"innen\".\"angebot_position\".\"menge_zehntel\" >= 0"
+        },
+        "angebot_position_hand_preis": {
+          "name": "angebot_position_hand_preis",
+          "value": "\"innen\".\"angebot_position\".\"hand_preis_cent\" is null or \"innen\".\"angebot_position\".\"hand_preis_cent\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.angebot_zeile": {
+      "name": "angebot_zeile",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "angebot_id": {
+          "name": "angebot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "art": {
+          "name": "art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bezeichnung": {
+          "name": "bezeichnung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "detail": {
+          "name": "detail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menge_zehntel": {
+          "name": "menge_zehntel",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Psch.'"
+        },
+        "preis_cent": {
+          "name": "preis_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "steuersatz": {
+          "name": "steuersatz",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "arbeitskosten": {
+          "name": "arbeitskosten",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "angebot_zeile_angebot_idx": {
+          "name": "angebot_zeile_angebot_idx",
+          "columns": [
+            {
+              "expression": "angebot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "angebot_zeile_angebot_id_angebot_id_fk": {
+          "name": "angebot_zeile_angebot_id_angebot_id_fk",
+          "tableFrom": "angebot_zeile",
+          "tableTo": "angebot",
+          "schemaTo": "innen",
+          "columnsFrom": ["angebot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "angebot_zeile_art": {
+          "name": "angebot_zeile_art",
+          "value": "\"innen\".\"angebot_zeile\".\"art\" in ('zusatz', 'optional')"
+        },
+        "angebot_zeile_steuersatz": {
+          "name": "angebot_zeile_steuersatz",
+          "value": "\"innen\".\"angebot_zeile\".\"steuersatz\" in (1900, 700, 0)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.auftrag": {
+      "name": "auftrag",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "angebot_id": {
+          "name": "angebot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anfrage_id": {
+          "name": "anfrage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "objekt_id": {
+          "name": "objekt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dauer_minuten": {
+          "name": "dauer_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sofort_beginnen": {
+          "name": "sofort_beginnen",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fruehestens": {
+          "name": "fruehestens",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'offen'"
+        },
+        "ausgefallen_am": {
+          "name": "ausgefallen_am",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "auftrag_angebot_id_angebot_id_fk": {
+          "name": "auftrag_angebot_id_angebot_id_fk",
+          "tableFrom": "auftrag",
+          "tableTo": "angebot",
+          "schemaTo": "innen",
+          "columnsFrom": ["angebot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "auftrag_anfrage_id_anfrage_id_fk": {
+          "name": "auftrag_anfrage_id_anfrage_id_fk",
+          "tableFrom": "auftrag",
+          "tableTo": "anfrage",
+          "schemaTo": "kunde",
+          "columnsFrom": ["anfrage_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "auftrag_objekt_id_objekt_id_fk": {
+          "name": "auftrag_objekt_id_objekt_id_fk",
+          "tableFrom": "auftrag",
+          "tableTo": "objekt",
+          "schemaTo": "innen",
+          "columnsFrom": ["objekt_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "auftrag_angebot_id_unique": {
+          "name": "auftrag_angebot_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["angebot_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "auftrag_status": {
+          "name": "auftrag_status",
+          "value": "\"innen\".\"auftrag\".\"status\" in ('offen', 'eingeplant', 'erledigt', 'storniert')"
+        },
+        "auftrag_dauer": {
+          "name": "auftrag_dauer",
+          "value": "\"innen\".\"auftrag\".\"dauer_minuten\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.baustein_favorit": {
+      "name": "baustein_favorit",
+      "schema": "innen",
+      "columns": {
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.fahrt": {
+      "name": "fahrt",
+      "schema": "innen",
+      "columns": {
+        "von": {
+          "name": "von",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nach": {
+          "name": "nach",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sekunden": {
+          "name": "sekunden",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quelle": {
+          "name": "quelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "geprueft_am": {
+          "name": "geprueft_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "fahrt_von_nach_pk": {
+          "name": "fahrt_von_nach_pk",
+          "columns": ["von", "nach"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "fahrt_quelle": {
+          "name": "fahrt_quelle",
+          "value": "\"innen\".\"fahrt\".\"quelle\" in ('ors', 'schaetzung')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "kunde.foto": {
+      "name": "foto",
+      "schema": "kunde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "anfrage_id": {
+          "name": "anfrage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "schritt": {
+          "name": "schritt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "datei": {
+          "name": "datei",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "breite": {
+          "name": "breite",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hoehe": {
+          "name": "hoehe",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quelle": {
+          "name": "quelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "foto_anfrage_idx": {
+          "name": "foto_anfrage_idx",
+          "columns": [
+            {
+              "expression": "anfrage_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "foto_anfrage_id_anfrage_id_fk": {
+          "name": "foto_anfrage_id_anfrage_id_fk",
+          "tableFrom": "foto",
+          "tableTo": "anfrage",
+          "schemaTo": "kunde",
+          "columnsFrom": ["anfrage_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "foto_quelle": {
+          "name": "foto_quelle",
+          "value": "\"kunde\".\"foto\".\"quelle\" in ('kunde', 'inhaber')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.hoehe": {
+      "name": "hoehe",
+      "schema": "innen",
+      "columns": {
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "prozent": {
+          "name": "prozent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "hoehe_schluessel": {
+          "name": "hoehe_schluessel",
+          "value": "\"innen\".\"hoehe\".\"schluessel\" in ('ug', 'eg', 'og1', 'og2', 'og3', 'dg', 'dach', 'hand')"
+        },
+        "hoehe_prozent": {
+          "name": "hoehe_prozent",
+          "value": "\"innen\".\"hoehe\".\"prozent\" between 0 and 50000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.kalkulation": {
+      "name": "kalkulation",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "angebot_id": {
+          "name": "angebot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "leistung_id": {
+          "name": "leistung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "eingabe": {
+          "name": "eingabe",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "regeln": {
+          "name": "regeln",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ergebnis": {
+          "name": "ergebnis",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpreis_cent": {
+          "name": "endpreis_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ueberschrieben_cent": {
+          "name": "ueberschrieben_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ueberschrieben_von_cent": {
+          "name": "ueberschrieben_von_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ueberschrieben_am": {
+          "name": "ueberschrieben_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "kalkulation_angebot_id_angebot_id_fk": {
+          "name": "kalkulation_angebot_id_angebot_id_fk",
+          "tableFrom": "kalkulation",
+          "tableTo": "angebot",
+          "schemaTo": "innen",
+          "columnsFrom": ["angebot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "kalkulation_leistung_id_leistung_id_fk": {
+          "name": "kalkulation_leistung_id_leistung_id_fk",
+          "tableFrom": "kalkulation",
+          "tableTo": "leistung",
+          "schemaTo": "innen",
+          "columnsFrom": ["leistung_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "kalkulation_angebot_leistung": {
+          "name": "kalkulation_angebot_leistung",
+          "nullsNotDistinct": false,
+          "columns": ["angebot_id", "leistung_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.leistung": {
+      "name": "leistung",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "haben_artikel_id": {
+          "name": "haben_artikel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "eingabe_einheit": {
+          "name": "eingabe_einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'typen'"
+        },
+        "grundpreis_cent": {
+          "name": "grundpreis_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "mindestpreis_cent": {
+          "name": "mindestpreis_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "minuten_je_10_einheiten": {
+          "name": "minuten_je_10_einheiten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "ruestzeit_minuten": {
+          "name": "ruestzeit_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "erinnerung_monate": {
+          "name": "erinnerung_monate",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aktiv": {
+          "name": "aktiv",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "haupt_leistung_id": {
+          "name": "haupt_leistung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_art": {
+          "name": "start_art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'geschoss'"
+        },
+        "gruppen_name": {
+          "name": "gruppen_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Reinigung'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "leistung_haupt_leistung_id_leistung_id_fk": {
+          "name": "leistung_haupt_leistung_id_leistung_id_fk",
+          "tableFrom": "leistung",
+          "tableTo": "leistung",
+          "schemaTo": "innen",
+          "columnsFrom": ["haupt_leistung_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "leistung_schluessel_unique": {
+          "name": "leistung_schluessel_unique",
+          "nullsNotDistinct": false,
+          "columns": ["schluessel"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "leistung_start_art": {
+          "name": "leistung_start_art",
+          "value": "\"innen\".\"leistung\".\"start_art\" in ('geschoss', 'dach', 'aussen', 'wintergarten')"
+        },
+        "leistung_einheit": {
+          "name": "leistung_einheit",
+          "value": "\"innen\".\"leistung\".\"eingabe_einheit\" in ('m2', 'modul', 'meter', 'pauschale', 'typen')"
+        },
+        "leistung_nicht_negativ": {
+          "name": "leistung_nicht_negativ",
+          "value": "\"innen\".\"leistung\".\"grundpreis_cent\" >= 0 and \"innen\".\"leistung\".\"mindestpreis_cent\" >= 0 and \"innen\".\"leistung\".\"minuten_je_10_einheiten\" >= 0 and \"innen\".\"leistung\".\"ruestzeit_minuten\" >= 0"
+        },
+        "leistung_erinnerung": {
+          "name": "leistung_erinnerung",
+          "value": "\"innen\".\"leistung\".\"erinnerung_monate\" is null or \"innen\".\"leistung\".\"erinnerung_monate\" > 0"
+        },
+        "leistung_nicht_eigene_hauptleistung": {
+          "name": "leistung_nicht_eigene_hauptleistung",
+          "value": "\"innen\".\"leistung\".\"haupt_leistung_id\" <> \"innen\".\"leistung\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.leistung_typ": {
+      "name": "leistung_typ",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "leistung_id": {
+          "name": "leistung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "preis_cent": {
+          "name": "preis_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "material_cent": {
+          "name": "material_cent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "minuten_je_10_einheiten": {
+          "name": "minuten_je_10_einheiten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "aktiv": {
+          "name": "aktiv",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "leistung_typ_leistung_id_leistung_id_fk": {
+          "name": "leistung_typ_leistung_id_leistung_id_fk",
+          "tableFrom": "leistung_typ",
+          "tableTo": "leistung",
+          "schemaTo": "innen",
+          "columnsFrom": ["leistung_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "leistung_typ_schluessel": {
+          "name": "leistung_typ_schluessel",
+          "nullsNotDistinct": false,
+          "columns": ["leistung_id", "schluessel"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "leistung_typ_einheit": {
+          "name": "leistung_typ_einheit",
+          "value": "\"innen\".\"leistung_typ\".\"einheit\" in ('stueck', 'm2', 'meter', 'pauschale')"
+        },
+        "leistung_typ_nicht_negativ": {
+          "name": "leistung_typ_nicht_negativ",
+          "value": "\"innen\".\"leistung_typ\".\"preis_cent\" >= 0 and \"innen\".\"leistung_typ\".\"minuten_je_10_einheiten\" >= 0"
+        },
+        "leistung_typ_material": {
+          "name": "leistung_typ_material",
+          "value": "\"innen\".\"leistung_typ\".\"material_cent\" >= 0 and \"innen\".\"leistung_typ\".\"material_cent\" <= \"innen\".\"leistung_typ\".\"preis_cent\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "kunde.link": {
+      "name": "link",
+      "schema": "kunde",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "zweck": {
+          "name": "zweck",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gueltig_bis": {
+          "name": "gueltig_bis",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "anfrage_id": {
+          "name": "anfrage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "inhalt": {
+          "name": "inhalt",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "erledigt_am": {
+          "name": "erledigt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gesperrt_am": {
+          "name": "gesperrt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zuletzt_benutzt_am": {
+          "name": "zuletzt_benutzt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "link_anfrage_id_anfrage_id_fk": {
+          "name": "link_anfrage_id_anfrage_id_fk",
+          "tableFrom": "link",
+          "tableTo": "anfrage",
+          "schemaTo": "kunde",
+          "columnsFrom": ["anfrage_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "link_token_hash_unique": {
+          "name": "link_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": ["token_hash"]
+        },
+        "link_anfrage_zweck": {
+          "name": "link_anfrage_zweck",
+          "nullsNotDistinct": false,
+          "columns": ["anfrage_id", "zweck"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.mail_versand": {
+      "name": "mail_versand",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "anfrage_id": {
+          "name": "anfrage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "art": {
+          "name": "art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "an": {
+          "name": "an",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ok": {
+          "name": "ok",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fehler": {
+          "name": "fehler",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "mail_versand_anfrage_idx": {
+          "name": "mail_versand_anfrage_idx",
+          "columns": [
+            {
+              "expression": "anfrage_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mail_versand_anfrage_id_anfrage_id_fk": {
+          "name": "mail_versand_anfrage_id_anfrage_id_fk",
+          "tableFrom": "mail_versand",
+          "tableTo": "anfrage",
+          "schemaTo": "kunde",
+          "columnsFrom": ["anfrage_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "mail_versand_art": {
+          "name": "mail_versand_art",
+          "value": "\"innen\".\"mail_versand\".\"art\" in ('foto_link', 'neue_anfrage', 'fotos_da')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.objekt": {
+      "name": "objekt",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "haben_kontakt_id": {
+          "name": "haben_kontakt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bezeichnung": {
+          "name": "bezeichnung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "strasse": {
+          "name": "strasse",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "plz": {
+          "name": "plz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ort": {
+          "name": "ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hinweise": {
+          "name": "hinweise",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "objekt_kontakt_idx": {
+          "name": "objekt_kontakt_idx",
+          "columns": [
+            {
+              "expression": "haben_kontakt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.ort": {
+      "name": "ort",
+      "schema": "innen",
+      "columns": {
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "lat": {
+          "name": "lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lon": {
+          "name": "lon",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "genauigkeit": {
+          "name": "genauigkeit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quelle": {
+          "name": "quelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "geprueft_am": {
+          "name": "geprueft_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ort_genauigkeit": {
+          "name": "ort_genauigkeit",
+          "value": "\"innen\".\"ort\".\"genauigkeit\" in ('adresse', 'ort')"
+        },
+        "ort_quelle": {
+          "name": "ort_quelle",
+          "value": "\"innen\".\"ort\".\"quelle\" in ('ors', 'schaetzung')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.passkey": {
+      "name": "passkey",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "public_key": {
+          "name": "public_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "credential_id": {
+          "name": "credential_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "counter": {
+          "name": "counter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_type": {
+          "name": "device_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "backed_up": {
+          "name": "backed_up",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "transports": {
+          "name": "transports",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aaguid": {
+          "name": "aaguid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "passkey_user_id_idx": {
+          "name": "passkey_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "passkey_credential_id_idx": {
+          "name": "passkey_credential_id_idx",
+          "columns": [
+            {
+              "expression": "credential_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "passkey_user_id_user_id_fk": {
+          "name": "passkey_user_id_user_id_fk",
+          "tableFrom": "passkey",
+          "tableTo": "user",
+          "schemaTo": "innen",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.planeintrag": {
+      "name": "planeintrag",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "art": {
+          "name": "art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "datum": {
+          "name": "datum",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block": {
+          "name": "block",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_minuten": {
+          "name": "start_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dauer_minuten": {
+          "name": "dauer_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dauer_von_hand": {
+          "name": "dauer_von_hand",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "ganzer_tag": {
+          "name": "ganzer_tag",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "auftrag_id": {
+          "name": "auftrag_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anfrage_id": {
+          "name": "anfrage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "teil": {
+          "name": "teil",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "titel": {
+          "name": "titel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erstellt_am": {
+          "name": "erstellt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "geaendert_am": {
+          "name": "geaendert_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "planeintrag_datum_idx": {
+          "name": "planeintrag_datum_idx",
+          "columns": [
+            {
+              "expression": "datum",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "planeintrag_auftrag_id_auftrag_id_fk": {
+          "name": "planeintrag_auftrag_id_auftrag_id_fk",
+          "tableFrom": "planeintrag",
+          "tableTo": "auftrag",
+          "schemaTo": "innen",
+          "columnsFrom": ["auftrag_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "planeintrag_anfrage_id_anfrage_id_fk": {
+          "name": "planeintrag_anfrage_id_anfrage_id_fk",
+          "tableFrom": "planeintrag",
+          "tableTo": "anfrage",
+          "schemaTo": "kunde",
+          "columnsFrom": ["anfrage_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "planeintrag_art": {
+          "name": "planeintrag_art",
+          "value": "\"innen\".\"planeintrag\".\"art\" in ('einsatz', 'besichtigung', 'blockiert', 'mittagspause')"
+        },
+        "planeintrag_block": {
+          "name": "planeintrag_block",
+          "value": "\"innen\".\"planeintrag\".\"block\" is null or \"innen\".\"planeintrag\".\"block\" in ('vormittag', 'nachmittag')"
+        },
+        "planeintrag_dauer": {
+          "name": "planeintrag_dauer",
+          "value": "\"innen\".\"planeintrag\".\"dauer_minuten\" > 0"
+        },
+        "planeintrag_start": {
+          "name": "planeintrag_start",
+          "value": "\"innen\".\"planeintrag\".\"start_minuten\" is null or \"innen\".\"planeintrag\".\"start_minuten\" between 0 and 1440"
+        },
+        "planeintrag_art_felder": {
+          "name": "planeintrag_art_felder",
+          "value": "(\"innen\".\"planeintrag\".\"art\" = 'einsatz' and \"innen\".\"planeintrag\".\"auftrag_id\" is not null and \"innen\".\"planeintrag\".\"anfrage_id\" is null and (\"innen\".\"planeintrag\".\"block\" is not null or \"innen\".\"planeintrag\".\"ganzer_tag\"))\n        or (\"innen\".\"planeintrag\".\"art\" = 'besichtigung' and \"innen\".\"planeintrag\".\"anfrage_id\" is not null and \"innen\".\"planeintrag\".\"auftrag_id\" is null and \"innen\".\"planeintrag\".\"block\" is not null)\n        or (\"innen\".\"planeintrag\".\"art\" = 'blockiert' and \"innen\".\"planeintrag\".\"titel\" is not null and \"innen\".\"planeintrag\".\"auftrag_id\" is null and \"innen\".\"planeintrag\".\"anfrage_id\" is null)\n        or (\"innen\".\"planeintrag\".\"art\" = 'mittagspause' and \"innen\".\"planeintrag\".\"start_minuten\" is not null and \"innen\".\"planeintrag\".\"auftrag_id\" is null and \"innen\".\"planeintrag\".\"anfrage_id\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.planung": {
+      "name": "planung",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "vormittag_ab": {
+          "name": "vormittag_ab",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 480
+        },
+        "nachmittag_ab": {
+          "name": "nachmittag_ab",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 780
+        },
+        "block_minuten": {
+          "name": "block_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 240
+        },
+        "abbau_minuten": {
+          "name": "abbau_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 20
+        },
+        "puffer_minuten": {
+          "name": "puffer_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 30
+        },
+        "zeit_gilt_fuer": {
+          "name": "zeit_gilt_fuer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ankunft'"
+        },
+        "mittag_an": {
+          "name": "mittag_an",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "mittag_ab": {
+          "name": "mittag_ab",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 720
+        },
+        "mittag_minuten": {
+          "name": "mittag_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 60
+        },
+        "besichtigung_minuten": {
+          "name": "besichtigung_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 30
+        },
+        "material_artikel_id": {
+          "name": "material_artikel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "planung_eine_zeile": {
+          "name": "planung_eine_zeile",
+          "value": "\"innen\".\"planung\".\"id\" = 1"
+        },
+        "planung_vormittag_ab": {
+          "name": "planung_vormittag_ab",
+          "value": "\"innen\".\"planung\".\"vormittag_ab\" between 0 and 1440"
+        },
+        "planung_nachmittag_ab": {
+          "name": "planung_nachmittag_ab",
+          "value": "\"innen\".\"planung\".\"nachmittag_ab\" between 0 and 1440"
+        },
+        "planung_block_minuten": {
+          "name": "planung_block_minuten",
+          "value": "\"innen\".\"planung\".\"block_minuten\" between 30 and 720"
+        },
+        "planung_abbau_minuten": {
+          "name": "planung_abbau_minuten",
+          "value": "\"innen\".\"planung\".\"abbau_minuten\" between 0 and 240"
+        },
+        "planung_puffer_minuten": {
+          "name": "planung_puffer_minuten",
+          "value": "\"innen\".\"planung\".\"puffer_minuten\" between 0 and 240"
+        },
+        "planung_zeit_gilt_fuer": {
+          "name": "planung_zeit_gilt_fuer",
+          "value": "\"innen\".\"planung\".\"zeit_gilt_fuer\" in ('ankunft', 'abfahrt')"
+        },
+        "planung_mittag_ab": {
+          "name": "planung_mittag_ab",
+          "value": "\"innen\".\"planung\".\"mittag_ab\" between 0 and 1440"
+        },
+        "planung_mittag_minuten": {
+          "name": "planung_mittag_minuten",
+          "value": "\"innen\".\"planung\".\"mittag_minuten\" between 0 and 240"
+        },
+        "planung_besichtigung_minuten": {
+          "name": "planung_besichtigung_minuten",
+          "value": "\"innen\".\"planung\".\"besichtigung_minuten\" between 5 and 240"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.session": {
+      "name": "session",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "session_user_id_idx": {
+          "name": "session_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "session_user_id_user_id_fk": {
+          "name": "session_user_id_user_id_fk",
+          "tableFrom": "session",
+          "tableTo": "user",
+          "schemaTo": "innen",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "session_token_unique": {
+          "name": "session_token_unique",
+          "nullsNotDistinct": false,
+          "columns": ["token"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.tagstatus": {
+      "name": "tagstatus",
+      "schema": "innen",
+      "columns": {
+        "datum": {
+          "name": "datum",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "faellt_aus": {
+          "name": "faellt_aus",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "vormittag": {
+          "name": "vormittag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'auto'"
+        },
+        "nachmittag": {
+          "name": "nachmittag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'auto'"
+        },
+        "mittag_geloescht": {
+          "name": "mittag_geloescht",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "tagstatus_vormittag": {
+          "name": "tagstatus_vormittag",
+          "value": "\"innen\".\"tagstatus\".\"vormittag\" in ('auto', 'voll', 'offen')"
+        },
+        "tagstatus_nachmittag": {
+          "name": "tagstatus_nachmittag",
+          "value": "\"innen\".\"tagstatus\".\"nachmittag\" in ('auto', 'voll', 'offen')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "innen.user": {
+      "name": "user",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "user_einziges_konto": {
+          "name": "user_einziges_konto",
+          "columns": [
+            {
+              "expression": "(true)",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "user_email_unique": {
+          "name": "user_email_unique",
+          "nullsNotDistinct": false,
+          "columns": ["email"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.verification": {
+      "name": "verification",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.wetter": {
+      "name": "wetter",
+      "schema": "innen",
+      "columns": {
+        "datum": {
+          "name": "datum",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "regen_prozent": {
+          "name": "regen_prozent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wind_kmh": {
+          "name": "wind_kmh",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "abgerufen_am": {
+          "name": "abgerufen_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "innen.zuschlag": {
+      "name": "zuschlag",
+      "schema": "innen",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "leistung_id": {
+          "name": "leistung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gruppe": {
+          "name": "gruppe",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "art": {
+          "name": "art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wert": {
+          "name": "wert",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reihenfolge": {
+          "name": "reihenfolge",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "zuschlag_leistung_idx": {
+          "name": "zuschlag_leistung_idx",
+          "columns": [
+            {
+              "expression": "leistung_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "zuschlag_leistung_id_leistung_id_fk": {
+          "name": "zuschlag_leistung_id_leistung_id_fk",
+          "tableFrom": "zuschlag",
+          "tableTo": "leistung",
+          "schemaTo": "innen",
+          "columnsFrom": ["leistung_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "zuschlag_gruppe": {
+          "name": "zuschlag_gruppe",
+          "value": "\"innen\".\"zuschlag\".\"gruppe\" in ('hoehe', 'verschmutzung', 'erschwernis', 'erstreinigung')"
+        },
+        "zuschlag_art": {
+          "name": "zuschlag_art",
+          "value": "\"innen\".\"zuschlag\".\"art\" in ('prozent', 'cent_je_einheit', 'cent_fest')"
+        },
+        "zuschlag_wert": {
+          "name": "zuschlag_wert",
+          "value": "\"innen\".\"zuschlag\".\"wert\" >= 0 and (\"innen\".\"zuschlag\".\"art\" <> 'prozent' or \"innen\".\"zuschlag\".\"wert\" <= 50000)"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "innen": "innen",
+    "kunde": "kunde"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

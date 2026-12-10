@@ -3,14 +3,15 @@ import { EinfacherVerweis, type VerweisKomponente } from "../verweis.tsx";
 
 export const BEREICHE = [
   { id: "verbindung", name: "Verbindung", text: "Haben-Verbindung, Status", titel: "Verbindung zu Haben" },
-  { id: "leistungen", name: "Leistungen", text: "Preise, Zuschläge, Zeitschätzung", titel: "Leistungen" },
+  { id: "leistungen", name: "Leistungen", text: "Jetzt in den Stammdaten", titel: "Leistungen" },
   { id: "hoehe", name: "Höhe", text: "Aufschlag je Ebene", titel: "Höhe" },
   { id: "planung", name: "Planung", text: "Blöcke, Pausen, Puffer", titel: "Planung" },
   { id: "anfahrt", name: "Anfahrt", text: "Startort, Kilometer, Pauschale", titel: "Anfahrt" },
   { id: "konto", name: "Konto", text: "E-Mail, Passkeys", titel: "Konto" },
 ] as const;
 export type BereichId = (typeof BEREICHE)[number]["id"];
-export const STANDARD_BEREICH: BereichId = "leistungen";
+/** Ohne `?bereich` zeigt der Desktop die Höhe: „Leistungen“ verweist nur noch auf die Stammdaten */
+export const STANDARD_BEREICH: BereichId = "hoehe";
 
 /** Aus dem Suchparameter `?bereich=…`; Unbekanntes gilt als nicht gesetzt */
 export function bereichAus(wert: unknown): BereichId | undefined {

@@ -1,0 +1,1 @@
+ALTER TABLE "innen"."planung" ADD COLUMN "material_artikel_id" uuid;

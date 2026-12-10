@@ -18,7 +18,7 @@ const hof = bereich("hof", null, { art: "aussen", name: "Hof", leistung: "stein"
 const positionen = [
   { ...position("p1", "eg", "normal", 30), leistungId: "l-fenster" },
   { ...position("p2", "og", "tuer", 10), leistungId: "l-fenster" },
-  { ...position("p3", "hof", "menge", 500, { leistung: "stein" }), leistungId: "l-stein" },
+  { ...position("p3", "hof", "flaeche", 500, { leistung: "stein" }), leistungId: "l-stein" },
 ];
 const ergebnisse = new Map(rechnenLeistung(fensterRegeln, [eg, og], positionen.slice(0, 2), hoehen).positionen.map((e) => [e.positionId, e]));
 const kacheln = [
@@ -35,7 +35,7 @@ const kacheln = [
 ];
 
 const r = {
-  stand: { bereiche: [og, hof, eg], positionen, hoehen, bausteine: [{ kacheln }] },
+  stand: { bereiche: [og, hof, eg], positionen, hoehen, bausteine: [{ leistung: "fenster", startArt: "geschoss", kacheln }] },
   mengen: new Map(),
   ergebnisse,
   ansagen: () => {},

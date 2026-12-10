@@ -12,6 +12,7 @@ import { entwurfSperren } from "./kalkulation.ts";
 import { habenFehlerText } from "./kunde.ts";
 import { angebotStandVon } from "./stand.ts";
 import { angebotTexte } from "../../lib/angebot-texte.ts";
+import { istGegliedert } from "../../lib/angebot-gruppen.ts";
 import { angebotZeilen } from "../../lib/angebot-zeilen.ts";
 
 /** Quelle der externen Referenz in Haben; die externalId ist die ID des Angebots in Betrieb */
@@ -108,7 +109,8 @@ async function felderFuerHaben(db: Db, angebotId: string) {
  * Transaktion gespeichert und festgeschrieben (Commit), bevor ein weiterer Aufruf an Haben folgt. Ein zweiter Klick wartet und ändert dann
  * nur. Ging die Antwort verloren, liefert Haben bei der Wiederholung das vorhandene Angebot zur externen Referenz (Status 200); es wird
  * übernommen und im nächsten Schritt per PATCH auf den aktuellen Stand gebracht. Mit gespeicherter ID: PATCH (Positionen, Kunde,
- * Lieferanschrift, gültig bis). Hat der Inhaber den Entwurf in Haben gelöscht (404), entsteht einmal ein neuer.
+ * Lieferanschrift, gültig bis), danach die Gliederung (gegliedert, sobald es eine Gruppe aus Hauptleistung und Unterleistung gibt). Hat
+ * der Inhaber den Entwurf in Haben gelöscht (404), entsteht einmal ein neuer.
  */
 export async function entwurfInHaben(db: Db, angebotId: string): Promise<HabenAngebot> {
   pruefe(angebotsId, angebotId);
@@ -120,13 +122,19 @@ export async function entwurfInHaben(db: Db, angebotId: string): Promise<HabenAn
       const [a] = await tx.select({ id: angebot.habenAngebotId }).from(angebot).where(eq(angebot.id, angebotId));
       if (!a?.id) {
         const { angebot: neu, vorhanden } = await ausHaben(() => habenClient().angebote.anlegen({ ...felder, externalSource: QUELLE, externalId: angebotId }));
-        // Gleich speichern; der PATCH für ein vorhandenes Angebot folgt erst nach dem Commit
+        // Gleich speichern; der PATCH für ein vorhandenes Angebot folgt erst nach dem Commit. Ebenso die Gliederung: Ein neuer Entwurf ist
+        // in Haben ungegliedert, mit einer Gruppe bringt ihn der nächste Schritt (PATCH und Gliederung unter einer Sperre) auf den Stand.
         await tx.update(angebot).set({ habenAngebotId: neu.id }).where(eq(angebot.id, angebotId));
-        return { id: neu.id, weiter: vorhanden };
+        return { id: neu.id, weiter: vorhanden || istGegliedert(felder.lines) };
       }
       const habenId = a.id;
       try {
         await habenClient().angebote.aendern(habenId, felder);
+        // Gruppen nummeriert Haben nur gegliedert (2. / 2.1); ohne Gruppe wieder 1, 2, 3. Unter derselben Sperre wie die Positionen. Ohne
+        // ausHaben: Ein 404 (Entwurf eben in Haben gelöscht) geht wie beim PATCH in „neu anlegen“; gibt es ihn doch noch, liefert Haben
+        // ihn zur externen Referenz zurück (kein zweiter Entwurf), und der zweite 404 wird unten zur Meldung. Scheitert die Gliederung
+        // anders, bleibt der Stand in Betrieb „geändert“, und der nächste Abgleich schickt Positionen und Gliederung noch einmal.
+        await habenClient().angebote.gliederung(habenId, istGegliedert(felder.lines));
         return { id: habenId, weiter: false };
       } catch (error) {
         if (!neuAngelegt && error instanceof HabenApiError && error.status === 404) {

@@ -214,7 +214,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bereiche", () => {
     const terrasse = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: "Terrasse" });
     const hof = await bereichAnlegen(u.db, u.angebotId, { leistungId: u.stein, name: "Hof" });
     await u.sql`insert into innen.zuschlag (leistung_id, gruppe, name, art, wert) values (${u.stein}, 'erschwernis', 'Treppe', 'prozent', 1000)`;
-    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, terrasse.id, { leistung: "stein", art: "menge" });
+    const { positionId } = await bausteinEinfuegen(u.db, u.angebotId, terrasse.id, { leistung: "stein", art: "flaeche" });
     await positionAendern(u.db, positionId, { mengeZehntel: 560, mass: "10 × 5 + 3 × 2 m" });
     await positionZuschlag(u.db, positionId, { gruppe: "erschwernis", name: "Treppe" }, true);
     await bereichZuschlag(u.db, terrasse.id, { gruppe: "erschwernis", name: "Treppe" }, true);

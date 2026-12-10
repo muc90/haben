@@ -14,7 +14,8 @@ export const SUCHE_ALT_KUERZEL: readonly Taste[] = ["/"];
 export const SEITEN: readonly { titel: string; kontext: string; to: string; icon: IconName }[] = [
   { titel: "Eingang", kontext: "Anfragen und Rückmeldungen", to: "/eingang", icon: "mail" },
   { titel: "Plantafel", kontext: "Woche, 2 Wochen, Zeitleiste", to: "/plan", icon: "calendar" },
-  { titel: "Einstellungen", kontext: "Leistungen, Preise, Planung", to: "/einstellungen", icon: "settings" },
+  { titel: "Stammdaten", kontext: "Leistungen, Arten, Preise", to: "/stammdaten", icon: "article" },
+  { titel: "Einstellungen", kontext: "Höhe, Planung, Anfahrt", to: "/einstellungen", icon: "settings" },
   { titel: "Start", kontext: "Übersicht", to: "/", icon: "overview" },
 ];
 

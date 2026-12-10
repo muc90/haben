@@ -40,12 +40,13 @@ export function rechnerTestumgebung(leistungen: string[] = ["fenster", "solar"])
     const { sql } = u;
     await sql`delete from kunde.anfrage`;
     await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${ANFRAGE}, 'website', 'Maria Huber', 'Hausham', ${leistungen})`;
-    await sql`update innen.leistung set mindestpreis_cent = 0, ruestzeit_minuten = 0, minuten_je_10_einheiten = 20, aktiv = true`;
-    await sql`update innen.leistung set grundpreis_cent = 500 where schluessel = 'solar'`;
-    await sql`update innen.leistung set grundpreis_cent = 300 where schluessel = 'stein'`;
-    await sql`update innen.leistung_typ set preis_cent = 0, minuten_je_10_einheiten = 50, aktiv = true`;
+    await sql`update innen.leistung set mindestpreis_cent = 0, ruestzeit_minuten = 0, aktiv = true`;
+    await sql`update innen.leistung_typ set preis_cent = 0, material_cent = 0, minuten_je_10_einheiten = 50, aktiv = true`;
     await sql`update innen.leistung_typ set preis_cent = 800 where schluessel = 'normal'`;
     await sql`update innen.leistung_typ set preis_cent = 1200 where schluessel = 'tuer'`;
+    // Die eine Art von Solar („modul“) und Stein („flaeche“) aus der Migration 0024
+    await sql`update innen.leistung_typ set preis_cent = 500, minuten_je_10_einheiten = 20 where schluessel = 'modul'`;
+    await sql`update innen.leistung_typ set preis_cent = 300, minuten_je_10_einheiten = 20 where schluessel = 'flaeche'`;
     await sql`update innen.hoehe set prozent = case schluessel when 'og1' then 2000 when 'og2' then 2500 when 'og3' then 3000 when 'dg' then 2500 when 'dach' then 3000 when 'hand' then 2000 else 0 end`;
     await sql`update innen.anfahrt set inklusive_km = 20, pauschale_cent = 1000, cent_je_km_darueber = 100`;
     await sql`delete from innen.zuschlag`;

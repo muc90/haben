@@ -9,6 +9,12 @@ export type HabenArtikel = Pick<
   "id" | "number" | "description" | "detail" | "unit" | "unitPrice" | "taxRate" | "priceIncludesTax" | "arbeitskosten"
 >;
 
+/** Neuer Artikel für Haben; die Felder stammen aus `ArticleCreate` in api.d.ts (englische Texte und Notiz nimmt Haben leer) */
+export type HabenArtikelNeu = Pick<
+  components["schemas"]["ArticleCreate"],
+  "number" | "description" | "detail" | "unit" | "unitPrice" | "taxRate" | "priceIncludesTax" | "arbeitskosten"
+>;
+
 /** Kontakt, wie ihn Betrieb braucht; die Felder stammen aus dem Schema `Contact` in api.d.ts */
 export type HabenKontakt = Pick<
   components["schemas"]["Contact"],
@@ -21,9 +27,10 @@ export type HabenKontaktNeu = { name: string; strasse: string; plz: string; ort:
 type Q = components["schemas"];
 
 /** Position eines Angebots für Haben; was fehlt, nimmt Haben mit seiner Vorgabe (keine Überschrift, keine Zwischensumme, normale Position) */
-export type HabenZeile = Pick<Q["QuoteLineInput"], "description" | "detail" | "quantity" | "unit" | "unitPrice" | "taxRate" | "arbeitskosten"> & {
-  kind?: "optional";
-};
+export type HabenZeile = Pick<Q["QuoteLineInput"], "description" | "detail" | "quantity" | "unit" | "unitPrice" | "taxRate" | "arbeitskosten"> &
+  Partial<Pick<Q["QuoteLineInput"], "heading" | "subtotalAfter">> & {
+    kind?: "optional";
+  };
 
 /** Neuer Angebotsentwurf; die Felder stammen aus `QuoteDraftCreate` in api.d.ts */
 export type HabenAngebotNeu = Pick<
@@ -50,6 +57,8 @@ export type HabenClient = {
     liste(): Promise<HabenArtikel[]>;
     /** `null`, wenn es den Artikel nicht gibt */
     lesen(id: string): Promise<HabenArtikel | null>;
+    /** Legt einen Artikel an (Recht `artikel:schreiben`); jeder Aufruf legt einen neuen an, Haben prüft die Nummer nicht auf Doppel */
+    anlegen(daten: HabenArtikelNeu): Promise<HabenArtikel>;
   };
   kontakte: {
     /** Sucht in Name, E-Mail und Kundennummer (ohne archivierte); höchstens 10 Treffer. Leere Suche: keine Treffer, ohne Aufruf */
@@ -76,6 +85,8 @@ export type HabenClient = {
     pdf(id: string): Promise<Uint8Array>;
     /** Fork-Endpunkt (nur Quelle „betrieb“): PDF eines Entwurfs, „ENTWURF“ statt Nummer; Haben speichert nichts */
     vorschau(id: string): Promise<Uint8Array>;
+    /** Fork-Endpunkt (nur Entwürfe der Quelle „betrieb“): gegliederte Nummern (2. / 2.1) an oder aus; die Positionen bleiben */
+    gliederung(id: string, gegliedert: boolean): Promise<HabenAngebot>;
   };
 };
 
@@ -208,6 +219,9 @@ export function createHabenClient(opts: HabenClientOptionen): HabenClient {
       async lesen(id) {
         return lesenJson<HabenArtikel>(`/artikel/${encodeURIComponent(id)}`, true);
       },
+      async anlegen(daten) {
+        return senden<HabenArtikel>("POST", "/artikel", daten);
+      },
     },
     kontakte: {
       async suchen(q) {
@@ -272,6 +286,9 @@ function angeboteNamensraum({ anfrage, parsen, fehlerAus, lesenJson, senden }: W
     },
     async vorschau(id) {
       return pdfLesen(`${angebotPfad(id)}/vorschau`);
+    },
+    async gliederung(id, gegliedert) {
+      return senden<HabenAngebot>("POST", `${angebotPfad(id)}/gliederung`, { gegliedert } satisfies Q["TectoviaQuoteOutline"]);
     },
   };
 }

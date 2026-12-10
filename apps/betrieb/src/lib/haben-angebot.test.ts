@@ -11,6 +11,8 @@ const zeile = (extra: Partial<AngebotAusHaben["lines"][number]>): AngebotAusHabe
   taxRate: 1900,
   arbeitskosten: true,
   kind: null,
+  heading: "",
+  subtotalAfter: false,
   ...extra,
 });
 
@@ -55,5 +57,34 @@ describe("habenAnsicht", () => {
     const a = habenAnsicht(quote());
     expect(a).not.toHaveProperty("hinweis35a");
     expect(a.positionen.map((p) => arbeitskostenMarke(p))).toEqual(["Arbeitskosten (§ 35a)", "Arbeitskosten (§ 35a)", null, "Arbeitskosten (§ 35a)"]);
+  });
+
+  it("ohne Überschrift: Nummern 1, 2, 3 wie Haben, keine Gruppe und keine Zwischensumme", () => {
+    const a = habenAnsicht(quote());
+    expect(a.positionen.map((p) => [p.nr, p.gruppe, p.zwischensummeCent])).toEqual([
+      ["1", null, null],
+      ["2", null, null],
+      ["3", null, null],
+      ["4", null, null],
+    ]);
+  });
+
+  it("gegliedert wie das PDF von Haben: Kopf „1.“, 1.1–1.3, Zwischensumme der Gruppe, danach 2", () => {
+    const a = habenAnsicht(
+      quote({
+        lines: [
+          zeile({ position: 1, description: "Steinreinigung", heading: "Reinigung", unitPrice: 20_000 }),
+          zeile({ position: 2, description: "Imprägnierung", unitPrice: 5000 }),
+          zeile({ position: 3, description: "Material: Fläche", unitPrice: 1500, arbeitskosten: false, subtotalAfter: true }),
+          zeile({ position: 4, description: "Anfahrt", unitPrice: 1700 }),
+        ],
+      }),
+    );
+    expect(a.positionen.map((p) => [p.nr, p.gruppe, p.zwischensummeCent])).toEqual([
+      ["1.1", "Reinigung", null],
+      ["1.2", null, null],
+      ["1.3", null, 26_500],
+      ["2", null, null],
+    ]);
   });
 });

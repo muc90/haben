@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { KANAELE, KANAL_TEXT, type Kanal } from "../../lib/anfrage.ts";
-import { LEISTUNGEN, type LeistungSchluessel } from "../../lib/katalog.ts";
+import { KUNDEN_LEISTUNGEN, type KundenLeistung } from "../../lib/katalog.ts";
 import type { AnfrageEingabe } from "../../server/anfragen/anfragen.ts";
 import type { HabenKontakt } from "../../server/haben/client.ts";
 import { Meldung } from "../einstellungen/felder.tsx";
@@ -30,7 +30,7 @@ function eingabeAus(form: HTMLFormElement, kanal: Kanal): AnfrageEingabe {
     strasse: text("strasse"),
     plz: text("plz"),
     ort: text("ort"),
-    leistungen: daten.getAll("leistungen").map(String) as LeistungSchluessel[],
+    leistungen: daten.getAll("leistungen").map(String) as KundenLeistung[],
     wunschzeitraum: text("wunschzeitraum"),
     nachricht: text("nachricht"),
     habenKontaktId: text("habenKontaktId"),
@@ -118,7 +118,7 @@ export function AnfrageFormular(props: { onAnlegen: (eingabe: AnfrageEingabe) =>
           <fieldset className="fieldset-plain">
             <legend className="feld-name">Leistungen</legend>
             <div className="anfrage-leistungen">
-              {LEISTUNGEN.map((l) => (
+              {KUNDEN_LEISTUNGEN.map((l) => (
                 <label key={l.schluessel} className="checkbox">
                   <input type="checkbox" name="leistungen" value={l.schluessel} />
                   {l.name}

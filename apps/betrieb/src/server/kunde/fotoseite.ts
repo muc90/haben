@@ -6,7 +6,7 @@
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { angabeFuer, type FotoSchritt, schritteFuer } from "../../lib/foto-schritte.ts";
-import type { LeistungSchluessel } from "../../lib/katalog.ts";
+import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { angabe, foto, link } from "../db/schema.ts";
 import { type GueltigerLink, linkLesen } from "../links.ts";
@@ -60,7 +60,7 @@ export async function unterSperre<T>(db: Db, token: string, arbeit: (tx: Db, l: 
 
 export type Stand = {
   anrede: string;
-  leistungen: LeistungSchluessel[];
+  leistungen: KundenLeistung[];
   schritte: FotoSchritt[];
   angaben: { schluessel: string; menge: number | null; text: string | null }[];
   fotos: { id: string; schritt: string }[];

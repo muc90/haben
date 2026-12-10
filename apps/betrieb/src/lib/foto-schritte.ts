@@ -1,5 +1,5 @@
 /** Schritte der Foto-Seite im Kundenteil. Ohne Server-Importe, damit Server und Browser dieselbe Liste nutzen. */
-import { FENSTERTYPEN, type LeistungSchluessel } from "./katalog.ts";
+import { FENSTERTYPEN, type KundenLeistung } from "./katalog.ts";
 
 export type AngabeEinheit = "stueck" | "m2" | "meter" | "text";
 
@@ -19,7 +19,7 @@ export type FotoSchritt = {
   fotos: boolean;
 };
 
-const LEISTUNGS_SCHRITTE: readonly { leistung: LeistungSchluessel; schritt: Omit<FotoSchritt, "angaben" | "pflicht" | "fotos">; angabe?: FotoAngabe }[] = [
+const LEISTUNGS_SCHRITTE: readonly { leistung: KundenLeistung; schritt: Omit<FotoSchritt, "angaben" | "pflicht" | "fotos">; angabe?: FotoAngabe }[] = [
   {
     leistung: "fenster",
     schritt: {
@@ -108,7 +108,7 @@ function fensterAngaben(fenstertypen?: string[]): FotoAngabe[] {
 }
 
 /** Schritte in fester Reihenfolge: Hausseiten, je Leistung einer, schwer erreichbare Stellen, Hinweise */
-export function schritteFuer(leistungen: LeistungSchluessel[], fenstertypen?: string[]): FotoSchritt[] {
+export function schritteFuer(leistungen: KundenLeistung[], fenstertypen?: string[]): FotoSchritt[] {
   const mitte = LEISTUNGS_SCHRITTE.filter((l) => leistungen.includes(l.leistung)).map(
     ({ leistung, schritt, angabe }): FotoSchritt => ({
       ...schritt,

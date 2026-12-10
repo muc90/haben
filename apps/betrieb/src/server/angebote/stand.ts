@@ -1,9 +1,11 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { STEUERSATZ_KALKULATION, summeRechnen } from "../../lib/angebot-summe.ts";
 import { angebotTexte } from "../../lib/angebot-texte.ts";
+import { type GruppenKalk, gruppiert, hauptJeKalkulation } from "../../lib/angebot-gruppen.ts";
 import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
 import { type Eingabe, type Ergebnis, type Regeln, anfahrt as anfahrtBetrag } from "../../lib/kalkulation.ts";
 import { bausteine } from "../../lib/rechner/bausteine.ts";
+import { materialArten, materialVon } from "../../lib/rechner/rechnen.ts";
 import { mengeTitel, titelText } from "../../lib/rechner/umfang.ts";
 import type { Hoehen, LeistungErgebnis } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
@@ -55,12 +57,43 @@ function alsErgebnis(e: Ergebnis | LeistungErgebnis): Ergebnis {
   };
 }
 
+/** Kalkulation mit den Angaben ihrer Leistung (aktuelle Einstellungen) */
+const KALKULATION_MIT_LEISTUNG = {
+  k: kalkulation,
+  schluessel: leistung.schluessel,
+  name: leistung.name,
+  hauptLeistungId: leistung.hauptLeistungId,
+  gruppenName: leistung.gruppenName,
+  reihenfolge: leistung.reihenfolge,
+};
+
+/**
+ * Material einer Kalkulation aus den Positionen, die das gespeicherte Ergebnis gerechnet hat, wie in `rechnenLeistung` (sonst Material ohne
+ * Preis); im alten Format ohne Positionen 0
+ */
+function material(regeln: Regeln, gespeichert: Ergebnis | LeistungErgebnis, eigene: { id: string; art: string; mengeZehntel: number }[]) {
+  const gerechnet = "positionen" in gespeichert ? eigene.filter((p) => gespeichert.positionen.some((e) => e.positionId === p.id)) : [];
+  return {
+    /** Nach den Mengen der Arten (Schnappschuss der Regeln), ohne Deckel; an Haben geht höchstens der wirksame Preis (`materialZeileCent`) */
+    materialCent: materialVon(regeln, gerechnet),
+    /** Arten mit Material und Menge, für „Material: <Arten>“ */
+    materialArten: materialArten(regeln, gerechnet),
+  };
+}
+
+/** Reihenfolge für den Stand wie beim Schreiben (`reihenfolge.ts`): Unterleistungen direkt unter ihrer Hauptleistung */
+function standEintraege(kalks: (GruppenKalk & { reihenfolge: number })[], zeilen: { id: string; reihenfolge: number | null }[]): AngebotEintrag[] {
+  return gruppiert(eintraegeOrdnen(kalks, zeilen), (e) => (e.art === "leistung" ? e.id : null), hauptJeKalkulation(kalks)).map(
+    (e): AngebotEintrag => (e.art === "leistung" ? { art: "leistung", kalkulationId: e.id } : { art: "zeile", zeileId: e.id }),
+  );
+}
+
 async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   const [[kunde], [obj], kalks, zeilen, daten, leistungen, hoehen, favoriten] = await Promise.all([
     db.select().from(anfrage).where(eq(anfrage.id, kopf.anfrageId)),
     kopf.objektId ? db.select().from(objekt).where(eq(objekt.id, kopf.objektId)) : Promise.resolve([]),
     db
-      .select({ k: kalkulation, schluessel: leistung.schluessel, name: leistung.name, reihenfolge: leistung.reihenfolge })
+      .select(KALKULATION_MIT_LEISTUNG)
       .from(kalkulation)
       .innerJoin(leistung, eq(leistung.id, kalkulation.leistungId))
       .where(eq(kalkulation.angebotId, kopf.id))
@@ -72,7 +105,12 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
     favoritenLaden(db),
   ]);
   const istEntwurf = kopf.status === "entwurf";
-  const kalkulationen = kalks.map(({ k, schluessel, name }) => {
+  const kalkulationen = kalks.map(({ k, schluessel, name, hauptLeistungId: hauptHeute, gruppenName }) => {
+    /*
+     * Der Entwurf gruppiert nach den heutigen Einstellungen. Ein festgeschriebenes oder ersetztes Angebot nach der Gruppe beim
+     * Festschreiben (`gruppenEinfrieren`): Sonst würde es nach einer späteren Änderung anders geordnet und nummeriert als das PDF in Haben.
+     */
+    const hauptLeistungId = istEntwurf ? hauptHeute : k.festHauptLeistungId;
     const neu = k.eingabe === null;
     const gespeichert = k.ergebnis as Ergebnis | LeistungErgebnis;
     const aktuell = leistungen.find((l) => l.id === k.leistungId)?.regeln;
@@ -83,6 +121,9 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       leistungId: k.leistungId,
       leistungSchluessel: schluessel,
       leistungName: name,
+      /** Hauptleistung nach den Einstellungen (Fugen füllen → Steinreinigung; null = eigenständig) und, als Hauptleistung, der Name ihrer ersten Zeile in der Gruppe („Reinigung“) */
+      hauptLeistungId,
+      gruppenName,
       /** Stelle im Angebot, eine Zählung mit den freien Zeilen (die Anfahrt steht immer zuletzt) */
       reihenfolge: k.reihenfolge,
       /** „<Name>, <Menge> <Einheit>“ (Gesamtmenge aus den Positionen); an Haben mit der Bezeichnung des Artikels statt des Namens */
@@ -106,6 +147,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
       ueberschriebenVonCent: k.ueberschriebenVonCent,
       ueberschriebenVeraltet: k.ueberschriebenCent !== null && k.endpreisCent !== k.ueberschriebenVonCent,
       wirksamCent: wirksam(k),
+      ...material(regeln, gespeichert, eigene),
       /** Alle Positionen der Leistung haben Menge 0: zählt nicht zur Summe und gibt keine Zeile im Angebot (der Festpreis von Hand bleibt gespeichert) */
       leer: neu && !eigene.some((p) => p.mengeZehntel > 0),
       steuersatz: STEUERSATZ_KALKULATION,
@@ -127,9 +169,7 @@ async function standAus(db: Db, kopf: typeof angebot.$inferSelect) {
   return {
     angebot: { ...kopf, anfahrtRegel: gespeichert },
     /** Leistungen und freie Zeilen in Angebotsreihenfolge (die Anfahrt steht nie darin, sie kommt zuletzt) */
-    eintraege: eintraegeOrdnen(kalkulationen, zeilen).map(
-      (e): AngebotEintrag => (e.art === "leistung" ? { art: "leistung", kalkulationId: e.id } : { art: "zeile", zeileId: e.id }),
-    ),
+    eintraege: standEintraege(kalkulationen, zeilen),
     /** Einleitung und Schluss, wie sie an Haben gehen (ohne eigenen Text die Vorgabe) */
     einleitung: texte.einleitung,
     schluss: texte.schluss,

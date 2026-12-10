@@ -23,6 +23,10 @@ const kalk = (id: string, leistungId: string, name: string, wirksamCent: number,
   menge: leer ? null : "16 Stück",
   text: null,
   wirksamCent,
+  materialCent: 0,
+  materialArten: [] as string[],
+  hauptLeistungId: null,
+  gruppenName: "Reinigung",
   leer,
 });
 
@@ -135,5 +139,131 @@ describe("PositionenTabelle", () => {
     expect(h).toMatch(/<tr class="ab-pos ab-pos-optional einfuegen">[\s\S]*?Rahmen reinigen/);
     expect(h).toMatch(/<tr class="ab-pos zu-oeffnen gezogen"[^>]*>[\s\S]*?Fensterreinigung/);
     expect(html(true, null, bedienung({ linie: "ende" }))).toContain('<tr class="ab-pos ab-pos-anfahrt einfuegen">');
+  });
+
+  describe("Materialzeile", () => {
+    const mitMaterial = {
+      ...stand,
+      kalkulationen: [{ ...stand.kalkulationen[0]!, materialCent: 4000, materialArten: ["Fenster normal"] }, stand.kalkulationen[1]!],
+    };
+    const rM = { ...r, stand: mitMaterial } as unknown as RechnerStand;
+    const vM = vorschau(mitMaterial as never, {});
+    const htmlM = (bearbeiten: boolean, offenId: string | null = null) =>
+      renderToStaticMarkup(
+        createElement(PositionenTabelle, {
+          r: rM,
+          v: vM,
+          anf,
+          angefragt: [],
+          bearbeiten,
+          offenId,
+          onOeffnen: () => {},
+          kinder: createElement("p", null, "RECHNER"),
+          ez: bedienung(),
+        }),
+      );
+
+    it("steht als eigene, nummerierte Zeile direkt unter der Leistung: Leistung mit der Arbeit, Material mit eigenem Betrag", () => {
+      const h = htmlM(false);
+      expect(nummern(h)).toEqual(["1.", "2.", "3.", "4."]);
+      const leistung = h.slice(h.indexOf("Fensterreinigung, 16 Stück"), h.indexOf("Material: Fenster normal"));
+      expect(leistung).toContain('<td class="num ab-c-ges">149,00 €</td>');
+      const material = h.slice(h.indexOf("Material: Fenster normal"), h.indexOf("Rahmen reinigen"));
+      expect(material).toContain('<td class="num ab-c-ges">40,00 €</td>');
+      expect(h.indexOf("Material: Fenster normal")).toBeGreaterThan(h.indexOf("Fensterreinigung, 16 Stück"));
+    });
+
+    it("beim Bearbeiten ohne Griff und ×; offen gehört sie zur Position, der Rechner folgt darunter", () => {
+      const zu = htmlM(true);
+      const start = zu.indexOf('<tr class="ab-pos ab-pos-material');
+      const material = zu.slice(start, zu.indexOf("</tr>", start));
+      expect(material).toContain('<tr class="ab-pos ab-pos-material zu-oeffnen" title="Klicken zum Bearbeiten">');
+      expect(material).not.toMatch(/ab-griff|ab-weg/);
+      const offen = htmlM(true, K1);
+      expect(offen).toMatch(
+        /<tr class="ab-pos ab-pos-material in-arbeit">[\s\S]*?Material: Fenster normal[\s\S]*?<\/tr><tr class="ab-rechner-zeile in-arbeit">/,
+      );
+    });
+  });
+
+  describe("Gruppe aus Hauptleistung und Unterleistungen", () => {
+    const [K3, K4, K5] = ["55555555-5555-4555-8555-555555555551", "55555555-5555-4555-8555-555555555552", "55555555-5555-4555-8555-555555555553"];
+    const unter = (id: string, leistungId: string, name: string, cent: number) => ({ ...kalk(id, leistungId, name, cent), hauptLeistungId: "l-stein" });
+    const mitGruppe = {
+      ...stand,
+      eintraege: [K1, K3, K4, K5].map((kalkulationId) => ({ art: "leistung" as const, kalkulationId })),
+      kalkulationen: [
+        stand.kalkulationen[0]!,
+        kalk(K3, "l-stein", "Steinreinigung", 47_500),
+        unter(K4, "l-fugen", "Fugen füllen", 30_000),
+        unter(K5, "l-impr", "Imprägnierung", 19_000),
+      ],
+    };
+    const mitZeile = { ...mitGruppe, eintraege: [...mitGruppe.eintraege, { art: "zeile" as const, zeileId: Z1 }] };
+    const htmlG = (bearbeiten: boolean) =>
+      renderToStaticMarkup(
+        createElement(PositionenTabelle, {
+          r: { ...r, stand: mitZeile } as unknown as RechnerStand,
+          v: vorschau(mitZeile as never, {}),
+          anf,
+          angefragt: [],
+          bearbeiten,
+          offenId: null,
+          onOeffnen: () => {},
+          kinder: null,
+          ez: bedienung(),
+        }),
+      );
+
+    it("Nummern wie Haben: Kopf 2. mit dem Namen der Hauptleistung, 2.1–2.3, Zwischensumme, dann 3. und die Anfahrt 4.", () => {
+      const h = htmlG(false);
+      expect(nummern(h)).toEqual(["1.", "2.", "2.1", "2.2", "2.3", "", "3.", "4."]);
+      expect(h).toMatch(/<tr class="ab-gruppe-kopf"><td class="ab-pos-nr">2\.<\/td><td class="ab-pos-beschr"><div class="ab-pos-titel">Steinreinigung<\/div>/);
+      expect(h).toContain("Reinigung, 16 Stück");
+      expect(h).toMatch(/<tr class="ab-gruppe-summe">[\s\S]*?Zwischensumme[\s\S]*?<td class="num ab-c-ges">965,00 €<\/td>/);
+      expect(h.indexOf("Zwischensumme")).toBeGreaterThan(h.indexOf("Imprägnierung"));
+      expect(h.indexOf("Zwischensumme")).toBeLessThan(h.indexOf("Rahmen reinigen"));
+    });
+
+    it("beim Bearbeiten steht die Zwischensumme hinter dem letzten Mitglied der Gruppe, auch einer leeren Unterleistung", () => {
+      const K6 = "55555555-5555-4555-8555-555555555554";
+      const mitLeerer = {
+        ...mitZeile,
+        eintraege: [...mitGruppe.eintraege, { art: "leistung" as const, kalkulationId: K6 }, { art: "zeile" as const, zeileId: Z1 }],
+        kalkulationen: [...mitGruppe.kalkulationen, { ...kalk(K6, "l-moos", "Moosentfernung", 0, true), hauptLeistungId: "l-stein" }],
+      };
+      const tabelle = (bearbeiten: boolean) =>
+        renderToStaticMarkup(
+          createElement(PositionenTabelle, {
+            r: { ...r, stand: mitLeerer } as unknown as RechnerStand,
+            v: vorschau(mitLeerer as never, {}),
+            anf,
+            angefragt: [],
+            bearbeiten,
+            offenId: null,
+            onOeffnen: () => {},
+            kinder: null,
+            ez: bedienung(),
+          }),
+        );
+      const h = tabelle(true);
+      expect(h.match(/Zwischensumme/g)).toHaveLength(1);
+      expect(h.indexOf("Zwischensumme")).toBeGreaterThan(h.indexOf("Moosentfernung"));
+      expect(h.indexOf("Zwischensumme")).toBeLessThan(h.indexOf("Rahmen reinigen"));
+      // Wie PDF fehlt die leere Unterleistung, die Zwischensumme folgt der Imprägnierung
+      const pdf = tabelle(false);
+      expect(pdf).not.toContain("Moosentfernung");
+      expect(pdf.match(/Zwischensumme/g)).toHaveLength(1);
+      expect(pdf.indexOf("Zwischensumme")).toBeGreaterThan(pdf.indexOf("Imprägnierung"));
+    });
+
+    it("beim Bearbeiten haben Kopf und Zwischensumme weder Griff noch ×", () => {
+      const h = htmlG(true);
+      for (const klasse of ["ab-gruppe-kopf", "ab-gruppe-summe"]) {
+        const start = h.indexOf(`<tr class="${klasse}"`);
+        expect(start).toBeGreaterThan(-1);
+        expect(h.slice(start, h.indexOf("</tr>", start))).not.toMatch(/ab-griff|ab-weg/);
+      }
+    });
   });
 });

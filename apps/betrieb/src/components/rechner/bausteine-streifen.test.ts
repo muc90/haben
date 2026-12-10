@@ -23,14 +23,30 @@ const kachel = (leistung: string, art: string, name: string, preisCent = 800, ei
   favorit: false,
 });
 const gruppen: BausteinGruppe[] = [
-  { gruppe: "Favoriten", leistung: null, leistungId: null, kacheln: [{ ...kachel("fenster", "tuer", "Tür"), favorit: true }] },
+  {
+    gruppe: "Favoriten",
+    leistung: null,
+    leistungId: null,
+    hauptLeistungId: null,
+    startArt: null,
+    kacheln: [{ ...kachel("fenster", "tuer", "Tür"), favorit: true }],
+  },
   {
     gruppe: "Fensterreinigung",
     leistung: "fenster",
     leistungId: "l-fenster",
+    hauptLeistungId: null,
+    startArt: "geschoss",
     kacheln: [kachel("fenster", "normal", "Fenster normal"), kachel("fenster", "tuer", "Tür")],
   },
-  { gruppe: "Steinreinigung", leistung: "stein", leistungId: "l-stein", kacheln: [kachel("stein", "harz", "Harz entfernen", 350, "m2")] },
+  {
+    gruppe: "Steinreinigung",
+    leistung: "stein",
+    leistungId: "l-stein",
+    hauptLeistungId: null,
+    startArt: "aussen",
+    kacheln: [kachel("stein", "harz", "Harz entfernen", 350, "m2")],
+  },
 ];
 const leer = () => undefined;
 const basis = {
@@ -77,6 +93,25 @@ describe("Bausteine", () => {
       /class="bs-kachel platzhalter" aria-disabled="true"[^>]*><span class="bs-name">Aufmaß übernehmen<\/span><span class="bs-preis">folgt: Aufmaß-Seite/,
     );
     expect(renderToStaticMarkup(createElement(BausteinListe, { ...basis, suche: "xyz" }))).toContain("Nichts gefunden für „xyz“.");
+  });
+  it("Unterleistung mit Zwischentitel in der Gruppe ihrer Hauptleistung; ✓ und Zahl zählen sie mit; ihr Ziel öffnet die Hauptleistung", () => {
+    const fugen: BausteinGruppe = {
+      gruppe: "Fugen füllen",
+      leistung: "fugen",
+      leistungId: "l-fugen",
+      hauptLeistungId: "l-stein",
+      startArt: "aussen",
+      kacheln: [kachel("fugen", "fugen", "Fugen füllen", 1200, "meter")],
+    };
+    const mit = { ...basis, gruppen: [...gruppen, fugen], imAngebot: new Set(["l-fugen"]), zielLeistung: "fugen", suche: "" };
+    const h = renderToStaticMarkup(createElement(BausteinListe, mit));
+    expect(h).not.toContain('data-k="gruppe-fugen"');
+    expect(h).toMatch(
+      /aria-expanded="true" data-k="gruppe-stein">[\s\S]*?Steinreinigung<\/span><span class="bs-drin"[^>]*>✓<\/span><span class="bs-zahl">2<\/span>/,
+    );
+    expect(h).toMatch(
+      /Harz entfernen[\s\S]*?<div class="bs-unter" role="group" aria-label="Fugen füllen"><p class="bs-unter-titel">Fugen füllen<span class="bs-drin"[^>]*>✓<\/span><\/p><ul class="bs-raster">[\s\S]*?<span class="bs-preis">12 € \/ m<\/span>/,
+    );
   });
   it("Favoriten-Kacheln haben eigene Fokus-Schlüssel", () => {
     const h = renderToStaticMarkup(createElement(BausteinListe, { ...basis, zielLeistung: null, suche: "tür" }));

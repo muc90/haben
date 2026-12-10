@@ -1757,6 +1757,152 @@
         }
       }
     },
+    "/angebote/{id}/gliederung": {
+      "post": {
+        "operationId": "postAngeboteIdGliederung",
+        "summary": "Gegliederte Nummerierung eines Angebotsentwurfs (Tectovia)",
+        "description": "Wie „Positionen nach Überschriften nummerieren“ im Editor: Überschriften beginnen Gruppen (2., 2.1, 2.2), sonst 1, 2, 3. Positionen und alle anderen Angaben bleiben. Nur Entwürfe mit der externen Quelle „betrieb“. Wiederholbar.",
+        "tags": ["Angebote"],
+        "security": [
+          {
+            "token": ["angebote:entwuerfe"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TectoviaQuoteOutline"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Der Entwurf",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quote"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Eingabe (validation_failed) oder kein JSON (invalid_json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kein gültiges Token, oder der Zugang ist in Haben ausgeschaltet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dem Token fehlt das Recht angebote:entwuerfe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Angebot nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Das Angebot ist festgeschrieben oder hat nicht die externe Quelle „betrieb“",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body größer als 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Body nicht als application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich abgelehnt, z. B. unbekannter Kontakt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Mehr als 120 Anfragen je Minute und Token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Fehler, Details im Server-Log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/angebote/{id}/antwort": {
       "post": {
         "operationId": "postAngeboteIdAntwort",
@@ -8913,6 +9059,17 @@
           }
         },
         "required": ["decision"],
+        "additionalProperties": false
+      },
+      "TectoviaQuoteOutline": {
+        "type": "object",
+        "properties": {
+          "gegliedert": {
+            "type": "boolean",
+            "description": "true: Gruppen nummeriert (2. Überschrift, 2.1, 2.2); false: fortlaufend 1, 2, 3"
+          }
+        },
+        "required": ["gegliedert"],
         "additionalProperties": false
       },
       "Error": {

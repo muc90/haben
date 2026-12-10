@@ -6,6 +6,7 @@ import { type FlyoutWeg, weiter } from "../lib/flyout-logik.ts";
 import { useSyncExternalStore } from "react";
 import { SUCHE_ALT_KUERZEL, SUCHE_KUERZEL } from "../lib/schnellsuche.ts";
 import { EINKLAPP_KUERZEL, ariaKuerzel } from "../lib/tastatur.ts";
+import { STANDARD_BEREICH } from "./einstellungen/bereiche.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Kuerzel } from "./Kuerzel.tsx";
 import { NavFlyout } from "./NavFlyout.tsx";
@@ -47,6 +48,8 @@ const START = { to: "/", label: "Start", icon: "overview" } as const;
 const EINGANG = { to: "/eingang", label: "Eingang", icon: "mail" } as const;
 /** Plantafel direkt unter Eingang, wie im Entwurf (tectovia/docs/entwuerfe/phase-5-plantafel.html) */
 const PLANTAFEL = { to: "/plan", label: "Plantafel", icon: "calendar" } as const;
+/** Stammdaten (Leistungen, Arten, Zuschläge) zwischen Plantafel und Einstellungen, wie bei Plancraft; Symbol „article“ wie Artikel in Haben */
+const STAMMDATEN = { to: "/stammdaten", label: "Stammdaten", icon: "article" } as const;
 export interface NavGruppe {
   label: string;
   icon: IconName;
@@ -84,12 +87,17 @@ export function plantafelAktiv(pfad: string): boolean {
   return pfad === "/plan" || pfad.startsWith("/plan/");
 }
 
+/** Stammdaten sind auf /stammdaten aktiv (mit jeder Leistung, jedem Reiter und jedem Drawer) */
+export function stammdatenAktiv(pfad: string): boolean {
+  return pfad === "/stammdaten";
+}
+
 /**
- * Welcher Bereich der Einstellungen gerade offen ist: auf `/einstellungen` der Suchparameter (ohne ihn Leistungen, wie auf dem Desktop),
+ * Welcher Bereich der Einstellungen gerade offen ist: auf `/einstellungen` der Suchparameter (ohne ihn der Standardbereich, wie auf dem Desktop),
  * auf den Seiten einer Leistung Leistungen; sonst keiner. So ist nie mehr als ein Link der Gruppe aktiv.
  */
 export function aktiverBereich(pfad: string, bereich: string | undefined): string | null {
-  if (pfad === "/einstellungen") return bereich ?? "leistungen";
+  if (pfad === "/einstellungen") return bereich ?? STANDARD_BEREICH;
   if (pfad.startsWith("/einstellungen/leistungen/")) return "leistungen";
   return null;
 }
@@ -301,6 +309,7 @@ export function NavVarianten(props: LeistenProps) {
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} />
         <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} zahl={props.eingangWartet} />
         <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} />
+        <Eintrag link={STAMMDATEN} aktiv={stammdatenAktiv(pfad)} Verweis={Verweis} />
         {NAV_GRUPPEN.map((gruppe) => (
           <GruppeVoll key={gruppe.label} gruppe={gruppe} aktivBereich={bereich} Verweis={Verweis} />
         ))}
@@ -315,6 +324,7 @@ export function NavVarianten(props: LeistenProps) {
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} rail />
         <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} rail zahl={props.eingangWartet} />
         <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} rail />
+        <Eintrag link={STAMMDATEN} aktiv={stammdatenAktiv(pfad)} Verweis={Verweis} rail />
         {NAV_GRUPPEN.map((gruppe) => (
           <NavFlyout key={gruppe.label} label={gruppe.label} icon={gruppe.icon} active={bereich !== null} {...flyout(gruppe.label)}>
             {gruppe.links.map((link) => (

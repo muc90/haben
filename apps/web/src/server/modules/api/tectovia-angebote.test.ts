@@ -3,8 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /*
- * Tectovia-Fork (tectovia/FORK-AENDERUNGEN.md): Betrieb schreibt seine Angebotsentwürfe über die REST-API fest und hält
- * die Antwort des Kunden aus der Online-Annahme fest. Beides ruft dieselben Funktionen wie die Knöpfe in Haben.
+ * Tectovia-Fork (tectovia/FORK-AENDERUNGEN.md): Betrieb schreibt seine Angebotsentwürfe über die REST-API fest, hält
+ * die Antwort des Kunden aus der Online-Annahme fest und schaltet die gegliederte Nummerierung. Alles ruft dieselben
+ * Funktionen wie die Knöpfe in Haben.
  */
 
 describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festschreiben und beantworten (Postgres)", () => {
@@ -215,6 +216,87 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
     });
   });
 
+  describe("POST /angebote/{id}/gliederung", () => {
+    const gliederung = (tokenValue: string, id: string, gegliedert: unknown) => call(tokenValue, `/angebote/${id}/gliederung`, { gegliedert });
+    const gegliedert = async (id: string) => (await sql`select grouped_numbering from quotes where id = ${id}`)[0]?.grouped_numbering;
+
+    /** Wie Betrieb Unterleistungen schickt: Überschrift an der ersten Zeile der Gruppe, Zwischensumme an ihrer letzten */
+    async function gruppenDraft(): Promise<string> {
+      const response = await call(entwuerfe, "/angebote", {
+        contactId,
+        validUntil: "2099-12-31",
+        lines: [
+          line({ description: "Reinigung, 95 m²", heading: "Steinreinigung" }),
+          line({ description: "Fugen füllen, 50 m²", subtotalAfter: true }),
+          line({ description: "Anfahrt" }),
+        ],
+        externalSource: "betrieb",
+        externalId: "kalk-gruppe",
+      });
+      return ((await response.json()) as { id: string }).id;
+    }
+
+    it("schaltet die gegliederte Nummerierung ein und aus, die Positionen bleiben", async () => {
+      const id = await gruppenDraft();
+      expect(await gegliedert(id)).toBe(false);
+      const response = await gliederung(entwuerfe, id, true);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body).toMatchObject({ id, status: "draft" });
+      expect(body.lines.map((l: { description: string; heading: string; subtotalAfter: boolean }) => [l.description, l.heading, l.subtotalAfter])).toEqual([
+        ["Reinigung, 95 m²", "Steinreinigung", false],
+        ["Fugen füllen, 50 m²", "", true],
+        ["Anfahrt", "", false],
+      ]);
+      expect(await gegliedert(id)).toBe(true);
+      // Wiederholbar
+      expect((await gliederung(entwuerfe, id, true)).status).toBe(200);
+      expect(await gegliedert(id)).toBe(true);
+      expect((await gliederung(entwuerfe, id, false)).status).toBe(200);
+      expect(await gegliedert(id)).toBe(false);
+      expect((await stored(id)).validUntil).toBe("2099-12-31");
+    });
+
+    it("lehnt Entwürfe einer anderen Quelle und von Hand angelegte mit 409 ab", async () => {
+      const response = await call(entwuerfe, "/angebote", {
+        contactId,
+        validUntil: "2099-12-31",
+        lines: [line()],
+        externalSource: "andere-anbindung",
+        externalId: "x-1",
+      });
+      const fremd = ((await response.json()) as { id: string }).id;
+      const abgelehnt = await gliederung(entwuerfe, fremd, true);
+      expect(abgelehnt.status).toBe(409);
+      expect((await abgelehnt.json()).error.message).toContain("externen Quelle „betrieb“");
+      expect(await gegliedert(fremd)).toBe(false);
+      const vonHand = await manualDraft();
+      expect((await gliederung(entwuerfe, vonHand, true)).status).toBe(409);
+      expect(await gegliedert(vonHand)).toBe(false);
+    });
+
+    it("lehnt festgeschriebene Angebote mit 409 ab", async () => {
+      const id = await apiDraft();
+      await rechnungen.finalizeQuote(actor, id);
+      expect((await gliederung(entwuerfe, id, true)).status).toBe(409);
+      expect(await gegliedert(id)).toBe(false);
+    });
+
+    it("prüft den Körper und kennt unbekannte Angebote nicht", async () => {
+      const id = await apiDraft();
+      expect((await gliederung(entwuerfe, id, "ja")).status).toBe(400);
+      expect((await call(entwuerfe, `/angebote/${id}/gliederung`, { gegliedert: true, extra: 1 })).status).toBe(400);
+      expect((await gliederung(entwuerfe, "00000000-0000-4000-8000-000000000000", true)).status).toBe(404);
+    });
+
+    it("braucht das Recht angebote:entwuerfe", async () => {
+      const id = await apiDraft();
+      expect((await gliederung(await token(["angebote:lesen"]), id, true)).status).toBe(403);
+      expect((await gliederung(fest, id, true)).status).toBe(403);
+      expect(await gegliedert(id)).toBe(false);
+    });
+  });
+
   describe("POST /angebote/{id}/antwort", () => {
     let antwort: string;
     beforeEach(async () => {
@@ -299,10 +381,14 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Angebote über die REST-API festsch
   describe("OpenAPI", () => {
     it("beschreibt die Tectovia-Pfade mit ihren Rechten", async () => {
       const response = await api.handleApiRequest(new Request("http://localhost:3000/api/v1/openapi.json"));
-      const doc = (await response.json()) as { paths: Record<string, Record<string, { security: { token: string[] }[] }>> };
+      const doc = (await response.json()) as {
+        paths: Record<string, Record<string, { security: { token: string[] }[]; responses: Record<string, { description: string }> }>>;
+      };
       expect(doc.paths["/angebote/{id}/festschreiben"]!.post!.security).toEqual([{ token: ["angebote:festschreiben"] }]);
       expect(doc.paths["/angebote/{id}/antwort"]!.post!.security).toEqual([{ token: ["angebote:antwort"] }]);
       expect(doc.paths["/angebote/{id}/vorschau"]!.get!.security).toEqual([{ token: ["angebote:entwuerfe"] }]);
+      expect(doc.paths["/angebote/{id}/gliederung"]!.post!.security).toEqual([{ token: ["angebote:entwuerfe"] }]);
+      expect(doc.paths["/angebote/{id}/gliederung"]!.post!.responses["404"]!.description).toBe("Angebot nicht gefunden");
     });
   });
 });

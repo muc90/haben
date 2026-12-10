@@ -169,6 +169,34 @@
       "when": 1796922062574,
       "tag": "0023_angebotsblatt",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796934196526,
+      "tag": "0024_leistungen_selbst",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796935860114,
+      "tag": "0025_leistungen_pruefungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796940661561,
+      "tag": "0026_material_artikel",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796942146051,
+      "tag": "0027_gruppe_fest",
+      "breakpoints": true
     }
   ]
 }

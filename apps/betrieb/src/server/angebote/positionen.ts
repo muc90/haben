@@ -2,9 +2,10 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { Regeln } from "../../lib/kalkulation.ts";
 import { type MengeEinheit, mengeLesen } from "../../lib/rechner/menge.ts";
+import { mengeInEinheit } from "../../lib/rechner/umfang.ts";
 import type { ZuschlagGruppe, ZuschlagRef } from "../../lib/rechner/typen.ts";
 import type { Db } from "../db/index.ts";
-import { angebotBereich, angebotPosition, leistung } from "../db/schema.ts";
+import { angebotBereich, angebotPosition, kalkulation, leistung } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { bereichLesen } from "./bereiche.ts";
 import { artGueltig, zuschlagBekannt } from "./bereinigen.ts";
@@ -46,8 +47,11 @@ async function positionAenderung(db: Db, positionId: string, arbeit: (tx: Tx, p:
   });
 }
 
-async function artPruefen(tx: Tx, leistungId: string, art: string): Promise<void> {
-  if (!artGueltig(await regelnLaden(tx as unknown as Db, leistungId), art)) throw new EingabeFehler(`Die Art „${art}“ gibt es bei dieser Leistung nicht`);
+/** Die Regeln der Leistung, wenn sie die Art (aktiv) hat */
+async function artPruefen(tx: Tx, leistungId: string, art: string): Promise<Regeln> {
+  const regeln = await regelnLaden(tx as unknown as Db, leistungId);
+  if (!artGueltig(regeln, art)) throw new EingabeFehler(`Die Art „${art}“ gibt es bei dieser Leistung nicht`);
+  return regeln;
 }
 
 const amEnde = (bereichId: string) => sql<number>`(select coalesce(max(reihenfolge), -1) + 1 from innen.angebot_position where bereich_id = ${bereichId})`;
@@ -67,9 +71,38 @@ async function bereichDerLeistung(tx: Tx, bereich: { leistungId: string }, leist
   throw new EingabeFehler(`${was} gehört zu ${l?.name ?? "einer anderen Leistung"}.`);
 }
 
+/** Positionen (Art und Menge) einer Leistung im Angebot, über alle ihre Bereiche */
+const positionenDerLeistung = (tx: Tx, angebotId: string, leistungId: string) =>
+  tx
+    .select({ art: angebotPosition.art, mengeZehntel: angebotPosition.mengeZehntel })
+    .from(angebotPosition)
+    .innerJoin(angebotBereich, eq(angebotBereich.id, angebotPosition.bereichId))
+    .where(and(eq(angebotBereich.angebotId, angebotId), eq(angebotPosition.leistungId, leistungId)));
+
+/**
+ * Menge der ersten Position einer Unterleistung: so viel, wie die Hauptleistung im Angebot in derselben Einheit hat (Steinreinigung 40 m²
+ * → Fugen füllen 40 m²), denn meist gilt die Unterleistung für dieselbe Fläche. Sonst wie bisher eine Einheit: ohne Hauptleistung (auch
+ * einer, die selbst Unterleistung ist, wie in der Gruppierung) oder ohne ihre Kalkulation im Angebot, ohne Menge in dieser Einheit, bei
+ * einer Pauschale und sobald die Unterleistung schon eine Position hat (eine weitere Art).
+ */
+async function startMenge(tx: Tx, angebotId: string, l: { id: string; hauptLeistungId: string | null }, einheit: MengeEinheit): Promise<number> {
+  if (!l.hauptLeistungId || einheit === "pauschale") return 10;
+  const [haupt] = await tx.select({ hauptLeistungId: leistung.hauptLeistungId }).from(leistung).where(eq(leistung.id, l.hauptLeistungId));
+  if (!haupt || haupt.hauptLeistungId) return 10;
+  const [k] = await tx
+    .select({ id: kalkulation.id })
+    .from(kalkulation)
+    .where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, l.hauptLeistungId)));
+  if (!k || (await positionenDerLeistung(tx, angebotId, l.id)).length > 0) return 10;
+  const regeln = await regelnLaden(tx as unknown as Db, l.hauptLeistungId);
+  const gesamt = mengeInEinheit(regeln, await positionenDerLeistung(tx, angebotId, l.hauptLeistungId), einheit);
+  return gesamt > 0 ? Math.min(gesamt, MAX_ZEHNTEL) : 10;
+}
+
 /**
  * Klick oder Ziehen eines Bausteins: dieselbe Leistung und Art im Bereich → Menge + 1 (Pauschale bleibt 1; das Maß fällt weg), sonst neue
- * Position mit Menge 1. Nur in einen Bereich derselben Leistung.
+ * Position mit Menge 1, bei der ersten Position einer Unterleistung mit der Menge ihrer Hauptleistung (`startMenge`). Nur in einen Bereich
+ * derselben Leistung.
  */
 export async function bausteinEinfuegen(
   db: Db,
@@ -83,12 +116,12 @@ export async function bausteinEinfuegen(
   return imEntwurf(db, angebotId, async (tx) => {
     const bereich = await bereichLesen(tx, bereichId, angebotId);
     const [l] = await tx
-      .select({ id: leistung.id, aktiv: leistung.aktiv, einheit: leistung.eingabeEinheit })
+      .select({ id: leistung.id, aktiv: leistung.aktiv, hauptLeistungId: leistung.hauptLeistungId })
       .from(leistung)
       .where(eq(leistung.schluessel, b.leistung));
     if (!l?.aktiv) throw new EingabeFehler("Die Leistung gibt es nicht oder sie ist abgeschaltet");
     await bereichDerLeistung(tx, bereich, l.id, "Dieser Baustein");
-    await artPruefen(tx, l.id, b.art);
+    const regeln = await artPruefen(tx, l.id, b.art);
     // Unter der Sperre des Entwurfs: ein zweiter gleichzeitiger Klick sieht die Position des ersten
     const [da] = await tx
       .select()
@@ -98,24 +131,23 @@ export async function bausteinEinfuegen(
       .limit(1);
     if (da) {
       // Eine Pauschale gibt es nur einmal: der Klick lässt (oder setzt) die Menge auf eine Pauschale
-      const menge = l.einheit === "pauschale" ? 10 : da.mengeZehntel + 10;
+      const menge = einheitDerArt(regeln, b.art) === "pauschale" ? 10 : da.mengeZehntel + 10;
       if (menge > MAX_ZEHNTEL) throw new EingabeFehler("Die Menge ist zu groß");
       if (menge !== da.mengeZehntel) await tx.update(angebotPosition).set({ mengeZehntel: menge, mass: null }).where(eq(angebotPosition.id, da.id));
       return { wert: { positionId: da.id }, leistungen: [l.id] };
     }
+    const mengeZehntel = await startMenge(tx, angebotId, l, einheitDerArt(regeln, b.art));
     const [neu] = await tx
       .insert(angebotPosition)
-      .values({ bereichId, leistungId: l.id, art: b.art, mengeZehntel: 10, reihenfolge: amEnde(bereichId) })
+      .values({ bereichId, leistungId: l.id, art: b.art, mengeZehntel, reihenfolge: amEnde(bereichId) })
       .returning({ id: angebotPosition.id });
     if (!neu) throw new Error("Die Position wurde nicht angelegt");
     return { wert: { positionId: neu.id }, leistungen: [l.id] };
   });
 }
 
-/** Einheit, in der die Art gezählt wird (bei Typen die des Typs) */
+/** Einheit, in der die Art gezählt wird */
 function einheitDerArt(regeln: Regeln, art: string): MengeEinheit {
-  const { eingabeEinheit } = regeln.leistung;
-  if (eingabeEinheit !== "typen") return eingabeEinheit;
   return regeln.typen.find((t) => t.schluessel === art)?.einheit ?? "stueck";
 }
 

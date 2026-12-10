@@ -1,8 +1,9 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { formatDatum } from "../../lib/datum.ts";
 import { arbeitskostenMarke, euroText, type HabenAnsicht, type HabenPosition } from "../../lib/haben-angebot.ts";
 import type { HabenSeite } from "../../server/angebote/entwurf.ts";
 import { entwurfInHabenFn, festschreibenFn, gueltigBisSetzenFn, neuesAngebotDarausFn } from "../../server/functions/angebote.ts";
+import { istUnterNr, nummerText } from "../angebot-blatt/Begleitzeilen.tsx";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
 import { EntwurfPdf } from "./EntwurfPdf.tsx";
@@ -15,6 +16,9 @@ type Props = {
   /** Nach „Neues Angebot daraus“: weiter zum Rechner mit dem neuen Entwurf */
   onErsetzt: () => Promise<unknown>;
 };
+
+/** Nummer des Gruppenkopfs wie im PDF: „2.“ über 2.1, 2.2; ohne gegliederte Nummer (keine Gruppe in Haben) leer */
+const gruppenNr = (p: HabenPosition) => (p.nr.includes(".") ? `${p.nr.split(".")[0]}.` : "");
 
 /** Menge und Einzelpreis nur, wenn es nicht genau eine Pauschale ist */
 const mengeZeile = (p: HabenPosition) => (p.mengeText === "1 Psch." ? null : `${p.mengeText} à ${euroText(p.einzelCent)}`);
@@ -38,15 +42,32 @@ const Betrag = ({ p }: { p: HabenPosition }) => <span className={p.optional ? "b
 function PositionenTabelle({ a }: { a: HabenAnsicht }) {
   const optional = a.positionen.filter((p) => p.optional);
   const zeile = (p: HabenPosition) => (
-    <tr key={p.position}>
-      <td className="num haben-pos">{p.position}</td>
-      <td>
-        <Bezeichnung p={p} />
-      </td>
-      <td className="num haben-betrag">
-        <Betrag p={p} />
-      </td>
-    </tr>
+    <Fragment key={p.position}>
+      {p.gruppe ? (
+        <tr className="haben-gruppe-kopf">
+          <td className="num haben-pos">{gruppenNr(p)}</td>
+          <td colSpan={2}>
+            <span className="haben-bezeichnung">{p.gruppe}</span>
+          </td>
+        </tr>
+      ) : null}
+      <tr className={istUnterNr(p.nr) ? "haben-unter" : undefined}>
+        <td className="num haben-pos">{nummerText(p.nr)}</td>
+        <td>
+          <Bezeichnung p={p} />
+        </td>
+        <td className="num haben-betrag">
+          <Betrag p={p} />
+        </td>
+      </tr>
+      {p.zwischensummeCent !== null ? (
+        <tr className="haben-zwischensumme">
+          <td />
+          <td>Zwischensumme</td>
+          <td className="num haben-betrag">{euroText(p.zwischensummeCent)}</td>
+        </tr>
+      ) : null}
+    </Fragment>
   );
   return (
     <table className="tabelle haben-tabelle">
@@ -79,14 +100,28 @@ function PositionenTabelle({ a }: { a: HabenAnsicht }) {
 /** Handy: Positionen als Liste, Betrag rechts */
 function PositionenListe({ a }: { a: HabenAnsicht }) {
   const eintrag = (p: HabenPosition) => (
-    <li key={p.position} className="haben-eintrag">
-      <span className="haben-eintrag-text">
-        <Bezeichnung p={p} />
-      </span>
-      <span className="num">
-        <Betrag p={p} />
-      </span>
-    </li>
+    <Fragment key={p.position}>
+      {p.gruppe ? (
+        <li className="haben-gruppe-kopf">
+          <span className="haben-bezeichnung">{[gruppenNr(p), p.gruppe].filter(Boolean).join(" ")}</span>
+        </li>
+      ) : null}
+      <li className={istUnterNr(p.nr) ? "haben-eintrag haben-unter" : "haben-eintrag"}>
+        <span className="haben-eintrag-pos num">{nummerText(p.nr)}</span>
+        <span className="haben-eintrag-text">
+          <Bezeichnung p={p} />
+        </span>
+        <span className="num">
+          <Betrag p={p} />
+        </span>
+      </li>
+      {p.zwischensummeCent !== null ? (
+        <li className="haben-zwischensumme">
+          <span>Zwischensumme</span>
+          <span className="num">{euroText(p.zwischensummeCent)}</span>
+        </li>
+      ) : null}
+    </Fragment>
   );
   const optional = a.positionen.filter((p) => p.optional);
   return (

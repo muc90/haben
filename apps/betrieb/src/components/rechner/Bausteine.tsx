@@ -1,6 +1,13 @@
 import { type DragEvent, useState } from "react";
-import { einheitKurz, euroKurz } from "../../lib/rechner/ansicht.ts";
-import { type BausteinGruppe, type Kachel, bausteineFiltern, passtSuche } from "../../lib/rechner/bausteine.ts";
+import {
+  type BausteinAbschnitt,
+  type BausteinGruppe,
+  type Kachel,
+  bausteinAbschnitte,
+  bausteineFiltern,
+  kachelPreis,
+  passtSuche,
+} from "../../lib/rechner/bausteine.ts";
 import { FREIE_POSITION } from "../angebot-blatt/use-eintraege.ts";
 import { Icon } from "../Icon.tsx";
 
@@ -21,8 +28,6 @@ export type BausteinProps = {
   onZiehStart?: (e: DragEvent<HTMLElement>, k: Kachel) => void;
   onZiehEnde?: () => void;
 };
-
-const einheitText = (e: string) => (e === "stueck" ? "Stück" : e === "modul" ? "Modul" : einheitKurz(e));
 
 /** Fest unter „Sonstiges“: „Freie Position“ und der gesperrte Platzhalter „Aufmaß übernehmen“ */
 const SONSTIGES = [
@@ -56,15 +61,13 @@ function KachelKnopf({ k, p, vor }: { k: Kachel; p: BausteinProps; vor: string }
         className="bs-kachel"
         data-k={`${vor}baustein-${k.schluessel}`}
         draggable={p.ziehbar}
-        aria-label={`${k.name}, ${euroKurz(k.preisCent)} je ${einheitText(k.einheit)}: zu ${p.zielFuer(k)} hinzufügen`}
+        aria-label={`${k.name}, ${kachelPreis(k, "je")}: zu ${p.zielFuer(k)} hinzufügen`}
         onClick={() => p.onAntippen(k)}
         onDragStart={(e) => p.onZiehStart?.(e, k)}
         onDragEnd={p.onZiehEnde}
       >
         <span className="bs-name">{k.name}</span>
-        <span className="bs-preis">
-          {euroKurz(k.preisCent)} / {einheitText(k.einheit)}
-        </span>
+        <span className="bs-preis">{kachelPreis(k)}</span>
       </button>
       <button
         type="button"
@@ -123,21 +126,62 @@ function Sonstiges(props: { p: BausteinProps; suche: string; offen: boolean; onK
   );
 }
 
+const kachelRaster = (kacheln: Kachel[], p: BausteinProps, vor: string) => (
+  <ul className="bs-raster">
+    {kacheln.map((k) => (
+      <KachelKnopf key={k.schluessel} k={k} p={p} vor={vor} />
+    ))}
+  </ul>
+);
+
+/** Rumpf einer offenen Gruppe: die Kacheln der Leistung, darunter je Unterleistung ein Zwischentitel (✓ im Angebot) mit ihren Kacheln */
+function AbschnittRumpf({ g, p, vor }: { g: BausteinAbschnitt; p: BausteinProps; vor: string }) {
+  return (
+    <>
+      {g.kacheln.length > 0 ? kachelRaster(g.kacheln, p, vor) : null}
+      {g.unter.map((u) => (
+        <div key={u.leistung} className="bs-unter" role="group" aria-label={u.gruppe}>
+          <p className="bs-unter-titel">
+            {u.gruppe}
+            {u.leistungId !== null && p.imAngebot.has(u.leistungId) ? (
+              <span className="bs-drin" title="Im Angebot" role="img" aria-label="im Angebot">
+                ✓
+              </span>
+            ) : null}
+          </p>
+          {kachelRaster(u.kacheln, p, vor)}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Schlüssel der Gruppe, in der eine Leistung steht: eine Unterleistung in der ihrer Hauptleistung */
+function gruppeVon(abschnitte: BausteinAbschnitt[], leistung: string | null): string | null {
+  if (leistung === null) return null;
+  return abschnitte.find((g) => g.unter.some((u) => u.leistung === leistung))?.leistung ?? leistung;
+}
+
 /**
- * Suche und Gruppen (Entwurf `.bs-*`): je Leistung eine graue Kopfzeile, Favoriten zuerst, „Sonstiges“ zuletzt. Offen ist immer nur eine
- * Gruppe, die zuletzt angeklickte; wechselt das Ziel zu einer anderen Leistung, deren Gruppe. Beim Suchen sind alle Gruppen mit Treffern
- * offen; Esc leert die Suche. In der Spalte und im Blatt am Handy.
+ * Suche und Gruppen (Entwurf `.bs-*`): je Leistung eine graue Kopfzeile, Favoriten zuerst, „Sonstiges“ zuletzt; Unterleistungen stehen mit
+ * Zwischentitel in der Gruppe ihrer Hauptleistung (✓ und Zahl zählen sie mit). Offen ist immer nur eine Gruppe, die zuletzt angeklickte;
+ * wechselt das Ziel zu einer anderen Leistung, deren Gruppe (bei einer Unterleistung die ihrer Hauptleistung). Beim Suchen sind alle
+ * Gruppen mit Treffern offen; Esc leert die Suche. In der Spalte und im Blatt am Handy.
  */
 export function BausteinListe(props: BausteinProps & { suche: string }) {
   const vor = props.vor ?? "";
   const [wahl, setWahl] = useState<{ gruppe: string | null; ziel: string | null } | null>(null);
-  const offeneGruppe = wahl && wahl.ziel === props.zielLeistung ? wahl.gruppe : props.zielLeistung;
+  const alle = bausteinAbschnitte(props.gruppen);
+  const zielGruppe = gruppeVon(alle, props.zielLeistung);
+  const offeneGruppe = wahl && wahl.ziel === props.zielLeistung ? wahl.gruppe : zielGruppe;
   const suchen = props.suche.trim() !== "";
   const offen = (schluessel: string) => suchen || offeneGruppe === schluessel;
   const klick = (schluessel: string) => () => setWahl({ gruppe: offen(schluessel) && !suchen ? null : schluessel, ziel: props.zielLeistung });
-  const gruppen = bausteineFiltern(props.gruppen, props.suche);
+  // Ohne Suche sind es dieselben Abschnitte
+  const gruppen = suchen ? bausteinAbschnitte(bausteineFiltern(props.gruppen, props.suche)) : alle;
   const sonstiges = <Sonstiges p={props} suche={props.suche} offen={offen("sonst")} onKlick={klick("sonst")} />;
   const leer = suchen && gruppen.length === 0 && !SONSTIGES.some((s) => passtSuche(s.name, props.suche));
+  const drin = (g: BausteinGruppe) => g.leistungId !== null && props.imAngebot.has(g.leistungId);
   return (
     <div className="bs-liste">
       {gruppen.map((g) => {
@@ -148,18 +192,12 @@ export function BausteinListe(props: BausteinProps & { suche: string }) {
             <GruppenKopf
               name={g.gruppe}
               offen={offen(schluessel)}
-              drin={g.leistungId !== null && props.imAngebot.has(g.leistungId)}
-              zahl={g.kacheln.length}
+              drin={drin(g) || g.unter.some(drin)}
+              zahl={g.kacheln.length + g.unter.reduce((n, u) => n + u.kacheln.length, 0)}
               k={`${vor}gruppe-${schluessel}`}
               onKlick={klick(schluessel)}
             />
-            {offen(schluessel) ? (
-              <ul className="bs-raster">
-                {g.kacheln.map((k) => (
-                  <KachelKnopf key={k.schluessel} k={k} p={props} vor={kv} />
-                ))}
-              </ul>
-            ) : null}
+            {offen(schluessel) ? <AbschnittRumpf g={g} p={props} vor={kv} /> : null}
           </section>
         );
       })}

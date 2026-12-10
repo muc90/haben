@@ -5,7 +5,9 @@
  * Schließen des Hinweises verwirft ihn.
  */
 import { type DragEvent, useRef, useState } from "react";
+import { gruppiert, hauptJeKalkulation, zielErlaubt } from "../../lib/angebot-gruppen.ts";
 import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
+import type { AngebotStand } from "../../server/angebote/stand.ts";
 import {
   eintragVerschiebenFn,
   leistungEntfernenFn,
@@ -45,30 +47,83 @@ const gleich = (a: Eintrag, b: Eintrag | null) => b !== null && a.art === b.art 
 /** Schlüssel einer Zeile für die Einfügelinie; „ende“ ist die Anfahrt */
 export const zeilenSchluessel = (e: Eintrag | null) => (e ? `${e.art}-${e.id}` : "ende");
 
-/** Reihenfolge nach dem Verschieben von `e` vor `vor` (null = ans Ende, vor die Anfahrt); rechnet wie der Server */
-export function verschoben(liste: AngebotEintrag[], e: Eintrag, vor: Eintrag | null): AngebotEintrag[] {
+/** Unterleistung → Hauptleistung (Kalkulations-IDs) im Angebot; leer, wenn es keine Gruppe gibt */
+type Haupt = ReadonlyMap<string, string>;
+const OHNE_GRUPPE: Haupt = new Map();
+const kalkulationIdVon = (x: AngebotEintrag) => (x.art === "leistung" ? x.kalkulationId : null);
+
+/** Hauptleistungen der Kalkulationen im Stand, für Verschieben und Pfeiltasten */
+export const hauptVon = (s: Pick<AngebotStand, "kalkulationen">): Haupt => hauptJeKalkulation(s.kalkulationen);
+
+/**
+ * Reihenfolge nach dem Verschieben von `e` vor `vor` (null = ans Ende, vor die Anfahrt); rechnet wie der Server: Eine Hauptleistung nimmt
+ * ihre Unterleistungen mit, eine Unterleistung lässt sich nur in ihrer Gruppe umstellen (sonst bleibt sie, wo sie war)
+ */
+export function verschoben(liste: AngebotEintrag[], e: Eintrag, vor: Eintrag | null, haupt: Haupt = OHNE_GRUPPE): AngebotEintrag[] {
   const alt = liste.find((x) => gleich(e, eintragVon(x)));
   if (!alt || gleich(e, vor)) return liste;
+  const vorStelle = vor === null ? null : liste.findIndex((x) => gleich(vor, eintragVon(x)));
+  if (vorStelle === -1 || !zielErlaubt(liste, liste.indexOf(alt), vorStelle, kalkulationIdVon, haupt)) return liste;
   const rest = liste.filter((x) => x !== alt);
   const stelle = vor === null ? rest.length : rest.findIndex((x) => gleich(vor, eintragVon(x)));
   if (stelle === -1) return liste;
-  return [...rest.slice(0, stelle), alt, ...rest.slice(stelle)];
+  return gruppiert([...rest.slice(0, stelle), alt, ...rest.slice(stelle)], kalkulationIdVon, haupt);
 }
 
-/** Ändert das Ablegen etwas? Vor sich selbst und vor den direkten Nachfolger nicht */
-export const bewegt = (liste: AngebotEintrag[], e: Eintrag, vor: Eintrag | null) => verschoben(liste, e, vor).some((x, i) => x !== liste[i]);
+/** Ändert das Ablegen etwas? Vor sich selbst, vor den direkten Nachfolger und eine Unterleistung aus ihrer Gruppe heraus nicht */
+export const bewegt = (liste: AngebotEintrag[], e: Eintrag, vor: Eintrag | null, haupt: Haupt = OHNE_GRUPPE) =>
+  verschoben(liste, e, vor, haupt).some((x, i) => x !== liste[i]);
 
-/** Pfeil hoch oder runter: vor welchen Eintrag er kommt (null = ans Ende); undefined, wenn er schon ganz oben oder unten steht */
-export function tastenZiel(liste: AngebotEintrag[], e: Eintrag, richtung: "hoch" | "runter"): Eintrag | null | undefined {
-  const i = liste.findIndex((x) => gleich(e, eintragVon(x)));
-  if (i === -1) return undefined;
-  if (richtung === "hoch") {
-    const davor = liste[i - 1];
-    return davor ? eintragVon(davor) : undefined;
-  }
-  if (i === liste.length - 1) return undefined;
-  const danach = liste[i + 2];
+/**
+ * Vor welchem Eintrag das Abgelegte nach dem Ordnen wirklich steht (null = ans Ende), wie der Server rechnet: Was zwischen Unterleistungen
+ * fällt und nicht in diese Gruppe gehört (eine andere Leistung, eine freie Zeile, „frei“ = neue freie Position), landet hinter der Gruppe.
+ * Dort zeigt die Einfügelinie hin, nicht an die Stelle unter dem Zeiger.
+ */
+export function landetVor(liste: AngebotEintrag[], x: Eintrag | "frei", vor: Eintrag | null, haupt: Haupt = OHNE_GRUPPE): Eintrag | null {
+  // Die neue freie Position legt der Server erst hinten an und verschiebt sie dann (`freiePosition`); die leere ID gibt es sonst nicht
+  const e: Eintrag = x === "frei" ? { art: "zeile", id: "" } : x;
+  const mit = x === "frei" ? [...liste, { art: "zeile" as const, zeileId: "" }] : liste;
+  const reihe = verschoben(mit, e, vor, haupt);
+  const danach = reihe[reihe.findIndex((y) => gleich(e, eintragVon(y))) + 1];
   return danach ? eintragVon(danach) : null;
+}
+
+/** Blöcke, die sich als Ganzes bewegen: eine Hauptleistung mit ihren Unterleistungen, sonst jeder Eintrag für sich */
+function bloecke(liste: AngebotEintrag[], haupt: Haupt): AngebotEintrag[][] {
+  const unter = (x: AngebotEintrag) => {
+    const h = x.art === "leistung" ? haupt.get(x.kalkulationId) : undefined;
+    return h !== undefined && liste.some((y) => y.art === "leistung" && y.kalkulationId === h);
+  };
+  const ergebnis: AngebotEintrag[][] = [];
+  for (const x of liste) {
+    const letzter = ergebnis.at(-1);
+    if (unter(x) && letzter) letzter.push(x);
+    else ergebnis.push([x]);
+  }
+  return ergebnis;
+}
+
+/**
+ * Pfeil hoch oder runter: vor welchen Eintrag er kommt (null = ans Ende); undefined, wenn er schon ganz oben oder unten steht. Eine
+ * Hauptleistung springt mit ihrer Gruppe über den Nachbarn (Eintrag oder Gruppe), eine Unterleistung nur innerhalb ihrer Gruppe.
+ */
+export function tastenZiel(liste: AngebotEintrag[], e: Eintrag, richtung: "hoch" | "runter", haupt: Haupt = OHNE_GRUPPE): Eintrag | null | undefined {
+  const b = bloecke(liste, haupt);
+  const bi = b.findIndex((block) => block.some((x) => gleich(e, eintragVon(x))));
+  const block = b[bi];
+  if (!block) return undefined;
+  const erstes = (x: AngebotEintrag[] | undefined) => (x?.[0] ? eintragVon(x[0]) : null);
+  const i = block.findIndex((x) => gleich(e, eintragVon(x)));
+  if (i > 0) {
+    // Unterleistung: nur zwischen den anderen Unterleistungen ihrer Gruppe
+    if (richtung === "hoch") return i > 1 ? eintragVon(block[i - 1] as AngebotEintrag) : undefined;
+    if (i === block.length - 1) return undefined;
+    const danach = block[i + 2] ?? b[bi + 1]?.[0];
+    return danach ? eintragVon(danach) : null;
+  }
+  if (richtung === "hoch") return bi > 0 ? erstes(b[bi - 1]) : undefined;
+  if (bi === b.length - 1) return undefined;
+  return erstes(b[bi + 2]);
 }
 
 const ohne = (liste: AngebotEintrag[], e: Eintrag) => liste.filter((x) => !gleich(e, eintragVon(x)));
@@ -82,8 +137,8 @@ type Merken = (x: Entfernt | null | ((alt: Entfernt | null) => Entfernt | null))
 export function eintragAktionen(r: RechnerStand, h: { merken: Merken; zu: (kalkulationId: string) => void }) {
   const angebotId = r.stand.angebot.id;
   const verschieben = (e: Eintrag, vor: Eintrag | null, fokus?: string) => {
-    if (!bewegt(r.stand.eintraege, e, vor)) return;
-    r.vorab((s) => ({ ...s, eintraege: verschoben(s.eintraege, e, vor) }));
+    if (!bewegt(r.stand.eintraege, e, vor, hauptVon(r.stand))) return;
+    r.vorab((s) => ({ ...s, eintraege: verschoben(s.eintraege, e, vor, hauptVon(s)) }));
     // Die Zeile wird im DOM umgehängt: den Griff gleich wieder fokussieren, nicht erst nach der Antwort
     if (fokus) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-k="${fokus}"]`)?.focus());
     return r.ausfuehren(() => eintragVerschiebenFn({ data: { angebotId, eintrag: e, vor } }), { ansage: "Position verschoben", fokus });
@@ -92,7 +147,7 @@ export function eintragAktionen(r: RechnerStand, h: { merken: Merken; zu: (kalku
     verschieben,
     /** Pfeil hoch oder runter am Griff; der Griff behält den Fokus */
     taste(e: Eintrag, richtung: "hoch" | "runter") {
-      const vor = tastenZiel(r.stand.eintraege, e, richtung);
+      const vor = tastenZiel(r.stand.eintraege, e, richtung, hauptVon(r.stand));
       return vor === undefined ? undefined : verschieben(e, vor, `griff-${e.id}`);
     },
     entfernen(e: Eintrag) {
@@ -146,7 +201,7 @@ function useTabellenZiehen(r: RechnerStand, a: ReturnType<typeof eintragAktionen
   const was = (e: DragEvent, vor: Eintrag | null): "frei" | Eintrag | null => {
     if (e.dataTransfer.types.includes(FREIE_POSITION)) return "frei";
     const x = gezogen.current;
-    return x && bewegt(r.stand.eintraege, x, vor) ? x : null;
+    return x && bewegt(r.stand.eintraege, x, vor, hauptVon(r.stand)) ? x : null;
   };
   const ende = () => {
     gezogen.current = null;
@@ -165,10 +220,10 @@ function useTabellenZiehen(r: RechnerStand, a: ReturnType<typeof eintragAktionen
       // Erst nach dem Bild fürs Ziehen blass werden
       requestAnimationFrame(() => setBlass(eintrag));
     },
-    /** Über einer Zeile: blaue Linie über ihr, wenn das Ablegen dort etwas einfügt oder verschiebt */
+    /** Über einer Zeile: blaue Linie dort, wo das Ablegen etwas einfügt oder hinverschiebt (`landetVor`, nicht immer über dieser Zeile) */
     ueber(e: DragEvent, vor: Eintrag | null) {
       const w = was(e, vor);
-      const k = w ? zeilenSchluessel(vor) : null;
+      const k = w ? zeilenSchluessel(landetVor(r.stand.eintraege, w, vor, hauptVon(r.stand))) : null;
       if (k !== linie) setLinie(k);
       if (!w && !gezogen.current) return;
       // Auch ohne Wirkung ein Ziel: sonst springt das Bild beim Loslassen zurück

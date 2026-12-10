@@ -15,7 +15,7 @@ import {
   zeileWiederherstellenEingabe,
 } from "./eingabe.ts";
 import { imEntwurf, leereKalkulation } from "./neuberechnung.ts";
-import { type Eintrag, eintraegeLaden, gleicherEintrag, naechsteStelle, nummerieren } from "./reihenfolge.ts";
+import { type Eintrag, eintraegeLaden, gleicherEintrag, gruppenLaden, naechsteStelle, nummerieren, zielInGruppe } from "./reihenfolge.ts";
 import type { Tx } from "./sperre.ts";
 
 export type { Eintrag } from "./reihenfolge.ts";
@@ -42,18 +42,25 @@ async function angebotVon(db: Db, kalkulationId: string): Promise<string> {
   return k.angebotId;
 }
 
-/** Verschiebt einen Eintrag vor `vor`; `vor` null = ans Ende (vor die Anfahrt). Danach ist die Reihenfolge lückenlos 0..n-1. */
+/**
+ * Verschiebt einen Eintrag vor `vor`; `vor` null = ans Ende (vor die Anfahrt). Danach ist die Reihenfolge lückenlos 0..n-1. Eine
+ * Hauptleistung nimmt ihre Unterleistungen mit (`nummerieren` ordnet sie hinter sie); eine Unterleistung lässt sich nur in ihrer Gruppe
+ * umstellen, aus ihr heraus bleibt sie, wo sie ist.
+ */
 export async function eintragVerschieben(db: Db, angebotId: string, eintrag: Eintrag, vor: Eintrag | null): Promise<void> {
   pruefe(angebotsId, angebotId);
   const e = pruefe(eintragEingabe, eintrag);
   const ziel = vor === null ? null : pruefe(eintragEingabe, vor);
   await imEntwurf(db, angebotId, async (tx) => {
-    const alle = await eintraegeLaden(tx, angebotId);
+    const g = await gruppenLaden(tx, angebotId);
+    const alle = g.eintraege;
     if (!alle.some((x) => gleicherEintrag(x, e))) throw new EingabeFehler("Diesen Eintrag gibt es im Angebot nicht");
     // Vor sich selbst: bleibt, wo er ist
     if (ziel !== null && gleicherEintrag(ziel, e)) return { wert: undefined, leistungen: [] };
     const stelle = ziel === null ? null : alle.filter((x) => !gleicherEintrag(x, e)).findIndex((x) => gleicherEintrag(x, ziel));
     if (stelle === -1) throw new EingabeFehler("Das Ziel gibt es im Angebot nicht");
+    // Eine Unterleistung aus ihrer Gruppe heraus: bleibt, wo sie ist
+    if (!zielInGruppe(g, e, ziel)) return { wert: undefined, leistungen: [] };
     await nummerieren(tx, angebotId, { eintrag: e, stelle });
     return { wert: undefined, leistungen: [] };
   });
@@ -110,13 +117,15 @@ export async function leistungHinzufuegen(db: Db, angebotId: string, leistungId:
       ? [vorhanden]
       : await tx
           .insert(angebotBereich)
-          .values({ angebotId, leistungId, ...startBereich(l.schluessel), reihenfolge: 0 })
+          .values({ angebotId, leistungId, ...startBereich(l.startArt), reihenfolge: 0 })
           .returning({ id: angebotBereich.id });
     const [k] = await tx
       .insert(kalkulation)
       .values({ angebotId, leistungId, ...(await leereKalkulation(tx, leistungId)), reihenfolge: naechsteStelle(angebotId) })
       .returning({ id: kalkulation.id });
     if (!bereich || !k) throw new Error("Die Leistung wurde nicht angelegt");
+    // Eine Unterleistung rückt gleich unter ihre Hauptleistung, eine Hauptleistung holt ihre Unterleistungen zu sich
+    await nummerieren(tx, angebotId);
     // Ohne Position gibt es nichts zu rechnen; sie bleibt leer stehen
     return { wert: { kalkulationId: k.id, bereichId: bereich.id }, leistungen: [] };
   });

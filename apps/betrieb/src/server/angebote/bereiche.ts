@@ -2,7 +2,6 @@
 import { and, asc, count, eq, gte, sql } from "drizzle-orm";
 import { EBENEN, type Ebene } from "../../lib/katalog.ts";
 import type { BereichArt, ZuschlagRef } from "../../lib/rechner/typen.ts";
-import { startBereich } from "../../lib/vorbelegung.ts";
 import type { Db } from "../db/index.ts";
 import { angebotBereich, angebotPosition, kalkulation, leistung } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
@@ -54,11 +53,11 @@ const NAMEN_MIT_ART: Record<string, { art: BereichArt; ebene: Ebene | null }> = 
  * Art und Ebene aus dem Namen (Groß- und Kleinschreibung egal): ein Geschossname („1. Obergeschoss“) ergibt dieses Geschoss, „Keller“
  * das Untergeschoss, „Wintergarten“ einen Wintergarten; sonst gilt die Art des Startbereichs der Leistung
  */
-function artAusName(name: string, leistungSchluessel: string): { art: BereichArt; ebene: Ebene | null } {
+function artAusName(name: string, startArt: BereichArt): { art: BereichArt; ebene: Ebene | null } {
   const klein = name.toLowerCase();
   const geschoss = EBENEN.find((e) => e.name.toLowerCase() === klein);
   if (geschoss) return { art: "geschoss", ebene: geschoss.schluessel };
-  return NAMEN_MIT_ART[klein] ?? { art: startBereich(leistungSchluessel).art, ebene: null };
+  return NAMEN_MIT_ART[klein] ?? { art: startArt, ebene: null };
 }
 
 /** Fügt den Bereich an `stelle` unter den Bereichen der Leistung ein (hinter dem Ende = hinten) */
@@ -91,7 +90,7 @@ export async function bereichAnlegen(
   const d = pruefe(bereichNeuEingabe, daten);
   const s = stelle === undefined ? undefined : pruefe(stelleEingabe, stelle);
   return imEntwurf(db, angebotId, async (tx) => {
-    const [l] = await tx.select({ schluessel: leistung.schluessel, aktiv: leistung.aktiv }).from(leistung).where(eq(leistung.id, d.leistungId));
+    const [l] = await tx.select({ startArt: leistung.startArt, aktiv: leistung.aktiv }).from(leistung).where(eq(leistung.id, d.leistungId));
     if (!l) throw new EingabeFehler("Die Leistung gibt es nicht");
     if (!l.aktiv) throw new EingabeFehler("Die Leistung ist abgeschaltet");
     const [k] = await tx
@@ -100,7 +99,7 @@ export async function bereichAnlegen(
       .where(and(eq(kalkulation.angebotId, angebotId), eq(kalkulation.leistungId, d.leistungId)));
     // Ein Bereich gehört zu einer Leistung im Angebot; ohne sie stünde er unsichtbar da
     if (!k) throw new EingabeFehler("Die Leistung ist nicht im Angebot");
-    const { art, ebene } = d.art === undefined ? artAusName(d.name, l.schluessel) : { art: d.art, ebene: d.ebene ?? null };
+    const { art, ebene } = d.art === undefined ? artAusName(d.name, l.startArt) : { art: d.art, ebene: d.ebene ?? null };
     const id = await bereichEinfuegen(tx, { angebotId, leistungId: d.leistungId, name: d.name, art, ebene }, s);
     return { wert: { id }, leistungen: [] };
   });

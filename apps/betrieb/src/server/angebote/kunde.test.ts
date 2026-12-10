@@ -35,7 +35,7 @@ function fakeHaben(): Fake {
   const f: Fake = { client: {} as HabenClient, suchen: [], angelegt: [], steuern: {} };
   f.client = {
     pruefen: async () => ({ ok: true }),
-    artikel: { liste: async () => [], lesen: async () => null },
+    artikel: { liste: async () => [], lesen: async () => null, anlegen: async () => Promise.reject(new Error("nicht vorgesehen")) },
     kontakte: {
       suchen: async (q) => {
         f.suchen.push(q);
