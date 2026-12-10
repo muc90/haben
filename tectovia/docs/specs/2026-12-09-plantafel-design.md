@@ -151,6 +151,10 @@ Ziehen.
    Oberfläche.
 4. **Wunschzeitraum** kommt aus der Anfrage (Text); „Sofort beginnen“ und das frühestmögliche Datum stehen am Auftrag
    (Spalten jetzt, befüllt ab Phase 6).
+   **Auf der Tafel (Wunsch des Inhabers, 10.12.2026):** Gängige Wendungen („Frühjahr“, „vor Ostern“, „ab März“, „KW 12“ …)
+   werden zu einem Zeitraum (nächstes Vorkommen). Ist ein Auftrag mit erkanntem Wunsch gewählt oder gezogen, sind Tage
+   außerhalb abgeblendet (nur Anzeige, alles bleibt bedienbar) und im Kopf steht „Wunsch von …: Frühjahr (1.3.–31.5.)“;
+   an der Karte führt „Zum Wunsch →“ in die Woche des Beginns.
 5. **Datenbank-Absicherung:** In Phase 5 plant nur der Inhaber; jede Änderung eines Tages sperrt den Tag
    (Zeile in `tagstatus`, FOR UPDATE). Die Prüfung „passt“ und die eindeutige Kunden-Buchung je Block kommen in Phase 6
    über dieselbe Sperre; Überbuchen von Hand bleibt erlaubt (Warnung).
@@ -168,11 +172,10 @@ Ziehen.
    - Reicht es im Notfall nicht, darf ein Tag länger werden: der Einsatz läuft über das Blockende hinaus und zeigt den
      Warnrahmen „über …“; nichts wird verhindert.
    - **Auf der Tafel (Wunsch des Inhabers, 10.12.2026):** Ist ein Auftrag (mit Abbau) länger als ein leerer Block fasst
-     (Vorgabe 240 − 30 Puffer = 210 Min.), aber nicht länger als ein leerer Tag (Restzeit beider Blöcke, Vorgabe 2 × 210 =
-     420 Min.), zeigt die Tafel ganze Tage als „passt · ganzer Tag“ (beide Blöcke, nie einzelne Kästchen). Er passt, wenn der
-     Vormittag ein freies Kästchen hat (er beginnt dort), Dauer + Fahrt in die Restzeit beider Blöcke reichen (der Puffer
-     bleibt Reserve, die Zeit zwischen den Blöcken zählt nicht) und der Planungskern mit dem Einsatz am Ende des Vormittags
-     keinen Block überbucht. Ablegen oder Einplanen legt ihn gleich über den ganzen Tag
+     (Vorgabe 240 − 30 Puffer = 210 Min.), aber nicht länger als ein leerer Tag (Vorgabe 8–12 Uhr ohne Puffer, 13–16:30 =
+     450 Min.), zeigt die Tafel ganze Tage als „passt · ganzer Tag“ (beide Blöcke als Einheit, nie einzelne Kästchen). Ob er
+     passt, entscheidet der Planungskern mit dem Einsatz am Ende des Vormittags (kein Block danach überbucht; der Puffer des
+     Vormittags darf dabei aufgehen, eine verschobene Mittagspause gibt die Zeit zwischen den Blöcken frei). Ablegen oder Einplanen legt ihn gleich über den ganzen Tag
      (`einplanen` mit `ganzerTag`, ein Aufruf unter der Tagsperre). Länger als ein Tag: kein „passt“, an der Karte
-     „Länger als ein Tag“ und „Teilen …“: Teil 1 (Vorgabe: was ein Tag fasst, ohne Abbau, auf 5 Min. abgerundet, also 400) über den
+     „Länger als ein Tag“ und „Teilen …“: Teil 1 (Vorgabe: was ein Tag fasst, ohne Abbau, auf 5 Min. abgerundet, also 430) über den
      ganzen Tag an einem gewählten Tag, der Rest bleibt als „2/2“ in „Noch einzuplanen“. Überbuchen von Hand bleibt.

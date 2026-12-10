@@ -4,6 +4,7 @@
 import { Link } from "@tanstack/react-router";
 import { ANSICHTEN, type Ansicht, blaetternSuche, kopfText, planSuche } from "../../lib/plan/ansicht.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
+import { wunschText } from "../../lib/plan/wunsch.ts";
 import { Icon } from "../Icon.tsx";
 import { MenueKnopf } from "./Menue.tsx";
 import { eintragenPunkte } from "./menue-punkte.ts";
@@ -35,6 +36,20 @@ function AnsichtSchalter(props: { ansicht: Ansicht; montag: string; heuteMontag:
   );
 }
 
+/** „Wunsch von Hofer: Frühjahr (1.3.–31.5.)“, solange etwas mit erkanntem Wunsch gewählt oder gezogen ist */
+function WunschHinweis({ B }: { B: Bedienung }) {
+  const w = B.plan?.wunsch;
+  return (
+    <span className="pt-wunsch" role="status">
+      {w ? (
+        <>
+          <Icon name="calendar" size={14} /> Wunsch von {w.kunde}: {w.text} ({wunschText(w)})
+        </>
+      ) : null}
+    </span>
+  );
+}
+
 export function PlanKopf(props: { montag: string; heute: string; heuteMontag: string; ansicht: Ansicht; stand: PlanStand; B: Bedienung }) {
   const { montag, heuteMontag, ansicht } = props;
   const links = blaetternSuche(ansicht, montag, heuteMontag);
@@ -58,6 +73,7 @@ export function PlanKopf(props: { montag: string; heute: string; heuteMontag: st
           <span className="kw" aria-live="polite">
             {kopfText(ansicht, montag)}
           </span>
+          <WunschHinweis B={props.B} />
         </div>
       </div>
       <div className="pt-kopf-rechts">

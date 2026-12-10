@@ -35,3 +35,24 @@ describe("Puffer in Woche und 2 Wochen", () => {
     expect(h).not.toContain("Puffer · 30 Min.");
   });
 });
+
+describe("Puffer: kein Text unter einem Schild am Blockende", () => {
+  it("von Hand „voll“: die Schraffur bleibt, „Puffer · 30 Min.“ fällt weg (das Schild „voll“ steht dort)", () => {
+    const s = stand();
+    const mo = s.tage[0];
+    if (!mo) throw new Error("kein Montag");
+    const tage = [{ ...mo, vonHand: { vormittag: "voll" as const, nachmittag: "auto" as const } }, ...s.tage.slice(1)];
+    const h = renderToStaticMarkup(
+      Zeitachse({
+        stand: { ...s, tage },
+        heute: "2026-12-14",
+        hinweise: new Map(),
+        eintragVon: new Map(s.eintraege.map((e) => [e.id, e])),
+        bedienung: { gewaehlt: null, schritt: () => {} },
+      }),
+    );
+    expect(h).toContain(
+      '<div class="puffer" style="top:324px;height:33px;" title="Reserve am Blockende (Einstellungen › Planung)"><span class="visually-hidden">Puffer</span></div>',
+    );
+  });
+});

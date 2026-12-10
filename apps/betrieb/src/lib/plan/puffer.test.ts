@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ablage } from "./bedienung.ts";
 import { uhrzeit } from "./datum.ts";
 import { tagesablauf } from "./tagesablauf.ts";
 import { eintrag, fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "./testdaten.ts";
@@ -42,5 +43,22 @@ describe("Puffer am Blockende als eigenes Stück", () => {
     const ganz = [eintrag({ id: "g", art: "einsatz", block: "vormittag", reihenfolge: 1, dauerMinuten: 300, ganzerTag: true })];
     expect(puffer(plan(ganz))).toEqual(["nachmittag 16:30–17:00"]);
     expect(puffer(plan([], "abwesenheit"))).toEqual([]);
+  });
+});
+
+describe("Ablegen über dem Puffer", () => {
+  it("landet im Block, ans Ende (der Puffer ist kein eigenes Ziel)", () => {
+    const t = plan(MONTAG);
+    const liste = t.segmente
+      .filter((s) => s.eintragId && (s.art === "einsatz" || s.art === "besichtigung"))
+      .map((s) => ({
+        id: s.eintragId as string,
+        block: s.block,
+        reihenfolge: MONTAG.find((e) => e.id === s.eintragId)?.reihenfolge ?? 0,
+        start: s.start,
+        ende: s.ende,
+      }));
+    // 11:45 liegt im Puffer des Vormittags (11:30–12:00)
+    expect(ablage(liste, PLANUNG, 705, "")).toMatchObject({ block: "vormittag", nachEintragId: undefined });
   });
 });

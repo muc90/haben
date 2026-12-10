@@ -6,12 +6,15 @@ import { ABWAHL_MS, AUSWAHL_LEER, type AuswahlEreignis, auswahlSchritt, type Aus
 import { blockVorbei } from "../../lib/plan/bedienung.ts";
 import { jetztHier } from "../../lib/plan/datum.ts";
 import { hinweiseFuer, type TagHinweise } from "../../lib/plan/hinweise.ts";
-import { wunschZeitraum } from "../../lib/plan/wunsch.ts";
+import { type Wunsch, wunschZeitraum } from "../../lib/plan/wunsch.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
 import { finde, umfeldVon, wahlFuer } from "./plan-daten.ts";
 
 export type PlanZustand = ReturnType<typeof usePlan>;
+
+/** Erkannter Wunsch des Gewählten mit dem Text der Anfrage und dem Kunden (für den Hinweis über der Tafel) */
+export type WunschWahl = Wunsch & { text: string; kunde: string };
 
 export function usePlan(stand: PlanStand) {
   const router = useRouter();
@@ -71,11 +74,14 @@ export function usePlan(stand: PlanStand) {
     return je;
   }, [stand, gewaehlt, gezogen]);
 
-  // Wunschzeitraum des gewählten bzw. gezogenen Auftrags (oder der Besichtigung): ein leises Band auf der Tafel
-  const wunsch = useMemo(() => {
+  // Wunschzeitraum des gewählten bzw. gezogenen Auftrags (oder der Besichtigung): Tage außerhalb blendet die Tafel ab,
+  // darüber steht „Wunsch von …“
+  const wunsch = useMemo((): WunschWahl | null => {
     const g = finde(stand, gezogen) ?? gewaehlt;
-    const text = g?.art === "auftrag" ? g.a.wunschzeitraum : g?.art === "kandidat" ? g.k.wunschzeitraum : null;
-    return text ? wunschZeitraum(text, jetztHier().heute) : null;
+    const k =
+      g?.art === "auftrag" ? { text: g.a.wunschzeitraum, kunde: g.a.kunde } : g?.art === "kandidat" ? { text: g.k.wunschzeitraum, kunde: g.k.kunde } : null;
+    const w = k?.text ? wunschZeitraum(k.text, jetztHier().heute) : null;
+    return k?.text && w ? { ...w, text: k.text, kunde: k.kunde } : null;
   }, [stand, gewaehlt, gezogen]);
 
   /**

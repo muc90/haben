@@ -5,12 +5,9 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { type Ansicht, planSuche } from "../../lib/plan/ansicht.ts";
-import { montagVon, tagKurz, tagLang } from "../../lib/plan/woche.ts";
-import { eintragLoeschenFn, mittagspauseFn } from "../../server/functions/plan.ts";
+import { montagVon, tagLang } from "../../lib/plan/woche.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
-import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
-import { Details } from "./Details.tsx";
 import { EintragenDialog } from "./EintragenDialog.tsx";
 import { PunktMenue } from "./Menue.tsx";
 import { markierPunkte } from "./menue-punkte.ts";
@@ -19,32 +16,15 @@ import { TeilenDialog } from "./TeilenDialog.tsx";
 import { ZielDialog } from "./ZielDialog.tsx";
 import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
 import type { KartenBedienung } from "./Eintrag.tsx";
-import { eintragName, type Gewaehlt } from "./plan-daten.ts";
+import type { Gewaehlt } from "./plan-daten.ts";
 import { usePlan } from "./use-plan.ts";
 import { nimmFokusTag } from "./fokus.ts";
+import { PlanDrawer } from "./PlanDrawer.tsx";
 import { PlanKopf } from "./PlanKopf.tsx";
-import { TagDrawer } from "./TagDrawer.tsx";
 import { TagesListe } from "./TagesListe.tsx";
 import { Zeitachse } from "./Zeitachse.tsx";
 import { Zeitleiste } from "./Zeitleiste.tsx";
 import { ZweiWochen } from "./ZweiWochen.tsx";
-
-/** Rückfrage vor dem Löschen (DESIGN.md, Rückfragen); der Drawer ist dann schon zu */
-function LoeschenFrage(props: { g: Gewaehlt | null; zu: () => void; los: (g: Gewaehlt) => void }) {
-  const g = props.g;
-  const titel = !g
-    ? ""
-    : g.art === "mittag"
-      ? `Mittagspause am ${tagKurz(g.datum)} löschen?`
-      : g.art === "eintrag"
-        ? `„${eintragName(g.e)}“ am ${tagKurz(g.e.datum)} löschen?`
-        : "";
-  return (
-    <ConfirmDialog open={g !== null} title={titel} confirmLabel="Löschen" danger onClose={props.zu} onConfirm={() => g && props.los(g)}>
-      <p>{g?.art === "mittag" ? "An diesem Tag gilt dann keine Mittagspause." : "Die Zeit ist danach wieder frei."}</p>
-    </ConfirmDialog>
-  );
-}
 
 /** Dialoge der Bedienung: Ziel wählen, Aufträge für ein Kästchen, Eintragen */
 function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
@@ -79,11 +59,18 @@ function Tafel(
   );
 }
 
+/** Zeitleiste: Tag im Drawer (Doppelklick); ein Wechsel der Ansicht schließt ihn (sonst ginge er bei der Rückkehr wieder auf) */
+function useTagAnsicht(ansicht: Ansicht) {
+  const [tag, setTag] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: läuft nur beim Wechsel der Ansicht
+  useEffect(() => setTag(null), [ansicht]);
+  return [ansicht === "zeitleiste" ? tag : null, setTag] as const;
+}
+
 export function Plantafel(props: Props) {
   const plan = usePlan(props.stand);
   const [loeschen, setLoeschen] = useState<Gewaehlt | null>(null);
-  // Zeitleiste: Tag im Drawer (Doppelklick); die Daten stehen schon im Stand der 56 Tage
-  const [tagAnsicht, setTagAnsicht] = useState<string | null>(null);
+  const [tagAnsicht, setTagAnsicht] = useTagAnsicht(props.ansicht);
   const B = useBedienung(plan, setLoeschen);
   const eintragVon = useMemo(() => new Map(props.stand.eintraege.map((e) => [e.id, e])), [props.stand]);
   const bedienung: KartenBedienung = { gewaehlt: plan.gewaehltSchluessel, schritt: plan.schritt };
@@ -97,34 +84,6 @@ export function Plantafel(props: Props) {
     const d = props.ansicht === "woche" ? nimmFokusTag() : null;
     if (d) kopfMenue(d)?.focus();
   }, [props.stand, props.ansicht]);
-
-  // Ein Wechsel der Ansicht schließt den Tag (sonst ginge er bei der Rückkehr in die Zeitleiste von selbst wieder auf)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: läuft nur beim Wechsel der Ansicht
-  useEffect(() => setTagAnsicht(null), [props.ansicht]);
-  const tagOffen = props.ansicht === "zeitleiste" && tagAnsicht !== null;
-  const details = (
-    <Details
-      g={plan.drawer}
-      stand={props.stand}
-      zu={plan.drawerZu}
-      busy={plan.busy}
-      meldung={plan.meldung}
-      ausfuehren={plan.ausfuehren}
-      loeschen={(g) => {
-        plan.drawerZu();
-        setLoeschen(g);
-      }}
-      verschieben={(g) => {
-        plan.drawerZu();
-        B.setDialog({ art: "ziel", g });
-      }}
-    />
-  );
-
-  function loeschenLos(g: Gewaehlt) {
-    if (g.art === "mittag") void plan.ausfuehren(() => mittagspauseFn({ data: { datum: g.datum, aktion: "loeschen" } }));
-    else if (g.art === "eintrag") void plan.ausfuehren(() => eintragLoeschenFn({ data: { eintragId: g.e.id } }));
-  }
 
   return (
     <BedienKontext.Provider value={B}>
@@ -153,20 +112,16 @@ export function Plantafel(props: Props) {
           eintragVon={eintragVon}
           bedienung={handy}
         />
-        {/* Zeitleiste: die Details öffnen über dem Tag als verschachtelter Drawer (Base UI: Esc schließt nur den obersten) */}
-        <TagDrawer
-          datum={props.ansicht === "zeitleiste" ? tagAnsicht : null}
-          stand={props.stand}
+        <PlanDrawer
+          B={B}
+          tag={tagAnsicht}
+          tagZu={() => setTagAnsicht(null)}
           heute={props.heute}
-          hinweise={plan.hinweise}
           eintragVon={eintragVon}
           bedienung={bedienung}
-          zu={() => setTagAnsicht(null)}
-        >
-          {tagOffen ? details : null}
-        </TagDrawer>
-        {tagOffen ? null : details}
-        <LoeschenFrage g={loeschen} zu={() => setLoeschen(null)} los={loeschenLos} />
+          loeschen={loeschen}
+          setLoeschen={setLoeschen}
+        />
         <PunktMenue
           label="Markierten Bereich eintragen"
           anker={B.markierAnker}

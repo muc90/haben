@@ -4,9 +4,9 @@
 import { type Achse, achsenHoehe, blockFenster, PPM, py, rechtecke, stunden } from "../../lib/plan/achse.ts";
 import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
-import type { Block } from "../../lib/plan/typen.ts";
+import type { Block, Segment } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
-import { imWunsch } from "../../lib/plan/wunsch.ts";
+import { ausserWunsch } from "../../lib/plan/wunsch.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { type DragEvent, Fragment, type PointerEvent } from "react";
 import { Icon } from "../Icon.tsx";
@@ -41,20 +41,23 @@ export function Wetter({ w }: { w: NonNullable<PlanTag["wetter"]> }) {
   );
 }
 
-export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }) {
+/** `ganzerTag`: ein langer Auftrag passt über diesen ganzen Tag (Schild „passt · ganzer Tag“ einmal im Kopf) */
+export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string; ganzerTag?: boolean }) {
   const { tag } = props;
   const wt = wochentag(tag.datum);
   const istHeute = tag.datum === props.heute;
   const grund = sperrGrund(tag, props.stand);
   const B = useBedienKontext();
   const klassen = ["tag-kopf", "trenn", istHeute ? "heute" : "", wt >= 5 ? "we" : "", tag.gesperrt === "feiertag" ? "feiertag" : ""].filter(Boolean).join(" ");
-  const wunsch = B?.plan.wunsch ?? null;
-  const imW = imWunsch(wunsch, tag.datum);
+  const ausser = ausserWunsch(B?.plan.wunsch, tag.datum);
   // Feste Höhe (drei Zeilen): Name, Wetter mit „Heute“, eine Hinweiszeile. So springt beim Blättern nichts.
   return (
-    <div className={klassen} data-datum={tag.datum} data-wunsch={imW || undefined} title={imW ? `Im Wunschzeitraum (${wunsch?.label})` : undefined}>
+    <div className={klassen} data-datum={tag.datum} data-ausser-wunsch={ausser || undefined}>
       <div className="tag-zeile">
-        <span className="tag-name">{tagKurz(tag.datum)}</span>
+        <span className="tag-name">
+          {tagKurz(tag.datum)}
+          {ausser ? <span className="visually-hidden">, außerhalb des Wunschzeitraums</span> : null}
+        </span>
         {B ? <MenueKnopf label={`Aktionen für ${tagLang(tag.datum)}`} klasse="btn-mini leise-menue" punkte={() => tagPunkte(B, tag)} /> : null}
       </div>
       <div className="tag-zeile">
@@ -62,6 +65,11 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
         {istHeute ? <span className="heute-marke">Heute</span> : null}
       </div>
       <div className="tag-zeile tag-hinweis">
+        {!grund && props.ganzerTag ? (
+          <span className="marke-passt-tag" title="Der Auftrag passt über den ganzen Tag">
+            <Icon name="check" size={14} /> <span className="marke-text">passt · ganzer Tag</span>
+          </span>
+        ) : null}
         {grund ? (
           <span className={`marke-tag ${tag.gesperrt}`} title={grund.text}>
             <Icon name={grund.icon} size={14} /> <span className="marke-text">{grund.text}</span>
@@ -89,6 +97,18 @@ function tourName(id: string, p: LeibProps) {
   if (id === "start") return p.stand.startortName ?? "Startort";
   const e = p.eintragVon.get(id);
   return e ? eintragName(e) : "Termin";
+}
+
+/** Steht am Ende des Blocks ein Schild (von Hand „voll“/„offen“, „in der Nähe“ ohne freies Kästchen)? Dann ohne Puffertext */
+function schildAmEnde(p: LeibProps, b: Block): boolean {
+  const freiIn = p.tag.segmente.some((s) => s.art === "frei" && s.block === b);
+  return p.tag.vonHand[b] !== "auto" || ((p.hinweise?.nah.includes(b) ?? false) && !freiIn);
+}
+
+/** Liegt eine Fahrt so im Puffer, dass über ihr keine Zeile Text mehr Platz hat (unter 14 Min. ≈ 16 px)? */
+function fahrtDarueber(segmente: readonly Segment[], puffer: Segment): boolean {
+  const fahrt = segmente.filter((s) => s.art === "fahrt" && s.start < puffer.ende && s.ende > puffer.start);
+  return fahrt.some((s) => s.start - puffer.start < 14);
 }
 
 /** Klick auf ein freies Kästchen: Gewähltes gleich dorthin, sonst die Liste der passenden Aufträge */
@@ -135,6 +155,7 @@ function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
           key={`frei-${x.segment.start}`}
           r={x}
           passt={p.hinweise?.passt.includes(x.segment.start) ?? false}
+          ganzerTag={p.hinweise?.ganzerTag === true}
           nah={b !== null && (p.hinweise?.nah.includes(b) ?? false)}
           blockName={name(b)}
           kurz={p.schmal === true}
@@ -145,7 +166,14 @@ function Rechtecke(p: LeibProps & { B: Bedienung | null }) {
   // Puffer neben den Kästchen, nicht in der Liste der Termine (kein Listeneintrag)
   const puffer = r
     .filter((x) => x.segment.art === "puffer")
-    .map((x) => <PufferKasten key={`p-${x.segment.block ?? "zw"}-${x.segment.start}`} r={x} kurz={p.schmal === true} />);
+    .map((x) => (
+      <PufferKasten
+        key={`p-${x.segment.block ?? "zw"}-${x.segment.start}`}
+        r={x}
+        kurz={p.schmal === true}
+        ohneText={(x.segment.block !== null && schildAmEnde(p, x.segment.block)) || fahrtDarueber(p.tag.segmente, x.segment)}
+      />
+    ));
   return (
     <>
       {puffer}
@@ -196,9 +224,17 @@ export function TagLeib(p: LeibProps) {
   const belegt = tag.segmente.some((s) => s.art === "einsatz" || s.art === "besichtigung");
   const freiIn = (b: Block) => tag.segmente.some((s) => s.art === "frei" && s.block === b);
   const klassen = ["tag-leib", "trenn", tag.datum === p.heute ? "heute" : "", wt >= 5 ? "we" : ""].filter(Boolean).join(" ");
+  const ausser = ausserWunsch(B?.plan.wunsch, tag.datum);
   const flaeche = { top: fenster[0].top, height: fenster[1].top + fenster[1].hoehe - fenster[0].top };
   return (
-    <div className={klassen} style={{ height: achsenHoehe(achse) }} role="group" aria-label={tagLang(tag.datum)} {...bedienen}>
+    <div
+      className={klassen}
+      style={{ height: achsenHoehe(achse) }}
+      role="group"
+      aria-label={`${tagLang(tag.datum)}${ausser ? ", außerhalb des Wunschzeitraums" : ""}`}
+      data-ausser-wunsch={ausser || undefined}
+      {...bedienen}
+    >
       {stunden(achse).map((m) => (
         <div key={m} className="stunde" style={{ top: py(achse, m) }} />
       ))}
@@ -225,12 +261,6 @@ export function TagLeib(p: LeibProps) {
                 {tag.vonHand[f.block] === "voll" ? <Icon name="lock" size={11} /> : null}
                 {tag.vonHand[f.block]}
                 <span className="visually-hidden"> (von dir gesetzt, {BLOCK_WORT[f.block]})</span>
-              </span>
-            ) : null}
-            {p.hinweise?.ganzerTag ? (
-              <span className="hinweis-passt block-passt" style={{ top: f.top + f.hoehe - (p.hinweise.nah.includes(f.block) && !freiIn(f.block) ? 38 : 20) }}>
-                <Icon name="check" size={14} /> <span className="frei-wort">passt · </span>ganzer Tag
-                <span className="visually-hidden"> ({BLOCK_WORT[f.block]})</span>
               </span>
             ) : null}
             {p.hinweise?.nah.includes(f.block) && !freiIn(f.block) ? (

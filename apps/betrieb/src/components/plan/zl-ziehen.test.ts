@@ -8,7 +8,7 @@ import { haelftenZiehen, type Vorschau } from "./use-bedienung.ts";
 vi.mock("../../server/functions/plan.ts", () => ({ einplanenFn: vi.fn(async () => ({})), besichtigungEintragenFn: vi.fn(async () => ({})) }));
 
 const s = stand();
-const auftrag = { art: "auftrag", schluessel: "a1", a: { auftragId: "a1" } } as unknown as Gewaehlt;
+const auftrag = { art: "auftrag", schluessel: "a1", a: { auftragId: "a1", restMinuten: 60 } } as unknown as Gewaehlt;
 const eintrag = { art: "eintrag", schluessel: "hofer", e: s.eintraege[0] } as unknown as Gewaehlt;
 
 function zug(g: Gewaehlt | null) {

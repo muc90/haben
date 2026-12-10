@@ -58,4 +58,11 @@ describe("CSS der Plantafel", () => {
     expect(css).toMatch(/\.raster\.zeit \.frei-zeile \{[^}]*justify-content: safe center/);
     expect(css).toContain("@container frei (max-width: 55px)");
   });
+
+  it("Puffer: Tooltip erreichbar (kein pointer-events: none), kein Markieren von Text", () => {
+    const css = readFileSync(new URL("../../styles/plan.css", import.meta.url), "utf8");
+    const regel = css.match(/\.raster\.zeit \.puffer \{([^}]*)\}/)?.[1] ?? "";
+    expect(regel).toContain("user-select: none");
+    expect(regel).not.toContain("pointer-events");
+  });
 });

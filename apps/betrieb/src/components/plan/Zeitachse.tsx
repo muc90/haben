@@ -35,7 +35,7 @@ export function Zeitachse(props: {
     >
       <div className="achse-ecke" />
       {stand.tage.map((t) => (
-        <TagKopf key={`kopf-${t.datum}`} tag={t} stand={stand} heute={props.heute} />
+        <TagKopf key={`kopf-${t.datum}`} tag={t} stand={stand} heute={props.heute} ganzerTag={props.hinweise.get(t.datum)?.ganzerTag === true} />
       ))}
       <div className="achse" style={{ height: hoehe }} aria-hidden="true">
         {stunden(achse)

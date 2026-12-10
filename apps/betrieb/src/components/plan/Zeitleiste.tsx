@@ -13,7 +13,7 @@ import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import { BLOECKE, type Block } from "../../lib/plan/typen.ts";
 import { montagVon, tagLang } from "../../lib/plan/woche.ts";
-import { imWunsch, type Wunsch } from "../../lib/plan/wunsch.ts";
+import { ausserWunsch, type Wunsch } from "../../lib/plan/wunsch.ts";
 import {
   auslastung,
   blockInZelle,
@@ -81,7 +81,7 @@ export type ZlAblage = {
   hinweise: Map<string, TagHinweise>;
   hier: { datum: string; block: Block } | null;
   B: Bedienung | null;
-  /** Wunschzeitraum des Gewählten: Tage darin tragen oben eine feine Akzentlinie */
+  /** Wunschzeitraum des Gewählten: Tage außerhalb sind abgeblendet (nur zur Anzeige, alles bleibt bedienbar) */
   wunsch?: Wunsch | null;
 };
 
@@ -191,7 +191,8 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
     .join(" ");
   // Ein Tooltip für die ganze Karte (die Hälften haben keinen eigenen, der ihn verdecken würde)
   const wetter = tag.wetter ? wetterInfo(tag.wetter).text : null;
-  const wunsch = imWunsch(ablage.wunsch ?? null, tag.datum) ? `Im Wunschzeitraum (${ablage.wunsch?.label})` : null;
+  const ausser = ausserWunsch(ablage.wunsch, tag.datum);
+  const wunsch = ausser ? `Außerhalb des Wunschzeitraums (${ablage.wunsch?.label})` : null;
   const titel = [tagLang(tag.datum), grund?.text, wetter, wunsch, ...haelften.map((h) => h.satz)].filter(Boolean).join("\n");
   return (
     <Link
@@ -202,7 +203,7 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
       className={klassen}
       data-datum={tag.datum}
       data-passt-tag={ganzerTag || undefined}
-      data-wunsch={imWunsch(ablage.wunsch ?? null, tag.datum) || undefined}
+      data-ausser-wunsch={ausser || undefined}
       title={`${titel}\nKlick: Woche öffnen · Doppelklick: Tag ansehen`}
       aria-keyshortcuts="Alt+Enter"
       draggable={false}
@@ -211,7 +212,7 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
       <span className="visually-hidden">
         {tagLang(tag.datum)}
         {istHeute ? ", heute" : ""}
-        {wunsch ? ", im Wunschzeitraum" : ""}:{" "}
+        {ausser ? ", außerhalb des Wunschzeitraums" : ""}:{" "}
       </span>
       <KartenKopf tag={tag} istHeute={istHeute} />
       {grund ? (

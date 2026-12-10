@@ -108,8 +108,8 @@
    Tönung ohne Rahmen, „in der Nähe“ die Stecknadel (stärker), die Ablagestelle unter dem Zeiger als einzige starke
    Hervorhebung: Akzentring innen 2 px und Tönung. Keine gestrichelten Rahmen hier. Gesperrt/vorbei: nichts (zeitleiste.ts). */
 .zl-haelfte[data-passt] { background: color-mix(in srgb, var(--ok-soft) 55%, transparent); }
-/* Wunschzeitraum des Gewählten: feine Akzentlinie an der Oberkante der Zelle, über Heute- und Regentönung */
-.zl-tag[data-wunsch]::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: color-mix(in srgb, var(--accent) 55%, transparent); pointer-events: none; }
+/* Wunschzeitraum des Gewählten: Tage außerhalb blass (Inhalt, nicht die Linien des Rasters); bedienbar bleibt alles */
+.zl-tag[data-ausser-wunsch] > * { opacity: .45; }
 /* Ganzer Tag: die Zelle trägt die Tönung unter beiden Hälften (eine Einheit, keine Kante dazwischen) */
 .zl-tag[data-passt-tag] { background: color-mix(in srgb, var(--ok-soft) 55%, var(--surface)); }
 .zl-tag[data-passt-tag] .zl-haelfte[data-passt]:not([data-ablage]) { background: none; }

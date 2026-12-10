@@ -54,8 +54,11 @@ export const umfeldVon = (stand: PlanStand): Umfeld => ({ planung: alsPlanung(st
 /** Umfang eines Auftrags oder Einsatzes (Minuten ohne Abbau): ein Block, der ganze Tag oder länger als ein Tag */
 export const umfangFuer = (stand: PlanStand, minuten: number): Umfang => umfangVon(minuten + stand.planung.abbauMinuten, fassungVon(stand));
 
-/** Wird das Gewählte über den ganzen Tag eingeplant (passt nicht in einen Block, aber in einen Tag)? */
-export const ganzerTagNoetig = (stand: PlanStand, g: Gewaehlt): boolean => wahlFuer(stand, g)?.umfang === "tag";
+/** Wird das Gewählte über den ganzen Tag eingeplant? Wenn es nicht in einen Block passt (auch länger als ein Tag: Überbuchen von Hand) */
+export function ganzerTagNoetig(stand: PlanStand, g: Gewaehlt): boolean {
+  const u = wahlFuer(stand, g)?.umfang;
+  return u === "tag" || u === "zuLang";
+}
 
 /** Was „passt“ und „in der Nähe“ prüfen; Blockiert und Mittagspause zeigen keine Hinweise */
 export function wahlFuer(stand: PlanStand, g: Gewaehlt | null): Wahl | null {

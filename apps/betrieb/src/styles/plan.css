@@ -111,8 +111,10 @@
 .achse span.erste { transform: none; }
 .tag-kopf { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 2px; min-width: 0; height: 87px; box-sizing: border-box; overflow: hidden; padding: 8px 6px 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .tag-kopf.heute { background: var(--accent-soft); }
-/* Wunschzeitraum des Gewählten: eine feine Akzentlinie oben am Tageskopf (ruhiger als „passt“, kein gestrichelter Rahmen) */
-.tag-kopf[data-wunsch] { box-shadow: inset 0 3px 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+/* Wunschzeitraum des Gewählten (Wunsch des Inhabers): Tage außerhalb blass, Kopf und Spalte; nur Anzeige, alles bleibt bedienbar */
+.tag-kopf[data-ausser-wunsch] > *, .tag-leib[data-ausser-wunsch] > * { opacity: .45; }
+/* Hinweis im Kopf, solange etwas mit erkanntem Wunsch gewählt ist */
+.pt-wunsch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
 .tag-kopf.trenn, .tag-leib.trenn { border-left: 1px solid var(--line); }
 .tag-zeile { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 2px 4px; min-width: 0; height: 22px; flex: none; overflow: hidden; }
 .tag-hinweis { justify-content: flex-start; }
@@ -140,10 +142,11 @@
 .hinweis-nah { color: var(--info-ink); }
 .hinweis-passt { color: var(--ok-ink); }
 .block-nah { position: absolute; left: 6px; right: 6px; z-index: 2; pointer-events: none; }
-/* Langer Auftrag passt über den ganzen Tag: ein Schild unten in jedem Blockfenster (statt „passt“ an einzelnen Kästchen),
-   unter Terminen und Fahrten; in 2 Wochen nur „✓ ganzer Tag“ */
-.block-passt { position: absolute; left: 6px; right: 6px; z-index: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
-.raster.zeit.schmal .block-passt .frei-wort { display: none; }
+/* Langer Auftrag passt über den ganzen Tag: ein Schild im Tageskopf (einmal je Tag, nie über Puffer oder Pause), die freien
+   Kästchen des Tages leise grün ohne Haken */
+.marke-passt-tag { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 0 6px; border-radius: 4px; background: var(--ok-soft); color: var(--ok-ink); font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; overflow: hidden; }
+.marke-passt-tag .marke-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.raster.zeit .frei.ganz-tag { background: color-mix(in srgb, var(--ok-soft) 55%, transparent); }
 
 /* Rechtecke: volle Spaltenbreite mit 2 px Abstand zur Linie, 3 px Ecken, Lage nach Uhrzeit (Höhe ohne die 3 px Lücke) */
 .raster.zeit .karten { display: block; gap: 0; }
@@ -185,8 +188,9 @@
 /* Freie Zeit: Container (Breite), Inhalt nie über den Rand: „safe center“ rückt nach links, statt beidseitig abzuschneiden */
 .raster.zeit .frei { z-index: 1; container: frei / inline-size; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; box-sizing: border-box; padding: 0 3px; border: 1px dashed var(--t-frei-rand); color: var(--muted); font-size: 12px; text-align: center; }
 .raster.zeit .frei.passt { border: 2px dashed var(--ok-ink); background: color-mix(in srgb, var(--ok-soft) 70%, transparent); color: var(--ok-ink); font-weight: 500; }
-/* Puffer am Blockende: leise Schraffur, kein Ziel (Klick, Ablage und Markieren gehen durch auf den Block) */
-.raster.zeit .puffer { position: absolute; left: 2px; right: 2px; z-index: 0; display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; border-radius: 3px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 5%, transparent) 0 6px, transparent 6px 12px); color: var(--muted); font-size: 12px; line-height: 14px; white-space: nowrap; pointer-events: none; user-select: none; }
+/* Puffer am Blockende: leise Schraffur mit Tooltip, kein eigenes Ziel (Ziehen, Ablegen und Markieren laufen über .tag-leib,
+   die Ereignisse steigen dorthin auf) */
+.raster.zeit .puffer { position: absolute; left: 2px; right: 2px; z-index: 0; display: flex; align-items: flex-start; justify-content: safe center; padding-top: 2px; box-sizing: border-box; min-width: 0; overflow: hidden; border-radius: 3px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 5%, transparent) 0 6px, transparent 6px 12px); color: var(--muted); font-size: 12px; line-height: 14px; white-space: nowrap; user-select: none; }
 .raster.zeit .puffer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 .raster.zeit .frei-zeile { display: flex; align-items: center; justify-content: safe center; gap: 4px; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; }
 .raster.zeit .frei-zeile > *, .raster.zeit .frei-stapel > * { min-width: 0; }
