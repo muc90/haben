@@ -15,6 +15,7 @@
 - Worktree `/home/niels/Projects/haben-phase-6`, neuer Branch `tectovia/phase-6` (aus `tectovia/phase-6-klaerung`, nachdem `tectovia/angebotsblatt` hineingemergt ist). Im Hauptordner `/home/niels/Projects/haben` arbeitet ein anderer Agent: dort nichts ändern, nichts stagen, kein `git stash`.
 - Nicht anfassen: `src/components/rechner/**`, `src/components/angebot-blatt/**`, `src/lib/rechner/**`, `src/styles/angebot-blatt.css`.
 - Geändert werden nur `apps/betrieb/**` und `tectovia/**`. Haben bleibt unverändert (der Endpunkt `POST /angebote/{id}/antwort` existiert seit Phase 1).
+- **Abhängig von Plan 2 des Angebotsblatts** (Leistungen in den Einstellungen, Unterleistungen 4.1/4.2, gegliederte Nummern): Dieser Plan startet auf dem Stand nach Plan 2. Die `nr` einer Zeile im Schnappschuss ist immer die Positionsnummer aus Haben (`choices`), die angezeigte Nummer („4.1“) kommt als eigener Text aus Haben.
 - **Migration zuletzt erzeugen:** Vor `db:generate` prüfen, ob `drizzle/meta/_journal.json` auf dem Zielbranch inzwischen `0024` hat; wenn ja, erst rebasen, dann erzeugen. Eine bestehende Migration nie ändern, `drizzle/meta/` nie von Hand schreiben.
 - **Niemals `docker compose down -v`.** Die Dev-DB `betrieb` hat echte Daten des Inhabers. Tests laufen gegen den gemeinsamen Test-Postgres mit eigenem Datenbanknamen (`checks`-Skill), E2E auf `E2E_PORT=4100`.
 - Geld in ganzen Cent, Datum als `date` (`YYYY-MM-DD`, Europe/Berlin), Block `vormittag|nachmittag`.
@@ -33,6 +34,7 @@
 - „Rechnungsentwurf über das Geleistete“ und der Hinweis auf eine vorhandene Rechnung beim Storno (Phase 7, vorher gibt es keine Rechnungen aus Betrieb).
 - Löschen alter Anfragen (Spec 6.9) und der Einstieg über die Website (Spec 6.1): je ein eigener kleiner Plan.
 - Mehrere Objekte je Angebot.
+- Die Aufmaß-Seite fürs Handy (eigener Schritt nach diesem Plan, Angebotsblatt-Spec).
 - Umbau von `auftrag`: Für Phase 6 reicht das heutige Modell (ein Auftrag je Angebot, jedes Angebot an einer Anfrage). Wie Dauerauftrag und Erinnerung gespeichert werden (Stand je Einsatz, Auftrag ohne Angebot in Haben), legt der Plan für Phase 7 fest.
 
 ## Review Focus
@@ -68,7 +70,7 @@ Ein klickbarer Entwurf wie `phase-3-fotoseite.html` (eine Datei, ohne Server) mi
 
 **Interfaces (Produces):**
 - Schema `kunde`:
-  - `versand`: `id uuid pk`, `angebot_id uuid not null unique` (FK `innen.angebot`, cascade), `link_id uuid not null` (FK `kunde.link`, cascade), `kundenart text check (privat|firma)`, `inhalt jsonb not null` (Typ `VersandInhalt`, Task 2), `pdf_datei text not null` (relativ zu `BETRIEB_DATEIEN`), `pdf_sha256 text not null`, `gueltig_bis date not null`, `termine_spaeter bool not null default false`, `wunsch text null check (beruecksichtigt|nicht_moeglich)`, `verschickt_am timestamptz not null default now()`, `beendet text null check (storniert|ersetzt)`.
+  - `versand`: `id uuid pk`, `angebot_id uuid not null unique` (FK `innen.angebot`, cascade), `link_id uuid not null` (FK `kunde.link`, cascade), `kundenart text check (privat|firma)`, `inhalt jsonb not null` (Typ `VersandInhalt`, Task 2), `pdf_datei text not null` (relativ zu `BETRIEB_DATEIEN`), `pdf_sha256 text not null`, `anlage_datei text null` (Task 2b), `gueltig_bis date not null`, `termine_spaeter bool not null default false`, `wunsch text null check (beruecksichtigt|nicht_moeglich)`, `verschickt_am timestamptz not null default now()`, `beendet text null check (storniert|ersetzt)`.
   - `terminvorschlag`: `id uuid pk`, `versand_id` (FK cascade), `datum date`, `block text check`, unique `(versand_id, datum, block)`.
   - `buchung`: pk `(datum, block)`, `versand_id uuid not null unique` (FK cascade), `erstellt_am`. Diese Tabelle ist die technische Sperre „eine Buchung pro Termin“.
   - `annahme`: `id uuid pk`, `versand_id uuid not null unique` (FK cascade), `weg text check (online|telefon|email|persoenlich)`, `name text not null`, `unterschrift text null` (PNG als Data-URL, Check `char_length <= 300000`), `ip text null`, `sofort_beginnen bool null` (null bei Firmenkunde), `optionen jsonb not null default '[]'` (Haben-Positionsnummern), `datum date null`, `block text null`, `angenommen_am timestamptz not null default now()`, `verarbeitet_am timestamptz null`, `haben_gemeldet_am timestamptz null`, `bestaetigt_am timestamptz null`.
@@ -131,6 +133,27 @@ export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art
 
 ---
 
+### Task 2b: Anlage als PDF
+
+Die Aufstellung je Leistung und Bereich ohne Preise, mit Maßen und Notizen (Spec `2026-12-10-angebotsblatt-design.md`, Zeilen „Anlage“, „Maße“ und `angebot_bereich.notiz`). Die Haben-API kennt keine Anhänge an Angebote, darum baut Betrieb das PDF selbst.
+
+**Files:**
+- Create: `src/server/pdf/typst.ts` + Test, `src/server/versand/anlage.ts` + Test, `src/server/versand/anlage.typ`, `src/routes/dateien/angebote/$id.anlage.ts`
+- Modify: `package.json` (Typst-Compiler, dieselbe Version wie `packages/dokumente/package.json`), `src/lib/angebot-texte.ts` + Test (Schlusstext)
+
+**Interfaces (Produces):**
+- `pdfBauen(vorlage: string, daten: Record<string, unknown>): Promise<Uint8Array>`: setzt eine Typst-Vorlage mit den Schriften aus `src/styles/fonts`; Task 5 nutzt es für den Nachweis.
+- `type AnlageDaten = { nummer: string | null; name: string; einsatzort: string; leistungen: { titel: string; gesamt: string; bereiche: { name: string; ebene: string | null; notiz: string | null; positionen: { text: string; menge: string; mass: string | null }[] }[] }[] }`
+- `anlageDaten(db, angebotId): Promise<AnlageDaten>` (nur Positionen mit Menge; Mengen und Maße fertig formatiert, keine Preise) und `anlagePdf(db, angebotId): Promise<Uint8Array>`.
+- Route `/dateien/angebote/<id>/anlage` im Innenteil (wie `$id.pdf.ts`), damit der Inhaber die Anlage vor dem Versand ansieht.
+- Schlusstext: Der Satz „Die genaue Aufstellung der Mengen und Maße finden Sie in der Anlage.“ steht in der Vorgabe (`VORGABE_SCHLUSS`).
+
+- [ ] **Step 1:** Tests: `anlageDaten` für ein Angebot mit zwei Leistungen, zwei Bereichen und einer Position mit Maß „10 × 5 + 3 × 2“ liefert Menge „56 m²“ und das Maß als Text; eine Position mit Menge 0 fehlt; in der ganzen Struktur kommt kein Betrag vor (kein „€“, kein Feld mit `cent`); die Notiz des Bereichs steht dabei. `pdfBauen` liefert Bytes mit `%PDF` am Anfang. Route: ohne Anmeldung 401, unbekanntes Angebot 404.
+- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün; das PDF einmal ansehen (A4, Kopf mit Angebotsnummer oder „Entwurf“, je Leistung eine Tabelle).
+- [ ] **Step 5:** Commit `feat(betrieb): Anlage mit Mengen und Maßen als PDF`.
+
+---
+
 ### Task 3: Versand im Innenteil
 
 **Files:**
@@ -138,7 +161,7 @@ export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art
 - Modify: `src/server/mail/versand.ts` (Anhänge), `src/server/mail/texte.ts`, `src/routes/_innen/anfragen/$id_.angebot_.haben.tsx`, `src/server/angebote/festschreiben.ts` (`neuesAngebotDaraus` setzt `versand.beendet = 'ersetzt'`)
 
 **Interfaces:**
-- Consumes: `freieBloecke` (`src/lib/plan/frei.ts`), `angebotPdf(db, angebotId)`, `linkErzeugen`, `VersandInhalt` (Task 2), `rechtstexteLaden` (Task 1).
+- Consumes: `freieBloecke` (`src/lib/plan/frei.ts`), `angebotPdf(db, angebotId)`, `anlagePdf(db, angebotId)` (Task 2b), `linkErzeugen`, `VersandInhalt` (Task 2), `rechtstexteLaden` (Task 1).
 - Produces:
   - `mailSenden` nimmt zusätzlich `anhaenge?: { name: string; inhalt: Uint8Array; typ: "application/pdf" }[]`; `MailArt` um die Arten aus Task 1 erweitert.
   - `schnappschuss(db, angebotId): Promise<VersandInhalt>`: Zeilen aus dem Angebot in Haben (`habenClient().angebote.lesen`), `nr` ist die Positionsnummer in Haben, `optional` aus `kind === "optional"`; `summeCent` ist `angebot.haben_brutto_cent`.
@@ -147,9 +170,9 @@ export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art
   - `vorschlaegeAbgleichen(db): Promise<number>`: löscht Vorschläge offener Versände, deren Block nicht mehr frei ist; gibt die Zahl zurück.
   - Server Functions `versandSeiteFn`, `freieTermineFn`, `angebotVersendenFn`.
 
-Regeln für `angebotVersenden`: nur bei Status `festgeschrieben` und nur mit E-Mail-Adresse des Kontakts in Haben, sonst `EingabeFehler` („Das Angebot ist noch nicht festgeschrieben.“ / „Der Kunde hat keine E-Mail-Adresse. Trage die Zusage von Hand ein.“); 0 bis 3 Termine, bei `termineSpaeter` genau 0, sonst mindestens 1; jeder Termin muss in `freieTermine` liegen. Reihenfolge: PDF holen, nach `BETRIEB_DATEIEN/angebote/<versandId>.pdf` schreiben, SHA-256 bilden, dann in einer Transaktion `link`, `versand`, `terminvorschlag` schreiben und `angebot.kundenart` setzen, dann die Mail (`art: "angebot"`, PDF als Anhang, Link `BETRIEB_KUNDE_URL/k/a/<token>`). Scheitert die Mail, bleibt der Versand bestehen und die Seite zeigt den Fehler mit „Erneut senden“; ein erneutes Senden erneuert den Link und ersetzt die Vorschläge.
+Regeln für `angebotVersenden`: nur bei Status `festgeschrieben` und nur mit E-Mail-Adresse des Kontakts in Haben, sonst `EingabeFehler` („Das Angebot ist noch nicht festgeschrieben.“ / „Der Kunde hat keine E-Mail-Adresse. Trage die Zusage von Hand ein.“); 0 bis 3 Termine, bei `termineSpaeter` genau 0, sonst mindestens 1; jeder Termin muss in `freieTermine` liegen. Reihenfolge: PDF holen, nach `BETRIEB_DATEIEN/angebote/<versandId>.pdf` schreiben, SHA-256 bilden, Anlage bauen und als `<versandId>-anlage.pdf` daneben legen (`anlage_datei`), dann in einer Transaktion `link`, `versand`, `terminvorschlag` schreiben und `angebot.kundenart` setzen, dann die Mail (`art: "angebot"`, Angebot und Anlage als Anhänge, Link `BETRIEB_KUNDE_URL/k/a/<token>`). Scheitert die Mail, bleibt der Versand bestehen und die Seite zeigt den Fehler mit „Erneut senden“; ein erneutes Senden erneuert den Link und ersetzt die Vorschläge.
 
-- [ ] **Step 1:** Tests für `schnappschuss` (zwei Zeilen und eine optionale, `summeCent` aus Haben, Rechtstexte samt `geprueft`), `freieTermine` (voller Block und Feiertag fehlen), `angebotVersenden` (Entwurf abgelehnt; ohne E-Mail abgelehnt; Erfolg schreibt `versand`, drei Vorschläge und eine Mail mit einem Anhang; SHA-256 der Datei gleich `pdf_sha256`; Mailfehler lässt den Versand stehen und meldet `ok: false`; zweites Senden macht den ersten Link ungültig), `vorschlaegeAbgleichen` (nach einem Planeintrag im Block ist der Vorschlag weg) und `neuesAngebotDaraus` (Versand des alten Angebots ist `ersetzt`).
+- [ ] **Step 1:** Tests für `schnappschuss` (zwei Zeilen und eine optionale, `summeCent` aus Haben, Rechtstexte samt `geprueft`), `freieTermine` (voller Block und Feiertag fehlen), `angebotVersenden` (Entwurf abgelehnt; ohne E-Mail abgelehnt; Erfolg schreibt `versand`, drei Vorschläge und eine Mail mit zwei Anhängen (Angebot, Anlage); SHA-256 der Datei gleich `pdf_sha256`; Mailfehler lässt den Versand stehen und meldet `ok: false`; zweites Senden macht den ersten Link ungültig), `vorschlaegeAbgleichen` (nach einem Planeintrag im Block ist der Vorschlag weg) und `neuesAngebotDaraus` (Versand des alten Angebots ist `ersetzt`).
 - [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
 - [ ] **Step 5:** Oberfläche nach dem abgenommenen Entwurf: Karte „Versenden“ auf der Seite „Angebot in Haben“, sichtbar nur bei festgeschriebenem Angebot; nach dem Versand zeigt sie Datum, Vorschläge und Stand. Im Browser prüfen, Mail in Mailpit ansehen.
 - [ ] **Step 6:** `vorschlaegeAbgleichen` nach jeder ändernden Server Function in `src/server/functions/plan.ts` aufrufen (ein gemeinsamer Helfer, kein Aufruf je Function von Hand).
@@ -168,7 +191,7 @@ Regeln für `angebotVersenden`: nur bei Status `festgeschrieben` und nur mit E-M
   - `type AngebotStandKunde = { stand: VersandStand; art: Kundenart; inhalt: VersandInhalt; gueltigBis: string; termineSpaeter: boolean; termine: Termin[]; annahme: null | { name: string; angenommenAm: string; sofortBeginnen: boolean | null; termin: Termin | null; optionen: number[] } }`
   - `angebotStand(db, token, heute): Promise<Ergebnis<AngebotStandKunde>>`
   - `annehmen(db, token, e: AnnahmeEingabe, ip: string | null, heute: string): Promise<Ergebnis<{ angenommenAm: Date }> | { ok: false; status: 409; meldung: string; termine: Termin[] }>`
-  - `GET /api/kunde/angebot/<token>` (Stand), `POST …/annehmen` (JSON bis 400 KB), `GET …/pdf` (die gespeicherte Datei, `Content-Disposition: inline`).
+  - `GET /api/kunde/angebot/<token>` (Stand), `POST …/annehmen` (JSON bis 400 KB), `GET …/pdf` und `GET …/anlage` (die gespeicherten Dateien, `Content-Disposition: inline`).
   - `unterschriftGueltig(dataUrl: string): boolean`: beginnt mit `data:image/png;base64,`, gültiges Base64, zwischen 500 und 300 000 Zeichen. Ob wirklich gezeichnet wurde, prüft nur die Seite (Knopf erst nach dem ersten Strich aktiv).
 
 Regeln für `annehmen`: eine Transaktion; Versand mit `FOR SHARE` lesen ist dem Kundenteil nicht erlaubt (kein `UPDATE`-Recht), darum sichern die beiden Unique-Bedingungen: erst `buchung` einfügen (bei Termin), dann `annahme`. Verstößt `buchung` gegen den Schlüssel `(datum, block)` → 409 „Dieser Termin wurde gerade vergeben.“ mit den noch wählbaren Terminen, nichts gespeichert. Verstößt `annahme` gegen `versand_id` → 409 „Dieses Angebot wurde bereits angenommen.“ Stand `abgelaufen`, `storniert` oder `ersetzt` → 409 mit der passenden Auskunft. Je IP höchstens 20 Aufrufe in 10 Minuten.
@@ -186,7 +209,7 @@ Regeln für `annehmen`: eine Transaktion; Versand mit `FOR SHARE` lesen ist dem 
 
 **Files:**
 - Create: `src/server/versand/verarbeiten.ts` + Test, `src/server/versand/nachweis.ts` + Test, `src/server/versand/nachweis.typ`, `src/server/versand/lauf.ts` + Test
-- Modify: `src/server/plan/auftraege.ts` (`auftragAnlegen`), `src/server/haben/client.ts` (`angebote.antwort`), `src/server/hintergrund-laeufe.ts`, `src/server/plugins/hintergrund.ts`, `src/server/mail/texte.ts`, `package.json` (Typst-Compiler)
+- Modify: `src/server/plan/auftraege.ts` (`auftragAnlegen`), `src/server/haben/client.ts` (`angebote.antwort`), `src/server/hintergrund-laeufe.ts`, `src/server/plugins/hintergrund.ts`, `src/server/mail/texte.ts`
 
 **Interfaces:**
 - Consumes: Tabellen aus Task 1, `fruehesterTermin`, Planfunktionen aus `src/server/plan/` (Einsatz in einen Block eintragen wie beim Ziehen aus „Noch einzuplanen“), `mailSenden` mit Anhängen.
@@ -200,7 +223,7 @@ Regeln für `annehmen`: eine Transaktion; Versand mit `FOR SHARE` lesen ist dem 
 Der Termin bei Privatkunden ohne „sofort“: `fruehestens = fruehesterTermin(Tag der Annahme)`. Scheitert Schritt 2 (Haben), laufen 3 und 4 trotzdem; Schritt 2 wird in jedem Lauf wiederholt, bis er gelingt.
 
 - [ ] **Step 1:** Tests: Annahme mit Termin → ein Auftrag, ein Einsatz am Tag und Block, `buchung` gelöscht, `auftrag.status` `eingeplant`; ohne Termin → Auftrag `offen`; `sofort_beginnen` false → `fruehestens` 15 Tage nach der Annahme; **zweimal und zweimal gleichzeitig aufgerufen → ein Auftrag, ein Einsatz, eine Bestätigungsmail**; **Haben wirft → `haben_gemeldet_am` bleibt null, Bestätigungsmail geht trotzdem, nächster Lauf meldet nach**; Haben bekommt `choices` gleich den gewählten Positionsnummern; Mailfehler → `bestaetigt_am` bleibt null, nächster Lauf sendet einmal; `nachweisEingaben(d)` (die Texte, die an die Typst-Vorlage gehen) enthält Namen, Angebotsnummer, Weg, Zeitpunkt in deutscher Schreibweise und den SHA-256; `nachweisPdf` liefert Bytes, die mit `%PDF` beginnen und größer als 5 KB sind; `laeufe({teil:"innen", anfragenLauf:false}).versand === true`, im Kundenteil false.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen; Abhängigkeit in `package.json` mit derselben Version wie `packages/dokumente/package.json`, Schriften aus `src/styles/fonts`. **Step 4:** grün.
+- [ ] **Step 2:** rot. **Step 3:** umsetzen; das PDF über `pdfBauen` aus Task 2b. **Step 4:** grün.
 - [ ] **Step 5:** Plugin: `versandLaufGeschuetzt` jede Minute; `plugins.test.ts` anpassen.
 - [ ] **Step 6:** Von Hand: im Browser annehmen, in Mailpit die Bestätigung mit zwei Anhängen ansehen, Auftrag auf der Plantafel, Angebot in Haben „angenommen“. Testdaten danach löschen, auch in Haben.
 - [ ] **Step 7:** Commit `feat(betrieb): Annahme wird Auftrag, Nachweis und Bestätigung`.
