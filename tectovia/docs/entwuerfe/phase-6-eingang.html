@@ -68,7 +68,9 @@ svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stro
 @media (pointer: coarse) { .segment button { min-height:40px; } }
 .app { display:grid; grid-template-columns:56px minmax(0,1fr); min-height:calc(100vh - 44px); }
 .rail { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 0; background:var(--nav); color:var(--nav-ink); }
-.rail .marke { display:grid; place-items:center; width:32px; height:32px; margin-bottom:8px; border-radius:8px; background:var(--accent); color:#fff; font-weight:700; }
+/* Marke: Tectovia-Zeichen aus der alten App (Fensterkreuz mit Glanz-Stern), helle Fassung auf der dunklen Navigation */
+.rail .marke { display:grid; place-items:center; width:40px; height:40px; margin-bottom:8px; }
+.tv-mark { display:block; flex:none; }
 .rail a, .rail button { position:relative; display:grid; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:8px; background:none; color:var(--nav-ink); cursor:pointer; }
 .rail a[aria-current="page"] { background:var(--nav-active); color:#fff; }
 @media (hover: hover) { .rail a:hover, .rail button:hover { background:var(--nav-active); color:#fff; } }
@@ -121,6 +123,8 @@ svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stro
 .gruppe-hinweis { color:var(--muted); font-size:13px; }
 .gruppe-kopf .rechts { margin-left:auto; }
 .gruppe-schalter { display:none; }
+.gruppe-warn { display:none; }
+.gruppe-schalter { margin-left:auto; }
 .gruppe-leer { padding:10px 12px; color:var(--muted); border-top:1px solid var(--line-soft); }
 .untertitel { display:flex; align-items:baseline; gap:8px; padding:14px 12px 6px; border-top:1px solid var(--line-soft); color:var(--muted); font-size:13px; font-weight:500; }
 .table { display:flex; flex-direction:column; }
@@ -133,12 +137,12 @@ svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stro
 .cols > .z-stand { margin-left:12px; }
 .z-stand .status { min-height:38px; }
 /* Die ganze Zeile öffnet die Anfrage: Der Link am Namen spannt sich über die Zeile, Knöpfe liegen darüber */
-.row-link { font-weight:500; color:var(--accent-ink); text-decoration:none; }
+.row-link { font-weight:500; color:var(--ink); text-decoration:none; }
 .row-link::after { content:""; position:absolute; inset:0; }
 .row-link:focus-visible { outline:none; }
 .table-row:has(.row-link:focus-visible) { outline:2px solid var(--accent); outline-offset:-2px; border-radius:6px; }
 @media (hover: hover) and (pointer: fine) { .table-row:not(.head):hover { background:var(--ground); } }
-.ungelesen .row-link { font-weight:700; }
+.ungelesen .row-link { font-weight:700; color:var(--accent-ink); }
 .ungelesen .row-link::before { content:""; display:inline-block; width:7px; height:7px; margin:0 7px 1px -14px; border-radius:4px; background:var(--accent); }
 .z-name { padding-left:14px; margin-left:-14px; }
 .z-zuletzt { display:flex; flex-direction:column; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
@@ -150,6 +154,9 @@ svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stro
 /* Nach dem Zusammenführen: kurz hervorgehoben, dann ausgeblendet, damit das Auge die gewanderte Zeile findet */
 @keyframes markiert { from { background-color:var(--accent-soft); } to { background-color:transparent; } }
 .table-row.markiert { animation:markiert 1.6s ease 300ms both; }
+.leer-eingang { align-items:flex-start; gap:8px; padding:24px; }
+.leer-eingang h2 { font-size:16px; }
+.filter[hidden] { display:none; }
 .keine-treffer { display:flex; flex-direction:column; gap:4px; padding:16px 20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 
 /* ===== Menü ⋯ ===== */
@@ -193,7 +200,7 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
 .ss-treffer { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:4px 8px 8px; }
 .ss-gruppe { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:10px 8px 4px; color:var(--muted); font-size:12px; font-weight:600; }
 .ss-gruppe .link { font-size:12px; font-weight:500; }
-.ss-zeile { display:grid; grid-template-columns:32px minmax(0,1fr) minmax(0,190px) 16px; align-items:center; gap:12px; min-height:48px; padding:6px 8px; border-radius:8px; color:var(--ink); text-decoration:none; cursor:pointer; }
+.ss-zeile { display:grid; grid-template-columns:32px minmax(0,1fr) minmax(0,240px) 16px; align-items:center; gap:12px; min-height:48px; padding:6px 8px; border-radius:8px; color:var(--ink); text-decoration:none; cursor:pointer; }
 .ss-zeile[aria-selected="true"] { background:var(--hover); }
 .ss-zeile .kachel { display:grid; place-items:center; width:32px; height:32px; border-radius:8px; background:var(--line-soft); color:var(--ink-2); }
 .ss-zeile .titel { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -201,7 +208,7 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
 .ss-zeile .pfeil { visibility:hidden; color:var(--muted); }
 .ss-zeile[aria-selected="true"] .pfeil { visibility:visible; }
 .ss-zeile .status { justify-self:end; align-items:flex-end; }
-.ss-zeile .status-detail { padding-left:0; }
+.ss-zeile .status-detail { padding-left:0; white-space:normal; text-align:right; }
 .ss-leer { padding:24px 8px; color:var(--muted); text-align:center; }
 .ss-fuss { display:flex; gap:16px; padding:8px 16px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
 
@@ -220,7 +227,7 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
   .rail { display:none; }
   .topbar { display:flex; position:sticky; top:0; z-index:30; align-items:center; gap:4px; height:56px; padding:0 8px; background:var(--nav); color:#fff; font-weight:600; }
   .topbar .btn { color:#fff; width:44px; min-height:44px; padding:0; }
-  .topbar .marke-text { margin-right:auto; padding-left:4px; }
+  .topbar .marke-text { display:flex; align-items:center; gap:10px; margin-right:auto; padding-left:6px; }
   .main { padding:12px 16px calc(32px + env(safe-area-inset-bottom)); }
   .page-head { margin-bottom:12px; }
   .page-head h1 { font-size:22px; }
@@ -246,7 +253,13 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
   .z-stand .status { min-height:0; }
   .z-aktionen { grid-area:aktionen; margin-top:6px; }
   .z-stand .status-detail { white-space:normal; }
-  .handy-anrufen { display:inline-flex; }
+  .handy-anrufen { display:inline-flex; margin-right:auto; }
+  .z-aktionen { gap:8px; }
+  .z-name { padding-left:0; margin-left:0; }
+  .ungelesen .row-link::before { margin-left:0; }
+  .gruppe-kopf .rechts { display:none; }
+  .gruppe-kopf:has(.gruppe-schalter) { cursor:pointer; }
+  .gruppe-warn { display:inline-flex; }
   .gruppe-leer { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
   .sprung { display:flex; }
   .meldung { left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); translate:none; justify-content:space-between; }
@@ -257,6 +270,8 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
   /* Schnellsuche füllt am Handy den Bildschirm, „Abbrechen“ neben dem Feld, ohne Fuß */
   #schnell { width:100%; height:100%; max-height:none; margin:0; border:0; border-radius:0; padding-top:env(safe-area-inset-top); }
   .ss-abbrechen { display:inline-flex; }
+  #schnell .suche { width:auto; min-width:0; }
+  .ss-zeile .status-detail { text-align:left; }
   .ss-fuss { display:none; }
   .ss-zeile { grid-template-columns:32px minmax(0,1fr) auto; grid-template-areas:"kachel text pfeil" "kachel status status"; row-gap:2px; }
   .ss-zeile .kachel { grid-area:kachel; align-self:start; }
@@ -264,8 +279,12 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
   .ss-zeile .status { grid-area:status; justify-self:start; align-items:flex-start; flex-direction:row; gap:6px; }
   .ss-zeile .pfeil { grid-area:pfeil; }
 }
-.sprung { display:none; gap:8px; flex-wrap:wrap; margin:-4px 0 16px; }
-.sprung a { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:22px; background:var(--surface); color:var(--ink-2); font-size:13px; text-decoration:none; }
+/* Sprungleiste am Handy: eine Leiste mit drei Feldern (sieht nicht aus wie die Filter-Chips), bleibt unter der Kopfleiste stehen */
+.sprung { display:none; position:sticky; top:56px; z-index:20; margin:-4px -16px 12px; padding:6px 16px; background:var(--ground); }
+.sprung-leiste { display:flex; width:100%; border:1px solid var(--line); border-radius:10px; background:var(--surface); overflow:hidden; }
+.sprung a { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:0 8px; border-left:1px solid var(--line); color:var(--ink-2); font-size:13px; text-decoration:none; }
+.sprung a:first-child { border-left:0; }
+.sprung .warn { color:var(--warn-ink); }
 .sprung b { color:var(--ink); font-variant-numeric:tabular-nums; }
 @media (max-width: 899px) { .sprung { display:flex; } }
 
@@ -288,7 +307,7 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
 
 <div class="app">
   <nav class="rail" aria-label="Hauptnavigation">
-    <span class="marke" aria-hidden="true">B</span>
+    <span class="marke" role="img" aria-label="Tectovia"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" class="tv-mark"><rect x="3" y="3" width="26" height="26" rx="5" fill="none" stroke="#F7F6F2" stroke-width="2.4"/><path d="M16 3v26M3 16h26" stroke="#F7F6F2" stroke-width="2.4"/><path d="M22.5 4.8C22.9 7.9 24.1 9.1 27.2 9.5 24.1 9.9 22.9 11.1 22.5 14.2 22.1 11.1 20.9 9.9 17.8 9.5 20.9 9.1 22.1 7.9 22.5 4.8Z" fill="#D9A05B"/></svg></span>
     <button class="suche-knopf" data-akt="schnellsuche" aria-label="Suche (Strg+K oder /)" aria-keyshortcuts="Control+K /" title="Suche · Strg+K oder /"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
     <a href="#" aria-current="page" id="rail-eingang" aria-label="Eingang"><svg class="i" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg><span class="zahl" id="rail-zahl" aria-hidden="true"></span></a>
     <a href="#" aria-label="Plantafel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></a>
@@ -297,7 +316,7 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
   </nav>
   <div>
     <header class="topbar">
-      <span class="marke-text">Betrieb</span>
+      <span class="marke-text"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" class="tv-mark"><rect x="3" y="3" width="26" height="26" rx="5" fill="none" stroke="#F7F6F2" stroke-width="2.4"/><path d="M16 3v26M3 16h26" stroke="#F7F6F2" stroke-width="2.4"/><path d="M22.5 4.8C22.9 7.9 24.1 9.1 27.2 9.5 24.1 9.9 22.9 11.1 22.5 14.2 22.1 11.1 20.9 9.9 17.8 9.5 20.9 9.1 22.1 7.9 22.5 4.8Z" fill="#D9A05B"/></svg>Betrieb</span>
       <button class="btn btn-ghost" data-akt="schnellsuche" aria-label="Suche"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
       <button class="btn btn-ghost" aria-label="Menü (im Entwurf ohne Funktion)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </header>
@@ -321,11 +340,13 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
         <summary>Was dieser Entwurf zeigt</summary>
         <ul>
           <li><b>Drei Gruppen nach „Wer ist dran?“</b>: Zu tun, Wartet, Angenommen. „Zu tun“ teilt sich in <i>Kunde wartet auf Antwort</i> und <i>Als Nächstes</i>. Oben lässt sich auf die heutigen feinen Gruppen umschalten.</li>
-          <li><b>Status wie in Haben</b>: Punkt, kurzes Wort, Auskunft darunter, in der Spalte vor den Knöpfen. Ring = Angebot noch Entwurf. Ruhig ist der Normalfall; farbiges Wort = es fehlt etwas oder ist abgelaufen; Fläche = Frist überschritten oder in höchstens 7 Tagen.</li>
+          <li><b>Status wie in Haben</b>: Punkt, kurzes Wort, Auskunft darunter, in der Spalte vor den Knöpfen. Ring = Angebot noch Entwurf. Ruhig ist der Normalfall; farbiges Wort = es fehlt etwas oder ist abgelaufen; Fläche = Frist überschritten oder in höchstens 7 Tagen, dazu „Mangel gemeldet“ (Gewährleistung, der Kunde wartet).</li>
           <li><b>Der nächste Schritt steht in der Zeile</b> (Anrufen, Link neu schicken, Versenden, Nachfassen, Einplanen), alles Weitere unter ⋯. Am Handy im Kartenfuß, 44 px hoch, Anrufen als Telefon-Knopf.</li>
           <li><b>Schnellsuche wie in Haben</b>: Lupe oben in der Navigation, <kbd>Strg</kbd>+<kbd>K</kbd> oder <kbd>/</kbd> auf jeder Seite. Sie findet Anfragen und Seiten, später auch Kunden, Objekte und Aufträge. Die Suche über der Liste filtert nur den Eingang.</li>
-          <li><b>Zusammenführen</b>: Bei gleicher Telefonnummer oder E-Mail steht der Vorschlag direkt im Status; „Zusammenführen …“ zeigt die Zielzeile an. Von jeder Anfrage aus über ⋯ › „Zu bestehender Anfrage hinzufügen …“.</li>
-          <li><b>Handy</b>: Sprungleiste oben, „Wartet“ und „Angenommen“ zugeklappt, Kanal neben der Zeit.</li>
+          <li><b>Zusammenführen</b>: Bei gleicher Telefonnummer oder E-Mail steht der Vorschlag direkt im Status; „Zusammenführen …“ zeigt die Zielzeile an. Von jeder Anfrage aus über ⋯ › „Mit anderer Anfrage zusammenführen …“. Betrieb schlägt nur vor, du bestätigst.</li>
+          <li><b>Handy</b>: Sprungleiste bleibt oben stehen, „Wartet“ und „Angenommen“ zugeklappt (der Kopf nennt, was dich braucht), Kanal neben der Zeit, Telefon links im Kartenfuß weit weg vom nächsten Schritt. Der Status steht in Karten links unter den Angaben (Abweichung von Haben, weil die Karte keine Spalten hat).</li>
+          <li><b>Was bald abläuft, ist dein Zug</b>: Ein Angebot mit Frist ≤ 7 Tagen steht unter „Zu tun“ (Nachfassen). „Angenommen“ ist nach frühestem Beginn sortiert; was beim Kunden liegt (neue Terminvorschläge), steht unter „Wartet“.</li>
+          <li><b>Leerer Eingang</b>: eine Karte mit „Neue Anfrage“, ohne Filterleiste. Ohne Treffer zeigt der Hinweis Treffer im Archiv.</li>
           <li>Rückmeldungen und „Angebot verschickt/läuft ab“ kommen mit Phase 6, „Mangel gemeldet“ mit Phase 7. Klick auf eine Zeile öffnet die Anfrage; im Entwurf zeigt eine Meldung, was passieren würde.</li>
         </ul>
       </details>
@@ -337,15 +358,15 @@ dialog::backdrop { background:rgb(0 0 0 / .35); transition:background-color 200m
 
 <dialog id="zusammen" aria-labelledby="zus-titel">
   <form method="dialog">
-    <div class="dlg-kopf"><h2 id="zus-titel">Zu bestehender Anfrage hinzufügen</h2></div>
+    <div class="dlg-kopf"><h2 id="zus-titel">Mit bestehender Anfrage zusammenführen</h2></div>
     <div class="dlg-rumpf">
       <p id="zus-text"></p>
       <label class="suche" style="width:100%"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
         <span class="sr-only">Andere Anfrage suchen</span><input id="zus-suche" type="search" placeholder="Suchen: Name, Ort, Telefon, E-Mail" autocomplete="off"></label>
       <div class="kandidaten" id="kandidaten" role="radiogroup" aria-label="Ziel"></div>
-      <p class="muted">Nachricht und Fotos kommen zur gewählten Anfrage, ihr Kanal nennt beide Wege und sie ist wieder ungelesen. Die andere Anfrage verschwindet; im Verlauf steht, dass sie hinzugefügt wurde.</p>
+      <p class="muted">Nachricht und Fotos kommen zur gewählten Anfrage, ihr Kanal nennt beide Wege und sie ist wieder ungelesen. Die andere Anfrage verschwindet; im Verlauf steht, dass sie zusammengeführt wurde.</p>
     </div>
-    <div class="dlg-fuss"><button class="btn" value="abbrechen">Abbrechen</button><button class="btn btn-primary" value="ok" id="zus-ok">Hinzufügen</button></div>
+    <div class="dlg-fuss"><button class="btn" value="abbrechen">Abbrechen</button><button class="btn btn-primary" value="ok" id="zus-ok">Zusammenführen</button></div>
   </form>
 </dialog>
 
@@ -370,13 +391,13 @@ const STAND = {
   rueckmeldung:{ fein:"rueckmeldung", grob:"zutun", antwort:true }, mangel:{ fein:"rueckmeldung", grob:"zutun", antwort:true },
   neu:{ fein:"neu", grob:"zutun", antwort:true }, link_ab:{ fein:"fotos_wartet", grob:"zutun" }, fotos_da:{ fein:"fotos_da", grob:"zutun" },
   ohne_fotos:{ fein:"ohne_fotos", grob:"zutun" }, entwurf:{ fein:"entwurf", grob:"zutun" }, fertig:{ fein:"fertig", grob:"zutun" },
-  abgelaufen:{ fein:"abgelaufen", grob:"zutun" }, fotos_wartet:{ fein:"fotos_wartet", grob:"wartet" }, verschickt:{ fein:"verschickt", grob:"wartet" },
-  besichtigung:{ fein:"besichtigung", grob:"wartet" }, angenommen:{ fein:"angenommen", grob:"angenommen" }, ausgefallen:{ fein:"angenommen", grob:"angenommen" },
+  abgelaufen:{ fein:"abgelaufen", grob:"zutun" }, fotos_wartet:{ fein:"fotos_wartet", grob:"wartet" }, verschickt:{ fein:"verschickt", grob:"wartet" }, laeuft_ab:{ fein:"verschickt", grob:"zutun" },
+  besichtigung:{ fein:"besichtigung", grob:"wartet" }, angenommen:{ fein:"angenommen", grob:"angenommen" }, ausgefallen:{ fein:"angenommen", grob:"wartet" },
   archiv:{ fein:"archiv", grob:"archiv" },
 };
 const GROB = [
   { id:"zutun", titel:"Zu tun", leer:"Nichts zu tun." },
-  { id:"wartet", titel:"Wartet", hinweis:"auf Fotos, Antwort zum Angebot oder Besichtigung", leer:"Nichts offen beim Kunden.", handyZu:true },
+  { id:"wartet", titel:"Wartet", hinweis:"auf Fotos, Antwort zum Angebot, Terminwahl oder Besichtigung", leer:"Nichts offen beim Kunden.", handyZu:true },
   { id:"angenommen", titel:"Angenommen, noch einzuplanen", plantafel:true, leer:"Alle angenommenen Aufträge sind eingeplant.", handyZu:true },
 ];
 const FEIN = [
@@ -392,8 +413,8 @@ const START = [
   { id:"schmid", name:"Georg Schmid", ort:"Hausham", leist:"Fenster", kanal:["telefon"], am:t(9,17,30), stand:"mangel", status:["Mangel gemeldet","warn","urgent"], detail:"Südfenster · Einsatz 04.12.", aktion:"Anrufen", tel:"08026 9930" },
   { id:"gruber", name:"Thomas Gruber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:t(10,9,40), stand:"neu", status:["Neu","info"], detail:"Rückruf erbeten · ca. 24 Module", aktion:"Anrufen", ungelesen:true, tel:"0171 5520114" },
   { id:"huber-wa", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["whatsapp"], am:t(10,7,55), stand:"neu", status:["Neu","info"], detail:"gehört wohl zu Anfrage vom 08.12.", aktion:"Zusammenführen …", ungelesen:true, tel:"0160 4471208", doppelt:"huber", nachricht:"2 Fotos" },
-  { id:"huber", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,19,2), stand:"fotos_da", status:["Fotos da","ok"], detail:"6 Fotos, alle Schritte", aktion:"Kalkulieren", tel:"0160 4471208", mail:"m.huber@example.de" },
-  { id:"lechner", name:"Sebastian Lechner", ort:"Miesbach", leist:"Fenster, Dachrinne", kanal:["website"], am:t(7,14,20), stand:"fotos_da", status:["Fotos da","ok"], detail:"14 Fotos", aktion:"Kalkulieren", mail:"lechner.s@example.de" },
+  { id:"huber", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,19,2), stand:"fotos_da", status:["Fotos da","neutral"], detail:"6 Fotos, alle Schritte", aktion:"Kalkulieren", tel:"0160 4471208", mail:"m.huber@example.de" },
+  { id:"lechner", name:"Sebastian Lechner", ort:"Miesbach", leist:"Fenster, Dachrinne", kanal:["website"], am:t(7,14,20), stand:"fotos_da", status:["Fotos da","neutral"], detail:"14 Fotos", aktion:"Kalkulieren", mail:"lechner.s@example.de" },
   { id:"moser", name:"Julia Moser", ort:"Waakirchen", leist:"Fenster", kanal:["website"], am:t(1,10,5), stand:"link_ab", status:["Link abgelaufen","warn","notice"], detail:"Foto-Link · 2 von 6 Schritten", aktion:"Link neu schicken", mail:"julia.moser@example.de" },
   { id:"reiter", name:"Anna Reiter", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(6,11,0), stand:"ohne_fotos", status:["Ohne Fotos","neutral"], detail:"Foto-Link oder Besichtigung", aktion:"Foto-Link schicken", tel:"08026 47110" },
   { id:"hofbauer", name:"Hofbauer Ferienwohnungen GmbH", ort:"Tegernsee", leist:"Fenster", kanal:["email"], am:t(5,8,45), stand:"entwurf", status:["Angebot in Arbeit","neutral",null,true], detail:"1.860 € · 3 Häuser", aktion:"Weiterrechnen", mail:"info@hofbauer-fewo.example" },
@@ -401,10 +422,10 @@ const START = [
   { id:"wimmer", name:"Klaus Wimmer", ort:"Fischbachau", leist:"Solaranlage", kanal:["website"], am:t(7,0,5), stand:"abgelaufen", status:["Angebot abgelaufen","warn","notice"], detail:"am 07.12. · AN-2026-006 · 380 €", aktion:"Nachfassen", tel:"08028 2231" },
   { id:"brandl", name:"Lisa Brandl", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,12,30), stand:"fotos_wartet", status:["Foto-Link offen","neutral"], detail:"3 von 8 Schritten · gilt bis 22.12.", mail:"lisa.brandl@example.de" },
   { id:"obermaier", name:"Franz Obermaier", ort:"Kreuth", leist:"Solaranlage", kanal:["website","telefon"], am:t(8,10,0), stand:"verschickt", status:["Angebot verschickt","neutral"], detail:"AN-2026-013 · 640 € · gilt bis 22.12.", tel:"08029 9911" },
-  { id:"kirchberger", name:"Elisabeth Kirchberger", ort:"Tegernsee", leist:"Fenster, Wintergarten", kanal:["email"], am:t(3,9,15), stand:"verschickt", status:["Läuft bald ab","warn","urgent"], detail:"gilt noch 7 Tage · 1.120 €", aktion:"Nachfassen", tel:"08022 3344", mail:"e.kirchberger@example.de" },
+  { id:"kirchberger", name:"Elisabeth Kirchberger", ort:"Tegernsee", leist:"Fenster, Wintergarten", kanal:["email"], am:t(3,9,15), stand:"laeuft_ab", status:["Läuft bald ab","warn","urgent"], detail:"gilt noch 7 Tage · 1.120 €", aktion:"Nachfassen", tel:"08022 3344", mail:"e.kirchberger@example.de" },
   { id:"weber", name:"Weber Hausverwaltung", ort:"Miesbach", leist:"Fenster", kanal:["email"], am:t(4,13,0), stand:"besichtigung", status:["Besichtigung","neutral"], detail:"Mo 14.12., Vormittag", mail:"verwaltung@weber.example" },
-  { id:"fischer", name:"Christine Fischer", ort:"Rottach-Egern", leist:"Fenster", kanal:["website"], am:t(9,18,40), stand:"angenommen", status:["Angenommen","ok"], detail:"3 Std. · ab sofort", aktion:"Einplanen", tel:"0151 2203344" },
-  { id:"kainz", name:"Robert Kainz", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(7,8,30), stand:"angenommen", status:["Angenommen","ok"], detail:"2 Std. 30 · ab 11.01.", aktion:"Einplanen", tel:"08026 6123" },
+  { id:"fischer", name:"Christine Fischer", ort:"Rottach-Egern", leist:"Fenster", kanal:["website"], am:t(9,18,40), stand:"angenommen", beginn:t(10), status:["Angenommen","ok"], detail:"3 Std. · ab sofort", aktion:"Einplanen", tel:"0151 2203344" },
+  { id:"kainz", name:"Robert Kainz", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(7,8,30), stand:"angenommen", beginn:new Date(2027,0,11), status:["Angenommen","ok"], detail:"2 Std. 30 · ab 11.01.", aktion:"Einplanen", tel:"08026 6123" },
   { id:"pichler", name:"Familie Pichler", ort:"Hausham", leist:"Fenster, Dachrinne", kanal:["website"], am:t(9,7,0), stand:"ausgefallen", status:["Neue Vorschläge","info"], detail:"09.12. fiel aus (Regen) · an Kunden", tel:"08026 1717" },
 ];
 const ARCHIV_START = [
@@ -484,7 +505,9 @@ function gruppeHtml(g, liste, { leerZeigen = true, unterteilen = false } = {}) {
   const zu = g.handyZu && S.zu[g.id] && !S.suche;
   const schalter = g.handyZu ? `<button class="btn btn-ghost btn-sm btn-icon gruppe-schalter" data-akt="klappen" data-g="${g.id}" aria-expanded="${!zu}" aria-controls="g-${g.id}-inhalt" aria-label="${esc(g.titel)} ${zu ? "aufklappen" : "zuklappen"}"${zu ? "" : ' style="transform:rotate(180deg)"'}>${ICON.pfeil}</button>` : "";
   const rechts = g.plantafel && liste.length ? `<a href="#" class="btn btn-sm rechts" data-akt="plantafel">Zur Plantafel</a>` : "";
-  const kopf = `<div class="gruppe-kopf"><h2 class="gruppe-titel">${esc(g.titel)} <span class="gruppe-anzahl">${liste.length}</span></h2>
+  const warn = liste.filter((a) => a.status[1] === "warn").length;
+  const warnHtml = zu && warn ? `<span class="gruppe-warn status status-warn status-notice"><span class="status-label">${warn} ${warn === 1 ? "braucht" : "brauchen"} dich</span></span>` : "";
+  const kopf = `<div class="gruppe-kopf"${g.handyZu ? ` data-kopf="${g.id}"` : ""}><h2 class="gruppe-titel">${esc(g.titel)} <span class="gruppe-anzahl">${liste.length}</span></h2>${warnHtml}
     ${g.hinweis && liste.length ? `<span class="gruppe-hinweis">${esc(g.hinweis)}</span>` : ""}${rechts}${schalter}</div>`;
   let rumpf;
   if (!liste.length) rumpf = `<p class="gruppe-leer">${esc(g.leer ?? "Keine Anfragen.")}</p>`;
@@ -503,12 +526,19 @@ function zeichnen() {
   const alle = S.daten === "leer" ? [] : (S.ansicht === "archiv" ? S.archiv : S.liste);
   const liste = alle.filter((a) => passtZu(a, S.suche));
   let html = "";
-  if (S.suche && !liste.length && alle.length) {
-    html = `<div class="keine-treffer"><p>Keine ${S.ansicht === "archiv" ? "archivierte " : ""}Anfrage passt zu „${esc(S.suche)}“.</p><p><button class="link" data-akt="zuruecksetzen">Filter zurücksetzen</button></p></div>`;
+  const nichts = S.daten === "leer" || (!S.liste.length && !S.archiv.length);
+  document.querySelector(".filter").hidden = nichts;
+  if (nichts) {
+    html = `<div class="keine-treffer leer-eingang"><h2>Noch keine Anfragen</h2><p class="muted">Sie kommen über das Formular auf der Website, per WhatsApp, E-Mail oder Telefon. Du kannst auch selbst eine anlegen.</p><p><a href="#" class="btn btn-primary" data-akt="neu">Neue Anfrage</a></p></div>`;
+  } else if (S.suche && !liste.length) {
+    const andere = (S.ansicht === "archiv" ? S.liste : S.archiv).filter((a) => passtZu(a, S.suche)).length;
+    const hinweis = andere ? `<button class="link" data-akt="ansicht" data-v="${S.ansicht === "archiv" ? "offen" : "archiv"}">${andere} ${S.ansicht === "archiv" ? (andere === 1 ? "offene" : "offene") : "im Archiv"} anzeigen</button> · ` : "";
+    html = `<div class="keine-treffer"><p>Keine ${S.ansicht === "archiv" ? "archivierte" : "offene"} Anfrage passt zu „${esc(S.suche)}“.</p><p>${hinweis}<button class="link" data-akt="zuruecksetzen">Filter zurücksetzen</button></p></div>`;
   } else if (S.ansicht === "archiv") {
     html = gruppeHtml({ id:"archiv", titel:"Archiv", leer:"Keine archivierten Anfragen." }, [...liste].sort((x, y) => y.am - x.am));
   } else if (S.gruppen === "grob") {
-    for (const g of GROB) html += gruppeHtml(g, liste.filter((a) => STAND[a.stand].grob === g.id).sort(nachAlter), { leerZeigen:!S.suche, unterteilen:g.id === "zutun" });
+    // „Angenommen“ nach frühestem Beginn (so wird geplant), sonst die ältesten zuerst
+    for (const g of GROB) html += gruppeHtml(g, liste.filter((a) => STAND[a.stand].grob === g.id).sort(g.id === "angenommen" ? (x, y) => (x.beginn ?? x.am) - (y.beginn ?? y.am) : nachAlter), { leerZeigen:!S.suche, unterteilen:g.id === "zutun" });
   } else {
     for (const g of FEIN) html += gruppeHtml(g, liste.filter((a) => STAND[a.stand].fein === g.id).sort(nachAlter), { leerZeigen:false });
     if (!html) html = `<section class="gruppe"><p class="gruppe-leer" style="border:0">Keine offenen Anfragen.</p></section>`;
@@ -528,7 +558,7 @@ function zeichnen() {
   const offen = S.daten === "leer" ? [] : S.liste;
   const zahl = (id) => offen.filter((a) => STAND[a.stand].grob === id).length;
   document.getElementById("sprung").innerHTML = S.gruppen === "grob" && !arch && !S.suche && offen.length
-    ? GROB.map((g) => `<a href="#g-${g.id}" data-akt="springen" data-g="${g.id}">${esc(g.id === "angenommen" ? "Angenommen" : g.titel)} <b>${zahl(g.id)}</b></a>`).join("") : "";
+    ? `<div class="sprung-leiste">${GROB.map((g) => `<a href="#g-${g.id}" data-akt="springen" data-g="${g.id}">${esc(g.id === "angenommen" ? "Angenommen" : g.titel)} <b>${zahl(g.id)}</b></a>`).join("")}</div>` : "";
 
   // Zahl an der Navigation: nur „Kunde wartet auf Antwort“
   const jetzt = offen.filter((a) => STAND[a.stand].grob === "zutun" && kundeWartet(a)).length;
@@ -582,7 +612,7 @@ function menueAuf(knopf) {
   const punkte = [["oeffnen", "Anfrage öffnen"]];
   if (a.tel) punkte.push(["anrufen", `Anrufen (${a.tel})`]);
   if (a.stand !== "archiv") {
-    punkte.push(["zusammen", "Zu bestehender Anfrage hinzufügen …"]);
+    punkte.push(["zusammen", "Mit anderer Anfrage zusammenführen …"]);
     if (a.doppelt) punkte.push(["getrennt", "Ist eine andere Person"]);
     punkte.push(["-"], ["archivieren", "Archivieren"]);
   } else punkte.push(["-"], ["zurueckholen", "Wieder öffnen"]);
@@ -654,7 +684,7 @@ dlg.addEventListener("close", () => {
   if (quelle.nachricht) ziel.detail = `${ziel.detail} · ${quelle.nachricht} neu`;
   S.markiert = ziel.id;
   zeichnen();
-  melden(`Zur Anfrage von ${ziel.name} hinzugefügt.`, undo);
+  melden(`Mit der Anfrage von ${ziel.name} zusammengeführt.`, undo);
 });
 
 /* ===== Schnellsuche (Strg+K, / oder Lupe) ===== */
@@ -670,8 +700,9 @@ function ssZeichnen() {
   const ql = q.toLowerCase();
   const seiten = SEITEN.filter(([n, u]) => !q || (n + u).toLowerCase().includes(ql)).map(([n, u, ic]) => ({ titel:n, kontext:u, icon:ICON[ic], art:"seite" }));
   const aktionen = AKTIONEN.filter(([n, u]) => !q || (n + u).toLowerCase().includes(ql)).map(([n, u]) => ({ titel:n, kontext:u, icon:ICON.plus, art:"aktion" }));
-  const anfr = (q ? [...S.liste, ...S.archiv].filter((a) => passtZu(a, q)) : [...S.liste].sort((x, y) => y.am - x.am)).slice(0, q ? 8 : 5)
-    .map((a) => ({ titel:a.name, kontext:`${a.ort} · ${a.leist} · ${datumText(a.am)}`, icon:ICON.anfrage, status:statusHtml(a), art:"anfrage", id:a.id }));
+  const offen = S.daten === "leer" ? [] : S.liste, archiv = S.daten === "leer" ? [] : S.archiv;
+  const anfr = (q ? [...offen, ...archiv].filter((a) => passtZu(a, q)) : [...offen].sort((x, y) => y.am - x.am)).slice(0, q ? 8 : 5)
+    .map((a) => ({ titel:a.name, kontext:`${a.ort} · ${a.leist} · ${datumText(a.am)}${a.stand === "archiv" ? " · archiviert" : ""}`, icon:ICON.anfrage, status:statusHtml(a), art:"anfrage", id:a.id }));
   ssTreffer = []; let html = "";
   const gruppe = (titel, liste, alle) => {
     if (!liste.length) return;
@@ -698,12 +729,14 @@ function ssWaehlen(i) {
   ss.close();
   melden(tr.art === "anfrage" ? `Im Entwurf: Anfrage von ${tr.titel} würde sich öffnen.` : tr.art === "seite" ? `Im Entwurf: Seite „${tr.titel}“.` : `Im Entwurf: „${tr.titel}“ öffnet das Formular.`);
 }
-function ssAuf() { if (dlg.open || ss.open) return; menueZu(false); ssFeld.value = ""; ssAktiv = 0; ss.showModal(); ssZeichnen(); ssFeld.focus(); }
+function ssAuf() { if (dlg.open || ss.open) return; menueZu(false); ssFeld.value = "";
+  ssFeld.placeholder = matchMedia("(max-width: 899px)").matches ? "Suchen" : "Suchen: Anfragen, Kunden, Seiten, Aktionen"; ssAktiv = 0; ss.showModal(); ssZeichnen(); ssFeld.focus(); }
 ssFeld.addEventListener("input", () => { ssAktiv = 0; ssZeichnen(); });
 ssFeld.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") { e.preventDefault(); ssAktiv = Math.min(ssTreffer.length - 1, ssAktiv + 1); ssMarkieren(); }
   if (e.key === "ArrowUp") { e.preventDefault(); ssAktiv = Math.max(0, ssAktiv - 1); ssMarkieren(); }
   if (e.key === "Enter") { e.preventDefault(); ssWaehlen(ssAktiv); }
+  if (e.key === "Escape") { e.preventDefault(); ss.close(); }
 });
 ssListe.addEventListener("pointermove", (e) => { const z = e.target.closest(".ss-zeile"); if (z && +z.dataset.ss !== ssAktiv) { ssAktiv = +z.dataset.ss; ssMarkieren(); } });
 ssListe.addEventListener("click", (e) => { const z = e.target.closest(".ss-zeile"); if (z) { e.preventDefault(); ssWaehlen(+z.dataset.ss); } });
@@ -738,8 +771,16 @@ document.addEventListener("click", (e) => {
       document.getElementById(`g-${el.dataset.g}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"start" }); break;
     case "schnellsuche": ssAuf(); break;
     case "ss-zu": ss.close(); break;
-    case "ss-alle": S.suche = ssFeld.value.trim(); suche.value = S.suche; ss.close(); zeichnen(); break;
+    case "ss-alle": { S.suche = ssFeld.value.trim(); suche.value = S.suche;
+      const nurArchiv = !S.liste.some((x) => passtZu(x, S.suche)) && S.archiv.some((x) => passtZu(x, S.suche));
+      S.ansicht = nurArchiv ? "archiv" : "offen"; ss.close(); zeichnen(); break; }
   }
+});
+/* Am Handy klappt auch ein Tipp auf den Gruppenkopf (der Pfeil-Knopf bleibt der zugängliche Schalter) */
+document.addEventListener("click", (e) => {
+  const kopf = e.target.closest("[data-kopf]");
+  if (!kopf || e.target.closest("button, a") || !matchMedia("(max-width: 899px)").matches) return;
+  kopf.querySelector(".gruppe-schalter")?.click();
 });
 /* Zielzeile zeigen, solange der Knopf „Zusammenführen …“ unter dem Zeiger oder im Fokus ist */
 for (const ev of ["pointerover", "focusin"]) document.addEventListener(ev, (e) => {
