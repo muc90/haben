@@ -7,7 +7,7 @@ export const Route = createFileRoute("/_innen/eingang")({
   // `?archiv=true` zeigt auch abgesagte und erledigte Anfragen (wie „Archivierte zeigen“ bei den Kontakten in Haben)
   validateSearch: (search: Record<string, unknown>): { archiv?: boolean } => (search.archiv === true || search.archiv === "true" ? { archiv: true } : {}),
   loaderDeps: ({ search }) => ({ archiv: search.archiv === true }),
-  loader: ({ deps }) => eingangLadenFn({ data: { archiv: deps.archiv } }),
+  loader: () => eingangLadenFn(),
   head: () => ({ meta: [{ title: "Eingang · Betrieb" }] }),
   component: EingangSeite,
 });
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_innen/eingang")({
 function EingangSeite() {
   const eingang = Route.useLoaderData();
   const { archiv } = Route.useSearch();
-  const leer = eingang.gruppen.length === 0;
+  const leer = eingang.offen.length === 0 && (!archiv || eingang.archiv.length === 0);
   return (
     <>
       <header className="page-head">
@@ -43,7 +43,7 @@ function EingangSeite() {
           )}
         </section>
       ) : (
-        <EingangListe eingang={eingang} verweis={RouterVerweis} />
+        <EingangListe eingang={eingang} archiv={archiv} verweis={RouterVerweis} />
       )}
     </>
   );

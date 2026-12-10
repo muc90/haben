@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen/anfragen.ts";
 import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
-import { eingangLaden, startStand } from "../anfragen/eingang.ts";
+import { eingangLaden, eingerichtet, kundeWartetZahl } from "../anfragen/eingang.ts";
 import { fotoLinkSenden, fotoLinkSperren } from "../anfragen/foto-link.ts";
 import { kundeHinweis, kundeVormerken } from "../angebote/kunde.ts";
 import { db } from "../db/index.ts";
@@ -15,8 +15,7 @@ const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware];
 
 export const eingangLadenFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
-  .validator(z.object({ archiv: z.boolean() }))
-  .handler(async ({ data }) => eingangLaden(db, { archiv: data.archiv }));
+  .handler(async () => eingangLaden(db));
 
 /** Die Prüfung mit deutschen Meldungen schon an der Grenze; anfrageAnlegen prüft für andere Aufrufer noch einmal */
 export const anfrageAnlegenFn = createServerFn({ method: "POST" })
@@ -24,9 +23,14 @@ export const anfrageAnlegenFn = createServerFn({ method: "POST" })
   .validator((eingabe: AnfrageEingabe) => pruefe(anfrageEingabe, eingabe))
   .handler(async ({ data }) => anfrageAnlegen(db, data));
 
+export const kundeWartetZahlFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .handler(async () => kundeWartetZahl(db));
+
+/** Für die Startseite: Ist eine Leistung mit einem Artikel in Haben verknüpft, und wie viele Anfragen warten auf Antwort? */
 export const startStandFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
-  .handler(async () => startStand(db));
+  .handler(async () => ({ eingerichtet: await eingerichtet(db), wartet: await kundeWartetZahl(db) }));
 
 /** Alles für die Seite der Anfrage; null, wenn es sie nicht gibt. Ohne Nebenwirkung, der Router lädt beim Überfahren vor. */
 export const anfrageDetailFn = createServerFn({ method: "GET" })

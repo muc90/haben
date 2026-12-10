@@ -1,47 +1,26 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, max, ne } from "drizzle-orm";
+import { jetztHier } from "../../lib/plan/datum.ts";
+import { type EingangFakten, type EingangStand, type LinkStand, eingangStand } from "../../lib/eingang-stand.ts";
+import { telefonSchluessel } from "../../lib/telefon.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angebot, foto, leistung, link } from "../db/schema.ts";
+import { anfrage, angebot, auftrag, foto, leistung, link, planeintrag } from "../db/schema.ts";
 
-export type LinkStand = "kein" | "offen" | "erledigt" | "abgelaufen" | "gesperrt";
-export type EingangGruppe = "neu" | "wartet_auf_fotos" | "fotos_da" | "angebot_entwurf" | "angebot_fertig" | "ohne_fotos" | "besichtigung" | "archiv";
+export type { LinkStand };
 
-export type AnfrageZeile = {
+export type EingangZeile = {
   id: string;
   name: string;
   ort: string;
   leistungen: string[];
-  kanal: string;
-  erstelltAm: Date;
-  /** Alle Fotos der Anfrage, vom Kunden und vom Inhaber */
-  fotos: number;
-  linkStand: LinkStand;
-  /** Ungelesene stehen fett */
+  /** Kanal der Anfrage, danach die weiteren, über die der Kunde sich gemeldet hat */
+  kanaele: string[];
+  eingangAm: Date;
+  telefon: string | null;
+  email: string | null;
   gelesen: boolean;
+  stand: EingangStand;
 };
-
-export type Eingang = { gruppen: { schluessel: EingangGruppe; titel: string; anfragen: AnfrageZeile[] }[] };
-
-const TITEL: Record<EingangGruppe, string> = {
-  neu: "Neu",
-  wartet_auf_fotos: "Wartet auf Fotos",
-  fotos_da: "Bereit zur Kalkulation",
-  angebot_entwurf: "Angebot in Arbeit",
-  angebot_fertig: "Angebot festgeschrieben, noch nicht versendet",
-  ohne_fotos: "Ohne Fotos",
-  besichtigung: "Besichtigung",
-  archiv: "Archiv",
-};
-const REIHENFOLGE: readonly EingangGruppe[] = [
-  "neu",
-  "wartet_auf_fotos",
-  "fotos_da",
-  "angebot_entwurf",
-  "angebot_fertig",
-  "ohne_fotos",
-  "besichtigung",
-  "archiv",
-];
-const ARCHIVIERT = ["abgesagt", "erledigt"];
+export type EingangDaten = { offen: EingangZeile[]; archiv: EingangZeile[] };
 
 /**
  * Stand des Foto-Links. Erledigt geht vor: Hat der Kunde abgeschickt, liegen die Fotos vor, auch wenn der Inhaber den Link danach
@@ -54,95 +33,136 @@ export function linkStandAus(l: { gueltigBis: Date; erledigtAm: Date | null; ges
   return l.gueltigBis.getTime() <= jetzt.getTime() ? "abgelaufen" : "offen";
 }
 
-/** Stand des jüngsten Angebots: Entwurf zuerst; ein ersetztes zählt nicht (es gibt dann einen neuen Entwurf) */
-export type AngebotStandEingang = "entwurf" | "festgeschrieben" | null;
+type AnfrageZeileDb = typeof anfrage.$inferSelect;
 
-function gruppeVon(status: string, gelesen: boolean, stand: LinkStand, inhaberFotos: number, angebotStand: AngebotStandEingang): EingangGruppe {
-  if (ARCHIVIERT.includes(status)) return "archiv";
-  if (angebotStand === "entwurf") return "angebot_entwurf";
-  if (angebotStand === "festgeschrieben") return "angebot_fertig";
-  if (!gelesen) return "neu";
-  if (status === "besichtigung") return "besichtigung";
-  if (stand === "erledigt" || inhaberFotos > 0) return "fotos_da";
-  return stand === "kein" ? "ohne_fotos" : "wartet_auf_fotos";
-}
-
-/**
- * Eingang: offene Anfragen nach Stand gruppiert, je Gruppe die neuesten zuerst. Leere Gruppen fehlen.
- * Abgesagte und erledigte stehen nur mit `archiv` in der letzten Gruppe „Archiv“.
- */
-export async function eingangLaden(db: Db, optionen: { archiv?: boolean } = {}): Promise<Eingang> {
-  const anfragen = await db
-    .select()
-    .from(anfrage)
-    .where(optionen.archiv ? undefined : notInArray(anfrage.status, ARCHIVIERT))
-    .orderBy(desc(anfrage.erstelltAm));
-  if (anfragen.length === 0) return { gruppen: [] };
+/** Je Tabelle eine Abfrage für alle Anfragen, dann Fakten je Anfrage zusammensetzen und den Stand ableiten */
+async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Promise<EingangZeile[]> {
+  if (anfragen.length === 0) return [];
   const ids = anfragen.map((a) => a.id);
-  const [links, fotos, angebote] = await Promise.all([
+  const heute = jetztHier(jetzt).heute;
+  const [links, fotos, angebote, auftraege, besichtigungen] = await Promise.all([
     db
       .select({ anfrageId: link.anfrageId, gueltigBis: link.gueltigBis, erledigtAm: link.erledigtAm, gesperrtAm: link.gesperrtAm })
       .from(link)
       .where(and(eq(link.zweck, "fotos"), inArray(link.anfrageId, ids))),
     db
-      .select({ anfrageId: foto.anfrageId, quelle: foto.quelle, anzahl: count() })
+      .select({ anfrageId: foto.anfrageId, quelle: foto.quelle, anzahl: count(), zuletzt: max(foto.erstelltAm) })
       .from(foto)
       .where(inArray(foto.anfrageId, ids))
       .groupBy(foto.anfrageId, foto.quelle),
-    db.select({ anfrageId: angebot.anfrageId, status: angebot.status }).from(angebot).where(inArray(angebot.anfrageId, ids)),
+    db
+      .select({
+        anfrageId: angebot.anfrageId,
+        status: angebot.status,
+        geaendertAm: angebot.geaendertAm,
+        festgeschriebenAm: angebot.festgeschriebenAm,
+        bruttoCent: angebot.habenBruttoCent,
+      })
+      .from(angebot)
+      .where(and(inArray(angebot.anfrageId, ids), ne(angebot.status, "ersetzt")))
+      .orderBy(asc(angebot.erstelltAm)),
+    db.select().from(auftrag).where(inArray(auftrag.anfrageId, ids)).orderBy(asc(auftrag.erstelltAm)),
+    db
+      .select({ anfrageId: planeintrag.anfrageId, datum: planeintrag.datum, block: planeintrag.block })
+      .from(planeintrag)
+      .where(and(eq(planeintrag.art, "besichtigung"), isNotNull(planeintrag.anfrageId), inArray(planeintrag.anfrageId, ids), gte(planeintrag.datum, heute)))
+      .orderBy(asc(planeintrag.datum)),
   ]);
-  const angebotJeAnfrage = new Map<string, AngebotStandEingang>();
-  for (const g of angebote) {
-    if (g.status === "entwurf") angebotJeAnfrage.set(g.anfrageId, "entwurf");
-    else if (g.status === "festgeschrieben" && angebotJeAnfrage.get(g.anfrageId) !== "entwurf") angebotJeAnfrage.set(g.anfrageId, "festgeschrieben");
-  }
 
   // Je Anfrage und Zweck gibt es höchstens einen Link (link_anfrage_zweck); die Abfrage nimmt nur den Zweck „fotos“
-  const linkJeAnfrage = new Map(links.map((l) => [l.anfrageId, l]));
-  const fotosJeAnfrage = new Map<string, { alle: number; inhaber: number }>();
+  const linkJe = new Map(links.map((l) => [l.anfrageId, l]));
+  const fotosJe = new Map<string, EingangFakten["fotos"]>();
   for (const f of fotos) {
-    const summe = fotosJeAnfrage.get(f.anfrageId) ?? { alle: 0, inhaber: 0 };
+    const summe = fotosJe.get(f.anfrageId) ?? { alle: 0, inhaber: 0, zuletzt: null };
     summe.alle += f.anzahl;
     if (f.quelle === "inhaber") summe.inhaber += f.anzahl;
-    fotosJeAnfrage.set(f.anfrageId, summe);
+    if (f.zuletzt && (!summe.zuletzt || f.zuletzt > summe.zuletzt)) summe.zuletzt = f.zuletzt;
+    fotosJe.set(f.anfrageId, summe);
+  }
+  // Aufsteigend nach erstelltAm sortiert: das jeweils letzte (jüngste) gewinnt
+  const angebotJe = new Map(angebote.map((g) => [g.anfrageId, g]));
+  const auftragJe = new Map(auftraege.map((t) => [t.anfrageId, t]));
+  const besichtigungJe = new Map<string, { datum: string; block: "vormittag" | "nachmittag" }>();
+  for (const b of besichtigungen) {
+    if (b.anfrageId && b.block && !besichtigungJe.has(b.anfrageId)) besichtigungJe.set(b.anfrageId, { datum: b.datum, block: b.block });
   }
 
-  const jetzt = new Date();
-  const zeilen = new Map<EingangGruppe, AnfrageZeile[]>();
+  // Doppelte: dieselbe Nummer bei einer anderen offenen Anfrage; zeigt auf die jüngste ältere
+  const nachSchluessel = new Map<string, AnfrageZeileDb[]>();
   for (const a of anfragen) {
-    const stand = linkStandAus(linkJeAnfrage.get(a.id) ?? null, jetzt);
-    const { alle, inhaber } = fotosJeAnfrage.get(a.id) ?? { alle: 0, inhaber: 0 };
-    const gruppe = gruppeVon(a.status, a.gelesenAm !== null, stand, inhaber, angebotJeAnfrage.get(a.id) ?? null);
-    const liste = zeilen.get(gruppe) ?? [];
-    liste.push({
+    const s = telefonSchluessel(a.telefon);
+    if (s && (a.status === "offen" || a.status === "besichtigung")) nachSchluessel.set(s, [...(nachSchluessel.get(s) ?? []), a]);
+  }
+  const doppeltVon = (a: AnfrageZeileDb): EingangFakten["doppeltVon"] => {
+    const s = telefonSchluessel(a.telefon);
+    const aelter = (s ? (nachSchluessel.get(s) ?? []) : []).filter((b) => b.id !== a.id && b.erstelltAm < a.erstelltAm);
+    const j = aelter.sort((x, y) => y.erstelltAm.getTime() - x.erstelltAm.getTime())[0];
+    return j ? { id: j.id, erstelltAm: j.erstelltAm } : null;
+  };
+
+  return anfragen.map((a) => {
+    const g = angebotJe.get(a.id);
+    const t = auftragJe.get(a.id);
+    const fakten: EingangFakten = {
+      status: a.status as EingangFakten["status"],
+      gelesen: a.gelesenAm !== null,
+      erstelltAm: a.erstelltAm,
+      link: { stand: linkStandAus(linkJe.get(a.id) ?? null, jetzt), gueltigBis: linkJe.get(a.id)?.gueltigBis ?? null },
+      fotos: fotosJe.get(a.id) ?? { alle: 0, inhaber: 0, zuletzt: null },
+      angebot: g
+        ? { status: g.status as "entwurf" | "festgeschrieben", geaendertAm: g.geaendertAm, festgeschriebenAm: g.festgeschriebenAm, bruttoCent: g.bruttoCent }
+        : null,
+      auftrag: t
+        ? { status: t.status, dauerMinuten: t.dauerMinuten, sofortBeginnen: t.sofortBeginnen, fruehestens: t.fruehestens, erstelltAm: t.erstelltAm }
+        : null,
+      besichtigung: besichtigungJe.get(a.id) ?? null,
+      telefon: a.telefon,
+      doppeltVon: doppeltVon(a),
+    };
+    return {
       id: a.id,
       name: a.name,
       ort: a.ort,
       leistungen: a.leistungen,
-      kanal: a.kanal,
-      erstelltAm: a.erstelltAm,
-      fotos: alle,
-      linkStand: stand,
+      kanaele: [a.kanal],
+      eingangAm: a.erstelltAm,
+      telefon: a.telefon,
+      email: a.email,
       gelesen: a.gelesenAm !== null,
-    });
-    zeilen.set(gruppe, liste);
-  }
-  return {
-    gruppen: REIHENFOLGE.flatMap((schluessel) => {
-      const liste = zeilen.get(schluessel);
-      return liste ? [{ schluessel, titel: TITEL[schluessel], anfragen: liste }] : [];
-    }),
-  };
+      stand: eingangStand(fakten, jetzt),
+    };
+  });
 }
 
-/** Für die Startseite: Ist eine Leistung mit einem Artikel in Haben verknüpft, und wie viele Anfragen sind ungelesen? */
-export async function startStand(db: Db): Promise<{ eingerichtet: boolean; neu: number }> {
-  const [[verknuepft], [ungelesen]] = await Promise.all([
-    db.select({ anzahl: count() }).from(leistung).where(isNotNull(leistung.habenArtikelId)),
-    db
-      .select({ anzahl: count() })
-      .from(anfrage)
-      .where(and(isNull(anfrage.gelesenAm), notInArray(anfrage.status, ARCHIVIERT))),
-  ]);
-  return { eingerichtet: (verknuepft?.anzahl ?? 0) > 0, neu: ungelesen?.anzahl ?? 0 };
+const zeit = (z: EingangZeile) => z.stand.zuletzt.getTime();
+const ZUTUN_RANG = (z: EingangZeile) => (z.stand.kundeWartet ? 0 : 1);
+
+/** Alle Zeilen laden, Stand ableiten und sortieren: „aus“ (eingeplant, erledigt, storniert) fällt weg, „archiv“ steht für sich */
+async function laden(db: Db, jetzt: Date): Promise<EingangDaten> {
+  const alle = await zeilenBauen(db, await db.select().from(anfrage), jetzt);
+  const offen = alle
+    .filter((z) => z.stand.gruppe !== "archiv" && z.stand.gruppe !== "aus")
+    .sort((a, b) => {
+      if (a.stand.gruppe === "zutun" && b.stand.gruppe === "zutun") return ZUTUN_RANG(a) - ZUTUN_RANG(b) || zeit(a) - zeit(b);
+      if (a.stand.gruppe === "angenommen" && b.stand.gruppe === "angenommen") return (a.stand.beginn?.getTime() ?? 0) - (b.stand.beginn?.getTime() ?? 0);
+      return zeit(a) - zeit(b);
+    });
+  const archiv = alle.filter((z) => z.stand.gruppe === "archiv").sort((a, b) => zeit(b) - zeit(a));
+  return { offen, archiv };
+}
+
+/** Eingang: offene Anfragen mit Stand (Gruppe, Status, nächster Schritt), dazu das Archiv. Eingeplante Aufträge fehlen. */
+export async function eingangLaden(db: Db, jetzt: Date = new Date()): Promise<EingangDaten> {
+  return laden(db, jetzt);
+}
+
+/** Wie viele offene Anfragen warten auf eine Antwort; rechnet wie `eingangLaden` */
+export async function kundeWartetZahl(db: Db): Promise<number> {
+  return (await laden(db, new Date())).offen.filter((z) => z.stand.kundeWartet).length;
+}
+
+/** Für die Startseite: Ist eine Leistung mit einem Artikel in Haben verknüpft? */
+export async function eingerichtet(db: Db): Promise<boolean> {
+  const [verknuepft] = await db.select({ anzahl: count() }).from(leistung).where(isNotNull(leistung.habenArtikelId));
+  return (verknuepft?.anzahl ?? 0) > 0;
 }
