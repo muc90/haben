@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACHSE_STANDARD, PPM } from "./achse.ts";
-import { ablage, markierBereich, minuteAus, startNachZiehen, zielKandidaten } from "./bedienung.ts";
+import { ablage, blockVorbei, markierBereich, minuteAus, startNachZiehen, zielKandidaten } from "./bedienung.ts";
 import { plusTage } from "./datum.ts";
 import { tagesablauf } from "./tagesablauf.ts";
 import { fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "./testdaten.ts";
@@ -107,6 +107,29 @@ describe("Kandidaten für „Verschieben nach …“", () => {
     expect(k.find((x) => x.datum === "2026-12-15" && x.block === "vormittag")).toMatchObject({ hier: true, passt: false });
     expect(k.find((x) => x.datum === "2026-12-15" && x.block === "nachmittag")).toMatchObject({ hier: false, passt: true });
     expect(mo[0]?.frei).toBe(tage[0]?.frei.vormittag);
+  });
+});
+
+describe("Vorbei: Blöcke, deren Ende schon war, bietet nichts mehr an", () => {
+  const p = PLANUNG;
+  it("Vortage immer, heute nach Blockende, später nie", () => {
+    const jetzt = { heute: "2026-12-14", minuten: 12 * 60 + 5 };
+    expect(blockVorbei("2026-12-13", "nachmittag", p, jetzt)).toBe(true);
+    expect(blockVorbei("2026-12-14", "vormittag", p, jetzt)).toBe(true);
+    expect(blockVorbei("2026-12-14", "nachmittag", p, jetzt)).toBe(false);
+    expect(blockVorbei("2026-12-15", "vormittag", p, jetzt)).toBe(false);
+    // Genau zum Blockende ist der Block vorbei
+    expect(blockVorbei("2026-12-14", "vormittag", p, { heute: "2026-12-14", minuten: 720 })).toBe(true);
+    expect(blockVorbei("2026-12-14", "vormittag", p, { heute: "2026-12-14", minuten: 719 })).toBe(false);
+  });
+
+  it("„Verschieben nach …“ lässt heute den abgelaufenen Vormittag weg", () => {
+    const tage = [0, 1].map((i) => {
+      const d = plusTage("2026-12-14", i);
+      return { ...tagesablauf(d, [], PLANUNG, ORTE.Hausham, TAGSTATUS_LEER, fahrtWieImEntwurf, null), eintraege: [] };
+    });
+    const k = zielKandidaten(tage, { dauerMinuten: 60, ort: ORTE.Miesbach }, "2026-12-14", 14, { heute: "2026-12-14", minuten: 13 * 60, planung: PLANUNG });
+    expect(k.map((x) => `${x.datum} ${x.block}`)).toEqual(["2026-12-14 nachmittag", "2026-12-15 vormittag", "2026-12-15 nachmittag"]);
   });
 });
 

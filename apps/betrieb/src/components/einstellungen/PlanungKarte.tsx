@@ -2,17 +2,16 @@ import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import type { PlanungEingabe } from "../../server/einstellungen/planung.ts";
 import { planungSpeichernFn } from "../../server/functions/einstellungen.ts";
+import { uhrzeitLesen, uhrzeitText } from "../../lib/uhrzeit.ts";
 import { Auswahl } from "../Auswahl.tsx";
+import { UhrzeitFeld } from "../UhrzeitFeld.tsx";
 import { Meldung, MitEinheit } from "./felder.tsx";
 
 /** Minuten nach Mitternacht als „08:00“ für das Uhrzeit-Feld */
-export const minutenZuUhrzeit = (minuten: number): string => `${String(Math.floor(minuten / 60)).padStart(2, "0")}:${String(minuten % 60).padStart(2, "0")}`;
+export const minutenZuUhrzeit = uhrzeitText;
 
-/** „08:00“ zu Minuten nach Mitternacht; null, wenn das Feld leer oder keine Uhrzeit ist */
-export function uhrzeitZuMinuten(text: string): number | null {
-  const treffer = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text.trim());
-  return treffer ? Number(treffer[1]) * 60 + Number(treffer[2]) : null;
-}
+/** „08:00“ (auch „8“, „830“, „8.30“) zu Minuten nach Mitternacht; null, wenn das Feld leer oder keine Uhrzeit ist */
+export const uhrzeitZuMinuten = (text: string): number | null => uhrzeitLesen(text);
 
 type ZeitFeld = "vormittagAb" | "nachmittagAb" | "mittagAb";
 type DauerFeld = "blockMinuten" | "abbauMinuten" | "pufferMinuten" | "mittagMinuten" | "besichtigungMinuten";
@@ -85,17 +84,16 @@ export function PlanungKarte(props: { planung: PlanungEingabe }) {
           return (
             <label key={z.feld} className="feld">
               {z.name}
-              <input
-                type="time"
+              <UhrzeitFeld
                 name={z.feld}
                 value={zeiten[z.feld]}
                 aria-invalid={ungueltig}
-                onChange={(e) => {
+                onChange={(text) => {
                   geaendert();
-                  setZeiten({ ...zeiten, [z.feld]: e.target.value });
+                  setZeiten({ ...zeiten, [z.feld]: text });
                 }}
               />
-              {ungueltig ? <small role="alert">Bitte eine Uhrzeit eingeben</small> : null}
+              {ungueltig ? <small role="alert">Bitte eine Uhrzeit wie 8:00 eingeben</small> : null}
             </label>
           );
         })}

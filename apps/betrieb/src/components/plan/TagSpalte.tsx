@@ -2,14 +2,14 @@
 // darunter die Spalte mit Stundenlinien, fast unsichtbaren Blockfenstern und den Rechtecken nach Uhrzeit. Feiertag,
 // Abwesenheit, Ausfall und Sonntag: schraffierte Fläche mit Namen. Keine Beschriftung „Vormittag/Nachmittag“.
 import { type Achse, achsenHoehe, blockFenster, PPM, py, rechtecke, stunden } from "../../lib/plan/achse.ts";
-import { wochentag } from "../../lib/plan/datum.ts";
+import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { type DragEvent, Fragment, type PointerEvent } from "react";
 import { Icon } from "../Icon.tsx";
-import { ablage } from "../../lib/plan/bedienung.ts";
+import { ablage, blockVorbei } from "../../lib/plan/bedienung.ts";
 import { ablageListe, aufBlock, planbar } from "./aktionen.ts";
 import { Eintrag, type KartenBedienung, MittagKarte } from "./Eintrag.tsx";
 import { MenueKnopf } from "./Menue.tsx";
@@ -94,6 +94,7 @@ function tourName(id: string, p: LeibProps) {
 
 /** Klick auf ein freies Kästchen: Gewähltes gleich dorthin, sonst die Liste der passenden Aufträge */
 function freiKlick(B: Bedienung, tag: PlanTag, block: Block, start: number) {
+  if (blockVorbei(tag.datum, block, B.stand.planung, jetztHier())) return B.plan.melde(`${tagKurz(tag.datum)} ${BLOCK_WORT[block]} ist schon vorbei.`);
   const g = B.plan.gewaehlt;
   if (!g || !planbar(g)) return B.setDialog({ art: "kasten", datum: tag.datum, block, start });
   const nach = ablage(ablageListe(B.stand, tag), B.stand.planung, start, g.art === "eintrag" ? g.e.id : "").nachEintragId;

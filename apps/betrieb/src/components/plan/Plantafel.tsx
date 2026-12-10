@@ -1,7 +1,7 @@
 // Plantafel (Spec §8, Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html): Kopf mit ‹ Heute ›, Zeitraum und Ansicht,
 // links „Noch einzuplanen“, in der Mitte Woche (Zeitachse), 2 Wochen oder Zeitleiste, Details im Drawer. Am Desktop rollt
 // die Seite nicht, jede Spalte rollt für sich. Unter 900 px steht statt dessen die Tagesliste (CSS blendet um).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Ansicht } from "../../lib/plan/ansicht.ts";
 import { montagVon, tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import { eintragLoeschenFn, mittagspauseFn } from "../../server/functions/plan.ts";
@@ -18,6 +18,7 @@ import { NochEinzuplanen } from "./NochEinzuplanen.tsx";
 import type { KartenBedienung } from "./Eintrag.tsx";
 import { eintragName, type Gewaehlt } from "./plan-daten.ts";
 import { usePlan } from "./use-plan.ts";
+import { nimmFokusTag } from "./fokus.ts";
 import { PlanKopf } from "./PlanKopf.tsx";
 import { TagesListe } from "./TagesListe.tsx";
 import { Zeitachse } from "./Zeitachse.tsx";
@@ -80,6 +81,12 @@ export function Plantafel(props: Props) {
   // Am Handy öffnet ein Tipp gleich die Details (kein Wählen, kein Ziehen)
   const handy: KartenBedienung = { gewaehlt: null, schritt: plan.schritt, tippen: true };
   const heuteMontag = montagVon(props.heute);
+  // Aus der Zeitleiste: der angeklickte Tag bekommt in der Woche den Fokus (sein ⋯ im Tageskopf)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: läuft nach jedem neuen Stand, also nach dem Wechsel in die Woche
+  useEffect(() => {
+    const d = props.ansicht === "woche" ? nimmFokusTag() : null;
+    if (d) kopfMenue(d)?.focus();
+  }, [props.stand, props.ansicht]);
 
   function loeschenLos(g: Gewaehlt) {
     if (g.art === "mittag") void plan.ausfuehren(() => mittagspauseFn({ data: { datum: g.datum, aktion: "loeschen" } }));

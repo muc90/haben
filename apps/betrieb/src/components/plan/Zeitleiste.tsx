@@ -10,6 +10,7 @@ import { auslastung, imBlock, wochenZeilen } from "../../lib/plan/zeitleiste.ts"
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { BLOCK_NAME } from "./BlockListe.tsx";
+import { merkeFokusTag } from "./fokus.ts";
 import { eintragName, ortKurz, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import { Wetter } from "./TagSpalte.tsx";
 
@@ -57,7 +58,8 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag }: { tag: PlanTag; stand
   return (
     <Link
       to="/plan"
-      search={planSuche({ montag: montagVon(tag.datum), heuteMontag, ansicht: "woche" })}
+      search={planSuche({ montag: montagVon(tag.datum), heuteMontag, ansicht: "woche", tag: tag.datum })}
+      onClick={() => merkeFokusTag(tag.datum)}
       className={klassen}
       title={`${tagLang(tag.datum)}: in der Woche öffnen`}
     >

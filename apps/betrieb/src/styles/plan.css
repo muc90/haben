@@ -208,7 +208,7 @@
 .pt-hinweis { margin-top: 8px; }
 .pt-drawer .btn-danger { color: var(--danger-ink); }
 .pt-drawer .link { color: var(--link); font-size: 13px; }
-@media (max-width: 640px) {
+@media (max-width: 899px) {
   .pt-drawer-bahn { align-items: flex-end; }
   .pt-drawer { width: 100%; height: auto; max-height: 85dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgb(0 0 0 / 0.16);
     transform: translateY(var(--drawer-swipe-movement-y, 0px)); }

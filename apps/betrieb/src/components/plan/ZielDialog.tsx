@@ -2,8 +2,8 @@
 // Blöcken, Sperrtage ausgelassen, mit Restzeit, „passt“ und „in der Nähe“. Klick auf ein freies Kästchen: passende Aufträge
 // aus „Noch einzuplanen“. „Durch Termin ersetzen …“ an der Mittagspause: ein Auftrag statt der Pause.
 import { useEffect, useState } from "react";
-import { ablage, type Ziel, zielKandidaten } from "../../lib/plan/bedienung.ts";
-import { plusTage } from "../../lib/plan/datum.ts";
+import { ablage, blockVorbei, type Ziel, zielKandidaten } from "../../lib/plan/bedienung.ts";
+import { jetztHier, plusTage } from "../../lib/plan/datum.ts";
 import { hinweiseFuer } from "../../lib/plan/hinweise.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
@@ -66,7 +66,8 @@ function ZielListe(props: { B: Bedienung; g: Gewaehlt; heute: string; zu: () => 
   const wahl = wahlFuer(B.stand, g);
   if (fehler) return <p className="feld-fehler">{fehler}</p>;
   if (!tage || !wahl) return <p className="muted klein">Lädt die nächsten zwei Wochen …</p>;
-  const ziele = zielKandidaten(tage, wahl, props.heute);
+  // Abgelaufene Blöcke (heute der Vormittag nach Mittag) bietet die Liste nicht an
+  const ziele = zielKandidaten(tage, wahl, props.heute, 14, { ...jetztHier(), planung: B.stand.planung });
   const waehle = (z: Ziel) => async () => {
     if (await B.plan.ausfuehren(() => aufBlock(g, z.datum, z.block))) props.zu();
   };
@@ -99,6 +100,8 @@ function ZielListe(props: { B: Bedienung; g: Gewaehlt; heute: string; zu: () => 
 function AuftragListe(props: { B: Bedienung; datum: string; block: Block | null; start: number | null; ersetzen: string | null; zu: () => void }) {
   const { B, datum } = props;
   const tag = B.stand.tage.find((t) => t.datum === datum);
+  if (props.block && blockVorbei(datum, props.block, B.stand.planung, jetztHier()))
+    return <p className="block-leer">Dieser Block ist schon vorbei; dort lässt sich nichts mehr einplanen.</p>;
   const auftraege: Gewaehlt[] = B.stand.nochEinzuplanen.map((a) => ({ art: "auftrag", schluessel: auftragSchluessel(a), a }));
   const kandidaten: Gewaehlt[] = props.ersetzen ? [] : B.stand.besichtigungKandidaten.map((k) => ({ art: "kandidat", schluessel: kandidatSchluessel(k), k }));
   const zeilen = [...auftraege, ...kandidaten].map((g) => {

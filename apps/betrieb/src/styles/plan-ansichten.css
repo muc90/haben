@@ -14,7 +14,7 @@
 
 /* Schalter Woche / 2 Wochen / Zeitleiste: Segmented aus Links, gewählt mit aria-current (wie StandSchalter in Haben) */
 .pt-ansicht .btn { min-width: 0; min-height: 36px; text-decoration: none; white-space: nowrap; }
-.segmented .btn[aria-current="page"] { position: relative; z-index: 1; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.pt-ansicht .btn[aria-current="page"] { position: relative; z-index: 1; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 @media (pointer: coarse) { .pt-ansicht .btn { min-height: 44px; } }
 
 /* ===== 2 Wochen: dichter, ohne Achse; Unterraster hält Vormittag und Nachmittag über alle Tage auf einer Höhe ===== */
@@ -59,6 +59,9 @@
 .dicht .karten { gap: 4px; }
 .dicht .karte-knopf { padding: 6px; font-size: 12px; }
 .dicht .k-leist, .dicht .k-art span { display: none; }
+/* Name höchstens zwei Zeilen, ganz im Tooltip (Entwurf) */
+.dicht .k-titel { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dicht .k-titel svg { vertical-align: -2px; margin-right: 3px; }
 .dicht .karte > .btn-mini { width: 20px; }
 
 /* Fahrt zwischen den Karten: leiser Text, mittig, ohne Rahmen */
@@ -68,7 +71,7 @@
 .dicht .fahrt .wort { display: none; }
 
 /* Mittagspause als Zeile */
-.mittag-zeile { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; min-height: 28px; list-style: none; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); }
+.mittag-zeile { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; min-height: 28px; list-style: none; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); }
 .mittag-zeile.gewaehlt { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .mittag-zeile .mk-knopf { align-items: center; height: auto; min-height: 26px; padding: 0 6px; }
 .mittag-zeile .mk-text { flex-direction: row; gap: 4px; overflow: hidden; text-overflow: ellipsis; }
@@ -76,6 +79,8 @@
 .mk-kurz { display: none; }
 .dicht .mk-lang { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .dicht .mk-kurz { display: inline; }
+/* Uhrzeit der Pause passt in 2 Wochen nicht: nur im Tooltip und für Hilfstechnik */
+.dicht .mittag-zeile .num { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ===== Zeitleiste: Wochen als Zeilen; jede Tageszelle gleich hoch (Datum, Hinweis, zwei Blockzeilen) ===== */
 .pt-seite .tafel-zl { padding: 0 8px 8px; }

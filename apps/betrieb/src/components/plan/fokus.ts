@@ -16,3 +16,14 @@ export function kopfMenue(datum: string | undefined): HTMLElement | null {
   const d = CSS.escape(datum);
   return sichtbar(`.tag-kopf[data-datum="${d}"] .btn-mini, .h-tagkopf[data-datum="${d}"] .h-tagmenue`);
 }
+
+/** Tag, der nach dem Wechsel aus der Zeitleiste in die Woche den Fokus bekommt (einmal; Klick merkt, die Woche nimmt) */
+let fokusTag: string | null = null;
+export const merkeFokusTag = (datum: string) => {
+  fokusTag = datum;
+};
+export function nimmFokusTag(): string | null {
+  const d = fokusTag;
+  fokusTag = null;
+  return d;
+}

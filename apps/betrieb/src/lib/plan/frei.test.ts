@@ -77,3 +77,14 @@ describe("passtInKasten (gemeinsam für freieBloecke und die Hinweise der Tafel)
     expect(passtInKasten(kasten, 60, (von) => (von === ORTE.Miesbach ? 20 : 0))).toBe(false);
   });
 });
+
+describe("Freie Blöcke ab jetzt", () => {
+  it("bietet heute nur, was nach der Uhrzeit noch frei ist, und keine Vortage", () => {
+    const di = tag("2026-12-15"); // leer: 8:00–11:30 und 13:00–16:30 frei
+    const jetzt = { heute: "2026-12-15", minuten: 10 * 60 + 45, planung: PLANUNG };
+    // Vormittag: ab 10:45 bleiben 45 Min., 60 passen nicht mehr; Nachmittag ganz frei
+    expect(freieBloecke([di], 60, ORTE.Hausham, fahrtWieImEntwurf, jetzt)).toEqual([{ datum: "2026-12-15", block: "nachmittag" }]);
+    expect(freieBloecke([di], 30, ORTE.Hausham, fahrtWieImEntwurf, jetzt)).toHaveLength(2);
+    expect(freieBloecke([di], 30, ORTE.Hausham, fahrtWieImEntwurf, { heute: "2026-12-16", minuten: 0, planung: PLANUNG })).toEqual([]);
+  });
+});

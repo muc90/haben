@@ -2,7 +2,10 @@
 // die Startzeit beim Ziehen von Mittagspause und Blockiert. Rein; Lage in Pixeln über die Zeitachse (achse.ts).
 import { type Achse, PPM } from "./achse.ts";
 import { plusTage, rund5 } from "./datum.ts";
+import { blockVorbei, type Jetzt } from "./frei.ts";
 import { hinweiseFuer, type Wahl } from "./hinweise.ts";
+
+export { blockVorbei, type Jetzt };
 import { BLOECKE, type Block, type Eintrag, type Planung, type TagErgebnis } from "./typen.ts";
 
 type Bloecke = Pick<Planung, "vormittagAb" | "nachmittagAb" | "blockMinuten">;
@@ -76,14 +79,18 @@ export type Ziel = {
   vonHand: TagErgebnis["vonHand"][Block];
 };
 
-/** Ziele für „Verschieben nach …“ bzw. „Einplanen in …“: `anzahl` Tage ab `von`, je zwei Blöcke, ohne Sperrtage */
-export function zielKandidaten(tage: readonly ZielTag[], wahl: Wahl, von: string, anzahl = 14): Ziel[] {
+/**
+ * Ziele für „Verschieben nach …“ bzw. „Einplanen in …“: `anzahl` Tage ab `von`, je zwei Blöcke, ohne Sperrtage.
+ * Mit `jetzt` fehlen Blöcke, die schon vorbei sind (heute der Vormittag nach seinem Ende).
+ */
+export function zielKandidaten(tage: readonly ZielTag[], wahl: Wahl, von: string, anzahl = 14, jetzt?: Jetzt & { planung: Bloecke }): Ziel[] {
   const bis = plusTage(von, anzahl - 1);
   const ziele: Ziel[] = [];
   for (const tag of tage) {
     if (tag.datum < von || tag.datum > bis || tag.gesperrt) continue;
     const h = hinweiseFuer(tag, tag.eintraege, wahl);
     for (const block of BLOECKE) {
+      if (jetzt && blockVorbei(tag.datum, block, jetzt.planung, jetzt)) continue;
       const hier = wahl.datum === tag.datum && (wahl.ganzerTag === true || wahl.block === block);
       const passt = h.passt.some((start) => tag.segmente.some((s) => s.art === "frei" && s.block === block && s.start === start));
       ziele.push({

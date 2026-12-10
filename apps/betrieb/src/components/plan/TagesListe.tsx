@@ -37,17 +37,19 @@ type Props = {
 
 const belegt = (t: PlanTag) => t.segmente.some((s) => s.art === "einsatz" || s.art === "besichtigung" || s.art === "blockiert");
 
-function StreifenTag({ t, an, heute, waehle }: { t: PlanTag; an: boolean; heute: string; waehle: () => void }) {
+function StreifenTag({ t, an, heute, grund, waehle }: { t: PlanTag; an: boolean; heute: string; grund: string | null; waehle: () => void }) {
   const wt = wochentag(t.datum);
   const voll = belegt(t);
   const w = t.wetter ? wetterInfo(t.wetter) : null;
+  // Gesperrte Tage (Sonntag, Feiertag, Urlaub, Ausfall) heißen nach ihrem Grund, nie „frei“
+  const zustand = grund ? `, ${grund}` : voll ? "" : ", frei";
   return (
     <button
       type="button"
       className={`h-tag${wt >= 5 || t.gesperrt === "feiertag" ? " we" : ""}${t.datum === heute ? " heute" : ""}`}
       data-streifen-tag={t.datum}
       aria-pressed={an}
-      aria-label={`${tagLang(t.datum)}${t.datum === heute ? ", heute" : ""}${voll ? "" : ", frei"}${w ? `, ${w.wort}` : ""}`}
+      aria-label={`${tagLang(t.datum)}${t.datum === heute ? ", heute" : ""}${zustand}${w ? `, ${w.wort}` : ""}`}
       tabIndex={an ? 0 : -1}
       onClick={waehle}
     >
@@ -82,94 +84,97 @@ function useWischen(schritt: (n: number) => void) {
   };
 }
 
-export function TagesListe(p: Props) {
-  const B = useBedienKontext();
-  const navigate = useNavigate();
+type Gehe = (ziel: { tag: string; woche: string | null }) => void;
+
+/** Kopf mit ‹ Heute › und der Streifen der geladenen Tage; Pfeiltasten, Pos1 und Ende wandern, der Tag bleibt mittig */
+function Streifen(p: { stand: PlanStand; datum: string; heute: string; heuteMontag: string; gehe: Gehe }) {
   const daten = p.stand.tage.map((t) => t.datum);
-  const datum = handyTag(daten, p.tag, p.heute);
-  const tag = p.stand.tage.find((t) => t.datum === datum);
-  const [blatt, setBlatt] = useState(false);
   const streifen = useRef<HTMLDivElement>(null);
   const tastatur = useRef(false);
-
-  const gehe = (ziel: { tag: string; woche: string | null }) =>
-    void navigate({
-      to: "/plan",
-      search: planSuche({ montag: ziel.woche ?? p.montag, heuteMontag: p.heuteMontag, ansicht: p.ansicht, tag: ziel.tag }),
-      replace: ziel.woche === null,
-    });
-  const schritt = (n: number) => gehe(tagSchritt(daten, datum, n));
-  const wischen = useWischen(schritt);
-
-  // Gezeigten Tag im Streifen mittig halten; nach den Pfeiltasten bekommt er den Fokus
   useEffect(() => {
-    const el = streifen.current?.querySelector<HTMLElement>(`[data-streifen-tag="${datum}"]`);
     const s = streifen.current;
+    const el = s?.querySelector<HTMLElement>(`[data-streifen-tag="${p.datum}"]`);
     if (!el || !s) return;
     s.scrollLeft = el.offsetLeft - (s.clientWidth - el.clientWidth) / 2;
     if (tastatur.current) el.focus();
     tastatur.current = false;
-  }, [datum]);
-
+  }, [p.datum]);
+  const schritt = (n: number) => () => p.gehe(tagSchritt(daten, p.datum, n));
   function taste(ev: KeyboardEvent<HTMLDivElement>) {
     const n = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
     const rand = ev.key === "Home" ? daten[0] : ev.key === "End" ? daten.at(-1) : undefined;
     if (!n && !rand) return;
     ev.preventDefault();
     tastatur.current = true;
-    if (rand) gehe({ tag: rand, woche: null });
-    else if (n) schritt(n);
+    if (rand) p.gehe({ tag: rand, woche: null });
+    else if (n) schritt(n)();
   }
-
-  if (!tag) return null;
-  const grund = sperrGrund(tag, p.stand);
-  const teile = { tag, stand: p.stand, eintragVon: p.eintragVon, bedienung: p.bedienung, hinweise: undefined };
-  const woche = (n: number) => () => gehe(tagSchritt(daten, datum, n));
   return (
-    <section className="pt-handy" aria-label="Tagesliste">
-      <h1 className="visually-hidden">Plantafel</h1>
+    <>
       <div className="h-streifen-kopf">
-        <span className="h-monat">{streifenKopf(datum)}</span>
+        <span className="h-monat">{streifenKopf(p.datum)}</span>
         <div className="blaettern">
-          <button type="button" className="btn btn-ghost btn-icon" aria-label="Woche zurück" onClick={woche(-7)}>
+          <button type="button" className="btn btn-ghost btn-icon" aria-label="Woche zurück" onClick={schritt(-7)}>
             <Icon name="chevron-left" />
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => gehe({ tag: p.heute, woche: daten.includes(p.heute) ? null : p.heuteMontag })}>
+          <button type="button" className="btn btn-sm" onClick={() => p.gehe({ tag: p.heute, woche: daten.includes(p.heute) ? null : p.heuteMontag })}>
             Heute
           </button>
-          <button type="button" className="btn btn-ghost btn-icon" aria-label="Woche vor" onClick={woche(7)}>
+          <button type="button" className="btn btn-ghost btn-icon" aria-label="Woche vor" onClick={schritt(7)}>
             <Icon name="chevron-right" />
           </button>
         </div>
       </div>
       <div className="h-streifen" ref={streifen} role="group" aria-label="Tag wählen" onKeyDown={taste}>
         {p.stand.tage.map((t) => (
-          <StreifenTag key={`ht-${t.datum}`} t={t} an={t.datum === datum} heute={p.heute} waehle={() => gehe({ tag: t.datum, woche: null })} />
+          <StreifenTag
+            key={`ht-${t.datum}`}
+            t={t}
+            an={t.datum === p.datum}
+            heute={p.heute}
+            grund={t.gesperrt ? (sperrGrund(t, p.stand)?.text ?? null) : null}
+            waehle={() => p.gehe({ tag: t.datum, woche: null })}
+          />
         ))}
       </div>
-      <div className="h-tagkopf" data-datum={datum}>
-        <div className="h-tagtitel">
-          <h2 aria-live="polite">{tagLang(datum)}</h2>
-          <div className="h-tagzeile">
-            {tag.wetter ? <Wetter w={tag.wetter} /> : null}
-            {datum === p.heute ? <span className="heute-marke">Heute</span> : null}
-            {grund && tag.gesperrt !== "sonntag" ? (
-              <span className={`marke-tag ${tag.gesperrt}`}>
-                <Icon name={grund.icon} size={14} /> {grund.text}
-              </span>
-            ) : null}
-            {wochentag(datum) === 5 && !grund ? <span className="muted klein-12">nur nach Absprache</span> : null}
-          </div>
+    </>
+  );
+}
+
+/** Kopf des gezeigten Tages: Datum, Wetter, „Heute“, Sperre, ⋯ */
+function TagKopfHandy({ tag, stand, heute }: { tag: PlanTag; stand: PlanStand; heute: string }) {
+  const B = useBedienKontext();
+  const grund = sperrGrund(tag, stand);
+  const d = tag.datum;
+  return (
+    <div className="h-tagkopf" data-datum={d}>
+      <div className="h-tagtitel">
+        <h2 aria-live="polite">{tagLang(d)}</h2>
+        <div className="h-tagzeile">
+          {tag.wetter ? <Wetter w={tag.wetter} /> : null}
+          {d === heute ? <span className="heute-marke">Heute</span> : null}
+          {grund && tag.gesperrt !== "sonntag" ? (
+            <span className={`marke-tag ${tag.gesperrt}`}>
+              <Icon name={grund.icon} size={14} /> {grund.text}
+            </span>
+          ) : null}
+          {wochentag(d) === 5 && !grund ? <span className="muted klein-12">nur nach Absprache</span> : null}
         </div>
-        {B ? <MenueKnopf label={`Aktionen für ${tagLang(datum)}`} klasse="btn btn-ghost btn-icon h-tagmenue" punkte={() => tagPunkte(B, tag)} /> : null}
       </div>
-      <div className="h-bloecke" {...wischen}>
-        <BlockListe {...teile} block="vormittag" />
-        <BlockListe {...teile} block="nachmittag" />
-      </div>
+      {B ? <MenueKnopf label={`Aktionen für ${tagLang(d)}`} klasse="btn btn-ghost btn-icon h-tagmenue" punkte={() => tagPunkte(B, tag)} /> : null}
+    </div>
+  );
+}
+
+/** Feste Leiste unten: „Noch einzuplanen“ als Blatt und „Eintragen ▾“ für den gezeigten Tag */
+function Leiste({ stand, datum, bedienung }: { stand: PlanStand; datum: string; bedienung: KartenBedienung }) {
+  const B = useBedienKontext();
+  const [blatt, setBlatt] = useState(false);
+  return (
+    <>
       <div className="h-leiste">
         <button type="button" className="btn h-offen" aria-haspopup="dialog" onClick={() => setBlatt(true)}>
-          Noch einzuplanen ({p.stand.nochEinzuplanen.length})
+          Noch einzuplanen ({stand.nochEinzuplanen.length})
         </button>
         {B ? (
           <MenueKnopf
@@ -184,7 +189,35 @@ export function TagesListe(p: Props) {
           />
         ) : null}
       </div>
-      <Blatt offen={blatt} zu={() => setBlatt(false)} stand={p.stand} bedienung={p.bedienung} fokus={() => sichtbar(".h-offen")} />
+      <Blatt offen={blatt} zu={() => setBlatt(false)} stand={stand} bedienung={bedienung} fokus={() => sichtbar(".h-offen")} />
+    </>
+  );
+}
+
+export function TagesListe(p: Props) {
+  const navigate = useNavigate();
+  const daten = p.stand.tage.map((t) => t.datum);
+  const datum = handyTag(daten, p.tag, p.heute);
+  const tag = p.stand.tage.find((t) => t.datum === datum);
+  const gehe: Gehe = (ziel) =>
+    void navigate({
+      to: "/plan",
+      search: planSuche({ montag: ziel.woche ?? p.montag, heuteMontag: p.heuteMontag, ansicht: p.ansicht, tag: ziel.tag }),
+      replace: ziel.woche === null,
+    });
+  const wischen = useWischen((n) => gehe(tagSchritt(daten, datum, n)));
+  if (!tag) return null;
+  const teile = { tag, stand: p.stand, eintragVon: p.eintragVon, bedienung: p.bedienung, hinweise: undefined };
+  return (
+    <section className="pt-handy" aria-label="Tagesliste">
+      <h1 className="visually-hidden">Plantafel</h1>
+      <Streifen stand={p.stand} datum={datum} heute={p.heute} heuteMontag={p.heuteMontag} gehe={gehe} />
+      <TagKopfHandy tag={tag} stand={p.stand} heute={p.heute} />
+      <div className="h-bloecke" {...wischen}>
+        <BlockListe {...teile} block="vormittag" />
+        <BlockListe {...teile} block="nachmittag" />
+      </div>
+      <Leiste stand={p.stand} datum={datum} bedienung={p.bedienung} />
     </section>
   );
 }

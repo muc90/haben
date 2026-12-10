@@ -10,10 +10,10 @@ import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { type Ausfuehren, DetailAktionen } from "./DetailAktionen.tsx";
-import { karteMit } from "./fokus.ts";
+import { karteMit, sichtbar } from "./fokus.ts";
 import { dauerRund, dauerText, eintragName, fahrtDavor, type Gewaehlt, zeitVon } from "./plan-daten.ts";
 
-const BLATT = "(max-width: 640px)";
+const BLATT = "(max-width: 899px)";
 const abonniere = (f: () => void) => {
   const mq = window.matchMedia(BLATT);
   mq.addEventListener("change", f);
@@ -22,6 +22,12 @@ const abonniere = (f: () => void) => {
 const istBlatt = () => window.matchMedia(BLATT).matches;
 
 type Zeile = [string, string];
+
+/** Der Öffner, wenn er noch da und sichtbar ist; sonst am Handy „Noch einzuplanen“ (von dort kam der Auftrag) */
+function oeffnerFokus(el: Element | null): HTMLElement | null {
+  if (el instanceof HTMLElement && el.isConnected && el.getClientRects().length && el !== document.body) return el;
+  return sichtbar(".h-offen");
+}
 
 /** Kopf: Titel mit Art, darunter der Ort */
 function kopf(g: Gewaehlt): { titel: string; art: string | null; ort: string } {
@@ -142,6 +148,11 @@ export function Details(props: {
   const blatt = useSyncExternalStore(abonniere, istBlatt, () => false);
   // Beim Schließen bleibt der Inhalt stehen, bis der Drawer hinausgefahren ist
   const zuletzt = useRef<Gewaehlt | null>(null);
+  // Wer den Drawer geöffnet hat: dorthin geht der Fokus, wenn die Karte danach fehlt (z. B. aus dem Blatt am Handy)
+  const oeffner = useRef<Element | null>(null);
+  const offen = useRef(false);
+  if (props.g && !offen.current && typeof document !== "undefined") oeffner.current = document.activeElement;
+  offen.current = props.g !== null;
   if (props.g) zuletzt.current = props.g;
   const g = props.g ?? zuletzt.current;
   return (
@@ -149,7 +160,7 @@ export function Details(props: {
       <Drawer.Portal>
         <Drawer.Backdrop className="pt-drawer-hinten" />
         <Drawer.Viewport className="pt-drawer-bahn">
-          <Drawer.Popup className="pt-drawer" finalFocus={() => (g ? karteMit(g.schluessel) : null) ?? true}>
+          <Drawer.Popup className="pt-drawer" finalFocus={() => (g ? karteMit(g.schluessel) : null) ?? oeffnerFokus(oeffner.current) ?? true}>
             {g ? <DetailInhalt {...props} g={g} /> : null}
           </Drawer.Popup>
         </Drawer.Viewport>

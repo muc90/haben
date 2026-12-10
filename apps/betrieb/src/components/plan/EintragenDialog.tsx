@@ -3,11 +3,13 @@
 // Einträge an Tagen einer neuen Abwesenheit bleiben stehen (der Server lässt sie); die Tafel warnt davor.
 import { useState } from "react";
 import type { Bereich } from "../../lib/plan/bedienung.ts";
-import { rund5, uhrzeit } from "../../lib/plan/datum.ts";
+import { rund5 } from "../../lib/plan/datum.ts";
+import { uhrzeitLesen, uhrzeitText } from "../../lib/uhrzeit.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import { abwesenheitEintragenFn, blockiertEintragenTageFn, tagFaelltAusFn } from "../../server/functions/plan.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
 import { Field } from "../Field.tsx";
+import { UhrzeitFeld } from "../UhrzeitFeld.tsx";
 import { PlanDialog } from "./PlanDialog.tsx";
 import { sperrGrund } from "./plan-daten.ts";
 import type { Bedienung } from "./use-bedienung.ts";
@@ -19,12 +21,9 @@ const ARTEN: [Was, string][] = [
   ["ausfall", "Tag fällt aus"],
 ];
 
-/** Eingetippte Uhrzeit auf 5 Min. gerundet (wie überall auf der Tafel) */
-const alsMinuten = (t: string) => {
-  const [h, m] = t.split(":").map(Number);
-  return rund5((h ?? 0) * 60 + (m ?? 0));
-};
-const alsZeit = (m: number) => uhrzeit(m).padStart(5, "0");
+/** Eingetippte Uhrzeit auf 5 Min. gerundet (wie überall auf der Tafel); null, wenn sie keine ist */
+const alsMinuten = (t: string) => uhrzeitLesen(t, 5);
+const alsZeit = (m: number) => uhrzeitText(rund5(m));
 const liste = (tage: string[]) => tage.map(tagKurz).join(", ");
 
 type Formular = {
@@ -62,7 +61,10 @@ function fehlerVon(f: Formular, b: Bereich, stand: PlanStand): string | null {
   if (f.was === "blockiert") {
     if (!f.titel.trim()) return "Was blockiert die Zeit?";
     if (!b.tage.some((d) => !tagVon(stand, d)?.gesperrt)) return "An diesen Tagen lässt sich nichts eintragen.";
-    return !f.ganz && alsMinuten(f.bis) <= alsMinuten(f.von) ? "Das Ende liegt vor dem Anfang." : null;
+    if (f.ganz) return null;
+    const [von, bis] = [alsMinuten(f.von), alsMinuten(f.bis)];
+    if (von === null || bis === null) return "Bitte die Uhrzeit wie 8:30 oder 13:00 eingeben.";
+    return bis <= von ? "Das Ende liegt vor dem Anfang." : null;
   }
   if (f.was === "abwesenheit") return !f.abVon || !f.abBis || f.abBis < f.abVon ? "Das Ende liegt vor dem Anfang." : null;
   if (!b.einTag) return "„Tag fällt aus“ geht nur für einen Tag.";
@@ -73,7 +75,7 @@ function fehlerVon(f: Formular, b: Bereich, stand: PlanStand): string | null {
 async function eintragen(f: Formular, b: Bereich, stand: PlanStand) {
   const p = stand.planung;
   if (f.was === "blockiert") {
-    const [start, ende] = [alsMinuten(f.von), alsMinuten(f.bis)];
+    const [start, ende] = [alsMinuten(f.von) ?? 0, alsMinuten(f.bis) ?? 0];
     // Alle markierten offenen Tage in einem Zug: ist einer inzwischen gesperrt, entsteht keiner
     await blockiertEintragenTageFn({
       data: {
@@ -101,8 +103,8 @@ function BlockiertFelder({ f, setze, b, stand }: { f: Formular; setze: Setze; b:
       </label>
       {f.ganz ? null : (
         <div className="pt-reihe">
-          <Field label="Von">{(c) => <input {...c} type="time" step={300} value={f.von} onChange={(e) => setze({ von: e.target.value })} />}</Field>
-          <Field label="Bis">{(c) => <input {...c} type="time" step={300} value={f.bis} onChange={(e) => setze({ bis: e.target.value })} />}</Field>
+          <Field label="Von">{(c) => <UhrzeitFeld {...c} schritt={5} value={f.von} onChange={(von) => setze({ von })} />}</Field>
+          <Field label="Bis">{(c) => <UhrzeitFeld {...c} schritt={5} value={f.bis} onChange={(bis) => setze({ bis })} />}</Field>
         </div>
       )}
     </>

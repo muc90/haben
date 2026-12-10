@@ -26,6 +26,12 @@ export function aufBlock(g: Gewaehlt, datum: string, block: Block, nach?: string
   return Promise.reject(new Error("Die Mittagspause verschiebt sich über ihre Uhrzeit"));
 }
 
+/** Liegt das Gezogene schon in diesem Block (über den ganzen Tag: in beiden)? Dort abzulegen ändert nichts. */
+export function imEigenenBlock(g: Gewaehlt | null, datum: string, block: Block): boolean {
+  if (g?.art !== "eintrag" || g.e.datum !== datum) return false;
+  return g.e.ganzerTag || (g.e.block ?? "vormittag") === block;
+}
+
 export const zurueckNachLinks = (g: Extract<Gewaehlt, { art: "eintrag" }>) => zurueckFn({ data: { eintragId: g.e.id } });
 
 /** Einsätze und Besichtigungen eines Tages für die Ablage (Block, Reihenfolge, Uhrzeit) */

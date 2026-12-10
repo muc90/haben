@@ -1,7 +1,8 @@
 // Punkte der Menüs (Entwurf: karten-menue, mittagPunkte, tagPunkte, bereichPunkte, eintragen-menue). Jede Aktion läuft über
 // `ausfuehren` (Fehler als Meldung, danach der Stand des Servers); was mehr Angaben braucht, öffnet einen Dialog oder den Drawer.
 import type { Bereich } from "../../lib/plan/bedienung.ts";
-import { uhrzeit, rund5 } from "../../lib/plan/datum.ts";
+import { blockVorbei } from "../../lib/plan/bedienung.ts";
+import { jetztHier, uhrzeit, rund5 } from "../../lib/plan/datum.ts";
 import { BLOECKE, type Block, MITTAG_AB_WERK, type Segment } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import {
@@ -161,10 +162,13 @@ export function blockPunkte(B: Bedienung, tag: PlanTag, b: Block): MenuePunkt[] 
   const kaesten = tag.segmente.filter((s) => s.art === "frei" && s.block === b).sort((x, y) => y.ende - y.start - (x.ende - x.start));
   const offen = B.stand.nochEinzuplanen.length + B.stand.besichtigungKandidaten.length;
   const zu = tag.gesperrt !== null;
+  const vorbei = blockVorbei(d, b, B.stand.planung, jetztHier());
   const kasten = kaesten[0];
   const punkte: MenuePunkt[] = [
     titel(`${BLOCK_NAME[b]}, ${tagLang(d)}`),
-    punkt("Auftrag einplanen …", () => kasten && B.setDialog({ art: "kasten", datum: d, block: b, start: kasten.start }), { aus: zu || !kasten || !offen }),
+    punkt("Auftrag einplanen …", () => kasten && B.setDialog({ art: "kasten", datum: d, block: b, start: kasten.start }), {
+      aus: zu || vorbei || !kasten || !offen,
+    }),
     punkt("Blockiert …", () => B.setDialog({ art: "eintragen", was: "blockiert", bereich: blockBereich(B, d, b) }), { aus: zu }),
   ];
   if (zu) return punkte;

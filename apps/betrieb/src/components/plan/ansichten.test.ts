@@ -2,11 +2,12 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ACHSE_STANDARD } from "../../lib/plan/achse.ts";
+import { imEigenenBlock } from "./aktionen.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import type { MenuePunkt } from "./Menue.tsx";
 import { blockPunkte } from "./menue-punkte.ts";
 import { PlanKopf } from "./PlanKopf.tsx";
-import { stand } from "./plan-teststand.ts";
+import { EINTRAEGE, stand } from "./plan-teststand.ts";
 import { TagesListe } from "./TagesListe.tsx";
 import type { Bedienung } from "./use-bedienung.ts";
 import { Zeitleiste } from "./Zeitleiste.tsx";
@@ -132,8 +133,8 @@ describe("Zeitleiste", () => {
   });
 
   it("öffnet mit einem Klick die Woche des Tages", () => {
-    expect(html).toContain('href="/plan" class="zl-tag heute"');
-    expect(html).toContain('href="/plan?woche=2026-12-21"');
+    expect(html).toContain('href="/plan?tag=2026-12-14" class="zl-tag heute"');
+    expect(html).toContain('href="/plan?woche=2026-12-21&amp;tag=2026-12-21"');
   });
 
   it("jedes Kind des Rasters hat einen eigenen Schlüssel", () => {
@@ -163,6 +164,9 @@ describe("Tagesliste am Handy", () => {
     expect(html).toContain('data-streifen-tag="2026-12-14" aria-pressed="true" aria-label="Montag, 14. Dezember, heute"');
     expect(html).toContain('aria-label="Dienstag, 15. Dezember, frei, Regen"');
     expect(html).toContain("KW 51 · Dezember 2026");
+    // Gesperrte Tage heißen nach ihrem Grund, nie „frei“
+    expect(html).toContain('aria-label="Sonntag, 20. Dezember, Sonntag"');
+    expect(html).toContain('aria-label="Donnerstag, 17. Dezember, Urlaub"');
   });
 
   it("zeigt Vormittag und Nachmittag mit kleiner Überschrift, Karten zum Antippen, ohne Ziehen", () => {
@@ -182,6 +186,19 @@ function bedienung() {
 }
 const texte = (p: MenuePunkt[]) =>
   p.map((x) => (x.art === "punkt" ? `${x.text}${x.aus ? " (aus)" : ""}` : x.art === "wahl" ? `[${x.titel}: ${x.wert}]` : x.art));
+
+describe("Ablegen in 2 Wochen", () => {
+  it("der eigene Block nimmt den Termin nicht an (sonst rutschte er still ans Ende)", () => {
+    const e = EINTRAEGE[0];
+    if (!e) throw new Error("Testeintrag fehlt");
+    const g = { art: "eintrag" as const, schluessel: e.id, e };
+    expect(imEigenenBlock(g, "2026-12-14", "vormittag")).toBe(true);
+    expect(imEigenenBlock(g, "2026-12-14", "nachmittag")).toBe(false);
+    expect(imEigenenBlock(g, "2026-12-15", "vormittag")).toBe(false);
+    expect(imEigenenBlock({ ...g, e: { ...e, ganzerTag: true } }, "2026-12-14", "nachmittag")).toBe(true);
+    expect(imEigenenBlock(null, "2026-12-14", "vormittag")).toBe(false);
+  });
+});
 
 describe("⋯ am Block (Handy)", () => {
   it("bietet einplanen, blockieren und „für Kunden“; an gesperrten Tagen nur Blockiert (aus)", () => {

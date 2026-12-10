@@ -6,7 +6,7 @@ import { type Achse, achseFuer } from "../../lib/plan/achse.ts";
 import { ablage, type Bereich, markierBereich, minuteAus, type Punkt } from "../../lib/plan/bedienung.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Block } from "../../lib/plan/typen.ts";
-import { ablageListe, aufBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
+import { ablageListe, aufBlock, imEigenenBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
 import { type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import type { PlanZustand } from "./use-plan.ts";
 import { karteMit, kopfMenue } from "./fokus.ts";
@@ -138,6 +138,8 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
     /** 2 Wochen: ohne Zeitachse kommt das Gezogene ans Ende des Blocks */
     ueberBlock(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
       if (!gezogen.current) return;
+      // Der eigene Block nimmt nichts an: ein kleiner Zug ans Ende würde die Reihenfolge still ändern
+      if (imEigenenBlock(gezogen.current, tag.datum, block)) return zeige(null);
       ev.preventDefault();
       if (tag.gesperrt) return zeige(null);
       ev.dataTransfer.dropEffect = "move";
@@ -145,7 +147,7 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
     },
     ablegenBlock(tag: PlanTag, block: Block, ev: DragEvent<HTMLElement>) {
       const g = gezogen.current;
-      if (!g) return;
+      if (!g || imEigenenBlock(g, tag.datum, block)) return;
       ev.preventDefault();
       ziehEnde();
       if (tag.gesperrt) return plan.melde(`${tagKurz(tag.datum)}: ${sperrGrund(tag, stand)?.text ?? "gesperrt"} – dort lässt sich nichts einplanen.`);

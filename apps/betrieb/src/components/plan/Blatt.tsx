@@ -2,6 +2,8 @@
 // eine Besichtigung brauchen. Ein Tipp schließt das Blatt und öffnet die Details (dort „Einplanen in …“). Wischen nach unten
 // schließt, nur an Griff und Kopf (DESIGN.md, Blätter am Handy).
 import { Drawer } from "@base-ui/react/drawer";
+import { useRef } from "react";
+import type { AuswahlEreignis } from "../../lib/plan/auswahl.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
 import type { KartenBedienung } from "./Eintrag.tsx";
 import { AuftragKarte, KandidatKarte } from "./NochEinzuplanen.tsx";
@@ -10,20 +12,26 @@ import { auftragSchluessel, kandidatSchluessel } from "./plan-daten.ts";
 export function Blatt(props: { offen: boolean; zu: () => void; stand: PlanStand; bedienung: KartenBedienung; fokus: () => HTMLElement | null }) {
   const { stand } = props;
   const n = stand.nochEinzuplanen.length;
-  // Tippen: erst das Blatt zu, dann die Details
+  // Tippen: erst das Blatt ganz zu, dann die Details (zwei Blätter zugleich stritten um den Fokus)
+  const danach = useRef<AuswahlEreignis | null>(null);
   const bedienung: KartenBedienung = {
     ...props.bedienung,
     schritt: (e) => {
+      danach.current = e;
       props.zu();
-      props.bedienung.schritt(e);
     },
   };
+  const fertig = (offen: boolean) => {
+    const e = danach.current;
+    danach.current = null;
+    if (!offen && e) props.bedienung.schritt(e);
+  };
   return (
-    <Drawer.Root open={props.offen} onOpenChange={(offen) => !offen && props.zu()} swipeDirection="down">
+    <Drawer.Root open={props.offen} onOpenChange={(offen) => !offen && props.zu()} onOpenChangeComplete={fertig} swipeDirection="down">
       <Drawer.Portal>
         <Drawer.Backdrop className="pt-drawer-hinten" />
         <Drawer.Viewport className="pt-drawer-bahn pt-blatt-bahn">
-          <Drawer.Popup className="pt-drawer pt-blatt" finalFocus={() => props.fokus() ?? true}>
+          <Drawer.Popup className="pt-drawer pt-blatt" finalFocus={() => (danach.current ? false : (props.fokus() ?? true))}>
             <div className="sheet-griff" aria-hidden="true" />
             <div className="drawer-kopf">
               <Drawer.Title className="drawer-titel">Noch einzuplanen ({n})</Drawer.Title>

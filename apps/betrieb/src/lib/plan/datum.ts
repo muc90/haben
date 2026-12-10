@@ -18,6 +18,9 @@ export function minutenJetzt(jetzt: Date): number {
   return zahl("hour") * 60 + zahl("minute");
 }
 
+/** Datum und Uhrzeit (Minuten) in Deutschland, für „schon vorbei“ */
+export const jetztHier = (jetzt: Date = new Date()): { heute: string; minuten: number } => ({ heute: heute(jetzt), minuten: minutenJetzt(jetzt) });
+
 export const plusTage = (datum: string, tage: number): string => ausUtc(alsUtc(datum) + tage * TAG_MS);
 
 /** 0 = Montag … 6 = Sonntag */
