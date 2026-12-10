@@ -149,4 +149,63 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     expect(await eingang.eingerichtet(db)).toBe(true);
     await testDb.sql("eigentuemer")`update innen.leistung set haben_artikel_id = null`;
   });
+
+  it("sortiert über Gruppen hinweg stimmig und innerhalb von Wartet nach Aktivität aufsteigend", async () => {
+    const zutunRuhig = await anlegen("A", { vor: 9 });
+    const zutunWartet = await anlegen("C", { gelesen: false, vor: 1 });
+    const w1 = await anlegen("W1", { vor: 6 });
+    const w2 = await anlegen("W2", { vor: 4 });
+    for (const [n, id] of [w2, w1].entries()) {
+      await testDb.sql(
+        "eigentuemer",
+      )`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values (${`w${n}`}, 'fotos', ${new Date(jetzt.getTime() + 5 * tag)}, ${id})`;
+    }
+    const d = await eingang.eingangLaden(db, jetzt);
+    expect(d.offen.map((z) => z.id)).toEqual([zutunWartet, zutunRuhig, w1, w2]);
+  });
+
+  it("sortiert Angenommen nach Beginn aufsteigend (ohne „frühestens“ gilt der Tag der Annahme)", async () => {
+    const spaet = await anlegen("Spät");
+    const frueh = await anlegen("Früh");
+    const ohne = await anlegen("Ohne");
+    await auftrag(spaet, "offen");
+    await auftrag(frueh, "offen");
+    await auftrag(ohne, "offen");
+    const sql = testDb.sql("eigentuemer");
+    await sql`update innen.auftrag set fruehestens = '2027-02-01' where anfrage_id = ${spaet}`;
+    await sql`update innen.auftrag set fruehestens = '2027-01-10' where anfrage_id = ${frueh}`;
+    const d = await eingang.eingangLaden(db, jetzt);
+    const ids = d.offen.filter((z) => z.stand.gruppe === "angenommen").map((z) => z.id);
+    expect(ids).toEqual([ohne, frueh, spaet]);
+  });
+
+  it("nimmt am selben Tag die Besichtigung am Vormittag vor der am Nachmittag", async () => {
+    const id = await anlegen("Zwei", { status: "besichtigung" });
+    const sql = testDb.sql("eigentuemer");
+    await sql`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'nachmittag', 30, ${id})`;
+    await sql`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'vormittag', 30, ${id})`;
+    const z = (await eingang.eingangLaden(db, jetzt)).offen.find((x) => x.id === id);
+    expect(z?.stand.detail).toContain("Vormittag");
+  });
+
+  it("schlägt kein Zusammenführen vor, wenn die neuere einen Auftrag oder eine Besichtigung hat", async () => {
+    await anlegen("Alt", { telefon: "0160 4471208", vor: 9 });
+    const mitAuftrag = await anlegen("Auftrag", { telefon: "0160 4471208", vor: 2, gelesen: false });
+    await auftrag(mitAuftrag, "offen");
+    const mitBesichtigung = await anlegen("Besichtigung", { telefon: "0160 4471208", vor: 1, gelesen: false });
+    await testDb.sql(
+      "eigentuemer",
+    )`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-01', 'vormittag', 30, ${mitBesichtigung})`;
+    const d = await eingang.eingangLaden(db, jetzt);
+    for (const id of [mitAuftrag, mitBesichtigung]) expect(d.offen.find((z) => z.id === id)?.stand.schritt?.art).not.toBe("zusammenfuehren");
+  });
+
+  it("linkStandAus: erledigt vor gesperrt vor abgelaufen", () => {
+    const bis = (t: number) => new Date(jetzt.getTime() + t * tag);
+    expect(eingang.linkStandAus(null, jetzt)).toBe("kein");
+    expect(eingang.linkStandAus({ gueltigBis: bis(-1), erledigtAm: jetzt, gesperrtAm: jetzt }, jetzt)).toBe("erledigt");
+    expect(eingang.linkStandAus({ gueltigBis: bis(1), erledigtAm: null, gesperrtAm: jetzt }, jetzt)).toBe("gesperrt");
+    expect(eingang.linkStandAus({ gueltigBis: bis(-1), erledigtAm: null, gesperrtAm: null }, jetzt)).toBe("abgelaufen");
+    expect(eingang.linkStandAus({ gueltigBis: bis(1), erledigtAm: null, gesperrtAm: null }, jetzt)).toBe("offen");
+  });
 });

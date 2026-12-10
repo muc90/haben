@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, max, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, max, notInArray } from "drizzle-orm";
 import { jetztHier } from "../../lib/plan/datum.ts";
 import { type EingangFakten, type EingangStand, type LinkStand, eingangStand } from "../../lib/eingang-stand.ts";
 import { telefonSchluessel } from "../../lib/telefon.ts";
@@ -59,13 +59,13 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
         bruttoCent: angebot.habenBruttoCent,
       })
       .from(angebot)
-      .where(and(inArray(angebot.anfrageId, ids), ne(angebot.status, "ersetzt")))
+      .where(inArray(angebot.anfrageId, ids))
       .orderBy(asc(angebot.erstelltAm)),
     db.select().from(auftrag).where(inArray(auftrag.anfrageId, ids)).orderBy(asc(auftrag.erstelltAm)),
     db
       .select({ anfrageId: planeintrag.anfrageId, datum: planeintrag.datum, block: planeintrag.block })
       .from(planeintrag)
-      .where(and(eq(planeintrag.art, "besichtigung"), isNotNull(planeintrag.anfrageId), inArray(planeintrag.anfrageId, ids), gte(planeintrag.datum, heute)))
+      .where(and(eq(planeintrag.art, "besichtigung"), isNotNull(planeintrag.anfrageId), inArray(planeintrag.anfrageId, ids)))
       .orderBy(asc(planeintrag.datum)),
   ]);
 
@@ -80,12 +80,19 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
     fotosJe.set(f.anfrageId, summe);
   }
   // Aufsteigend nach erstelltAm sortiert: das jeweils letzte (jüngste) gewinnt
-  const angebotJe = new Map(angebote.map((g) => [g.anfrageId, g]));
+  const angebotJe = new Map(angebote.filter((g) => g.status !== "ersetzt").map((g) => [g.anfrageId, g]));
+  const hatAngebot = new Set(angebote.map((g) => g.anfrageId));
   const auftragJe = new Map(auftraege.map((t) => [t.anfrageId, t]));
+  // Früheste Besichtigung ab heute: nach Datum, am selben Tag Vormittag vor Nachmittag
+  const hatBesichtigung = new Set<string>();
   const besichtigungJe = new Map<string, { datum: string; block: "vormittag" | "nachmittag" }>();
-  for (const b of besichtigungen) {
-    if (b.anfrageId && b.block && !besichtigungJe.has(b.anfrageId)) besichtigungJe.set(b.anfrageId, { datum: b.datum, block: b.block });
+  const blockRang = (b: string | null) => (b === "vormittag" ? 0 : 1);
+  for (const b of [...besichtigungen].sort((x, y) => x.datum.localeCompare(y.datum) || blockRang(x.block) - blockRang(y.block))) {
+    if (!b.anfrageId) continue;
+    hatBesichtigung.add(b.anfrageId);
+    if (b.block && b.datum >= heute && !besichtigungJe.has(b.anfrageId)) besichtigungJe.set(b.anfrageId, { datum: b.datum, block: b.block });
   }
+  const hatAuftrag = new Set(auftraege.map((t) => t.anfrageId));
 
   // Doppelte: dieselbe Nummer bei einer anderen offenen Anfrage; zeigt auf die jüngste ältere
   const nachSchluessel = new Map<string, AnfrageZeileDb[]>();
@@ -93,7 +100,9 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
     const s = telefonSchluessel(a.telefon);
     if (s && (a.status === "offen" || a.status === "besichtigung")) nachSchluessel.set(s, [...(nachSchluessel.get(s) ?? []), a]);
   }
+  // Nur Anfragen ohne Angebot, Auftrag und Besichtigung lassen sich zusammenführen (Task 3 lehnt sonst ab)
   const doppeltVon = (a: AnfrageZeileDb): EingangFakten["doppeltVon"] => {
+    if (hatAngebot.has(a.id) || hatAuftrag.has(a.id) || hatBesichtigung.has(a.id)) return null;
     const s = telefonSchluessel(a.telefon);
     const aelter = (s ? (nachSchluessel.get(s) ?? []) : []).filter((b) => b.id !== a.id && b.erstelltAm < a.erstelltAm);
     const j = aelter.sort((x, y) => y.erstelltAm.getTime() - x.erstelltAm.getTime())[0];
@@ -135,18 +144,30 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
 }
 
 const zeit = (z: EingangZeile) => z.stand.zuletzt.getTime();
-const ZUTUN_RANG = (z: EingangZeile) => (z.stand.kundeWartet ? 0 : 1);
+const GRUPPEN_RANG: Record<string, number> = { zutun: 0, wartet: 1, angenommen: 2 };
+const FERN = Number.POSITIVE_INFINITY;
 
-/** Alle Zeilen laden, Stand ableiten und sortieren: „aus“ (eingeplant, erledigt, storniert) fällt weg, „archiv“ steht für sich */
-async function laden(db: Db, jetzt: Date): Promise<EingangDaten> {
-  const alle = await zeilenBauen(db, await db.select().from(anfrage), jetzt);
-  const offen = alle
-    .filter((z) => z.stand.gruppe !== "archiv" && z.stand.gruppe !== "aus")
-    .sort((a, b) => {
-      if (a.stand.gruppe === "zutun" && b.stand.gruppe === "zutun") return ZUTUN_RANG(a) - ZUTUN_RANG(b) || zeit(a) - zeit(b);
-      if (a.stand.gruppe === "angenommen" && b.stand.gruppe === "angenommen") return (a.stand.beginn?.getTime() ?? 0) - (b.stand.beginn?.getTime() ?? 0);
-      return zeit(a) - zeit(b);
-    });
+/** Gruppe zuerst; in „zutun“ erst wartende Kunden; „angenommen“ nach Beginn (ohne Beginn zuletzt), sonst nach letzter Aktivität */
+function reihenfolge(a: EingangZeile, b: EingangZeile): number {
+  const g = (GRUPPEN_RANG[a.stand.gruppe] ?? 9) - (GRUPPEN_RANG[b.stand.gruppe] ?? 9);
+  if (g) return g;
+  if (a.stand.gruppe === "zutun") return Number(b.stand.kundeWartet) - Number(a.stand.kundeWartet) || zeit(a) - zeit(b);
+  if (a.stand.gruppe === "angenommen") {
+    const x = a.stand.beginn?.getTime() ?? FERN;
+    const y = b.stand.beginn?.getTime() ?? FERN;
+    return x === y ? 0 : x < y ? -1 : 1;
+  }
+  return zeit(a) - zeit(b);
+}
+
+/** Zeilen laden, Stand ableiten und sortieren: „aus“ (eingeplant, erledigt, storniert) fällt weg, „archiv“ steht für sich */
+async function laden(db: Db, jetzt: Date, nurOffene = false): Promise<EingangDaten> {
+  const anfragen = await db
+    .select()
+    .from(anfrage)
+    .where(nurOffene ? notInArray(anfrage.status, ["abgesagt", "erledigt"]) : undefined);
+  const alle = await zeilenBauen(db, anfragen, jetzt);
+  const offen = alle.filter((z) => z.stand.gruppe !== "archiv" && z.stand.gruppe !== "aus").sort(reihenfolge);
   const archiv = alle.filter((z) => z.stand.gruppe === "archiv").sort((a, b) => zeit(b) - zeit(a));
   return { offen, archiv };
 }
@@ -156,9 +177,9 @@ export async function eingangLaden(db: Db, jetzt: Date = new Date()): Promise<Ei
   return laden(db, jetzt);
 }
 
-/** Wie viele offene Anfragen warten auf eine Antwort; rechnet wie `eingangLaden` */
+/** Wie viele offene Anfragen warten auf eine Antwort; rechnet wie `eingangLaden`, lädt aber keine archivierten */
 export async function kundeWartetZahl(db: Db): Promise<number> {
-  return (await laden(db, new Date())).offen.filter((z) => z.stand.kundeWartet).length;
+  return (await laden(db, new Date(), true)).offen.filter((z) => z.stand.kundeWartet).length;
 }
 
 /** Für die Startseite: Ist eine Leistung mit einem Artikel in Haben verknüpft? */

@@ -4,7 +4,8 @@
  */
 export function telefonSchluessel(nummer: string | null): string | null {
   if (!nummer) return null;
-  const ziffern = nummer.replace(/\D/g, "");
+  // „+49 (0)160“: die eingeklammerte 0 nach der Landesvorwahl entfällt
+  const ziffern = nummer.replace(/^(\s*(?:\+|00)49\s*)\(0\)/, "$1").replace(/\D/g, "");
   const national =
     nummer.trim().startsWith("+") && ziffern.startsWith("49") ? `0${ziffern.slice(2)}` : ziffern.startsWith("0049") ? `0${ziffern.slice(4)}` : ziffern;
   return national.length < 6 ? null : national;

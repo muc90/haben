@@ -30,7 +30,10 @@ export const kundeWartetZahlFn = createServerFn({ method: "GET" })
 /** Für die Startseite: Ist eine Leistung mit einem Artikel in Haben verknüpft, und wie viele Anfragen warten auf Antwort? */
 export const startStandFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
-  .handler(async () => ({ eingerichtet: await eingerichtet(db), wartet: await kundeWartetZahl(db) }));
+  .handler(async () => {
+    const [eingerichtetJa, wartet] = await Promise.all([eingerichtet(db), kundeWartetZahl(db)]);
+    return { eingerichtet: eingerichtetJa, wartet };
+  });
 
 /** Alles für die Seite der Anfrage; null, wenn es sie nicht gibt. Ohne Nebenwirkung, der Router lädt beim Überfahren vor. */
 export const anfrageDetailFn = createServerFn({ method: "GET" })

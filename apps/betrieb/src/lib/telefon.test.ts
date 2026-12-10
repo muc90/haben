@@ -8,6 +8,7 @@ describe("telefonSchluessel", () => {
     expect(telefonSchluessel("0160/4471208")).toBe(a);
     expect(telefonSchluessel("0160 4471208")).toBe(a);
     expect(telefonSchluessel("0049 160 4471208")).toBe(a);
+    expect(telefonSchluessel("+49 (0)160 4471208")).toBe(a);
   });
 
   it("gibt für leere oder zu kurze Nummern null", () => {
