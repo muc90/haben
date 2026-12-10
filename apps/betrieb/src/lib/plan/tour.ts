@@ -76,7 +76,10 @@ function stuecke(start: number, d: number, feste: Fest[]): Spanne[] {
 
 const reihe = (a: Eintrag, b: Eintrag) => a.reihenfolge - b.reihenfolge || a.id.localeCompare(b.id);
 
-/** Einsätze/Besichtigungen je Block in Tour-Reihenfolge; ein Einsatz über den ganzen Tag beginnt im Vormittag */
+/**
+ * Einsätze/Besichtigungen je Block in Tour-Reihenfolge; ein Einsatz über den ganzen Tag beginnt im Vormittag. Was im
+ * Vormittag hinter einem durchlaufenden ganzen Tag folgt, rückt `tourLegen` an den Anfang des Nachmittags.
+ */
 function touren(eintraege: Eintrag[]): Record<Block, Eintrag[]> {
   const tour = eintraege.filter((e) => e.art === "einsatz" || e.art === "besichtigung");
   const imVormittag = (e: Eintrag) => (e.art === "einsatz" && e.ganzerTag) || e.block !== "nachmittag";
@@ -98,7 +101,8 @@ export function tourLegen(eintraege: Eintrag[], p: Planung, startort: Ort, feste
   const liste = touren(eintraege);
   for (const b of ["vormittag", "nachmittag"] as const) {
     const ws = fenster(p, b).start;
-    liste[b].forEach((e, i) => {
+    for (let i = 0; i < liste[b].length; i++) {
+      const e = liste[b][i] as Eintrag;
       const fahrt = e.ort && von ? fahrtZwischen(von, e.ort) : null;
       const f = fahrt ? Math.round(fahrt.sekunden / 60) : 0;
       const ankunft = p.zeitGiltFuer === "ankunft";
@@ -130,14 +134,18 @@ export function tourLegen(eintraege: Eintrag[], p: Planung, startort: Ort, feste
       });
       erg.eigene[b] = true;
       erg.eigene[heim] = true;
-      if (ganz && ende > fenster(p, "vormittag").ende) erg.durchlaufend = true;
+      if (ganz && ende > fenster(p, "vormittag").ende) {
+        erg.durchlaufend = true;
+        // Was danach kommt, liegt im Nachmittag: zählt dort (Block, Überlauf), wie im Nachmittag eingeplant
+        if (b === "vormittag") liste.nachmittag.unshift(...liste.vormittag.splice(i + 1));
+      }
       t = ende;
       if (e.ort) {
         von = e.ort;
         vonId = e.id;
         erg.orte.push({ ende, ort: e.ort });
       }
-    });
+    }
   }
   return erg;
 }

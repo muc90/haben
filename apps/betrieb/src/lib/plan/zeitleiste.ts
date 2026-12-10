@@ -30,10 +30,10 @@ export type Auslastung = { prozent: number; ueber: boolean; leer: boolean };
 
 /**
  * Belegter Anteil des Blocks: (Blocklänge − Puffer − Restzeit) / (Blocklänge − Puffer), für den Balken auf 0–100 %.
- * Ohne Einträge oder an einem gesperrten Tag: leer.
+ * Ohne Einträge oder an einem gesperrten Tag: leer. `ueber` nach dem Status des Kerns (nur Überlauf über das Blockende).
  */
 export function auslastung(
-  tag: Pick<TagErgebnis, "frei" | "gesperrt">,
+  tag: Pick<TagErgebnis, "frei" | "gesperrt" | "status">,
   eintraege: readonly BlockEintrag[],
   p: Bloecke & Pick<Planung, "pufferMinuten">,
   b: Block,
@@ -41,7 +41,7 @@ export function auslastung(
   if (tag.gesperrt || !eintraege.some((e) => imBlock(e, p, b))) return { prozent: 0, ueber: false, leer: true };
   const platz = p.blockMinuten - p.pufferMinuten > 0 ? p.blockMinuten - p.pufferMinuten : p.blockMinuten;
   const anteil = Math.round(((platz - tag.frei[b]) / platz) * 100);
-  return { prozent: Math.max(0, Math.min(100, anteil)), ueber: tag.frei[b] < 0, leer: false };
+  return { prozent: Math.max(0, Math.min(100, anteil)), ueber: tag.status[b] === "ueberbucht", leer: false };
 }
 
 /** Tage als Wochen ab Montag, mit Kalenderwoche */
@@ -72,10 +72,10 @@ const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0
 
 /**
  * Freie Zeit einer Tageshälfte, kurz: „3:30 frei“ (auf 5 Min. abgerundet), „voll“ unter 15 Min., „über 0:20“ bei
- * Überbuchung (auf 5 Min. gerundet, mindestens 5). `ton` wählt die Farbe.
+ * Überbuchung laut Kern (`ueberbucht`; auf 5 Min. gerundet, mindestens 5). `ton` wählt die Farbe.
  */
-export function freiKurz(frei: number, mitEintraegen: boolean): { text: string; ton: "frei" | "voll" | "ueber" } {
-  if (frei < 0 && mitEintraegen) return { text: `über ${hm(Math.max(5, rund5(-frei)))}`, ton: "ueber" };
+export function freiKurz(frei: number, mitEintraegen: boolean, ueberbucht: boolean): { text: string; ton: "frei" | "voll" | "ueber" } {
+  if (ueberbucht && mitEintraegen) return { text: `über ${hm(Math.max(5, rund5(-frei)))}`, ton: "ueber" };
   if (mitEintraegen && frei < FREI_AB_MINUTEN) return { text: "voll", ton: "voll" };
   return { text: `${hm(ab5(Math.max(0, frei)))} frei`, ton: "frei" };
 }

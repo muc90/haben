@@ -67,9 +67,10 @@ function Status(p: Props & { belegt: boolean }) {
     );
   const frei = tag.frei[b];
   const wahl = tag.vonHand[b];
+  const ueber = tag.status[b] === "ueberbucht";
   return (
     <div className="status-zeile">
-      <span className={`kap-text${frei < 0 && p.belegt ? " ueber" : ""}`}>{restText(frei, p.belegt)}</span>
+      <span className={`kap-text${ueber && p.belegt ? " ueber" : ""}`}>{restText(frei, p.belegt, ueber)}</span>
       {wahl !== "auto" ? (
         <span className="zustand-marke">
           {wahl === "voll" ? <Icon name="lock" size={11} /> : null}

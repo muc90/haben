@@ -33,16 +33,16 @@ describe("Liste eines Blocks ohne Zeitachse (2 Wochen, Handy)", () => {
 
 describe("Restzeit als Text", () => {
   it("rundet freie Zeit auf 5 Min. ab", () => {
-    expect(restText(67, true)).toBe("noch 1 Std. 5 Min. frei");
-    expect(restText(70, true)).toBe("noch 1 Std. 10 Min. frei");
-    expect(restText(44, true)).toBe("noch 40 Min. frei");
+    expect(restText(67, true, false)).toBe("noch 1 Std. 5 Min. frei");
+    expect(restText(70, true, false)).toBe("noch 1 Std. 10 Min. frei");
+    expect(restText(44, true, false)).toBe("noch 40 Min. frei");
   });
 
   it("sagt „voll“ unter 15 Min., „überbucht“ bei weniger als nichts und „frei“ ohne Einträge", () => {
-    expect(restText(14, true)).toBe("voll");
-    expect(restText(0, true)).toBe("voll");
-    expect(restText(-22, true)).toBe("überbucht 20 Min.");
-    expect(restText(-2, true)).toBe("überbucht 5 Min.");
-    expect(restText(210, false)).toBe("frei · 3 Std. 30 Min.");
+    expect(restText(14, true, false)).toBe("voll");
+    expect(restText(0, true, false)).toBe("voll");
+    expect(restText(-22, true, true)).toBe("überbucht 20 Min.");
+    expect(restText(-2, true, true)).toBe("überbucht 5 Min.");
+    expect(restText(210, false, false)).toBe("frei · 3 Std. 30 Min.");
   });
 });

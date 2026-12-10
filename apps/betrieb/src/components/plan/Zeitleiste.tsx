@@ -94,7 +94,7 @@ function kopfHoehe(zelle: HTMLElement, oben: number): number {
 function haelfteDaten(tag: PlanTag, stand: PlanStand, b: Block, eintraege: EintragAnzeige[], m: HaelfteMarken): HaelfteDaten {
   const a = auslastung(tag, eintraege, stand.planung, b);
   const hier = eintraege.filter((e) => imBlock(e, stand.planung, b));
-  const f = freiKurz(tag.frei[b], !a.leer);
+  const f = freiKurz(tag.frei[b], !a.leer, a.ueber);
   const wahl = tag.vonHand[b];
   const namen = hier.map(marke);
   const hinweis = `${m.passt ? (m.ganzerTag ? ", passt · ganzer Tag" : ", passt") : ""}${m.nah ? ", in der Nähe" : ""}`;

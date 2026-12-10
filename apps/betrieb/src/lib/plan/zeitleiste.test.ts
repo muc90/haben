@@ -72,12 +72,12 @@ describe("Zeitleiste: Wochen als Zeilen", () => {
 
 describe("Zeitleiste: freie Zeit kurz", () => {
   it("rundet auf 5 Min. ab, „voll“ unter 15 Min., „über …“ bei Überbuchung", () => {
-    expect(freiKurz(210, false)).toEqual({ text: "3:30 frei", ton: "frei" });
-    expect(freiKurz(67, true)).toEqual({ text: "1:05 frei", ton: "frei" });
-    expect(freiKurz(44, true)).toEqual({ text: "0:40 frei", ton: "frei" });
-    expect(freiKurz(14, true)).toEqual({ text: "voll", ton: "voll" });
-    expect(freiKurz(-22, true)).toEqual({ text: "über 0:20", ton: "ueber" });
-    expect(freiKurz(-2, true)).toEqual({ text: "über 0:05", ton: "ueber" });
+    expect(freiKurz(210, false, false)).toEqual({ text: "3:30 frei", ton: "frei" });
+    expect(freiKurz(67, true, false)).toEqual({ text: "1:05 frei", ton: "frei" });
+    expect(freiKurz(44, true, false)).toEqual({ text: "0:40 frei", ton: "frei" });
+    expect(freiKurz(14, true, false)).toEqual({ text: "voll", ton: "voll" });
+    expect(freiKurz(-22, true, true)).toEqual({ text: "über 0:20", ton: "ueber" });
+    expect(freiKurz(-2, true, true)).toEqual({ text: "über 0:05", ton: "ueber" });
   });
 });
 

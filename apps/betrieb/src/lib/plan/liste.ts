@@ -18,10 +18,13 @@ export function blockFolge(segmente: readonly Segment[], p: Pick<Planung, "nachm
   return folge;
 }
 
-/** Restzeit als Text (Entwurf kapazitaet): frei auf 5 Min. abgerundet, „voll“ unter 15 Min., „überbucht …“ */
-export function restText(frei: number, mitEintraegen: boolean): string {
+/**
+ * Restzeit als Text (Entwurf kapazitaet): frei auf 5 Min. abgerundet, „voll“ unter 15 Min., „überbucht …“ nur, wenn der
+ * Kern den Block überbucht nennt (`ueberbucht`: die Tour läuft über das Blockende; fehlt nur Puffer, ist er „voll“).
+ */
+export function restText(frei: number, mitEintraegen: boolean, ueberbucht: boolean): string {
   if (!mitEintraegen) return `frei · ${dauerText(ab5(Math.max(0, frei)))}`;
-  if (frei < 0) return `überbucht ${dauerText(Math.max(5, rund5(-frei)))}`;
+  if (ueberbucht) return `überbucht ${dauerText(Math.max(5, rund5(-frei)))}`;
   if (frei < FREI_AB_MINUTEN) return "voll";
   return `noch ${dauerText(ab5(frei))} frei`;
 }
