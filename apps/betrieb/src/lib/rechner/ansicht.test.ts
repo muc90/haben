@@ -165,6 +165,8 @@ describe("Texte", () => {
     expect(hoeheText(eg, hoehen)).toBeNull();
     expect(einheitKurz("stueck")).toBe("Stk");
     expect(einheitKurz("modul")).toBe("Mod.");
+    expect(einheitKurz("meter")).toBe("m");
+    expect(einheitKurz("pauschale")).toBe("Psch.");
     expect(euroKurz(800)).toBe("8 €");
     expect(euroKurz(1250)).toBe("12,50 €");
   });
@@ -193,12 +195,13 @@ describe("Hinweis „Vom Kunden“", () => {
 });
 
 describe("bereichVorschlaege und EBENEN_WAHL", () => {
-  it("Vorschläge ohne vorhandene Namen", () => {
-    expect(bereichVorschlaege("stein", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
-    expect(bereichVorschlaege("solar", [])).toContain("Süddach");
+  it("Vorschläge je Startbereich der Leistung, ohne vorhandene Namen", () => {
+    expect(bereichVorschlaege("aussen", ["Hof"])).toEqual(["Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"]);
+    expect(bereichVorschlaege("dach", [])).toEqual(["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"]);
+    expect(bereichVorschlaege("wintergarten", ["Vordach"])).toEqual(["Wintergarten", "Terrassendach"]);
   });
-  it("Fenster nennt die Geschosse, Keller, Garage und Wintergarten", () => {
-    expect(bereichVorschlaege("fenster", ["Erdgeschoss"])).toEqual([
+  it("Geschoss nennt die Geschosse, Keller, Garage und Wintergarten", () => {
+    expect(bereichVorschlaege("geschoss", ["Erdgeschoss"])).toEqual([
       "1. Obergeschoss",
       "2. Obergeschoss",
       "3. Obergeschoss",

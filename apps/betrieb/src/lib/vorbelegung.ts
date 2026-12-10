@@ -3,8 +3,8 @@ import type { Ebene } from "./katalog.ts";
 import type { Regeln } from "./kalkulation.ts";
 import type { BereichArt } from "./rechner/typen.ts";
 
-/** Eine Leistung mit ihren aktuellen Preisregeln, so wie sie der Rechner im Browser bekommt */
-export type RechnerLeistung = { id: string; schluessel: string; name: string; aktiv: boolean; regeln: Regeln };
+/** Eine Leistung mit ihren aktuellen Preisregeln und ihrer Hauptleistung (Unterleistung), so wie sie der Rechner im Browser bekommt */
+export type RechnerLeistung = { id: string; schluessel: string; name: string; aktiv: boolean; hauptLeistungId: string | null; regeln: Regeln };
 
 /** Angabe des Kunden: Schlüssel wie auf der Foto-Seite („fenster.normal“, „wintergarten.flaeche“, „solar.module“), Menge als Zahl */
 export type KundenAngabe = { schluessel: string; menge: number | null };

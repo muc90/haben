@@ -7,7 +7,7 @@ import type { Vorschau, VorschauZeile } from "../../lib/rechner/vorschau.ts";
 import { zehntelText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { positionsTextSetzenFn, zeileSpeichernFn } from "../../server/functions/angebote.ts";
-import { GruppenKopf, MaterialZeile, nummerText, Zwischensumme } from "./Begleitzeilen.tsx";
+import { GruppenKopf, MaterialZeile, nummerText, Zwischensumme, zwischensummeJeKalkulation } from "./Begleitzeilen.tsx";
 import { KurzMenge, Zahlen } from "./PositionZahlen.tsx";
 import { SpeicherHinweis } from "./SpeicherHinweis.tsx";
 import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
@@ -319,6 +319,7 @@ export function PositionenTabelle(props: {
   const { r, v, bearbeiten } = props;
   const ez = bearbeiten ? props.ez : undefined;
   const { stand } = r;
+  const zwischensumme = zwischensummeJeKalkulation(stand, v, bearbeiten);
   const zeilen = stand.eintraege.map((e) => {
     if (e.art === "zeile") {
       const z = stand.zeilen.find((x) => x.id === e.zeileId);
@@ -333,8 +334,7 @@ export function PositionenTabelle(props: {
     if (!z && !bearbeiten) return null;
     const offen = bearbeiten && props.offenId === k.id;
     const angefragt = props.angefragt.includes(k.leistungSchluessel);
-    // Die Zwischensumme der Gruppe steht an der letzten Zeile ihrer letzten Unterleistung (auch der Materialzeile), nach dem Rechner
-    const summe = (material ?? z)?.zwischensummeCent;
+    const summe = zwischensumme.get(k.id);
     // Mit Schlüssel: beim Verschieben zieht React die Zeilen um, statt sie neu zu bauen
     return (
       <Fragment key={k.id}>

@@ -74,6 +74,20 @@ export function verschoben(liste: AngebotEintrag[], e: Eintrag, vor: Eintrag | n
 export const bewegt = (liste: AngebotEintrag[], e: Eintrag, vor: Eintrag | null, haupt: Haupt = OHNE_GRUPPE) =>
   verschoben(liste, e, vor, haupt).some((x, i) => x !== liste[i]);
 
+/**
+ * Vor welchem Eintrag das Abgelegte nach dem Ordnen wirklich steht (null = ans Ende), wie der Server rechnet: Was zwischen Unterleistungen
+ * fällt und nicht in diese Gruppe gehört (eine andere Leistung, eine freie Zeile, „frei“ = neue freie Position), landet hinter der Gruppe.
+ * Dort zeigt die Einfügelinie hin, nicht an die Stelle unter dem Zeiger.
+ */
+export function landetVor(liste: AngebotEintrag[], x: Eintrag | "frei", vor: Eintrag | null, haupt: Haupt = OHNE_GRUPPE): Eintrag | null {
+  // Die neue freie Position legt der Server erst hinten an und verschiebt sie dann (`freiePosition`); die leere ID gibt es sonst nicht
+  const e: Eintrag = x === "frei" ? { art: "zeile", id: "" } : x;
+  const mit = x === "frei" ? [...liste, { art: "zeile" as const, zeileId: "" }] : liste;
+  const reihe = verschoben(mit, e, vor, haupt);
+  const danach = reihe[reihe.findIndex((y) => gleich(e, eintragVon(y))) + 1];
+  return danach ? eintragVon(danach) : null;
+}
+
 /** Blöcke, die sich als Ganzes bewegen: eine Hauptleistung mit ihren Unterleistungen, sonst jeder Eintrag für sich */
 function bloecke(liste: AngebotEintrag[], haupt: Haupt): AngebotEintrag[][] {
   const unter = (x: AngebotEintrag) => {
@@ -206,10 +220,10 @@ function useTabellenZiehen(r: RechnerStand, a: ReturnType<typeof eintragAktionen
       // Erst nach dem Bild fürs Ziehen blass werden
       requestAnimationFrame(() => setBlass(eintrag));
     },
-    /** Über einer Zeile: blaue Linie über ihr, wenn das Ablegen dort etwas einfügt oder verschiebt */
+    /** Über einer Zeile: blaue Linie dort, wo das Ablegen etwas einfügt oder hinverschiebt (`landetVor`, nicht immer über dieser Zeile) */
     ueber(e: DragEvent, vor: Eintrag | null) {
       const w = was(e, vor);
-      const k = w ? zeilenSchluessel(vor) : null;
+      const k = w ? zeilenSchluessel(landetVor(r.stand.eintraege, w, vor, hauptVon(r.stand))) : null;
       if (k !== linie) setLinie(k);
       if (!w && !gezogen.current) return;
       // Auch ohne Wirkung ein Ziel: sonst springt das Bild beim Loslassen zurück

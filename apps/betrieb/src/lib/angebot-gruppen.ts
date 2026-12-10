@@ -44,6 +44,23 @@ export function gruppiert<E>(reihe: readonly E[], kalkulationId: (e: E) => strin
 }
 
 /**
+ * Letztes Mitglied jeder Gruppe in `kalkulationIds` (Reihenfolge des Angebots): Kalkulation → ihre Hauptleistung (Kalkulations-ID). Dort
+ * schließt das Blatt die Gruppe mit der Zwischensumme, auch wenn dieses Mitglied (eine leere Unterleistung beim Bearbeiten) nicht an Haben
+ * geht; die Zeile mit `subtotalAfter` wäre sonst darüber.
+ */
+export function gruppenEnden(kalkulationIds: readonly string[], haupt: ReadonlyMap<string, string>): Map<string, string> {
+  const enden = new Map<string, string>();
+  const kopf = new Set(haupt.values());
+  for (const id of kalkulationIds) {
+    const h = haupt.get(id) ?? (kopf.has(id) ? id : undefined);
+    if (h === undefined || !kalkulationIds.includes(h)) continue;
+    for (const [k, v] of enden) if (v === h) enden.delete(k);
+    enden.set(id, h);
+  }
+  return enden;
+}
+
+/**
  * Darf der Eintrag an Stelle `von` vor den Eintrag an Stelle `vor` (null = ans Ende)? `reihe` ist schon gruppiert. Eine Unterleistung nur
  * innerhalb ihrer Gruppe: vor eine Unterleistung derselben Hauptleistung oder direkt hinter die letzte. Woandershin abgelegt bleibt sie,
  * wo sie war. Alles andere darf überallhin.

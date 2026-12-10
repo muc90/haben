@@ -75,7 +75,7 @@ export async function rechnerRegelnLaden(db: Db): Promise<{ leistungen: RechnerL
 /** Alle Leistungen (auch abgeschaltete) mit ihren aktuellen Regeln, in der Reihenfolge der Einstellungen */
 export async function leistungenLaden(db: Db): Promise<RechnerLeistung[]> {
   const zeilen = await db
-    .select({ id: leistung.id, schluessel: leistung.schluessel, name: leistung.name, aktiv: leistung.aktiv })
+    .select({ id: leistung.id, schluessel: leistung.schluessel, name: leistung.name, aktiv: leistung.aktiv, hauptLeistungId: leistung.hauptLeistungId })
     .from(leistung)
     .orderBy(asc(leistung.reihenfolge), asc(leistung.name));
   return Promise.all(zeilen.map(async (l) => ({ ...l, regeln: await regelnLaden(db, l.id) })));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gruppiert, hauptJeKalkulation, istGegliedert, positionsNummern } from "./angebot-gruppen.ts";
+import { gruppenEnden, gruppiert, hauptJeKalkulation, istGegliedert, positionsNummern } from "./angebot-gruppen.ts";
 
 const k = (id: string, hauptLeistungId: string | null = null) => ({ id: `k-${id}`, leistungId: id, hauptLeistungId });
 
@@ -14,6 +14,21 @@ describe("hauptJeKalkulation", () => {
 
   it("keine Ketten: eine Hauptleistung, die selbst Unterleistung wäre, bildet keine Gruppe", () => {
     expect([...hauptJeKalkulation([k("a", "b"), k("b", "c"), k("c")])]).toEqual([["k-b", "k-c"]]);
+  });
+});
+
+describe("gruppenEnden", () => {
+  const haupt = new Map([
+    ["U1", "S"],
+    ["U2", "S"],
+  ]);
+  it("je Gruppe ihr letztes Mitglied in der Reihe; ohne Gruppe nichts", () => {
+    expect([...gruppenEnden(["F", "S", "U1", "U2", "X"], haupt)]).toEqual([["U2", "S"]]);
+    expect([...gruppenEnden(["F", "X"], new Map())]).toEqual([]);
+  });
+  it("nur die übergebenen zählen (wie PDF ohne leere Unterleistung); fehlt die Hauptleistung, keine Gruppe", () => {
+    expect([...gruppenEnden(["S", "U1"], haupt)]).toEqual([["U1", "S"]]);
+    expect([...gruppenEnden(["U1", "U2"], haupt)]).toEqual([]);
   });
 });
 

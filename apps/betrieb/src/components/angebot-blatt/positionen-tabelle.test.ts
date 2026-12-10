@@ -225,6 +225,38 @@ describe("PositionenTabelle", () => {
       expect(h.indexOf("Zwischensumme")).toBeLessThan(h.indexOf("Rahmen reinigen"));
     });
 
+    it("beim Bearbeiten steht die Zwischensumme hinter dem letzten Mitglied der Gruppe, auch einer leeren Unterleistung", () => {
+      const K6 = "55555555-5555-4555-8555-555555555554";
+      const mitLeerer = {
+        ...mitZeile,
+        eintraege: [...mitGruppe.eintraege, { art: "leistung" as const, kalkulationId: K6 }, { art: "zeile" as const, zeileId: Z1 }],
+        kalkulationen: [...mitGruppe.kalkulationen, { ...kalk(K6, "l-moos", "Moosentfernung", 0, true), hauptLeistungId: "l-stein" }],
+      };
+      const tabelle = (bearbeiten: boolean) =>
+        renderToStaticMarkup(
+          createElement(PositionenTabelle, {
+            r: { ...r, stand: mitLeerer } as unknown as RechnerStand,
+            v: vorschau(mitLeerer as never, {}),
+            anf,
+            angefragt: [],
+            bearbeiten,
+            offenId: null,
+            onOeffnen: () => {},
+            kinder: null,
+            ez: bedienung(),
+          }),
+        );
+      const h = tabelle(true);
+      expect(h.match(/Zwischensumme/g)).toHaveLength(1);
+      expect(h.indexOf("Zwischensumme")).toBeGreaterThan(h.indexOf("Moosentfernung"));
+      expect(h.indexOf("Zwischensumme")).toBeLessThan(h.indexOf("Rahmen reinigen"));
+      // Wie PDF fehlt die leere Unterleistung, die Zwischensumme folgt der Imprägnierung
+      const pdf = tabelle(false);
+      expect(pdf).not.toContain("Moosentfernung");
+      expect(pdf.match(/Zwischensumme/g)).toHaveLength(1);
+      expect(pdf.indexOf("Zwischensumme")).toBeGreaterThan(pdf.indexOf("Imprägnierung"));
+    });
+
     it("beim Bearbeiten haben Kopf und Zwischensumme weder Griff noch ×", () => {
       const h = htmlG(true);
       for (const klasse of ["ab-gruppe-kopf", "ab-gruppe-summe"]) {

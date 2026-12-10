@@ -31,6 +31,7 @@ const leistung = (schluessel: string, extra: Partial<RechnerLeistung> = {}, type
   schluessel,
   name: schluessel,
   aktiv: true,
+  hauptLeistungId: null,
   regeln: {
     leistung: { schluessel, startArt: ARTEN[schluessel]?.startArt ?? "geschoss", mindestpreisCent: 0, ruestzeitMinuten: 0 },
     typen: typen ?? ARTEN[schluessel]?.typen ?? [],

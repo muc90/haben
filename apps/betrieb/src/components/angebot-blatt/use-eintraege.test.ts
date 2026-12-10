@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AngebotEintrag } from "../../lib/angebot-zeilen.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import type { RechnerStand } from "../rechner/use-rechner-stand.ts";
-import { type Entfernt, bewegt, eintragAktionen, tastenZiel, verschoben } from "./use-eintraege.ts";
+import { type Entfernt, bewegt, eintragAktionen, landetVor, tastenZiel, verschoben } from "./use-eintraege.ts";
 
 const fn = vi.hoisted(() => ({
   eintragVerschiebenFn: vi.fn(async () => undefined),
@@ -75,6 +75,20 @@ describe("Gruppe aus Hauptleistung und Unterleistungen", () => {
     expect(bewegt(G, l("U2"), l("U1"), haupt)).toBe(true);
     // Was zwischen die Unterleistungen fällt, landet hinter der Gruppe
     expect(ids(verschoben(G, l("F"), l("U2"), haupt))).toEqual(["S", "U1", "U2", "F", "Z1"]);
+  });
+
+  it("Einfügelinie: dort, wo das Abgelegte nach dem Ordnen landet (zwischen Unterleistungen abgelegt hinter der Gruppe)", () => {
+    // Fenster oder eine neue freie Position zwischen Fugen und Imprägnierung: landet vor der Zusatzzeile
+    expect(landetVor(G, l("F"), l("U2"), haupt)).toEqual({ art: "zeile", id: "Z1" });
+    expect(landetVor(G, "frei", l("U2"), haupt)).toEqual({ art: "zeile", id: "Z1" });
+    expect(landetVor(G, "frei", l("U1"), haupt)).toEqual({ art: "zeile", id: "Z1" });
+    // Hinter der Gruppe ohne Folgendes: ans Ende (Linie über der Anfahrt)
+    expect(landetVor([L("F"), L("S"), L("U1"), L("U2")], "frei", l("U2"), haupt)).toBeNull();
+    // Innerhalb der Gruppe umgestellt und außerhalb abgelegt: wie gezielt
+    expect(landetVor(G, l("U2"), l("U1"), haupt)).toEqual(l("U1"));
+    expect(landetVor(G, "frei", l("S"), haupt)).toEqual(l("S"));
+    expect(landetVor(G, l("Z1"), l("F"), haupt)).toEqual(l("F"));
+    expect(landetVor(G, "frei", null, haupt)).toBeNull();
   });
 
   it("Pfeiltasten: die Gruppe springt als Ganzes, eine Unterleistung nur innerhalb ihrer Gruppe", () => {

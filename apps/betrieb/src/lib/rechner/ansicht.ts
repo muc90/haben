@@ -165,8 +165,8 @@ export function hoeheText(b: Bereich, hoehen: Hoehen): string | null {
   return `Höhe ${wo} +${basispunkteZuProzent(bp)} %`;
 }
 
-const KURZ: Record<string, string> = { stueck: "Stk", m2: "m²", modul: "Mod.", meter: "m", pauschale: "pausch." };
-const LANG: Record<string, string> = { stueck: "Stück", m2: "m²", modul: "Module", meter: "Meter", pauschale: "pauschal" };
+const KURZ: Record<string, string> = { stueck: "Stk", m2: "m²", modul: "Mod.", meter: "m", pauschale: "Psch." };
+const LANG: Record<string, string> = { stueck: "Stück", m2: "m²", modul: "Module", meter: "Meter", pauschale: "Pauschalen" };
 export const einheitKurz = (einheit: string) => KURZ[einheit] ?? einheit;
 export const einheitLang = (einheit: string) => LANG[einheit] ?? einheit;
 
@@ -213,18 +213,20 @@ export function startOffen(s: {
   return null;
 }
 
-/** Vorschläge für den Namen eines neuen Bereichs je Leistung (Entwurf Phase 6) */
-const VORSCHLAEGE: Record<LeistungSchluessel, readonly string[]> = {
-  fenster: [...EBENEN.filter((e) => e.schluessel !== "ug").map((e) => e.name), "Keller", "Garage", "Wintergarten"],
-  solar: ["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"],
-  dachrinne: ["Nordseite", "Südseite", "Ostseite", "Westseite", "Garage"],
+/**
+ * Vorschläge für den Namen eines neuen Bereichs je Startbereich der Leistung (Entwurf Phase 6): So bekommt auch eine selbst angelegte
+ * Leistung passende Vorschläge, ohne dass der Inhaber sie pflegen muss. Die Dachrinne (Start Dach) bekommt damit die Dachseiten.
+ */
+const VORSCHLAEGE: Record<BereichArt, readonly string[]> = {
+  geschoss: [...EBENEN.filter((e) => e.schluessel !== "ug").map((e) => e.name), "Keller", "Garage", "Wintergarten"],
+  dach: ["Süddach", "Norddach", "Ostdach", "Westdach", "Garage", "Carport"],
+  aussen: ["Hof", "Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"],
   wintergarten: ["Wintergarten", "Terrassendach", "Vordach"],
-  stein: ["Hof", "Einfahrt", "Terrasse", "Weg ums Haus", "Treppe", "Garagenzufahrt"],
 };
 
-/** Namensvorschläge für „+ Bereich“ einer Leistung ohne die schon vergebenen Namen */
-export function bereichVorschlaege(leistung: LeistungSchluessel, vorhanden: string[]): string[] {
-  return (VORSCHLAEGE[leistung] ?? []).filter((n) => !vorhanden.includes(n));
+/** Namensvorschläge für „+ Bereich“ einer Leistung (nach ihrem Startbereich) ohne die schon vergebenen Namen */
+export function bereichVorschlaege(startArt: BereichArt, vorhanden: string[]): string[] {
+  return VORSCHLAEGE[startArt].filter((n) => !vorhanden.includes(n));
 }
 
 /** Auswahl „Ebene (Höhe)“ im Menü eines Bereichs: Geschosse, Dach, Boden, Wintergarten */

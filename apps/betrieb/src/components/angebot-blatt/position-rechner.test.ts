@@ -35,7 +35,7 @@ const kacheln = [
 ];
 
 const r = {
-  stand: { bereiche: [og, hof, eg], positionen, hoehen, bausteine: [{ kacheln }] },
+  stand: { bereiche: [og, hof, eg], positionen, hoehen, bausteine: [{ leistung: "fenster", startArt: "geschoss", kacheln }] },
   mengen: new Map(),
   ergebnisse,
   ansagen: () => {},

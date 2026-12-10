@@ -39,6 +39,7 @@ function aufbau(extra: { bereiche?: object[]; kalkulationen?: object[] } = {}) {
       { gruppe: "Fensterreinigung", leistung: "fenster", leistungId: "l-fenster", startArt: "geschoss", kacheln: [] },
       { gruppe: "Solarreinigung", leistung: "solar", leistungId: "l-solar", startArt: "aussen", kacheln: [] },
       { gruppe: "Steinreinigung", leistung: "stein", leistungId: "l-stein", startArt: "aussen", kacheln: [] },
+      { gruppe: "Fugen füllen", leistung: "fugen", leistungId: "l-fugen", hauptLeistungId: "l-stein", startArt: "aussen", kacheln: [] },
     ],
   };
   const laeufe: Promise<unknown>[] = [];
@@ -81,6 +82,15 @@ describe("bausteinEinsetzen", () => {
     expect(server.leistungHinzufuegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", leistungId: "l-stein" } });
     expect(server.bausteinEinfuegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", bereichId: "b-neu", baustein: { leistung: "stein", art: "flaeche" } } });
     expect(h.setZiel).toHaveBeenCalledWith("b-neu");
+    expect(h.oeffnen).toHaveBeenCalledWith("k-neu", "b-neu");
+  });
+
+  it("Unterleistung ohne ihre Hauptleistung im Angebot: nur die Unterleistung kommt dazu (der Server stellt sie unter eine vorhandene Hauptleistung)", async () => {
+    const { einsetzen, h, fertig } = aufbau();
+    einsetzen(kachel("fugen", "fugen"), "eg");
+    await fertig();
+    expect(server.leistungHinzufuegenFn).toHaveBeenCalledTimes(1);
+    expect(server.leistungHinzufuegenFn).toHaveBeenCalledWith({ data: { angebotId: "a1", leistungId: "l-fugen" } });
     expect(h.oeffnen).toHaveBeenCalledWith("k-neu", "b-neu");
   });
 

@@ -98,6 +98,8 @@ export function PositionRechner(props: {
   const raster = rechnerRaster(spalten.length, breite);
   const kacheln = alleKacheln(stand);
   const summe = positionen.reduce((s, p) => s + (r.ergebnisse.get(p.id)?.betragCent ?? 0), 0);
+  // Startbereich aus den aktuellen Einstellungen (Bausteine), sonst aus dem Schnappschuss der Regeln
+  const startArt = stand.bausteine.find((g) => g.leistung === leistung)?.startArt ?? k.regeln.leistung.startArt;
   const klassen = ["ab-rechner", "rk-bereiche", raster.zweizeilig ? "ab-zweizeilig" : ""].filter(Boolean).join(" ");
   return (
     <div ref={huelle} className={klassen} style={{ "--pos-spalten": raster.vorlage } as CSSProperties} role="group" aria-label={`Rechner ${k.leistungName}`}>
@@ -133,7 +135,7 @@ export function PositionRechner(props: {
       <div className="ab-rechner-fuss">
         <BereichNeu
           vorschlaege={bereichVorschlaege(
-            leistung,
+            startArt,
             bereiche.map((b) => b.name),
           )}
           onNeu={(name) => a.bereichNeu(k.leistungId, name)}
