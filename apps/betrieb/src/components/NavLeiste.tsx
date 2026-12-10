@@ -37,11 +37,13 @@ export interface LeistenProps {
   onAbmelden: () => void;
   abmeldenBusy?: boolean;
   habenUrl?: string;
+  /** Zahl der Anfragen, bei denen der Kunde auf Antwort wartet; nur über 0 sichtbar */
+  eingangWartet?: number;
   Verweis: VerweisKomponente;
 }
 
 const START = { to: "/", label: "Start", icon: "overview" } as const;
-/** Haben hat kein Symbol „Posteingang“; das nächstliegende ist „mail“. Einen Zähler gibt es nicht, Haben zeigt in der Navigation keine Zahlen */
+/** Haben hat kein Symbol „Posteingang“; das nächstliegende ist „mail“. Die Zahl am Link (Kunde wartet auf Antwort) ist eine Entscheidung vom 10.12.2026 und weicht von Haben ab, das in der Navigation keine Zahlen zeigt */
 const EINGANG = { to: "/eingang", label: "Eingang", icon: "mail" } as const;
 /** Plantafel direkt unter Eingang, wie im Entwurf (tectovia/docs/entwuerfe/phase-5-plantafel.html) */
 const PLANTAFEL = { to: "/plan", label: "Plantafel", icon: "calendar" } as const;
@@ -149,18 +151,27 @@ function Eintrag(props: {
   Verweis: VerweisKomponente;
   rail?: boolean;
   mitSymbol?: boolean;
+  /** Zahl am Link; nur über 0 sichtbar, der Name für Hilfstechnik nennt sie */
+  zahl?: number;
 }) {
   const { link, Verweis, aktiv } = props;
+  const zahl = props.zahl !== undefined && props.zahl > 0 ? props.zahl : 0;
+  const name = zahl > 0 ? `${link.label}, ${zahl} warten auf Antwort` : link.label;
   return (
     <Verweis
       to={link.to}
       className={props.rail ? "nav-link nav-rail-link nav-tip-anker" : "nav-link"}
-      aria-label={props.rail ? link.label : undefined}
+      aria-label={props.rail || zahl > 0 ? name : undefined}
       data-status={aktiv ? "active" : undefined}
       aria-current={aktiv ? "page" : undefined}
     >
       {link.icon ? <Icon name={link.icon} /> : null}
-      {props.rail ? <NavTip>{link.label}</NavTip> : link.label}
+      {props.rail ? <NavTip>{link.label}</NavTip> : zahl > 0 ? <span className="nav-link-text">{link.label}</span> : link.label}
+      {zahl > 0 ? (
+        <span className="nav-zahl" aria-hidden="true">
+          {zahl}
+        </span>
+      ) : null}
     </Verweis>
   );
 }
@@ -288,7 +299,7 @@ export function NavVarianten(props: LeistenProps) {
     <>
       <div className="nav-variante nav-variante-voll">
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} />
-        <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} />
+        <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} zahl={props.eingangWartet} />
         <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} />
         {NAV_GRUPPEN.map((gruppe) => (
           <GruppeVoll key={gruppe.label} gruppe={gruppe} aktivBereich={bereich} Verweis={Verweis} />
@@ -302,7 +313,7 @@ export function NavVarianten(props: LeistenProps) {
       </div>
       <div className="nav-variante nav-variante-rail">
         <Eintrag link={START} aktiv={startAktiv(pfad)} Verweis={Verweis} rail />
-        <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} rail />
+        <Eintrag link={EINGANG} aktiv={eingangAktiv(pfad)} Verweis={Verweis} rail zahl={props.eingangWartet} />
         <Eintrag link={PLANTAFEL} aktiv={plantafelAktiv(pfad)} Verweis={Verweis} rail />
         {NAV_GRUPPEN.map((gruppe) => (
           <NavFlyout key={gruppe.label} label={gruppe.label} icon={gruppe.icon} active={bereich !== null} {...flyout(gruppe.label)}>

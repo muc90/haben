@@ -17,10 +17,15 @@
 .brand { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 0 28px 12px; color: #fff; font-weight: 600; font-size: 18px; text-decoration: none; }
 .brand:hover { color: #fff; }
 .brand-text { position: relative; display: flex; flex-direction: column; min-width: 0; }
-/* Das Zeichen ist fest quadratisch und voll gefüllt, 40px am Desktop, 36px am Handy */
-.brand-mark { flex-shrink: 0; width: 40px; height: 40px; border-radius: 10px; background: var(--brand); display: flex; align-items: center; justify-content: center; color: var(--nav); font-size: 23px; }
+/* Das Zeichen von Tectovia (TectoviaZeichen) ohne Kachel: 30px in der Leiste, 24px oben am Handy */
+.tv-mark { display: block; flex-shrink: 0; width: 30px; height: 30px; }
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: var(--nav-ink); text-decoration: none; font-size: 14px; hyphens: auto; overflow-wrap: anywhere; }
 .nav-link:hover { color: #fff; }
+.nav-link-text { flex: 1; min-width: 0; }
+/* Zahl am Link „Eingang“: ausgeklappt rechts in der Zeile, eingeklappt als kleiner Kreis oben rechts am Symbol */
+.nav-zahl { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-fg); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.nav-rail-link { position: relative; }
+.nav-rail-link .nav-zahl { position: absolute; top: 1px; right: -1px; }
 .nav-link[data-status="active"] { background: var(--nav-active); color: #fff; font-weight: 500; }
 button.nav-link { width: 100%; border: 0; background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -101,7 +106,7 @@ button.nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
   .shell { flex-direction: column; }
   .nav { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 8px 12px; gap: 4px; position: sticky; top: 0; z-index: 20; align-self: stretch; height: auto; overflow: visible; }
   .brand { padding: 0 8px 0 12px; flex: 1 1 0; min-width: 0; }
-  .brand-mark { width: 36px; height: 36px; border-radius: 9px; font-size: 21px; }
+  .tv-mark { width: 24px; height: 24px; }
   .nav-toggle { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--nav-active); border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
   .nav-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   /* Am Handy die Lupe neben „Menü“ */

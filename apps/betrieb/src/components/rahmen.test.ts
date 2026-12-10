@@ -53,6 +53,32 @@ describe("InnenRahmen", () => {
     expect(aufEingang).toMatch(/<a href="\/eingang"[^>]*aria-current="page"/);
   });
 
+  it("zeigt statt des Buchstabens das Tectovia-Zeichen und daneben den Namen", () => {
+    expect(html).toMatch(/class="brand[^"]*"[^>]*><svg class="tv-mark"[^>]*role="img" aria-label="Tectovia"/);
+    expect(html).not.toContain("brand-mark");
+    expect(html).toContain("#D9A05B");
+  });
+
+  it("zeigt die Zahl am Eingang nur über 0, ohne Hilfstechnik zu stören, und nennt sie im Namen des Links", () => {
+    const leiste = (eingangWartet?: number) =>
+      renderToStaticMarkup(
+        createElement(NavVarianten, {
+          pfad: "/",
+          eingeklappt: false,
+          onToggleCollapse: () => {},
+          onAbmelden: () => {},
+          Verweis: EinfacherVerweis,
+          eingangWartet,
+        }),
+      );
+    for (const keine of [undefined, 0, -1]) expect(leiste(keine)).not.toContain("nav-zahl");
+    expect(leiste(0)).not.toContain("warten auf Antwort");
+    const mit = leiste(3);
+    // ausgeklappt und eingeklappt je einmal, beide mit Namen samt Zahl
+    expect(mit.match(/<span class="nav-zahl" aria-hidden="true">3<\/span>/g)).toHaveLength(2);
+    expect(mit.match(/aria-label="Eingang, 3 warten auf Antwort"/g)).toHaveLength(2);
+  });
+
   it("verlinkt Haben und bietet Abmelden an, ausgeklappt mit Text", () => {
     expect(links(html)).toContain("http://haben.test");
     expect(voll).toContain("Zu Haben</a>");

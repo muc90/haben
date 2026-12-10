@@ -12,6 +12,7 @@ import {
 } from "../lib/navigation-zustand.ts";
 import { Icon } from "./Icon.tsx";
 import { NavVarianten, SuchKnopf, symbolWechseln } from "./NavLeiste.tsx";
+import { TectoviaZeichen } from "./TectoviaZeichen.tsx";
 import { Schnellsuche, type SuchFunktion, useSchnellsucheKuerzel } from "./Schnellsuche.tsx";
 import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
 
@@ -23,6 +24,8 @@ import { EinfacherVerweis, type VerweisKomponente } from "./verweis.tsx";
 export function InnenRahmen(props: {
   children?: ReactNode;
   habenUrl?: string;
+  /** Anfragen, bei denen der Kunde auf Antwort wartet; als Zahl am Link „Eingang“, nur über 0 */
+  eingangWartet?: number;
   pfad: string;
   /** Suchparameter `bereich` der Einstellungen */
   bereich?: string;
@@ -61,9 +64,7 @@ export function InnenRahmen(props: {
       </a>
       <nav className={`nav${menuOpen ? " open" : ""}`} aria-label="Hauptnavigation" onKeyDown={symbolWechseln}>
         <Verweis to="/" className="brand nav-tip-anker">
-          <span className="brand-mark" aria-hidden="true">
-            B
-          </span>
+          <TectoviaZeichen />
           <span className="brand-text">Betrieb</span>
         </Verweis>
         <SuchKnopf onOeffnen={sucheOeffnen} />
@@ -88,6 +89,7 @@ export function InnenRahmen(props: {
             onAbmelden={props.onAbmelden}
             abmeldenBusy={props.abmeldenBusy}
             habenUrl={props.habenUrl}
+            eingangWartet={props.eingangWartet}
             Verweis={Verweis}
           />
         </div>

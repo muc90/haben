@@ -53,6 +53,19 @@ function doppelteFinder(anfragen: AnfrageZeileDb[], zusammenfuehrbar: (a: Anfrag
   };
 }
 
+/** Fotos je Anfrage: alle, die vom Inhaber und der Zeitpunkt des jüngsten */
+function fotosSummieren(fotos: { anfrageId: string; quelle: string; anzahl: number; zuletzt: Date | null }[]) {
+  const fotosJe = new Map<string, EingangFakten["fotos"]>();
+  for (const f of fotos) {
+    const summe = fotosJe.get(f.anfrageId) ?? { alle: 0, inhaber: 0, zuletzt: null };
+    summe.alle += f.anzahl;
+    if (f.quelle === "inhaber") summe.inhaber += f.anzahl;
+    if (f.zuletzt && (!summe.zuletzt || f.zuletzt > summe.zuletzt)) summe.zuletzt = f.zuletzt;
+    fotosJe.set(f.anfrageId, summe);
+  }
+  return fotosJe;
+}
+
 /** Je Tabelle eine Abfrage für alle Anfragen, dann Fakten je Anfrage zusammensetzen und den Stand ableiten */
 async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Promise<EingangZeile[]> {
   if (anfragen.length === 0) return [];
@@ -89,14 +102,7 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
 
   // Je Anfrage und Zweck gibt es höchstens einen Link (link_anfrage_zweck); die Abfrage nimmt nur den Zweck „fotos“
   const linkJe = new Map(links.map((l) => [l.anfrageId, l]));
-  const fotosJe = new Map<string, EingangFakten["fotos"]>();
-  for (const f of fotos) {
-    const summe = fotosJe.get(f.anfrageId) ?? { alle: 0, inhaber: 0, zuletzt: null };
-    summe.alle += f.anzahl;
-    if (f.quelle === "inhaber") summe.inhaber += f.anzahl;
-    if (f.zuletzt && (!summe.zuletzt || f.zuletzt > summe.zuletzt)) summe.zuletzt = f.zuletzt;
-    fotosJe.set(f.anfrageId, summe);
-  }
+  const fotosJe = fotosSummieren(fotos);
   // Aufsteigend nach erstelltAm sortiert: das jeweils letzte (jüngste) gewinnt
   const angebotJe = new Map(angebote.filter((g) => g.status !== "ersetzt").map((g) => [g.anfrageId, g]));
   const hatAngebot = new Set(angebote.map((g) => g.anfrageId));

@@ -6,7 +6,7 @@ import { RouterVerweis } from "../components/verweis.tsx";
 import { NAV_SCRIPT } from "../lib/nav-rail.ts";
 import { authClient } from "../lib/auth-client.ts";
 import type { SuchFunktion } from "../components/Schnellsuche.tsx";
-import { anfragenSuchenFn } from "../server/functions/anfragen.ts";
+import { anfragenSuchenFn, kundeWartetZahlFn } from "../server/functions/anfragen.ts";
 import { anmeldestatus } from "../server/functions/anmeldestatus.ts";
 import { habenLink } from "../server/functions/haben-link.ts";
 import { innenLinks, innenScripts } from "../styles/links.ts";
@@ -17,7 +17,9 @@ export const Route = createFileRoute("/_innen")({
     const status = await anmeldestatus();
     if (!status.eingerichtet) throw redirect({ to: "/einrichten" });
     if (!status.angemeldet) throw redirect({ to: "/anmelden" });
-    return { habenUrl: await habenLink() };
+    // Die Zahl am Eingang darf die Seite nie sperren: scheitert das Laden, fehlt sie (0). Nach Aktionen lädt `router.invalidate()` sie neu.
+    const [habenUrl, eingangWartet] = await Promise.all([habenLink(), kundeWartetZahlFn().catch(() => 0)]);
+    return { habenUrl, eingangWartet };
   },
   // Der Zustand der Seitenleiste steht vor dem ersten Zeichnen im Dokument (kein Sprung); nur im Innenteil, nicht in __root
   head: () => ({ links: innenLinks, scripts: [{ children: NAV_SCRIPT }, ...innenScripts] }),
@@ -46,7 +48,7 @@ const anfragenSuchen: SuchFunktion = (suche, signal) => anfragenSuchenFn({ data:
 // `to` kommt als Text aus dem Rahmen; die Pfade stammen aus dessen fester Liste
 function InnenLayout() {
   const router = useRouter();
-  const { habenUrl } = Route.useRouteContext();
+  const { habenUrl, eingangWartet } = Route.useRouteContext();
   const pfad = useLocation({ select: (l) => l.pathname });
   const bereich = useLocation({ select: (l) => (l.search as { bereich?: string }).bereich });
   const [busy, setBusy] = useState(false);
@@ -64,6 +66,7 @@ function InnenLayout() {
   return (
     <InnenRahmen
       habenUrl={habenUrl}
+      eingangWartet={eingangWartet}
       pfad={pfad}
       bereich={bereich}
       verweis={RouterVerweis}

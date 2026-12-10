@@ -243,6 +243,12 @@ Unter Einstellungen › Konto (`/einstellungen?bereich=konto`) steht die E-Mail 
 Haben: Liste mit Name und Anlegedatum, „Umbenennen“, „Entfernen“ (mit Rückfrage) und „Passkey hinzufügen“. Der letzte Passkey lässt
 sich nur entfernen, solange es ein Passwort gibt; das prüft der Server (`src/server/passkey-regeln.ts`), nicht nur die Seite.
 
+## Eingang und Schnellsuche
+
+Der Eingang (`/eingang`) hat drei Gruppen nach „Wer ist dran?“: Zu tun, Wartet (Kunde wartet auf Antwort) und Angenommen, noch einzuplanen. Jede Zeile nennt Status und nächsten Schritt; Gruppe, Status und Schritt leitet die reine Funktion `src/lib/eingang-stand.ts` aus den Fakten ab, die der Server in `eingang.ts` sammelt. Dazu kommen Filter mit Zähler, die Suche in der Liste (Name, Ort, Telefon, E-Mail) und „Zusammenführen“ doppelter Anfragen (eine Transaktion; die Quelle wird gelöscht, es gibt kein Rückgängig). Die Zahl am Link „Eingang“ in der Navigation sind die Anfragen, bei denen der Kunde wartet (`kundeWartetZahlFn`, geladen in `routes/_innen.tsx`, nach Aktionen über `router.invalidate()` aktualisiert).
+
+Die Schnellsuche öffnet sich mit Strg/⌘+K oder `/` (nicht in Eingabefeldern) und findet Anfragen, Seiten und Aktionen; Esc schließt sie. Die Treffer der Anfragen liefert `anfragenSuchenFn`.
+
 ## Fotos (Dateiordner)
 
 `BETRIEB_DATEIEN` ist der Ordner für die Fotos der Kunden; beide Teile brauchen ihn (in Compose das Volume `betrieb_dateien` unter
