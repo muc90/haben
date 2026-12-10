@@ -13,6 +13,7 @@ import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import { BLOECKE, type Block } from "../../lib/plan/typen.ts";
 import { montagVon, tagLang } from "../../lib/plan/woche.ts";
+import { imWunsch, type Wunsch } from "../../lib/plan/wunsch.ts";
 import {
   auslastung,
   blockInZelle,
@@ -76,7 +77,13 @@ type HaelfteDaten = {
 };
 
 /** Ablegen in der Zeitleiste: Hinweise der Wahl, Hälfte unter dem Zeiger und die Züge der Bedienung (ohne: nur Anzeige) */
-export type ZlAblage = { hinweise: Map<string, TagHinweise>; hier: { datum: string; block: Block } | null; B: Bedienung | null };
+export type ZlAblage = {
+  hinweise: Map<string, TagHinweise>;
+  hier: { datum: string; block: Block } | null;
+  B: Bedienung | null;
+  /** Wunschzeitraum des Gewählten: Tage darin tragen oben eine feine Akzentlinie */
+  wunsch?: Wunsch | null;
+};
 
 /** Höhe der Kopfzeile einer Zelle samt oberem Rand (CSS: padding-top 4 px + Zeile 18 px); darunter die Hälften */
 const ZELLE_KOPF = 22;
@@ -181,7 +188,8 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
     .join(" ");
   // Ein Tooltip für die ganze Karte (die Hälften haben keinen eigenen, der ihn verdecken würde)
   const wetter = tag.wetter ? wetterInfo(tag.wetter).text : null;
-  const titel = [tagLang(tag.datum), grund?.text, wetter, ...haelften.map((h) => h.satz)].filter(Boolean).join("\n");
+  const wunsch = imWunsch(ablage.wunsch ?? null, tag.datum) ? `Im Wunschzeitraum (${ablage.wunsch?.label})` : null;
+  const titel = [tagLang(tag.datum), grund?.text, wetter, wunsch, ...haelften.map((h) => h.satz)].filter(Boolean).join("\n");
   return (
     <Link
       to="/plan"
@@ -191,6 +199,7 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
       className={klassen}
       data-datum={tag.datum}
       data-passt-tag={ganzerTag || undefined}
+      data-wunsch={imWunsch(ablage.wunsch ?? null, tag.datum) || undefined}
       title={`${titel}\nKlick: Woche öffnen · Doppelklick: Tag ansehen`}
       aria-keyshortcuts="Alt+Enter"
       draggable={false}
@@ -198,7 +207,8 @@ function ZeitleisteTag({ tag, stand, heute, heuteMontag, k, ablage, jetzt }: Tag
     >
       <span className="visually-hidden">
         {tagLang(tag.datum)}
-        {istHeute ? ", heute" : ""}:{" "}
+        {istHeute ? ", heute" : ""}
+        {wunsch ? ", im Wunschzeitraum" : ""}:{" "}
       </span>
       <KartenKopf tag={tag} istHeute={istHeute} />
       {grund ? (
@@ -221,7 +231,7 @@ export function Zeitleiste(props: ZeitleisteProps) {
   const k = useTagKlick(props.heuteMontag, props.zeigeTag);
   const B = useBedienKontext();
   const v = B?.vorschau;
-  const ablage: ZlAblage = { hinweise: B?.plan.hinweise ?? new Map(), hier: v?.art === "haelfte" ? v : null, B };
+  const ablage: ZlAblage = { hinweise: B?.plan.hinweise ?? new Map(), hier: v?.art === "haelfte" ? v : null, B, wunsch: B?.plan.wunsch ?? null };
   return <ZeitleisteRaster {...props} k={k} ablage={ablage} />;
 }
 

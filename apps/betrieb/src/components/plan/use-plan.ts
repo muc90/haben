@@ -6,6 +6,7 @@ import { ABWAHL_MS, AUSWAHL_LEER, type AuswahlEreignis, auswahlSchritt, type Aus
 import { blockVorbei } from "../../lib/plan/bedienung.ts";
 import { jetztHier } from "../../lib/plan/datum.ts";
 import { hinweiseFuer, type TagHinweise } from "../../lib/plan/hinweise.ts";
+import { wunschZeitraum } from "../../lib/plan/wunsch.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
 import { finde, umfeldVon, wahlFuer } from "./plan-daten.ts";
@@ -70,6 +71,13 @@ export function usePlan(stand: PlanStand) {
     return je;
   }, [stand, gewaehlt, gezogen]);
 
+  // Wunschzeitraum des gewählten bzw. gezogenen Auftrags (oder der Besichtigung): ein leises Band auf der Tafel
+  const wunsch = useMemo(() => {
+    const g = finde(stand, gezogen) ?? gewaehlt;
+    const text = g?.art === "auftrag" ? g.a.wunschzeitraum : g?.art === "kandidat" ? g.k.wunschzeitraum : null;
+    return text ? wunschZeitraum(text, jetztHier().heute) : null;
+  }, [stand, gewaehlt, gezogen]);
+
   /**
    * Führt eine Änderung aus und lädt danach den Stand des Servers; Fehler stehen als Meldung über der Tafel.
    * Läuft schon eine, geschieht nichts (ein zweiter Zug oder Menüpunkt während des Ladens).
@@ -96,6 +104,7 @@ export function usePlan(stand: PlanStand) {
     gewaehlt,
     gewaehltSchluessel: gewaehlt ? auswahl.gewaehlt : null,
     hinweise,
+    wunsch,
     schritt,
     gezogen,
     setGezogen,

@@ -4,6 +4,7 @@
 import { Drawer } from "@base-ui/react/drawer";
 import { useRef } from "react";
 import type { AuswahlEreignis } from "../../lib/plan/auswahl.ts";
+import { jetztHier } from "../../lib/plan/datum.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
 import type { KartenBedienung } from "./Eintrag.tsx";
 import { AuftragKarte, KandidatKarte } from "./NochEinzuplanen.tsx";
@@ -12,6 +13,8 @@ import { auftragSchluessel, kandidatSchluessel } from "./plan-daten.ts";
 export function Blatt(props: { offen: boolean; zu: () => void; stand: PlanStand; bedienung: KartenBedienung; fokus: () => HTMLElement | null }) {
   const { stand } = props;
   const n = stand.nochEinzuplanen.length;
+  // Für den Wunschzeitraum (das Blatt steht nur im Browser offen)
+  const heute = jetztHier().heute;
   // Tippen: erst das Blatt ganz zu, dann die Details (zwei Blätter zugleich stritten um den Fokus)
   const danach = useRef<AuswahlEreignis | null>(null);
   const bedienung: KartenBedienung = {
@@ -41,7 +44,7 @@ export function Blatt(props: { offen: boolean; zu: () => void; stand: PlanStand;
               {n ? (
                 <ul className="karten" aria-label="Aufträge ohne Termin">
                   {stand.nochEinzuplanen.map((a) => (
-                    <AuftragKarte key={auftragSchluessel(a)} a={a} abbau={stand.planung.abbauMinuten} bedienung={bedienung} />
+                    <AuftragKarte key={auftragSchluessel(a)} a={a} abbau={stand.planung.abbauMinuten} bedienung={bedienung} heute={heute} />
                   ))}
                 </ul>
               ) : (
@@ -52,7 +55,7 @@ export function Blatt(props: { offen: boolean; zu: () => void; stand: PlanStand;
                   <h3 className="blatt-zweit">Besichtigung nötig ({stand.besichtigungKandidaten.length})</h3>
                   <ul className="karten" aria-label="Besichtigung nötig">
                     {stand.besichtigungKandidaten.map((k) => (
-                      <KandidatKarte key={kandidatSchluessel(k)} k={k} minuten={stand.planung.besichtigungMinuten} bedienung={bedienung} />
+                      <KandidatKarte key={kandidatSchluessel(k)} k={k} minuten={stand.planung.besichtigungMinuten} bedienung={bedienung} heute={heute} />
                     ))}
                   </ul>
                 </>

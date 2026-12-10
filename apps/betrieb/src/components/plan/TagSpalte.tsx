@@ -6,6 +6,7 @@ import { jetztHier, wochentag } from "../../lib/plan/datum.ts";
 import type { TagHinweise } from "../../lib/plan/hinweise.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
+import { imWunsch } from "../../lib/plan/wunsch.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { type DragEvent, Fragment, type PointerEvent } from "react";
 import { Icon } from "../Icon.tsx";
@@ -47,9 +48,11 @@ export function TagKopf(props: { tag: PlanTag; stand: PlanStand; heute: string }
   const grund = sperrGrund(tag, props.stand);
   const B = useBedienKontext();
   const klassen = ["tag-kopf", "trenn", istHeute ? "heute" : "", wt >= 5 ? "we" : "", tag.gesperrt === "feiertag" ? "feiertag" : ""].filter(Boolean).join(" ");
+  const wunsch = B?.plan.wunsch ?? null;
+  const imW = imWunsch(wunsch, tag.datum);
   // Feste Höhe (drei Zeilen): Name, Wetter mit „Heute“, eine Hinweiszeile. So springt beim Blättern nichts.
   return (
-    <div className={klassen} data-datum={tag.datum}>
+    <div className={klassen} data-datum={tag.datum} data-wunsch={imW || undefined} title={imW ? `Im Wunschzeitraum (${wunsch?.label})` : undefined}>
       <div className="tag-zeile">
         <span className="tag-name">{tagKurz(tag.datum)}</span>
         {B ? <MenueKnopf label={`Aktionen für ${tagLang(tag.datum)}`} klasse="btn-mini leise-menue" punkte={() => tagPunkte(B, tag)} /> : null}

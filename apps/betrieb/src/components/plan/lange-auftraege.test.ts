@@ -33,7 +33,11 @@ function karte(minuten: number, teil: string | null = null) {
     createElement(
       BedienKontext.Provider,
       { value: B },
-      createElement("ul", null, createElement(AuftragKarte, { a: auftrag(minuten, teil), abbau: 20, bedienung: { gewaehlt: null, schritt: () => {} } })),
+      createElement(
+        "ul",
+        null,
+        createElement(AuftragKarte, { a: auftrag(minuten, teil), abbau: 20, bedienung: { gewaehlt: null, schritt: () => {} }, heute: "2026-12-14" }),
+      ),
     ),
   );
 }

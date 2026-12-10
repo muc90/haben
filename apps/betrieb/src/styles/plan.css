@@ -111,6 +111,8 @@
 .achse span.erste { transform: none; }
 .tag-kopf { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 2px; min-width: 0; height: 87px; box-sizing: border-box; overflow: hidden; padding: 8px 6px 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .tag-kopf.heute { background: var(--accent-soft); }
+/* Wunschzeitraum des Gewählten: eine feine Akzentlinie oben am Tageskopf (ruhiger als „passt“, kein gestrichelter Rahmen) */
+.tag-kopf[data-wunsch] { box-shadow: inset 0 3px 0 color-mix(in srgb, var(--accent) 55%, transparent); }
 .tag-kopf.trenn, .tag-leib.trenn { border-left: 1px solid var(--line); }
 .tag-zeile { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 2px 4px; min-width: 0; height: 22px; flex: none; overflow: hidden; }
 .tag-hinweis { justify-content: flex-start; }

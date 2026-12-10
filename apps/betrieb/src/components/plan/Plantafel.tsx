@@ -2,8 +2,9 @@
 // links „Noch einzuplanen“, in der Mitte Woche (Zeitachse), 2 Wochen oder Zeitleiste, Details (und der Tag der
 // Zeitleiste) im Drawer. Am Desktop rollt
 // die Seite nicht, jede Spalte rollt für sich. Unter 900 px steht statt dessen die Tagesliste (CSS blendet um).
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import type { Ansicht } from "../../lib/plan/ansicht.ts";
+import { type Ansicht, planSuche } from "../../lib/plan/ansicht.ts";
 import { montagVon, tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import { eintragLoeschenFn, mittagspauseFn } from "../../server/functions/plan.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
@@ -89,6 +90,7 @@ export function Plantafel(props: Props) {
   // Am Handy öffnet ein Tipp gleich die Details (kein Wählen, kein Ziehen)
   const handy: KartenBedienung = { gewaehlt: null, schritt: plan.schritt, tippen: true };
   const heuteMontag = montagVon(props.heute);
+  const navigate = useNavigate();
   // Aus der Zeitleiste: der angeklickte Tag bekommt in der Woche den Fokus (sein ⋯ im Tageskopf)
   // biome-ignore lint/correctness/useExhaustiveDependencies: läuft nach jedem neuen Stand, also nach dem Wechsel in die Woche
   useEffect(() => {
@@ -113,6 +115,8 @@ export function Plantafel(props: Props) {
             abbauMinuten={props.stand.planung.abbauMinuten}
             besichtigungMinuten={props.stand.planung.besichtigungMinuten}
             bedienung={bedienung}
+            heute={props.heute}
+            zumWunsch={(von) => void navigate({ to: "/plan", search: planSuche({ montag: montagVon(von), heuteMontag, ansicht: props.ansicht }) })}
           />
           <Tafel {...props} plan={plan} eintragVon={eintragVon} bedienung={bedienung} zeigeTag={setTagAnsicht} />
         </div>

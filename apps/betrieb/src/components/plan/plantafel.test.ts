@@ -154,6 +154,7 @@ describe("Noch einzuplanen", () => {
         abbauMinuten: 20,
         besichtigungMinuten: 30,
         bedienung: { gewaehlt: null, schritt: () => {} },
+        heute: "2026-12-14",
       }),
     );
     expect(html).toContain("Hofer, Hausham");
@@ -168,6 +169,7 @@ describe("Noch einzuplanen", () => {
         abbauMinuten: 20,
         besichtigungMinuten: 30,
         bedienung: { gewaehlt: null, schritt: () => {} },
+        heute: "2026-12-14",
       }),
     );
     expect(leer).toContain("Alles eingeplant.");

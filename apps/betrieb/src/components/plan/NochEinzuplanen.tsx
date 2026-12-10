@@ -2,6 +2,7 @@
 // Klick wählt (die Tafel zeigt dann „passt“ und „in der Nähe“), Doppelklick oder Alt+Enter öffnet die Details.
 import type { DragEvent } from "react";
 import { tagKurz } from "../../lib/plan/woche.ts";
+import { wunschText, wunschZeitraum } from "../../lib/plan/wunsch.ts";
 import type { Kandidat, NochEinzuplanen as Auftrag } from "../../server/plan/stand.ts";
 import { Icon } from "../Icon.tsx";
 import { type KartenBedienung, kartenHandler } from "./Eintrag.tsx";
@@ -15,10 +16,35 @@ function ziehbar(B: Bedienung | null, g: Gewaehlt, b: KartenBedienung) {
 }
 const blass = (B: Bedienung | null, s: string) => (B?.plan.gezogen === s ? " wird-gezogen" : "");
 
+/** Wunsch mit erkanntem Zeitraum („Wunsch: Frühjahr (1.3.–31.5.)“), sonst der Text wie in der Anfrage */
+function WunschZeile({ text, heute }: { text: string; heute: string }) {
+  const w = wunschZeitraum(text, heute);
+  return (
+    <span className="k-wunsch">
+      <Icon name="calendar" size={14} /> Wunsch: {text}
+      {w ? ` (${wunschText(w)})` : ""}
+    </span>
+  );
+}
+
+/** „Zum Wunsch →“: die Ansicht springt in die Woche, in der der Wunschzeitraum beginnt (nie von selbst) */
+function ZumWunsch(props: { text: string | null; heute: string; zumWunsch?: (von: string) => void }) {
+  const w = props.text ? wunschZeitraum(props.text, props.heute) : null;
+  if (!w || !props.zumWunsch) return null;
+  const los = props.zumWunsch;
+  return (
+    <button type="button" className="btn btn-sm btn-ghost" onClick={() => los(w.von)} title={`Zur Woche ab ${wunschText(w)}`}>
+      Zum Wunsch →
+    </button>
+  );
+}
+
 const TITEL = "Klick: wählen/abwählen · Doppelklick: Details · Ziehen: auf einen Block legen";
 const titel = (b: KartenBedienung) => (b.tippen ? undefined : TITEL);
 
-export function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: KartenBedienung }) {
+type Wunschziel = { heute: string; zumWunsch?: (von: string) => void };
+
+export function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: KartenBedienung } & Wunschziel) {
   const { a } = props;
   const s = auftragSchluessel(a);
   const gewaehlt = props.bedienung.gewaehlt === s;
@@ -41,28 +67,27 @@ export function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: Kart
           {a.leistungen.length ? <span className="k-leist">{a.leistungen.join(", ")} · </span> : null}
           <span className="num">ca. {dauerRund(a.restMinuten + props.abbau)}</span>
         </span>
-        {a.wunschzeitraum ? (
-          <span className="k-wunsch">
-            <Icon name="calendar" size={14} /> Wunsch: {a.wunschzeitraum}
-          </span>
-        ) : null}
+        {a.wunschzeitraum ? <WunschZeile text={a.wunschzeitraum} heute={props.heute} /> : null}
         {a.sofortBeginnen ? <span className="k-wunsch">Sofort beginnen</span> : null}
         {!a.sofortBeginnen && a.fruehestens ? <span className="k-wunsch">ab {tagKurz(a.fruehestens)}</span> : null}
         {a.ausgefallenAm ? <span className="k-notiz">Ausgefallen am {tagKurz(a.ausgefallenAm)} – Kunde bekommt neue Terminvorschläge</span> : null}
         {zuLang ? <span className="k-notiz">Länger als ein Tag</span> : null}
       </button>
-      {zuLang && B && !a.teil ? (
+      {(zuLang && B && !a.teil) || (props.zumWunsch && wunschZeitraum(a.wunschzeitraum, props.heute)) ? (
         <div className="k-knoepfe">
-          <button type="button" className="btn btn-sm" onClick={() => B.setDialog({ art: "teilen", a })}>
-            Teilen …
-          </button>
+          {zuLang && B && !a.teil ? (
+            <button type="button" className="btn btn-sm" onClick={() => B.setDialog({ art: "teilen", a })}>
+              Teilen …
+            </button>
+          ) : null}
+          <ZumWunsch text={a.wunschzeitraum} heute={props.heute} zumWunsch={props.zumWunsch} />
         </div>
       ) : null}
     </li>
   );
 }
 
-export function KandidatKarte(props: { k: Kandidat; minuten: number; bedienung: KartenBedienung }) {
+export function KandidatKarte(props: { k: Kandidat; minuten: number; bedienung: KartenBedienung } & Wunschziel) {
   const { k } = props;
   const s = kandidatSchluessel(k);
   const gewaehlt = props.bedienung.gewaehlt === s;
@@ -80,23 +105,26 @@ export function KandidatKarte(props: { k: Kandidat; minuten: number; bedienung: 
         <span className="k-unter">
           <span className="num">ca. {dauerRund(props.minuten)}</span>
         </span>
-        {k.wunschzeitraum ? (
-          <span className="k-wunsch">
-            <Icon name="calendar" size={14} /> Wunsch: {k.wunschzeitraum}
-          </span>
-        ) : null}
+        {k.wunschzeitraum ? <WunschZeile text={k.wunschzeitraum} heute={props.heute} /> : null}
       </button>
+      {props.zumWunsch && wunschZeitraum(k.wunschzeitraum, props.heute) ? (
+        <div className="k-knoepfe">
+          <ZumWunsch text={k.wunschzeitraum} heute={props.heute} zumWunsch={props.zumWunsch} />
+        </div>
+      ) : null}
     </li>
   );
 }
 
-export function NochEinzuplanen(props: {
-  auftraege: Auftrag[];
-  kandidaten: Kandidat[];
-  abbauMinuten: number;
-  besichtigungMinuten: number;
-  bedienung: KartenBedienung;
-}) {
+export function NochEinzuplanen(
+  props: {
+    auftraege: Auftrag[];
+    kandidaten: Kandidat[];
+    abbauMinuten: number;
+    besichtigungMinuten: number;
+    bedienung: KartenBedienung;
+  } & Wunschziel,
+) {
   const leer = !props.auftraege.length && !props.kandidaten.length;
   const B = useBedienKontext();
   const ablage = B ? { onDragOver: B.ziehen.ueberLinks, onDrop: B.ziehen.ablegenLinks, onDragLeave: B.ziehen.verlassen } : {};
@@ -114,7 +142,14 @@ export function NochEinzuplanen(props: {
       {props.auftraege.length ? (
         <ul className="karten" aria-labelledby="h-tray">
           {props.auftraege.map((a) => (
-            <AuftragKarte key={auftragSchluessel(a)} a={a} abbau={props.abbauMinuten} bedienung={props.bedienung} />
+            <AuftragKarte
+              key={auftragSchluessel(a)}
+              a={a}
+              abbau={props.abbauMinuten}
+              bedienung={props.bedienung}
+              heute={props.heute}
+              zumWunsch={props.zumWunsch}
+            />
           ))}
         </ul>
       ) : null}
@@ -126,7 +161,14 @@ export function NochEinzuplanen(props: {
           </div>
           <ul className="karten" aria-labelledby="h-besichtigung">
             {props.kandidaten.map((k) => (
-              <KandidatKarte key={kandidatSchluessel(k)} k={k} minuten={props.besichtigungMinuten} bedienung={props.bedienung} />
+              <KandidatKarte
+                key={kandidatSchluessel(k)}
+                k={k}
+                minuten={props.besichtigungMinuten}
+                bedienung={props.bedienung}
+                heute={props.heute}
+                zumWunsch={props.zumWunsch}
+              />
             ))}
           </ul>
         </>
