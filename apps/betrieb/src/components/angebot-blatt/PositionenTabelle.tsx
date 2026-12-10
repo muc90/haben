@@ -7,6 +7,7 @@ import type { Vorschau, VorschauZeile } from "../../lib/rechner/vorschau.ts";
 import { zehntelText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
 import { positionsTextSetzenFn, zeileSpeichernFn } from "../../server/functions/angebote.ts";
+import { GruppenKopf, MaterialZeile, nummerText, Zwischensumme } from "./Begleitzeilen.tsx";
 import { KurzMenge, Zahlen } from "./PositionZahlen.tsx";
 import { SpeicherHinweis } from "./SpeicherHinweis.tsx";
 import type { useAnfahrtAmStand } from "../rechner/use-seite.ts";
@@ -147,26 +148,6 @@ function LeistungZeile(props: {
         gesamtCent={z?.betragCent ?? null}
         weg={ez ? <Weg ez={ez} e={e} name={k.leistungName} /> : null}
       />
-    </tr>
-  );
-}
-
-/**
- * Materialzeile direkt unter ihrer Leistung, wie sie an Haben geht: „Material: <Arten>“ mit eigenem Betrag (ohne § 35a); die Leistung
- * darüber zeigt nur die Arbeit. Sie gehört zur Leistung: ein Klick öffnet deren Rechner, kein Griff und kein × (sie folgt der Leistung).
- */
-function MaterialZeile(props: { z: VorschauZeile; nr: string; klickbar: boolean; offen: boolean; onOeffnen: () => void }) {
-  const { z, klickbar } = props;
-  const menge = mengeText(z.quantity);
-  const klassen = ["ab-pos", "ab-pos-material", klickbar ? "zu-oeffnen" : "", props.offen ? "in-arbeit" : ""].filter(Boolean).join(" ");
-  return (
-    <tr className={klassen} onClick={klickbar ? props.onOeffnen : undefined} title={klickbar ? "Klicken zum Bearbeiten" : undefined}>
-      <td className="ab-pos-nr">{props.nr}</td>
-      <td className="ab-pos-beschr">
-        <div className="ab-pos-titel">{z.description}</div>
-        <KurzMenge menge={menge} einheit={z.unit} preisCent={z.unitPrice} />
-      </td>
-      <Zahlen menge={menge} einheit={z.unit} preisCent={z.unitPrice} gesamtCent={z.betragCent} />
     </tr>
   );
 }
@@ -317,10 +298,11 @@ function AnfahrtZeile(props: { z: VorschauZeile | undefined; nr: string; r: Rech
 }
 
 /**
- * Positionen des Blatts in Angebotsreihenfolge (`stand.eintraege`), die Anfahrt zuletzt. Nummern zählen nur Zeilen, die an Haben
- * gehen, also auch die Materialzeile unter ihrer Leistung. Ist `offenId` (Kalkulation) gesetzt, steht unter dieser Position (nach
- * ihrer Materialzeile) `kinder`: ihr Rechner. Beim Bearbeiten hat jeder Eintrag den Griff ⠿ und das rote × (`ez`), die Anfahrt nicht. Mit `bearbeiten` = false (wie PDF, festgeschrieben) sind alle Felder Text,
- * keine Zeile lässt sich öffnen, verschieben oder entfernen.
+ * Positionen des Blatts in Angebotsreihenfolge (`stand.eintraege`), die Anfahrt zuletzt. Nummern wie in Haben (`vorschau`): nur Zeilen,
+ * die an Haben gehen, auch die Materialzeile; eine Gruppe (Hauptleistung mit Unterleistungen) mit Kopf „2.“, Zeilen 2.1, 2.2 … und
+ * Zwischensumme. Ist `offenId` (Kalkulation) gesetzt, steht unter dieser Position (nach ihrer Materialzeile) `kinder`: ihr Rechner. Beim
+ * Bearbeiten hat jeder Eintrag den Griff ⠿ und das rote × (`ez`), die Anfahrt nicht. Mit `bearbeiten` = false (wie PDF, festgeschrieben)
+ * sind alle Felder Text, keine Zeile lässt sich öffnen, verschieben oder entfernen.
  */
 export function PositionenTabelle(props: {
   r: RechnerStand;
@@ -337,11 +319,11 @@ export function PositionenTabelle(props: {
   const { r, v, bearbeiten } = props;
   const ez = bearbeiten ? props.ez : undefined;
   const { stand } = r;
-  let nr = 0;
   const zeilen = stand.eintraege.map((e) => {
     if (e.art === "zeile") {
       const z = stand.zeilen.find((x) => x.id === e.zeileId);
-      return z ? <FreieZeile key={z.id} z={z} nr={`${++nr}.`} r={r} bearbeiten={bearbeiten} ez={ez} /> : null;
+      const nr = nummerText(v.zeilen.find((x) => x.zeileId === e.zeileId)?.nr);
+      return z ? <FreieZeile key={z.id} {...{ z, nr, r, bearbeiten, ez }} /> : null;
     }
     const k = stand.kalkulationen.find((x) => x.id === e.kalkulationId);
     if (!k) return null;
@@ -351,16 +333,22 @@ export function PositionenTabelle(props: {
     if (!z && !bearbeiten) return null;
     const offen = bearbeiten && props.offenId === k.id;
     const angefragt = props.angefragt.includes(k.leistungSchluessel);
+    // Die Zwischensumme der Gruppe steht an der letzten Zeile ihrer letzten Unterleistung (auch der Materialzeile), nach dem Rechner
+    const summe = (material ?? z)?.zwischensummeCent;
     // Mit Schlüssel: beim Verschieben zieht React die Zeilen um, statt sie neu zu bauen
     return (
       <Fragment key={k.id}>
-        <LeistungZeile {...{ k, z, r, ez, bearbeiten, offen, angefragt }} nr={z ? `${++nr}.` : ""} onOeffnen={() => props.onOeffnen(k.id)} />
-        {material ? <MaterialZeile z={material} nr={`${++nr}.`} klickbar={bearbeiten && !offen} offen={offen} onOeffnen={() => props.onOeffnen(k.id)} /> : null}
+        {z?.heading ? <GruppenKopf titel={z.heading} nr={z.nr} /> : null}
+        <LeistungZeile {...{ k, z, r, ez, bearbeiten, offen, angefragt }} nr={nummerText(z?.nr)} onOeffnen={() => props.onOeffnen(k.id)} />
+        {material ? (
+          <MaterialZeile z={material} nr={nummerText(material.nr)} klickbar={bearbeiten && !offen} offen={offen} onOeffnen={() => props.onOeffnen(k.id)} />
+        ) : null}
         {offen ? (
           <tr className="ab-rechner-zeile in-arbeit">
             <td colSpan={6}>{props.kinder}</td>
           </tr>
         ) : null}
+        {summe === undefined ? null : <Zwischensumme cent={summe} />}
       </Fragment>
     );
   });
@@ -387,7 +375,7 @@ export function PositionenTabelle(props: {
             </td>
           </tr>
         ) : null}
-        <AnfahrtZeile z={anfahrt} nr={`${nr + 1}.`} r={r} anf={props.anf} bearbeiten={bearbeiten} ez={ez} />
+        <AnfahrtZeile z={anfahrt} nr={nummerText(anfahrt?.nr)} r={r} anf={props.anf} bearbeiten={bearbeiten} ez={ez} />
       </tbody>
     </table>
   );

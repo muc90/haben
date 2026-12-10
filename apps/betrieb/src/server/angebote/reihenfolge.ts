@@ -1,9 +1,12 @@
 /**
  * Reihenfolge eines Angebots: Leistungen (Kalkulationen) und freie Zeilen in einer Zählung 0..n-1; die Anfahrt steht nie darin, sie kommt
- * immer zuletzt. Ohne Abhängigkeit von der Neuberechnung, damit sie die nächste Stelle von hier holen kann.
+ * immer zuletzt. Unterleistungen stehen immer direkt hinter ihrer Hauptleistung (`gruppiert`): beim Lesen und bei jedem Schreiben, also
+ * auch nach dem Hinzufügen, Verschieben und Wiederherstellen. Ohne Abhängigkeit von der Neuberechnung, damit sie die nächste Stelle von
+ * hier holen kann.
  */
-import { eq, sql } from "drizzle-orm";
-import { angebotZeile, kalkulation } from "../db/schema.ts";
+import { eq, inArray, sql } from "drizzle-orm";
+import { gruppiert, hauptJeKalkulation, zielErlaubt } from "../../lib/angebot-gruppen.ts";
+import { angebotZeile, kalkulation, leistung } from "../db/schema.ts";
 import type { Tx } from "./sperre.ts";
 
 /** Eintrag der Reihenfolge: Leistung = ID der Kalkulation, Zeile = ID der freien Zeile */
@@ -30,18 +33,40 @@ export const naechsteStelle = (angebotId: string) =>
     select reihenfolge as n from innen.kalkulation where angebot_id = ${angebotId}
     union all select reihenfolge from innen.angebot_zeile where angebot_id = ${angebotId}) e)`;
 
-/** Die Einträge des Angebots in ihrer Reihenfolge */
-export async function eintraegeLaden(tx: Tx, angebotId: string): Promise<Eintrag[]> {
+const kalkulationIdVon = (e: Eintrag) => (e.art === "leistung" ? e.id : null);
+
+/** Kalkulationen mit der Hauptleistung ihrer Leistung (aktuelle Einstellungen) */
+const kalkulationenMitHaupt = (tx: Tx) =>
+  tx
+    .select({ id: kalkulation.id, reihenfolge: kalkulation.reihenfolge, leistungId: kalkulation.leistungId, hauptLeistungId: leistung.hauptLeistungId })
+    .from(kalkulation)
+    .innerJoin(leistung, eq(leistung.id, kalkulation.leistungId));
+
+/** Die Einträge des Angebots in ihrer Reihenfolge, Unterleistungen hinter ihrer Hauptleistung, und je Unterleistung ihre Hauptleistung */
+export async function gruppenLaden(tx: Tx, angebotId: string): Promise<{ eintraege: Eintrag[]; haupt: Map<string, string> }> {
   const [kalks, zeilen] = await Promise.all([
-    tx.select({ id: kalkulation.id, reihenfolge: kalkulation.reihenfolge }).from(kalkulation).where(eq(kalkulation.angebotId, angebotId)),
+    kalkulationenMitHaupt(tx).where(eq(kalkulation.angebotId, angebotId)),
     tx.select({ id: angebotZeile.id, reihenfolge: angebotZeile.reihenfolge }).from(angebotZeile).where(eq(angebotZeile.angebotId, angebotId)),
   ]);
-  return eintraegeOrdnen(kalks, zeilen);
+  const haupt = hauptJeKalkulation(kalks);
+  return { eintraege: gruppiert(eintraegeOrdnen(kalks, zeilen), kalkulationIdVon, haupt), haupt };
 }
 
-/** Schreibt die Reihe lückenlos als 0..n-1 */
+/** Die Einträge des Angebots in ihrer Reihenfolge, Unterleistungen hinter ihrer Hauptleistung */
+export const eintraegeLaden = async (tx: Tx, angebotId: string): Promise<Eintrag[]> => (await gruppenLaden(tx, angebotId)).eintraege;
+
+/** Darf `e` vor `vor` (null = ans Ende)? Eine Unterleistung nur innerhalb ihrer Gruppe (`zielErlaubt`) */
+export function zielInGruppe(g: { eintraege: Eintrag[]; haupt: Map<string, string> }, e: Eintrag, vor: Eintrag | null): boolean {
+  const von = g.eintraege.findIndex((x) => gleicherEintrag(x, e));
+  const ziel = vor === null ? null : g.eintraege.findIndex((x) => gleicherEintrag(x, vor));
+  return zielErlaubt(g.eintraege, von, ziel, kalkulationIdVon, g.haupt);
+}
+
+/** Schreibt die Reihe lückenlos als 0..n-1, mit jeder Unterleistung hinter ihrer Hauptleistung */
 export async function reiheSchreiben(tx: Tx, reihe: Eintrag[]): Promise<void> {
-  for (const [stelle, e] of reihe.entries()) {
+  const ids = reihe.flatMap((e) => (e.art === "leistung" ? [e.id] : []));
+  const kalks = ids.length === 0 ? [] : await kalkulationenMitHaupt(tx).where(inArray(kalkulation.id, ids));
+  for (const [stelle, e] of gruppiert(reihe, kalkulationIdVon, hauptJeKalkulation(kalks)).entries()) {
     if (e.art === "leistung") await tx.update(kalkulation).set({ reihenfolge: stelle }).where(eq(kalkulation.id, e.id));
     else await tx.update(angebotZeile).set({ reihenfolge: stelle }).where(eq(angebotZeile.id, e.id));
   }

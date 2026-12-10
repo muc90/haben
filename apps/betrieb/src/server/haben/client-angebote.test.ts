@@ -128,6 +128,16 @@ describe("angebote", () => {
     expect(await haengt.angebote.vorschau(Q1).catch((e: unknown) => e)).toMatchObject({ status: 0, code: "nicht_erreichbar" });
   });
 
+  it("gliederung: POST /angebote/{id}/gliederung mit { gegliedert }; 409 wirft", async () => {
+    const { fetch: f, aufrufe } = fake(() => json(200, angebot()));
+    expect((await client(f).angebote.gliederung(Q1, true)).id).toBe(Q1);
+    expect(aufrufe[0]).toMatchObject({ url: `http://haben.test/api/v1/angebote/${Q1}/gliederung`, methode: "POST", koerper: { gegliedert: true } });
+    await client(f).angebote.gliederung(Q1, false);
+    expect(aufrufe[1]?.koerper).toEqual({ gegliedert: false });
+    const c409 = client(fake(() => json(409, { error: { code: "conflict", message: "Festgeschrieben" } })).fetch);
+    expect(await c409.angebote.gliederung(Q1, true).catch((e: unknown) => e)).toMatchObject({ status: 409, message: "Festgeschrieben" });
+  });
+
   it("IDs werden im Pfad kodiert", async () => {
     const { fetch: f, aufrufe } = fake(() => json(404, { error: { code: "not_found", message: "x" } }));
     await client(f).angebote.lesen("a/b?c");

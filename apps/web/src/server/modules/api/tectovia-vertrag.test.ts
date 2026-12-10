@@ -108,6 +108,11 @@ describe.skipIf(!testDatabaseUrl)("Tectovia: Vertrag zwischen Betrieb und Haben 
     expect(vorschau.status).toBe(200);
     expect(vorschau.type).toContain("application/pdf");
 
+    // Unterleistungen als Gruppe: gegliedert nummeriert (Fork-Erweiterung, Leistungen selbst anlegen, Spec 7)
+    const gliederung = await send("POST", `/angebote/${quoteId}/gliederung`, { gegliedert: true });
+    expect(gliederung.status).toBe(200);
+    expect(gliederung.json).toMatchObject({ id: quoteId, status: "draft" });
+
     const fest = await send("POST", `/angebote/${quoteId}/festschreiben`, {});
     expect(fest.status).toBe(200);
     expect(fest.json).toMatchObject({ status: "final" });

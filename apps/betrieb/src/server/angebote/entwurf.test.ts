@@ -12,6 +12,8 @@ const ANFRAGE = "55555555-5555-4555-8555-555555555555";
 const K1 = "00000000-0000-4000-8000-000000000101";
 const K2 = "00000000-0000-4000-8000-000000000102";
 const ART = "00000000-0000-4000-8000-0000000000c1";
+const ART_STEIN = "00000000-0000-4000-8000-0000000000c2";
+const ART_FUGEN = "00000000-0000-4000-8000-0000000000c3";
 const Q1 = "00000000-0000-4000-8000-0000000000a1";
 const Q2 = "00000000-0000-4000-8000-0000000000a2";
 
@@ -39,7 +41,7 @@ const ARTIKEL: HabenArtikel = {
   arbeitskosten: true,
 };
 
-type Aufruf = { art: "anlegen" | "aendern" | "lesen"; id?: string; koerper?: unknown };
+type Aufruf = { art: "anlegen" | "aendern" | "lesen" | "gliederung"; id?: string; koerper?: unknown };
 type Fake = { client: HabenClient; aufrufe: Aufruf[]; steuern: Partial<Record<"anlegen" | "aendern" | "lesen", () => never>> & { id: string } };
 
 function fakeHaben(): Fake {
@@ -59,7 +61,15 @@ function fakeHaben(): Fake {
   const bekannt = new Set<string>();
   f.client = {
     pruefen: async () => ({ ok: true }),
-    artikel: { liste: async () => [], lesen: async (id) => (id === ART ? ARTIKEL : null) },
+    artikel: {
+      liste: async () => [],
+      lesen: async (id) =>
+        ({
+          [ART]: ARTIKEL,
+          [ART_STEIN]: { ...ARTIKEL, id, description: "Steinreinigung", detail: "" },
+          [ART_FUGEN]: { ...ARTIKEL, id, description: "Fugen füllen", detail: "" },
+        })[id] ?? null,
+    },
     kontakte: {
       suchen: async () => [],
       lesen: async (id) => [kontakt(K1, "Maria Huber"), kontakt(K2, "Hans Huber", "Bergstraße 3")].find((k) => k.id === id) ?? null,
@@ -88,6 +98,10 @@ function fakeHaben(): Fake {
       festschreiben: async (id) => angebot(id),
       pdf: async () => new Uint8Array(),
       vorschau: async () => new Uint8Array(),
+      gliederung: async (id, gegliedert) => {
+        f.aufrufe.push({ art: "gliederung", id, koerper: gegliedert });
+        return angebot(id);
+      },
     },
   };
   return f;
@@ -303,5 +317,86 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Angebotsentwurf in Haben", () =
       throw new HabenApiError(401, "unauthorized", "x");
     };
     expect(await e.habenAngebotAnzeigen(db, angebotId)).toMatchObject({ ansicht: null, habenFehler: expect.stringContaining("API-Schlüssel") });
+  });
+
+  describe("Unterleistungen als Gruppe", () => {
+    /** Fugen füllen als Unterleistung von Stein, mit Haben-Artikel; legt sie beim ersten Mal an (die Datenbank gilt für die ganze Datei) */
+    async function fugenLeistung(): Promise<string> {
+      const [da] = await eigentuemer`select id from innen.leistung where name = 'Fugen füllen'`;
+      if (da) return da.id as string;
+      const [stein] = await eigentuemer`select id from innen.leistung where schluessel = 'stein'`;
+      const { leistungAnlegen } = await import("../einstellungen/leistungen.ts");
+      return (await leistungAnlegen(db, { name: "Fugen füllen", startArt: "aussen", hauptLeistungId: stein?.id })).id;
+    }
+
+    /** Leistung ins Angebot mit einer Position der Menge `zehntel` */
+    async function mitMenge(schluessel: string, art: string, zehntel: number) {
+      const [l] = await eigentuemer`select id from innen.leistung where schluessel = ${schluessel}`;
+      const { leistungHinzufuegen } = await import("./eintraege.ts");
+      const { bausteinEinfuegen, positionAendern } = await import("./positionen.ts");
+      const { bereichId } = await leistungHinzufuegen(db, angebotId, l?.id);
+      const { positionId } = await bausteinEinfuegen(db, angebotId, bereichId, { leistung: schluessel, art });
+      await positionAendern(db, positionId, { mengeZehntel: zehntel });
+    }
+
+    beforeEach(async () => {
+      await fugenLeistung();
+      await eigentuemer`update innen.leistung set haben_artikel_id = ${ART_STEIN} where schluessel = 'stein'`;
+      await eigentuemer`update innen.leistung set haben_artikel_id = ${ART_FUGEN} where name = 'Fugen füllen'`;
+      await eigentuemer`update innen.leistung_typ set preis_cent = 500 where schluessel in ('flaeche', 'fugen-fuellen')`;
+    });
+
+    const linien = (a: Aufruf | undefined) =>
+      ((a?.koerper as { lines?: { description: string; heading?: string; subtotalAfter?: boolean }[] } | undefined)?.lines ?? []).map((z) => [
+        z.description,
+        z.heading ?? null,
+        z.subtotalAfter ?? null,
+      ]);
+
+    it("Stein mit Fugen: Gruppe an Haben, ein neuer Entwurf wird danach gegliedert (PATCH und Gliederung unter einer Sperre)", async () => {
+      await mitMenge("stein", "flaeche", 950);
+      await mitMenge("fugen-fuellen", "fugen-fuellen", 500);
+      await e.entwurfInHaben(db, angebotId);
+      expect(haben.aufrufe.map((a) => a.art)).toEqual(["anlegen", "aendern", "gliederung", "lesen"]);
+      expect(linien(haben.aufrufe[0])).toEqual([
+        ["Wintergartenreinigung, 10 m²", null, null],
+        ["Reinigung, 95 m²", "Steinreinigung", null],
+        ["Fugen füllen, 50 Stück", null, true],
+      ]);
+      expect(haben.aufrufe[2]).toEqual({ art: "gliederung", id: Q1, koerper: true });
+      await e.entwurfInHaben(db, angebotId);
+      expect(haben.aufrufe.slice(4).map((a) => [a.art, a.koerper === true || a.koerper === false ? a.koerper : null])).toEqual([
+        ["aendern", null],
+        ["gliederung", true],
+        ["lesen", null],
+      ]);
+    });
+
+    it("Review Focus 4: nur Fugen ohne Stein: keine Gruppe, Gliederung aus", async () => {
+      await mitMenge("fugen-fuellen", "fugen-fuellen", 500);
+      await e.entwurfInHaben(db, angebotId);
+      // Neu angelegt ist ein Entwurf in Haben ungegliedert: kein zweiter Schritt
+      expect(haben.aufrufe.map((a) => a.art)).toEqual(["anlegen", "lesen"]);
+      expect(linien(haben.aufrufe[0])).toEqual([
+        ["Wintergartenreinigung, 10 m²", null, null],
+        ["Fugen füllen, 50 Stück", null, null],
+      ]);
+      await e.entwurfInHaben(db, angebotId);
+      expect(haben.aufrufe.find((a) => a.art === "gliederung")).toEqual({ art: "gliederung", id: Q1, koerper: false });
+    });
+  });
+
+  it("Stand: Material nur aus den gerechneten Positionen, wie beim Rechnen", async () => {
+    await eigentuemer`update innen.leistung_typ set material_cent = 200 where schluessel = 'glas'`;
+    const [p] =
+      await eigentuemer`select id, bereich_id, leistung_id from innen.angebot_position where leistung_id = (select id from innen.leistung where schluessel = 'wintergarten')`;
+    const pos = await import("./positionen.ts");
+    await pos.positionAendern(db, p?.id, { mengeZehntel: 120 });
+    const { angebotStandVon } = await import("./stand.ts");
+    const material = async () => (await angebotStandVon(db, angebotId))?.kalkulationen.find((k) => k.leistungId === p?.leistung_id)?.materialCent;
+    expect(await material()).toBe(2400);
+    // Eine Position, die das gespeicherte Ergebnis nicht gerechnet hat, zählt auch beim Material nicht
+    await eigentuemer`insert into innen.angebot_position (bereich_id, leistung_id, art, menge_zehntel, reihenfolge) values (${p?.bereich_id}, ${p?.leistung_id}, 'glas', 50, 9)`;
+    expect(await material()).toBe(2400);
   });
 });

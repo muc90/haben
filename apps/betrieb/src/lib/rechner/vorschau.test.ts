@@ -45,6 +45,8 @@ const stand = (): ZeilenStand => ({
       wirksamCent: 12_345,
       materialCent: 0,
       materialArten: [],
+      hauptLeistungId: null,
+      gruppenName: "Reinigung",
       leer: false,
     },
     {
@@ -56,6 +58,8 @@ const stand = (): ZeilenStand => ({
       wirksamCent: 25_001,
       materialCent: 0,
       materialArten: [],
+      hauptLeistungId: null,
+      gruppenName: "Reinigung",
       leer: false,
     },
     {
@@ -67,6 +71,8 @@ const stand = (): ZeilenStand => ({
       wirksamCent: 9900,
       materialCent: 0,
       materialArten: [],
+      hauptLeistungId: null,
+      gruppenName: "Reinigung",
       leer: true,
     },
   ],
@@ -102,11 +108,13 @@ const ARTIKEL = { [FENSTER]: artikel(), [SOLAR]: artikel({ description: "Solarre
 describe("vorschau", () => {
   it("dieselben Zeilen wie angebotZeilen, in derselben Reihenfolge: wie die Einträge, die Anfahrt zuletzt (Review Focus 5)", () => {
     const v = vorschau(stand(), ARTIKEL);
-    const { quelle: _q, leistungId: _l, betragCent: _b, hinweis: _h, ...ohne } = v.zeilen[0] ?? ({} as never);
+    const { quelle: _q, leistungId: _l, betragCent: _b, hinweis: _h, nr: _n, ...ohne } = v.zeilen[0] ?? ({} as never);
     expect(ohne).toEqual(angebotZeilen(stand(), ARTIKEL)[0]);
-    expect(v.zeilen.map(({ quelle, leistungId, betragCent, hinweis, ...z }) => z)).toEqual(angebotZeilen(stand(), ARTIKEL));
+    expect(v.zeilen.map(({ quelle, leistungId, zeileId, nr, betragCent, hinweis, ...z }) => z)).toEqual(angebotZeilen(stand(), ARTIKEL));
     expect(v.zeilen.map((z) => z.quelle)).toEqual(["leistung", "optional", "leistung", "zusatz", "anfahrt"]);
     expect(v.zeilen.map((z) => z.leistungId ?? null)).toEqual([FENSTER, null, SOLAR, null, null]);
+    expect(v.zeilen.map((z) => z.zeileId ?? null)).toEqual([null, Z_RAHMEN, null, Z_MATERIAL, null]);
+    expect(v.zeilen.map((z) => z.nr)).toEqual(["1", "2", "3", "4", "5"]);
   });
 
   it("Gesamt = Summe in Betrieb = Summe der Haben-Zeilen auf den Cent; USt je Satz aus dem Artikel; optional getrennt", () => {
@@ -217,6 +225,79 @@ describe("vorschau", () => {
       expect(v.zeilen[2]?.hinweis).toBe("Text aus Haben gerade nicht verfügbar");
       expect(v.zeilen[3]?.hinweis).toBeUndefined();
       expect(v.zeilen[3]?.arbeitskosten).toBe(false);
+    });
+  });
+
+  describe("Unterleistungen als Gruppe", () => {
+    const STEIN = "00000000-0000-4000-8000-0000000000f4";
+    const FUGEN = "00000000-0000-4000-8000-0000000000f5";
+    const IMPR = "00000000-0000-4000-8000-0000000000f6";
+    /** Fenster, dann Stein (95 m²) mit Fugen (Material 50,00 €) und Imprägnierung, dann die Zusatzzeile und die Anfahrt */
+    const mitGruppe = (): ZeilenStand => {
+      const s = stand();
+      const basis = s.kalkulationen[0]!;
+      const unter = { ...basis, text: null, hauptLeistungId: STEIN };
+      return {
+        ...s,
+        eintraege: [
+          { art: "leistung", kalkulationId: K(1) },
+          { art: "leistung", kalkulationId: K(4) },
+          { art: "leistung", kalkulationId: K(5) },
+          { art: "leistung", kalkulationId: K(6) },
+          { art: "zeile", zeileId: Z_MATERIAL },
+        ],
+        kalkulationen: [
+          basis,
+          { ...basis, id: K(4), leistungId: STEIN, leistungName: "Steinreinigung", menge: "95 m²", text: null, wirksamCent: 47_500 },
+          {
+            ...unter,
+            id: K(5),
+            leistungId: FUGEN,
+            leistungName: "Fugen füllen",
+            menge: "50 m",
+            wirksamCent: 30_000,
+            materialCent: 5000,
+            materialArten: ["Fugensand"],
+          },
+          { ...unter, id: K(6), leistungId: IMPR, leistungName: "Imprägnierung", menge: "95 m²", wirksamCent: 19_000 },
+        ],
+      };
+    };
+
+    const A = {
+      ...ARTIKEL,
+      [STEIN]: artikel({ description: "Steinreinigung" }),
+      [FUGEN]: artikel({ description: "Fugen füllen" }),
+      [IMPR]: artikel({ description: "Imprägnierung" }),
+    };
+
+    it("Nummern wie Haben: 1, Gruppe 2 mit 2.1–2.4 (auch die Materialzeile), dann 3 und 4; Zwischensumme an der letzten Zeile der Gruppe", () => {
+      const v = vorschau(mitGruppe(), A);
+      expect(v.zeilen.map((z) => [z.nr, z.description, z.heading ?? null, z.zwischensummeCent ?? null])).toEqual([
+        ["1", "Fensterreinigung, 4 Stück", null, null],
+        ["2.1", "Reinigung, 95 m²", "Steinreinigung", null],
+        ["2.2", "Fugen füllen, 50 m", null, null],
+        ["2.3", "Material: Fugensand", null, null],
+        ["2.4", "Imprägnierung, 95 m²", null, 47_500 + 30_000 + 19_000],
+        ["3", "Material", null, null],
+        ["4", "Anfahrt", null, null],
+      ]);
+      expect(v.zeilen.map((z) => z.quelle)).toEqual(["leistung", "leistung", "leistung", "material", "leistung", "zusatz", "anfahrt"]);
+      expect(v.gesamtCent).toBe(12_345 + 47_500 + 30_000 + 19_000 + 833 + 1799);
+    });
+
+    it("Material ab dem Festpreis: eine Zeile ohne Materialzeile, die Herkunft bleibt deckungsgleich", () => {
+      const s = mitGruppe();
+      const alles = { ...s, kalkulationen: s.kalkulationen.map((k) => (k.id === K(5) ? { ...k, materialCent: 30_000 } : k)) };
+      const v = vorschau(alles, A);
+      expect(v.zeilen.map((z) => [z.nr, z.quelle, z.betragCent, z.arbeitskosten])).toEqual([
+        ["1", "leistung", 12_345, true],
+        ["2.1", "leistung", 47_500, true],
+        ["2.2", "leistung", 30_000, false],
+        ["2.3", "leistung", 19_000, true],
+        ["3", "zusatz", 833, false],
+        ["4", "anfahrt", 1799, true],
+      ]);
     });
   });
 });

@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { DraftPdfError, finalizeQuote, getQuote, QuoteChoiceError, QuoteError, quoteDraftPdf, quoteIssues, setQuoteDecision } from "../rechnungen/index.ts";
+import {
+  DraftPdfError,
+  finalizeQuote,
+  getQuote,
+  QuoteChoiceError,
+  QuoteError,
+  quoteDraftInputOf,
+  quoteDraftPdf,
+  quoteIssues,
+  setQuoteDecision,
+  updateQuoteDraft,
+} from "../rechnungen/index.ts";
 import { fail, fileResult, notFound, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { getQuoteHandler } from "./quotes.ts";
 import type { ApiRoute } from "./routes.ts";
@@ -12,6 +23,8 @@ import { requestSchemas } from "./schemas.ts";
  * Kunden aus der Online-Annahme in Betrieb, wie „Angenommen“ bzw. „Abgelehnt“ am Angebot in Haben (setQuoteDecision).
  * Vor dem Festschreiben das echte PDF eines Entwurfs, wie „Entwurf als PDF“ in Haben (quoteDraftPdf): dieselbe Vorlage wie
  * beim Festschreiben, „ENTWURF“ statt der Nummer, ohne Nummer zu ziehen und ohne etwas zu speichern.
+ * Und die gegliederte Nummerierung eines Entwurfs (2. / 2.1), wie der Schalter im Editor: Die öffentliche API setzt sie nicht, Betrieb
+ * schickt Unterleistungen aber als Gruppe (Überschrift und Zwischensumme).
  */
 
 const QUOTE_NOT_FOUND = "Angebot nicht gefunden.";
@@ -63,6 +76,33 @@ async function vorschauHandler(request: ApiRequest): Promise<ApiResult> {
     if (error instanceof DraftPdfError) return fail("unprocessable", error.message);
     throw error;
   }
+}
+
+const outlineRequestSchema = z
+  .object({ gegliedert: z.boolean().describe("true: Gruppen nummeriert (2. Überschrift, 2.1, 2.2); false: fortlaufend 1, 2, 3") })
+  .strict()
+  .register(requestSchemas, { id: "TectoviaQuoteOutline" });
+
+async function gliederungHandler(request: ApiRequest): Promise<ApiResult> {
+  const parsed = validate(outlineRequestSchema, request.body);
+  if ("failure" in parsed) return parsed.failure;
+  const id = request.params.id!;
+  const data = await getQuote(id);
+  if (!data) return notFound(QUOTE_NOT_FOUND);
+  if (data.quote.externalSource !== BETRIEB_SOURCE) {
+    return fail("conflict", `Nur Entwürfe mit der externen Quelle „${BETRIEB_SOURCE}“ lassen sich über die API gliedern.`);
+  }
+  if (data.quote.status !== "draft") return fail("conflict", "Das Angebot ist festgeschrieben; seine Gliederung bleibt, wie sie ist.");
+  if (data.quote.groupedNumbering === parsed.data.gegliedert) return getQuoteHandler(request);
+  try {
+    // Derselbe Weg wie Speichern im Editor: alles bleibt, wie es gespeichert ist, nur der Schalter ändert sich
+    await updateQuoteDraft(request.actor, id, { ...quoteDraftInputOf(data.quote, data.lines), groupedNumbering: parsed.data.gegliedert });
+  } catch (error) {
+    // Inzwischen festgeschrieben (lockDraft)
+    if (error instanceof QuoteError) return fail("conflict", error.message);
+    throw error;
+  }
+  return getQuoteHandler(request);
 }
 
 const decisionRequestSchema = z
@@ -141,6 +181,23 @@ export const TECTOVIA_QUOTE_ROUTES: ApiRoute[] = [
       422: "Dem Entwurf fehlt der Kunde",
     },
     handler: vorschauHandler,
+  },
+  {
+    method: "POST",
+    path: "/angebote/{id}/gliederung",
+    scope: "angebote:entwuerfe",
+    tag: "Angebote",
+    summary: "Gegliederte Nummerierung eines Angebotsentwurfs (Tectovia)",
+    description:
+      "Wie „Positionen nach Überschriften nummerieren“ im Editor: Überschriften beginnen Gruppen (2., 2.1, 2.2), sonst 1, 2, 3. Positionen und " +
+      "alle anderen Angaben bleiben. Nur Entwürfe mit der externen Quelle „betrieb“. Wiederholbar.",
+    requestBody: "TectoviaQuoteOutline",
+    responses: { 200: { schema: "Quote", description: "Der Entwurf" } },
+    errors: {
+      403: "Dem Token fehlt das Recht angebote:entwuerfe",
+      409: "Das Angebot ist festgeschrieben oder hat nicht die externe Quelle „betrieb“",
+    },
+    handler: gliederungHandler,
   },
   {
     method: "POST",

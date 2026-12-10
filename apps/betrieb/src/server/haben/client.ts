@@ -77,6 +77,8 @@ export type HabenClient = {
     pdf(id: string): Promise<Uint8Array>;
     /** Fork-Endpunkt (nur Quelle „betrieb“): PDF eines Entwurfs, „ENTWURF“ statt Nummer; Haben speichert nichts */
     vorschau(id: string): Promise<Uint8Array>;
+    /** Fork-Endpunkt (nur Entwürfe der Quelle „betrieb“): gegliederte Nummern (2. / 2.1) an oder aus; die Positionen bleiben */
+    gliederung(id: string, gegliedert: boolean): Promise<HabenAngebot>;
   };
 };
 
@@ -273,6 +275,9 @@ function angeboteNamensraum({ anfrage, parsen, fehlerAus, lesenJson, senden }: W
     },
     async vorschau(id) {
       return pdfLesen(`${angebotPfad(id)}/vorschau`);
+    },
+    async gliederung(id, gegliedert) {
+      return senden<HabenAngebot>("POST", `${angebotPfad(id)}/gliederung`, { gegliedert } satisfies Q["TectoviaQuoteOutline"]);
     },
   };
 }

@@ -179,6 +179,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/angebote/{id}/gliederung": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Gegliederte Nummerierung eines Angebotsentwurfs (Tectovia)
+     * @description Wie „Positionen nach Überschriften nummerieren“ im Editor: Überschriften beginnen Gruppen (2., 2.1, 2.2), sonst 1, 2, 3. Positionen und alle anderen Angaben bleiben. Nur Entwürfe mit der externen Quelle „betrieb“. Wiederholbar.
+     */
+    post: operations["postAngeboteIdGliederung"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/angebote/{id}/antwort": {
     parameters: {
       query?: never;
@@ -1808,6 +1828,10 @@ export interface components {
       decision: ("angenommen" | "abgelehnt") | null;
       /** @description Nur mit angenommen: gewählte optionale und alternative Positionen (Nummer der Position im Angebot) */
       choices?: number[];
+    };
+    TectoviaQuoteOutline: {
+      /** @description true: Gruppen nummeriert (2. Überschrift, 2.1, 2.2); false: fortlaufend 1, 2, 3 */
+      gegliedert: boolean;
     };
     Error: {
       error: {
@@ -4222,6 +4246,122 @@ export interface operations {
         };
       };
       /** @description Dem Entwurf fehlt der Kunde */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Mehr als 120 Anfragen je Minute und Token */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Interner Fehler, Details im Server-Log */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  postAngeboteIdGliederung: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TectoviaQuoteOutline"];
+      };
+    };
+    responses: {
+      /** @description Der Entwurf */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Quote"];
+        };
+      };
+      /** @description Ungültige Eingabe (validation_failed) oder kein JSON (invalid_json) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Kein gültiges Token, oder der Zugang ist in Haben ausgeschaltet */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Dem Token fehlt das Recht angebote:entwuerfe */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Nicht gefunden */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Das Angebot ist festgeschrieben oder hat nicht die externe Quelle „betrieb“ */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Body größer als 1 MB */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Body nicht als application/json */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description Fachlich abgelehnt, z. B. unbekannter Kontakt */
       422: {
         headers: {
           [name: string]: unknown;
