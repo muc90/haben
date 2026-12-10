@@ -36,7 +36,19 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde .betrag { font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
 
 /* Abschnitte: getrennt durch Abstand und eine Linie, nicht jeder in einem eigenen Kasten */
-.kunde .abschnitt { padding:1.5rem 0; border-top:1px solid var(--line); }
+.kunde .abschnitt { padding:1.1rem 0; border-top:1px solid var(--line); }
+.kunde .abschnitt h2 { font-size:1.05rem; margin-bottom:.6rem; }
+.kunde .klein { font-size:.85rem; line-height:1.45; color:var(--leise); margin:.55rem 0 0; }
+.kunde .tun .wahl { min-height:0; padding:.55rem .75rem; }
+.kunde .chips { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.kunde .chips.drei { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+.kunde .chip { position:relative; justify-content:center; text-align:center; font-weight:600; line-height:1.3; }
+.kunde .chip input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:inherit; }
+.kunde .chip:has(input:checked) { box-shadow:inset 0 0 0 1px var(--lake); }
+.kunde .chip small { font-weight:400; }
+.kunde .tun .unterschrift { height:6.5rem; margin-top:.5rem; }
+.kunde .tun .unterschrift::after { bottom:1.9rem; }
+.kunde .tun .unter-zeile h2 { margin-bottom:.6rem; }
 .kunde .abschnitt > .meta { margin-bottom:.75rem; }
 .kunde .karte { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem; }
 .kunde .zeile { display:flex; justify-content:space-between; gap:1rem; padding:.6rem 0; border-bottom:1px solid var(--mist); }
@@ -83,12 +95,12 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
 .kunde .hinweis p:last-child { margin-bottom:0; }
 
 /* Zusammenfassung mit dem Knopf: Preis steht direkt über dem Knopf (§ 312j BGB) */
-.kunde .abschluss { background:var(--mist); border-radius:1rem; padding:1.25rem; margin-top:.5rem; }
+.kunde .abschluss { background:var(--mist); border-radius:1rem; padding:1.1rem 1.25rem; margin-top:.25rem; }
 .kunde .abschluss dl { margin:0 0 .75rem; display:grid; grid-template-columns:1fr auto; gap:.3rem 1rem; font-size:.95rem; }
 .kunde .abschluss dt { color:var(--ink-2); } .kunde .abschluss dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
 .kunde .abschluss .preis { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; padding-top:.75rem; margin-bottom:.9rem; border-top:1px solid #b9cbd6; font-weight:700; }
 .kunde .abschluss .preis b { font:700 1.7rem/1 var(--titel); font-variant-numeric:tabular-nums; }
-.kunde .abschluss .klein { font-size:.85rem; color:var(--ink-2); margin:.75rem 0 0; }
+.kunde .abschluss .klein { color:var(--ink-2); margin:.7rem 0 0; }
 
 /* Das Angebot als Blatt (am Desktop sofort sichtbar, am Handy als PDF-Link) */
 .kunde .blatt-spalte { display:none; }
@@ -130,7 +142,7 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
   .kunde .blatt-spalte { display:block; grid-column:1; }
   .kunde .tun { grid-column:2; }
   .kunde .nur-handy { display:none; }
-  .kunde .tun > .nur-handy + .abschnitt { border-top:0; padding-top:0; }
+  .kunde .tun > [aria-labelledby="h-dazu"] { border-top:0; padding-top:0; }
   .kunde main.auftrag { max-width:64rem; display:grid; grid-template-columns:minmax(0, 1fr) 22rem; gap:1.5rem 3rem; align-items:start; padding-top:3rem; }
   .kunde main.auftrag > header { grid-column:1 / -1; }
 }
@@ -214,9 +226,8 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
       <optgroup label="Kunde">
         <option value="k-annahme">Annahmeseite: Privatkunde</option>
         <option value="k-firma">Annahmeseite: Firmenkunde</option>
-        <option value="k-termin">Schritt 2: Termin wählen</option>
-        <option value="k-vergeben">Schritt 2: Termin gerade vergeben</option>
-        <option value="k-alle-weg">Schritt 2: Alle Termine vergeben</option>
+        <option value="k-vergeben">Termin gerade vergeben</option>
+        <option value="k-alle-weg">Alle Termine vergeben</option>
         <option value="k-auftrag">Ihr Auftrag (nach der Annahme)</option>
         <option value="k-telefon">Ihr Auftrag (Zusage am Telefon)</option>
         <option value="k-neue-termine">Neue Termine wählen</option>
@@ -238,7 +249,7 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
   <header class="kopf"><span class="logo">Tectovia</span></header>
 
   <!-- Annahmeseite (Privat, Firma, vergeben, alle weg) -->
-  <main class="zweispaltig" data-seite="k-annahme k-firma">
+  <main class="zweispaltig" data-seite="k-annahme k-firma k-vergeben k-alle-weg">
 
     <header class="seitenkopf">
       <h1>Ihr Angebot</h1>
@@ -302,65 +313,59 @@ body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; ba
         <div class="zeile"><span>Wintergartenreinigung<small>ca. 22 m² Glas, außen</small></span><span class="betrag">132,00 €</span></div>
       </section>
 
+      <div class="hinweis warn" data-nur="k-vergeben" role="alert">Dieser Termin wurde gerade vergeben. Bitte wählen Sie einen anderen. Ihre übrigen Angaben sind noch da.</div>
+
       <section class="abschnitt" aria-labelledby="h-dazu">
         <h2 id="h-dazu">Auf Wunsch dazu</h2>
         <div class="wahlen">
-          <label class="wahl"><input type="checkbox" class="option" data-cent="3500" data-name="Laufschienen"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span><span class="betrag">+ 35,00 €</span></label>
-          <label class="wahl"><input type="checkbox" class="option" data-cent="2800" data-name="Dachrinne am Wintergarten"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span><span class="betrag">+ 28,00 €</span></label>
+          <label class="wahl"><input type="checkbox" class="option" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span><span class="betrag">+ 35,00 €</span></label>
+          <label class="wahl"><input type="checkbox" class="option" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span><span class="betrag">+ 28,00 €</span></label>
         </div>
       </section>
 
       <section class="abschnitt" data-nicht="k-firma" aria-labelledby="h-beginn">
         <h2 id="h-beginn">Wann dürfen wir beginnen?</h2>
-        <p class="meta">Sie haben 14 Tage Widerrufsrecht. Für einen Termin in den nächsten 14 Tagen brauchen wir Ihr ausdrückliches Einverständnis.</p>
-        <div class="wahlen">
-          <label class="wahl"><input type="radio" name="beginn" value="sofort"><span>Sofort beginnen<small>Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</small></span></label>
-          <label class="wahl"><input type="radio" name="beginn" value="spaeter"><span>Erst nach Ablauf der 14 Tage<small>Frühester Termin ist dann der 25. Dezember.</small></span></label>
+        <div class="wahlen chips zwei">
+          <label class="wahl chip"><input type="radio" name="beginn" value="sofort"><span>Sofort<small>auch vor dem 25.12.</small></span></label>
+          <label class="wahl chip"><input type="radio" name="beginn" value="spaeter"><span>Nach 14 Tagen<small>frühestens am 25.12.</small></span></label>
         </div>
+        <p class="klein" data-sofort-text hidden>Mit „Sofort“ verlange ich ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</p>
+        <p class="klein" data-sofort-leer>Sie haben 14 Tage Widerrufsrecht. Für einen früheren Termin brauchen wir Ihr ausdrückliches Einverständnis.</p>
+      </section>
+
+      <section class="abschnitt" data-nicht="k-alle-weg" aria-labelledby="h-termin">
+        <h2 id="h-termin">Ihr Termin</h2>
+        <div class="wahlen chips drei">
+          <label class="wahl chip"><input type="radio" name="termin" data-frueh data-text="Mi 16.12., vormittags"><span>Mi 16.12.<small>vormittags</small></span></label>
+          <label class="wahl chip" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh data-text="Fr 18.12., nachmittags"><span>Fr 18.12.<small>nachmittags</small></span></label>
+          <label class="wahl chip"><input type="radio" name="termin" data-text="Di 12.01., vormittags"><span>Di 12.01.<small>vormittags</small></span></label>
+        </div>
+        <p class="klein"><span data-fruehtext hidden>Termine im Dezember nur mit „Sofort“. </span>Beginn vormittags 8–9 Uhr, nachmittags 13–14 Uhr, Dauer etwa 3 Stunden.</p>
+      </section>
+
+      <section class="abschnitt" data-nur="k-alle-weg" aria-labelledby="h-weg">
+        <h2 id="h-weg">Ihr Termin</h2>
+        <p class="klein">Die vorgeschlagenen Termine sind inzwischen alle vergeben. Sie können trotzdem annehmen; ich schicke Ihnen dann neue Termine zur Auswahl.</p>
       </section>
 
       <section class="abschnitt" aria-labelledby="h-unterschrift">
-        <h2 id="h-unterschrift">Ihre Unterschrift</h2>
-        <label class="feld" for="name">Vor- und Nachname</label>
-        <input type="text" id="name" autocomplete="name">
-        <div class="unter-zeile"><p class="feld" id="l-sign" style="margin-bottom:.35rem">Unterschrift</p><button type="button" class="textlink" id="sign-neu">Neu unterschreiben</button></div>
-        <div class="unterschrift"><canvas id="sign" aria-labelledby="l-sign" role="img"></canvas><span id="sign-tipp">Mit Finger oder Maus hier unterschreiben</span></div>
+        <div class="unter-zeile"><h2 id="h-unterschrift">Ihre Unterschrift</h2><button type="button" class="textlink" id="sign-neu" style="min-height:0">Neu</button></div>
+        <label class="sr-only" for="name">Vor- und Nachname</label>
+        <input type="text" id="name" autocomplete="name" placeholder="Vor- und Nachname">
+        <div class="unterschrift"><canvas id="sign" aria-label="Unterschrift" role="img"></canvas><span id="sign-tipp">Mit Finger oder Maus hier unterschreiben</span></div>
       </section>
 
       <section class="abschluss" aria-label="Zusammenfassung">
         <dl>
           <dt>Laut Angebot</dt><dd>321,00 €</dd>
           <dt data-opt-zeile hidden>Dazu gewählt</dt><dd data-opt-zeile data-opt-betrag hidden></dd>
-          <dt>Termin</dt><dd>wählen Sie im nächsten Schritt</dd>
+          <dt>Termin</dt><dd data-termin-text>noch nicht gewählt</dd>
         </dl>
         <div class="preis"><span>Festpreis inkl. 19 % USt</span><b data-summe>321,00 €</b></div>
-        <button type="button" class="btn btn-breit" data-nicht="k-firma" data-weiter>Zahlungspflichtig beauftragen</button>
-        <button type="button" class="btn btn-breit" data-nur="k-firma" data-weiter>Verbindlich annehmen</button>
-        <p class="klein">Es gelten die <button type="button" class="textlink" data-dialog="d-agb" style="min-height:0">AGB</button><span data-nicht="k-firma">, die <button type="button" class="textlink" data-dialog="d-wrb" style="min-height:0">Widerrufsbelehrung</button></span> und die <button type="button" class="textlink" data-dialog="d-dsg" style="min-height:0">Datenschutzhinweise</button>. Sie erhalten sofort eine Bestätigung per E-Mail mit dem Angebot und einem Nachweis Ihrer Annahme. Ihren Termin wählen Sie direkt danach.</p>
+        <button type="button" class="btn btn-breit" data-nicht="k-firma">Zahlungspflichtig beauftragen</button>
+        <button type="button" class="btn btn-breit" data-nur="k-firma">Verbindlich annehmen</button>
+        <p class="klein">Es gelten die <button type="button" class="textlink" data-dialog="d-agb" style="min-height:0">AGB</button><span data-nicht="k-firma">, die <button type="button" class="textlink" data-dialog="d-wrb" style="min-height:0">Widerrufsbelehrung</button></span> und die <button type="button" class="textlink" data-dialog="d-dsg" style="min-height:0">Datenschutzhinweise</button>. Sie erhalten sofort eine Bestätigung per E-Mail mit dem Angebot und einem Nachweis Ihrer Annahme.</p>
       </section>
-    </div>
-  </main>
-
-  <!-- Schritt 2: Termin wählen, direkt nach der Annahme -->
-  <main data-seite="k-termin k-vergeben k-alle-weg">
-    <h1>Vielen Dank. Wann dürfen wir kommen?</h1>
-    <p class="lead">Ihr Auftrag ist bestätigt, die Bestätigung ist unterwegs zu Ihnen.</p>
-    <div class="hinweis warn" data-nur="k-vergeben" role="alert">Dieser Termin wurde gerade vergeben. Bitte wählen Sie einen der anderen.</div>
-
-    <div data-nicht="k-alle-weg">
-      <p class="meta">Beginn vormittags zwischen 8 und 9 Uhr, nachmittags zwischen 13 und 14 Uhr. Dauer etwa 3 Stunden.</p>
-      <div class="wahlen" style="margin-bottom:1rem">
-        <label class="wahl"><input type="radio" name="termin" data-frueh><span>Mittwoch, 16. Dezember<small>vormittags<span data-fruehtext hidden> · nur mit „Sofort beginnen“</span></small></span></label>
-        <label class="wahl" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh><span>Freitag, 18. Dezember<small>nachmittags<span data-fruehtext hidden> · nur mit „Sofort beginnen“</span></small></span></label>
-        <label class="wahl"><input type="radio" name="termin"><span>Dienstag, 12. Januar<small>vormittags</small></span></label>
-      </div>
-      <p class="meta" data-frueh-hinweis hidden>Termine vor dem 25. Dezember liegen in Ihrer Widerrufsfrist. <button type="button" class="textlink" data-dialog="d-frueher" style="min-height:0">Doch früher beginnen</button></p>
-      <div class="knoepfe"><button type="button" class="btn">Termin bestätigen</button><button type="button" class="btn btn-leise" data-dialog="d-passt-nicht">Keiner passt</button></div>
-    </div>
-
-    <div data-nur="k-alle-weg">
-      <p>Die vorgeschlagenen Termine sind inzwischen alle vergeben. Ich schicke Ihnen neue Termine zur Auswahl, Sie müssen nichts weiter tun.</p>
-      <div class="knoepfe"><button type="button" class="btn btn-leise" data-dialog="d-passt-nicht">Wunsch für den Termin nennen</button></div>
     </div>
   </main>
 
@@ -602,7 +607,6 @@ const innen = document.getElementById("innen");
 const dunkel = document.getElementById("dunkel");
 const euro = (cent) => (cent / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
 
-let istFirma = false;
 function zeigen() {
   const s = wahl.value;
   const istInnen = s.startsWith("i-");
@@ -624,19 +628,23 @@ function summe() {
   for (const e of document.querySelectorAll("[data-opt-zeile]")) e.hidden = dazu === 0;
   document.querySelector("[data-opt-betrag]").textContent = "+ " + euro(dazu);
 }
-function terminText() {}
+function terminText() {
+  const t = document.querySelector('input[name="termin"]:checked');
+  document.querySelector("[data-termin-text]").textContent = t ? t.dataset.text : "noch nicht gewählt";
+}
 
 // Termine in den nächsten 14 Tagen nur mit „Sofort beginnen“ (Privatkunde)
 function fruehRegel() {
-  const firma = wahl.value === "k-firma" || istFirma;
+  const firma = wahl.value === "k-firma";
   const sofort = document.querySelector('input[name="beginn"][value="sofort"]').checked;
+  const gesperrt = !firma && !sofort;
   for (const t of document.querySelectorAll("[data-frueh]")) {
-    const gesperrt = !firma && !sofort;
     t.disabled = gesperrt;
     if (gesperrt) t.checked = false;
-    t.closest("label").querySelector("[data-fruehtext]").hidden = !gesperrt;
   }
-  document.querySelector("[data-frueh-hinweis]").hidden = firma || sofort;
+  document.querySelector("[data-fruehtext]").hidden = !gesperrt;
+  document.querySelector("[data-sofort-text]").hidden = !sofort;
+  document.querySelector("[data-sofort-leer]").hidden = sofort;
   terminText();
 }
 
@@ -679,7 +687,6 @@ document.addEventListener("click", (e) => {
   const auf = e.target.closest("[data-dialog]");
   if (auf) document.getElementById(auf.dataset.dialog).showModal();
   if (e.target.closest("[data-zu]")) e.target.closest("dialog").close();
-  if (e.target.closest("[data-weiter]")) { istFirma = wahl.value === "k-firma"; wahl.value = "k-termin"; zeigen(); }
   const reiter = e.target.closest("[data-blatt]");
   if (reiter) {
     for (const r of document.querySelectorAll("[data-blatt]")) r.setAttribute("aria-selected", String(r === reiter));
