@@ -14,12 +14,13 @@ export type TagHinweise = { nah: Block[]; passt: number[] };
 
 const fahrMinuten = (von: Ort | undefined, nach: Ort) => (von && nach ? fahrMinutenLuftlinie(luftlinieMeter(von, nach)) : 0);
 
-export function hinweiseFuer(tag: TagErgebnis, eintraege: readonly Eintrag[], wahl: Wahl): TagHinweise {
+/** `vorbei`: Blöcke, die schon vorbei sind, bekommen kein „passt“ (heute der Vormittag nach seinem Ende) */
+export function hinweiseFuer(tag: TagErgebnis, eintraege: readonly Eintrag[], wahl: Wahl, vorbei?: (b: Block) => boolean): TagHinweise {
   if (tag.gesperrt) return { nah: [], passt: [] };
   const eigen = (b: Block) => wahl.datum === tag.datum && (wahl.ganzerTag || wahl.block === b);
   const passt: number[] = [];
   for (const b of BLOECKE) {
-    if (eigen(b) || !passtIn(tag, b, wahl.dauerMinuten)) continue;
+    if (eigen(b) || vorbei?.(b) || !passtIn(tag, b, wahl.dauerMinuten)) continue;
     for (const s of tag.segmente)
       if (s.art === "frei" && s.block === b && passtInKasten(s, wahl.dauerMinuten, (von) => fahrMinuten(von, wahl.ort))) passt.push(s.start);
   }

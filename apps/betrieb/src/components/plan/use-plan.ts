@@ -3,6 +3,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ABWAHL_MS, AUSWAHL_LEER, type AuswahlEreignis, auswahlSchritt, type AuswahlZustand } from "../../lib/plan/auswahl.ts";
+import { blockVorbei } from "../../lib/plan/bedienung.ts";
+import { jetztHier } from "../../lib/plan/datum.ts";
 import { hinweiseFuer, type TagHinweise } from "../../lib/plan/hinweise.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
@@ -56,7 +58,14 @@ export function usePlan(stand: PlanStand) {
   const hinweise = useMemo(() => {
     const wahl = wahlFuer(stand, finde(stand, gezogen) ?? gewaehlt);
     const je = new Map<string, TagHinweise>();
-    if (wahl) for (const tag of stand.tage) je.set(tag.datum, hinweiseFuer(tag, tag.eintraege, wahl));
+    // Nur mit einer Wahl (im Browser): abgelaufene Blöcke bekommen kein „passt“
+    const jetzt = wahl ? jetztHier() : null;
+    if (wahl && jetzt)
+      for (const tag of stand.tage)
+        je.set(
+          tag.datum,
+          hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(tag.datum, b, stand.planung, jetzt)),
+        );
     return je;
   }, [stand, gewaehlt, gezogen]);
 
@@ -98,6 +107,6 @@ export function usePlan(stand: PlanStand) {
     meldung: aktion.meldung,
     meldungWeg: () => aktion.setMeldung(null),
     /** Hinweis ohne Serveraufruf (z. B. Ablegen auf einem gesperrten Tag) als Meldung über der Tafel */
-    melde: (text: string) => aktion.setMeldung({ ton: "danger", text }),
+    melde: (text: string, ton: "danger" | "ok" = "danger") => aktion.setMeldung({ ton, text }),
   };
 }

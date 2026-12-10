@@ -43,9 +43,10 @@ export function ablageAnnahme(
   jetzt: Jetzt,
 ): Annahme {
   if (!g) return "nichts";
+  // Erst „vorbei“: auch der eigene, abgelaufene Block soll sagen, warum dort nichts mehr geht
+  if (blockVorbei(tag.datum, block, p, jetzt)) return "vorbei";
   if (imEigenenBlock(g, tag.datum, block)) return "eigen";
-  if (tag.gesperrt) return "gesperrt";
-  return blockVorbei(tag.datum, block, p, jetzt) ? "vorbei" : "ablegen";
+  return tag.gesperrt ? "gesperrt" : "ablegen";
 }
 
 export const zurueckNachLinks = (g: Extract<Gewaehlt, { art: "eintrag" }>) => zurueckFn({ data: { eintragId: g.e.id } });

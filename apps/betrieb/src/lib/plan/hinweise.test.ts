@@ -46,3 +46,11 @@ describe("Hinweise beim Wählen: passt und in der Nähe", () => {
     expect(hinweiseFuer(zu, MONTAG, { dauerMinuten: 10, ort: ORTE.Miesbach })).toEqual({ nah: [], passt: [] });
   });
 });
+
+describe("Hinweise: abgelaufene Blöcke", () => {
+  it("zeigt in einem Block, der schon vorbei ist, kein „passt“", () => {
+    const wahl = { dauerMinuten: 30, ort: null };
+    expect(hinweiseFuer(tag, MONTAG, wahl).passt).toEqual([620, 950]);
+    expect(hinweiseFuer(tag, MONTAG, wahl, (b) => b === "vormittag").passt).toEqual([950]);
+  });
+});

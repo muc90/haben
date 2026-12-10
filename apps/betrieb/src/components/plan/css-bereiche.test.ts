@@ -1,0 +1,37 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+// Die Kästen der Woche (freie Zeit, Fahrt, Mittagspause) haben allgemeine Namen. Ihre Regeln gelten nur auf der Tafel mit
+// Zeitachse; sonst greifen sie anderswo (die Zeitleiste trug „frei“ und bekam gestrichelte Rahmen).
+const WOCHE_NUR = ["frei", "frei-zeile", "frei-stapel", "fahrt-karte", "mittag-karte", "fk-text", "fk-unter"];
+
+/** Selektorliste an Kommas der obersten Ebene teilen (nicht in :is(…)) */
+function teilen(liste: string): string[] {
+  const teile: string[] = [];
+  let tiefe = 0;
+  let akt = "";
+  for (const z of liste) {
+    if (z === "(") tiefe++;
+    if (z === ")") tiefe--;
+    if (z === "," && tiefe === 0) {
+      teile.push(akt);
+      akt = "";
+    } else akt += z;
+  }
+  return [...teile, akt];
+}
+
+describe("CSS der Plantafel", () => {
+  it("begrenzt die Kästen der Woche auf .raster.zeit", () => {
+    const css = ["plan.css", "plan-ansichten.css"].map((f) => readFileSync(new URL(`../../styles/${f}`, import.meta.url), "utf8")).join("\n");
+    const selektoren = css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("}")
+      .map((r) => r.split("{")[0] ?? "")
+      .flatMap(teilen)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const lose = selektoren.filter((sel) => WOCHE_NUR.some((k) => new RegExp(`\\.${k}(?![\\w-])`).test(sel)) && !sel.includes(".raster.zeit"));
+    expect(lose).toEqual([]);
+  });
+});

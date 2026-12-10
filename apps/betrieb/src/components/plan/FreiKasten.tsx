@@ -11,7 +11,8 @@ export function FreiKasten(props: { r: Rechteck; passt: boolean; nah: boolean; b
   // Auf 5 Min. abgerundet: freie Zeit nie größer zeigen, als sie ist; schmal als „1:10“ (Stunden:Minuten)
   const frei = ab5(r.segment.ende - r.segment.start);
   const dauer = props.kurz ? `${Math.floor(frei / 60)}:${String(frei % 60).padStart(2, "0")}` : dauerText(frei);
-  const voll = `${props.blockName}: frei ${dauer}${passt ? ", passt" : ""}${nah ? ", in der Nähe" : ""}`;
+  // Für Hilfstechnik und Tooltip immer ausgeschrieben („frei 1 Std. 10 Min.“), auch wenn das Kästchen „1:10“ zeigt
+  const voll = `${props.blockName}: frei ${dauerText(frei)}${passt ? ", passt" : ""}${nah ? ", in der Nähe" : ""}`;
   const haken = passt ? (
     <span className="hinweis-passt">
       <Icon name="check" size={14} />

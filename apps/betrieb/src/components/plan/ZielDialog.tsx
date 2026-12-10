@@ -106,7 +106,8 @@ function AuftragListe(props: { B: Bedienung; datum: string; block: Block | null;
   const kandidaten: Gewaehlt[] = props.ersetzen ? [] : B.stand.besichtigungKandidaten.map((k) => ({ art: "kandidat", schluessel: kandidatSchluessel(k), k }));
   const zeilen = [...auftraege, ...kandidaten].map((g) => {
     const wahl = wahlFuer(B.stand, g);
-    const h = tag && wahl ? hinweiseFuer(tag, tag.eintraege, wahl) : { passt: [], nah: [] };
+    const jetzt = jetztHier();
+    const h = tag && wahl ? hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(datum, b, B.stand.planung, jetzt)) : { passt: [], nah: [] };
     const passt = props.start !== null ? h.passt.includes(props.start) : false;
     return { g, passt, nah: props.block !== null && h.nah.includes(props.block), dauer: wahl?.dauerMinuten ?? 0 };
   });

@@ -84,7 +84,8 @@ describe("2 Wochen", () => {
   it("schreibt freie Zeit kurz als „frei 1:10“", () => {
     // Montag Vormittag: frei 10:20–11:30 = 70 Min.
     expect(html).toContain("frei 1:10");
-    expect(html).not.toContain("frei 1 Std. 10 Min.<");
+    // Hilfstechnik hört die Dauer ausgeschrieben
+    expect(html).toMatch(/<span class="visually-hidden">Mo 14\.12\. vormittags: frei 1 Std\. 10 Min\./);
   });
 
   it("jedes Kind des Rasters hat einen eigenen Schlüssel", () => {
@@ -157,11 +158,11 @@ describe("Zeitleiste", () => {
     expect(html).toContain('<span class="zl-fuellung" style="width:81%;" aria-hidden="true"></span>');
     expect(html).toContain('<span class="zl-frei">1:10 frei</span>');
     expect(html).toContain('<span class="zl-frei">0:40 frei</span>');
-    expect(html).toContain('<span class="zl-marke-e einsatz">Hausham</span>');
-    expect(html).toContain('<span class="zl-marke-e besichtigung">Miesbach</span>');
+    expect(html).toContain('<span class="zl-marke-e" data-art="einsatz">Hausham</span>');
+    expect(html).toContain('<span class="zl-marke-e" data-art="besichtigung">Miesbach</span>');
     expect(html).toContain("Vormittag: 1:10 frei, 67 % belegt, Hausham, Miesbach");
     // Dienstag leer: ganzer Block ohne Puffer frei, keine Tönung
-    expect(html).toContain("Vormittag: 3:30 frei<");
+    expect(html).toContain("Vormittag: frei<");
     expect(html.match(/class="zl-haelfte/g)?.length).toBeGreaterThan(60);
   });
 
@@ -171,7 +172,7 @@ describe("Zeitleiste", () => {
     if (!mo) throw new Error("Testtag fehlt");
     t.tage[0] = { ...mo, frei: { ...mo.frei, nachmittag: -20 }, vonHand: { ...mo.vonHand, vormittag: "voll" } };
     const h = renderToStaticMarkup(createElement(Zeitleiste, { stand: t, heute: "2026-12-14", heuteMontag: "2026-12-14" }));
-    expect(h).toContain('<span class="zl-haelfte ueber"');
+    expect(h).toContain('<span class="zl-haelfte" data-ton="ueber"');
     expect(h).toContain('<span class="zl-frei">über 0:20</span>');
     expect(h).toMatch(/<span class="zl-vonhand"><svg[\s\S]*?<\/svg>voll<\/span>/);
   });
@@ -197,6 +198,35 @@ describe("Zeitleiste", () => {
     );
     // Auch in der zweiten Woche (23. und 27.12.)
     expect(zwei.match(/class="wetter/g)).toHaveLength(4);
+  });
+
+  it("trägt keine Klassen der Woche (sonst holt .frei die gestrichelten Kästchen zurück)", () => {
+    expect(html).not.toMatch(/class="[^"]*(?<![\w-])(frei|karte|fahrt-karte|mittag-karte|voll|ueber)(?![\w-])[^"]*"/);
+    expect(html).toContain('data-ton="leer"');
+  });
+
+  it("lässt eine ganz freie Hälfte leer, kürzt Orte auf zwei Schilder und „+n“", () => {
+    const t = stand(14);
+    const di = t.tage[1];
+    if (!di) throw new Error("Testtag fehlt");
+    // Dienstag: keine Einträge, beide Hälften ohne Zahlen
+    const h0 = renderToStaticMarkup(createElement(Zeitleiste, { stand: t, heute: "2026-12-14", heuteMontag: "2026-12-14" }));
+    const dienstag = h0.slice(h0.indexOf("Dienstag, 15. Dezember"), h0.indexOf("Mittwoch, 16. Dezember"));
+    expect(dienstag).not.toContain("zl-frei");
+    const drei = ["a", "b", "c"].map(
+      (id) => ({ ...EINTRAEGE[0], id, datum: "2026-12-15", ortText: `Weg 1, 83734 ${id.toUpperCase()}dorf` }) as (typeof EINTRAEGE)[number],
+    );
+    const h = renderToStaticMarkup(
+      createElement(Zeitleiste, { stand: { ...t, eintraege: [...t.eintraege, ...drei] }, heute: "2026-12-14", heuteMontag: "2026-12-14" }),
+    );
+    expect(h).toContain('<span class="zl-mehr">+1</span>');
+    expect(h.match(/>Adorf<|>Bdorf<|>Cdorf</g)).toHaveLength(2);
+  });
+
+  it("zeigt samstags „nur nach Absprache“ und hat einen Tooltip je Karte mit „Klick: Woche öffnen“", () => {
+    expect(html).toContain('<span class="zl-absprache">nur nach Absprache</span>');
+    expect(html).toMatch(/title="Montag, 14\. Dezember\n[^"]*Vormittag: 1:10 frei, 67 % belegt, Hausham, Miesbach\n[^"]*Klick: Woche öffnen"/);
+    expect(html).not.toContain('class="zl-haelfte" title=');
   });
 
   it("schraffiert gesperrte Tage ohne Blockzeilen und nennt den Grund", () => {

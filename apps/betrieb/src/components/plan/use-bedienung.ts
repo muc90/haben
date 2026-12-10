@@ -1,7 +1,7 @@
 // Bedienung der Woche am Desktop (Spec §8, Entwurf): Ziehen mit HTML5 Drag and Drop wie im Rechner (Auftrag auf einen Block,
 // Termin an eine Stelle im Block oder an einen anderen Tag, zurück nach links), Markieren durch Ziehen über freie Bereiche
 // und die offenen Dialoge. Während des Ziehens zeigt die Tafel „passt“/„in der Nähe“ für das Gezogene und die Ablagestelle.
-import { createContext, type DragEvent, type PointerEvent, useContext, useMemo, useRef, useState } from "react";
+import { createContext, type DragEvent, type PointerEvent as ReactPointerEvent, useContext, useMemo, useRef, useState } from "react";
 import { type Achse, achseFuer } from "../../lib/plan/achse.ts";
 import { ablage, type Bereich, markierBereich, minuteAus, type Punkt } from "../../lib/plan/bedienung.ts";
 import { jetztHier } from "../../lib/plan/datum.ts";
@@ -40,7 +40,7 @@ function fokusFuer(d: Dialog): HTMLElement | null {
 function useMarkieren(stand: PlanZustand["stand"], achse: Achse) {
   const [markierung, setMarkierung] = useState<Markierung | null>(null);
   const woche = useMemo(() => stand.tage.map((t) => t.datum), [stand]);
-  function start(tag: PlanTag, ev: PointerEvent<HTMLElement>) {
+  function start(tag: PlanTag, ev: ReactPointerEvent<HTMLElement>) {
     if (ev.button !== 0 || ev.pointerType === "touch" || (ev.target as Element).closest(KEIN_MARKIEREN)) return;
     const a: Punkt = { datum: tag.datum, y: ev.clientY - ev.currentTarget.getBoundingClientRect().top };
     let b: Punkt = a;
@@ -90,11 +90,16 @@ function stelleUnter(g: Gewaehlt | null, stand: PlanZustand["stand"], achse: Ach
  */
 function amFensterBeenden(ende: () => void): () => void {
   const weg = () => ende();
+  // Losgelassen, wo nichts annimmt, und die Karte ist fort: dann kommt gar nichts. Die erste Mausbewegung ohne gedrückte
+  // Taste danach (während des Ziehens schickt der Browser keine) beendet den Zug.
+  const bewegt = (ev: PointerEvent) => ev.buttons === 0 && ende();
   window.addEventListener("dragend", weg, { capture: true });
   window.addEventListener("drop", weg);
+  window.addEventListener("pointermove", bewegt);
   return () => {
     window.removeEventListener("dragend", weg, { capture: true });
     window.removeEventListener("drop", weg);
+    window.removeEventListener("pointermove", bewegt);
   };
 }
 
@@ -117,7 +122,7 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
 
   /** Ablegen ausführen; läuft noch die letzte Änderung, sagt ein Banner, dass es gleich wieder geht */
   function ablegen(arbeit: () => Promise<unknown>) {
-    if (plan.laeuftGerade()) return plan.melde("Die letzte Änderung lädt noch – bitte gleich noch einmal ablegen.");
+    if (plan.laeuftGerade()) return plan.melde("Die letzte Änderung lädt noch – bitte gleich noch einmal ablegen.", "ok");
     void plan.ausfuehren(arbeit);
   }
 
