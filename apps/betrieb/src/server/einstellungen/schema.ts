@@ -17,6 +17,13 @@ export const START_ARTEN = ["geschoss", "dach", "aussen", "wintergarten"] as con
 /** Einheit einer Art (`leistung_typ.einheit`) */
 export const TYP_EINHEITEN = ["stueck", "m2", "meter", "pauschale"] as const;
 
+/** ID einer Art (uuid); eine kaputte ID wird deutsch abgelehnt statt als Datenbankfehler */
+export const artId = z.guid("Die Art gibt es nicht");
+/** Schlüssel einer Leistung, wie `schluesselAus` ihn bildet */
+export const leistungSchluessel = z.string("Die Leistung gibt es nicht").regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Die Leistung gibt es nicht");
+/** Richtung beim Ordnen: −1 nach oben, 1 nach unten */
+export const richtung = z.union([z.literal(-1), z.literal(1)], { error: "Die Richtung ist ungültig" });
+
 export const MATERIAL_MELDUNG = "Material darf nicht mehr kosten als der Preis.";
 
 const startArt = z.enum(START_ARTEN, { error: "Der Startbereich ist ungültig" });

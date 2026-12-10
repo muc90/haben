@@ -28,9 +28,9 @@ describe("InnenRahmen", () => {
   it("zeigt Marke, Start und Einstellungen und markiert die aktuelle Seite", () => {
     expect(html).toContain('<nav class="nav" aria-label="Hauptnavigation">');
     expect(html).toContain('<span class="brand-text">Betrieb</span>');
-    // Gruppe Einstellungen mit Bereichen; ohne ?bereich ist Leistungen aktiv
+    // Gruppe Einstellungen mit Bereichen; ohne ?bereich ist die Höhe aktiv
     expect(voll).toContain('role="group" aria-label="Einstellungen"');
-    expect(voll).toMatch(/<a href="\/einstellungen\?bereich=leistungen" class="nav-link" data-status="active" aria-current="page">Leistungen<\/a>/);
+    expect(voll).toMatch(/<a href="\/einstellungen\?bereich=hoehe" class="nav-link" data-status="active" aria-current="page">Höhe<\/a>/);
     expect(voll).toContain('href="/einstellungen?bereich=verbindung"');
     expect(voll).toContain('href="/einstellungen?bereich=anfahrt"');
     expect(voll).toContain('href="/einstellungen?bereich=konto"');
@@ -273,7 +273,7 @@ describe("Flyout-Zustand (Logik von NavFlyout)", () => {
   it("markiert den aktiven Bereich der Einstellungen genau einmal", () => {
     expect(aktiverBereich("/einstellungen", "anfahrt")).toBe("anfahrt");
     expect(aktiverBereich("/einstellungen", "konto")).toBe("konto");
-    expect(aktiverBereich("/einstellungen", undefined)).toBe("leistungen");
+    expect(aktiverBereich("/einstellungen", undefined)).toBe("hoehe");
     expect(aktiverBereich("/einstellungen/leistungen/fenster", undefined)).toBe("leistungen");
     expect(aktiverBereich("/", undefined)).toBeNull();
   });

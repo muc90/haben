@@ -3,6 +3,7 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import type { HabenGrund } from "../../lib/haben-grund.ts";
 import type { BereichArt } from "../../lib/rechner/typen.ts";
 import type { LeistungMitArtikel } from "../../server/einstellungen/leistungen.ts";
+import type { LeistungAendernEingabe } from "../../server/einstellungen/schema.ts";
 import { leistungAendernFn, leistungAnlegenFn } from "../../server/functions/einstellungen.ts";
 import type { HabenArtikel } from "../../server/haben/client.ts";
 import { Auswahl } from "../Auswahl.tsx";
@@ -147,55 +148,48 @@ function NameFeld(props: { name: string; onChange: (name: string) => void }) {
   );
 }
 
+type Grund = { name: string; startArt: BereichArt; hauptId: string; w: Weitere };
+
 /**
- * Neue Leistung: Name, Startbereich, Hauptleistung. Bestehende zusätzlich Name in der Gruppe, Mindestpreis, Rüstzeit, Erinnerung,
- * Haben-Artikel und aktiv; unten „Leistung löschen“, gesperrt mit Grund. Preise stehen in den Arten.
+ * Eingabe für `leistungAendern` aus dem Formular; null, solange ein Feld ungültig ist. Ohne Auswahlliste (Haben antwortet nicht) bleibt
+ * die Artikelverknüpfung, wie sie ist.
  */
-export function LeistungFormular(props: Gemeinsam & { leistung: LeistungMitArtikel | null }) {
-  const { leistung } = props;
+export function leistungEingabeAus(g: Grund, mitArtikel: boolean): LeistungAendernEingabe | null {
+  const { mindestpreis, ruest, erinnerung, artikelId } = g.w;
+  if (mindestpreis === null || ruest == null || erinnerung === undefined) return null;
+  return {
+    name: g.name,
+    startArt: g.startArt,
+    hauptLeistungId: g.hauptId === "" ? null : g.hauptId,
+    gruppenName: g.w.gruppenName,
+    mindestpreisCent: mindestpreis,
+    ruestzeitMinuten: ruest,
+    erinnerungMonate: erinnerung,
+    aktiv: g.w.aktiv,
+    ...(mitArtikel ? { habenArtikelId: artikelId === "" ? null : artikelId } : {}),
+  };
+}
+
+/** Legt die Leistung an (danach zeigt die Seite sie) oder speichert die Änderung (danach schließt der Drawer) */
+function useLeistungSpeichern(props: Gemeinsam & { leistung: LeistungMitArtikel | null }, g: Grund) {
   const router = useRouter();
-  const formId = useId();
-  const [name, setName] = useState(leistung?.name ?? "");
-  const [startArt, setStartArt] = useState<BereichArt>(leistung?.startArt ?? "geschoss");
-  const [hauptId, setHauptId] = useState(leistung?.hauptLeistungId ?? "");
-  const [w, setW] = useState<Weitere>(() => weitereAus(leistung));
-  const { mindestpreis, ruest, erinnerung, artikelId } = w;
   const [fehler, setFehler] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const hatUnter = leistung !== null && props.alle.some((l) => l.hauptLeistungId === leistung.id);
-
   async function speichern(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (name.trim() === "") return setFehler("Der Name braucht 1 bis 60 Zeichen");
-    if (mindestpreis === null || ruest == null || erinnerung === undefined) return setFehler("Bitte die markierten Felder korrigieren.");
+    if (g.name.trim() === "") return setFehler("Der Name braucht 1 bis 60 Zeichen");
+    const eingabe = leistungEingabeAus(g, props.artikelListe !== null);
+    if (!eingabe) return setFehler("Bitte die markierten Felder korrigieren.");
     setBusy(true);
     setFehler(null);
     try {
-      const hauptLeistungId = hauptId === "" ? null : hauptId;
-      if (!leistung) {
-        const neu = await leistungAnlegenFn({ data: { name, startArt, hauptLeistungId } });
+      if (!props.leistung) {
+        const neu = await leistungAnlegenFn({ data: { name: g.name, startArt: g.startArt, hauptLeistungId: eingabe.hauptLeistungId } });
         await router.invalidate();
-        props.onAngelegt(neu.schluessel);
-        return;
+        return props.onAngelegt(neu.schluessel);
       }
-      await leistungAendernFn({
-        data: {
-          schluessel: leistung.schluessel,
-          eingabe: {
-            name,
-            startArt,
-            hauptLeistungId,
-            gruppenName: w.gruppenName,
-            mindestpreisCent: mindestpreis,
-            ruestzeitMinuten: ruest,
-            erinnerungMonate: erinnerung,
-            aktiv: w.aktiv,
-            // Ohne Auswahlliste (Haben antwortet nicht) bleibt die Verknüpfung, wie sie ist
-            ...(props.artikelListe ? { habenArtikelId: artikelId === "" ? null : artikelId } : {}),
-          },
-        },
-      });
+      await leistungAendernFn({ data: { schluessel: props.leistung.schluessel, eingabe } });
       await router.invalidate();
       props.zu();
     } catch (e) {
@@ -204,6 +198,22 @@ export function LeistungFormular(props: Gemeinsam & { leistung: LeistungMitArtik
       setBusy(false);
     }
   }
+  return { fehler, busy, speichern };
+}
+
+/**
+ * Neue Leistung: Name, Startbereich, Hauptleistung. Bestehende zusätzlich Name in der Gruppe, Mindestpreis, Rüstzeit, Erinnerung,
+ * Haben-Artikel und aktiv; unten „Leistung löschen“, gesperrt mit Grund. Preise stehen in den Arten.
+ */
+export function LeistungFormular(props: Gemeinsam & { leistung: LeistungMitArtikel | null }) {
+  const { leistung } = props;
+  const formId = useId();
+  const [name, setName] = useState(leistung?.name ?? "");
+  const [startArt, setStartArt] = useState<BereichArt>(leistung?.startArt ?? "geschoss");
+  const [hauptId, setHauptId] = useState(leistung?.hauptLeistungId ?? "");
+  const [w, setW] = useState<Weitere>(() => weitereAus(leistung));
+  const { fehler, busy, speichern } = useLeistungSpeichern(props, { name, startArt, hauptId, w });
+  const hatUnter = leistung !== null && props.alle.some((l) => l.hauptLeistungId === leistung.id);
 
   return (
     <>

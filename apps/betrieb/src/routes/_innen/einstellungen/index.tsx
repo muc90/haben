@@ -10,7 +10,7 @@ import { KontoBereich } from "../../../components/konto/KontoBereich.tsx";
 import { einstellungenUebersicht } from "../../../server/functions/einstellungen.ts";
 
 export const Route = createFileRoute("/_innen/einstellungen/")({
-  // `?bereich=leistungen|hoehe|planung|anfahrt|verbindung|konto`; ohne Angabe zeigt der Desktop Leistungen, das Handy die Liste der Bereiche
+  // `?bereich=leistungen|hoehe|planung|anfahrt|verbindung|konto`; ohne Angabe zeigt der Desktop die Höhe (STANDARD_BEREICH), das Handy die Liste der Bereiche
   validateSearch: (search: Record<string, unknown>): { bereich?: BereichId } => {
     const bereich = bereichAus(search.bereich);
     return bereich ? { bereich } : {};

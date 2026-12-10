@@ -10,7 +10,8 @@ export const BEREICHE = [
   { id: "konto", name: "Konto", text: "E-Mail, Passkeys", titel: "Konto" },
 ] as const;
 export type BereichId = (typeof BEREICHE)[number]["id"];
-export const STANDARD_BEREICH: BereichId = "leistungen";
+/** Ohne `?bereich` zeigt der Desktop die Höhe: „Leistungen“ verweist nur noch auf die Stammdaten */
+export const STANDARD_BEREICH: BereichId = "hoehe";
 
 /** Aus dem Suchparameter `?bereich=…`; Unbekanntes gilt als nicht gesetzt */
 export function bereichAus(wert: unknown): BereichId | undefined {

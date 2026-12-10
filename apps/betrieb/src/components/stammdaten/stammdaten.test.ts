@@ -1,23 +1,29 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ArtMitNutzung, LeistungMitArtikel } from "../../server/einstellungen/leistungen.ts";
 import { InnenRahmen } from "../InnenRahmen.tsx";
 import { ArtenTabelle, artAdresse } from "./ArtenTabelle.tsx";
 import { DrawerFuss } from "./Drawer.tsx";
+import { leistungEingabeAus } from "./LeistungDrawer.tsx";
 import { LeistungenListe } from "./LeistungenListe.tsx";
+import { auswahlAus } from "./use-stammdaten.ts";
 import {
   arbeitCent,
   artLoeschenGrund,
   artenFiltern,
   einheitText,
+  geschwisterRand,
   hauptleistungOptionen,
   jeEinheit,
   leistungLoeschenGrund,
   leistungsBaum,
   stammdatenSuche,
 } from "./stammdaten.ts";
+
+// Die Server Functions brauchen die Datenbank; hier geht es nur um Logik und Markup
+vi.mock("../../server/functions/einstellungen.ts", () => ({}));
 
 const art = (id: string, extra: Partial<ArtMitNutzung> = {}): ArtMitNutzung =>
   ({
@@ -107,6 +113,32 @@ describe("Logik", () => {
     expect(artLoeschenGrund(art("x"), fassade)).toBe("Eine Leistung braucht mindestens eine Art.");
     expect(artLoeschenGrund(art("x", { imAngebot: true }), fassade)).toBe("Sie steckt in einem Angebot. Du kannst sie ausblenden.");
     expect(artLoeschenGrund(art("x"), { ...fassade, typen: [art("x"), art("y")] })).toBeNull();
+  });
+});
+
+describe("Ordnen, Auswahl aus der Adresse, Eingabe der Leistung", () => {
+  it("Nach oben/unten am Rand der Geschwister gesperrt (Unterleistungen zählen unter ihrer Hauptleistung)", () => {
+    expect(geschwisterRand(ALLE, stein)).toEqual({ erste: true, letzte: false });
+    expect(geschwisterRand(ALLE, fassade)).toEqual({ erste: false, letzte: true });
+    expect(geschwisterRand(ALLE, fugen)).toEqual({ erste: true, letzte: true });
+  });
+
+  it("die Adresse wählt Leistung, Reiter, Art (auch in „Alle Leistungen“) und Drawer", () => {
+    expect(auswahlAus(ALLE, { leistung: "stein", reiter: "zuschlaege" })).toMatchObject({ leistung: stein, reiter: "zuschlaege", offeneArt: null });
+    expect(auswahlAus(ALLE, { reiter: "zuschlaege", art: "fugen" })).toMatchObject({ reiter: "arten", offeneArt: { leistung: fugen } });
+    expect(auswahlAus(ALLE, { leistung: "stein", art: "neu" }).offeneArt).toEqual({ leistung: stein, art: null });
+    expect(auswahlAus(ALLE, { art: "neu" }).offeneArt).toBeNull();
+    expect(auswahlAus(ALLE, { drawer: "neue-leistung" }).leistungZiel).toEqual({ leistung: null });
+    expect(auswahlAus(ALLE, { drawer: "leistung" }).leistungZiel).toBeNull();
+  });
+
+  it("Eingabe der Leistung: null bei ungültigem Feld; Artikel nur mit Auswahlliste", () => {
+    const w = { gruppenName: "Reinigung", mindestpreis: 5000, ruest: 10, erinnerung: null, artikelId: "", aktiv: true };
+    const g = { name: "Fassade", startArt: "aussen" as const, hauptId: "", w };
+    expect(leistungEingabeAus(g, true)).toMatchObject({ hauptLeistungId: null, mindestpreisCent: 5000, erinnerungMonate: null, habenArtikelId: null });
+    expect(leistungEingabeAus(g, false)).not.toHaveProperty("habenArtikelId");
+    expect(leistungEingabeAus({ ...g, hauptId: "h" }, false)?.hauptLeistungId).toBe("h");
+    expect(leistungEingabeAus({ ...g, w: { ...w, mindestpreis: null } }, true)).toBeNull();
   });
 });
 

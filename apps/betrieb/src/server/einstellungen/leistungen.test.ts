@@ -205,4 +205,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Leistungen und Arten anlegen, �
     expect(fenster?.imAngebot).toBe(true);
     expect(fenster?.typen.filter((t) => t.imAngebot).map((t) => t.schluessel)).toEqual(["normal"]);
   });
+
+  it("kaputte IDs, Schlüssel und Richtungen werden deutsch abgelehnt statt als Datenbankfehler", async () => {
+    await expect(typLoeschen(u.db, "keine-uuid")).rejects.toThrow("Die Art gibt es nicht");
+    await expect(typAendern(u.db, "keine-uuid", { name: "x" })).rejects.toThrow("Die Art gibt es nicht");
+    await expect(typVerschieben(u.db, "keine-uuid", 1)).rejects.toThrow("Die Art gibt es nicht");
+    const [normal] = await u.sql`select id from innen.leistung_typ where schluessel = 'normal'`;
+    await expect(typVerschieben(u.db, normal?.id, 2 as 1)).rejects.toThrow("Die Richtung ist ungültig");
+    await expect(leistungLoeschen(u.db, "")).rejects.toThrow("Die Leistung gibt es nicht");
+    await expect(leistungLoeschen(u.db, "Fenster; drop")).rejects.toThrow("Die Leistung gibt es nicht");
+    await expect(leistungVerschieben(u.db, "fenster", 0 as 1)).rejects.toThrow("Die Richtung ist ungültig");
+  });
 });

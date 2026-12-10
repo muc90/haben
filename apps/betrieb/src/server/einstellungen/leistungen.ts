@@ -12,6 +12,8 @@ import {
   type ZuschlagEingabe,
   leistungAendernEingabe,
   leistungAnlegenEingabe,
+  leistungSchluessel,
+  richtung as richtungEingabe,
   pruefe,
   zuschlagEingabe,
 } from "./schema.ts";
@@ -97,6 +99,7 @@ export function freierSchluessel(basis: string, vergeben: readonly string[]): st
 }
 
 export async function leistungMitSchluessel(db: Tx, schluessel: string): Promise<Leistung> {
+  pruefe(leistungSchluessel, schluessel);
   const [leistung] = await db.select().from(schema.leistung).where(eq(schema.leistung.schluessel, schluessel));
   if (!leistung) throw new EingabeFehler("Die Leistung gibt es nicht");
   return leistung;
@@ -208,6 +211,7 @@ export async function leistungAendern(db: Db, schluessel: string, eingabe: Leist
 
 /** Tauscht die Leistung mit ihrem Nachbarn unter derselben Hauptleistung (oder oben); Unterleistungen wandern mit */
 export async function leistungVerschieben(db: Db, schluessel: string, richtung: -1 | 1): Promise<void> {
+  pruefe(richtungEingabe, richtung);
   await db.transaction(async (tx) => {
     const leistung = await leistungMitSchluessel(tx, schluessel);
     const liste = await leistungenGeordnet(tx);

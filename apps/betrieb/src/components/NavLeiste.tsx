@@ -6,6 +6,7 @@ import { type FlyoutWeg, weiter } from "../lib/flyout-logik.ts";
 import { useSyncExternalStore } from "react";
 import { SUCHE_ALT_KUERZEL, SUCHE_KUERZEL } from "../lib/schnellsuche.ts";
 import { EINKLAPP_KUERZEL, ariaKuerzel } from "../lib/tastatur.ts";
+import { STANDARD_BEREICH } from "./einstellungen/bereiche.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Kuerzel } from "./Kuerzel.tsx";
 import { NavFlyout } from "./NavFlyout.tsx";
@@ -92,11 +93,11 @@ export function stammdatenAktiv(pfad: string): boolean {
 }
 
 /**
- * Welcher Bereich der Einstellungen gerade offen ist: auf `/einstellungen` der Suchparameter (ohne ihn Leistungen, wie auf dem Desktop),
+ * Welcher Bereich der Einstellungen gerade offen ist: auf `/einstellungen` der Suchparameter (ohne ihn der Standardbereich, wie auf dem Desktop),
  * auf den Seiten einer Leistung Leistungen; sonst keiner. So ist nie mehr als ein Link der Gruppe aktiv.
  */
 export function aktiverBereich(pfad: string, bereich: string | undefined): string | null {
-  if (pfad === "/einstellungen") return bereich ?? "leistungen";
+  if (pfad === "/einstellungen") return bereich ?? STANDARD_BEREICH;
   if (pfad.startsWith("/einstellungen/leistungen/")) return "leistungen";
   return null;
 }

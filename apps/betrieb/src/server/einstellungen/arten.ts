@@ -3,11 +3,22 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import { type LeistungTyp, type Tx, freierSchluessel, leistungMitSchluessel, schluesselAus } from "./leistungen.ts";
-import { EingabeFehler, type TypAendernEingabe, type TypAnlegenEingabe, pruefe, typAendernEingabe, typAnlegenEingabe, typVollstaendig } from "./schema.ts";
+import {
+  EingabeFehler,
+  type TypAendernEingabe,
+  type TypAnlegenEingabe,
+  artId,
+  pruefe,
+  richtung as richtungEingabe,
+  typAendernEingabe,
+  typAnlegenEingabe,
+  typVollstaendig,
+} from "./schema.ts";
 
 export const IN_ANGEBOT_ART = "Diese Art steckt in einem Angebot. Du kannst sie ausblenden.";
 
 async function typMitId(db: Tx, id: string): Promise<LeistungTyp> {
+  pruefe(artId, id);
   const [typ] = await db.select().from(schema.leistungTyp).where(eq(schema.leistungTyp.id, id));
   if (!typ) throw new EingabeFehler("Die Art gibt es nicht");
   return typ;
@@ -64,6 +75,7 @@ export async function typAendern(db: Db, id: string, eingabe: TypAendernEingabe)
 
 /** Tauscht die Art mit ihrem Nachbarn in derselben Leistung */
 export async function typVerschieben(db: Db, id: string, richtung: -1 | 1): Promise<void> {
+  pruefe(richtungEingabe, richtung);
   await db.transaction(async (tx) => {
     const typ = await typMitId(tx, id);
     const liste = await tx

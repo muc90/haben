@@ -5,7 +5,7 @@ import { Zuschlaege } from "../einstellungen/zuschlaege.tsx";
 import { RouterVerweis } from "../verweis.tsx";
 import { ZeilenMenue } from "../ZeilenMenue.tsx";
 import { ArtenTabelle } from "./ArtenTabelle.tsx";
-import { type Reiter, type StammdatenSuche, artenFiltern, einheitText } from "./stammdaten.ts";
+import { type Reiter, type StammdatenSuche, artenFiltern, einheitText, geschwisterRand } from "./stammdaten.ts";
 
 /** Einheit der Zuschläge „je …“: die gemeinsame Einheit der Arten, sonst „Einheit“ */
 function zuschlagEinheit(l: LeistungMitArtikel): string {
@@ -30,6 +30,7 @@ export function StammdatenMitte(props: {
   const [suchFeld, setSuchFeld] = useState({ fuer: leistung?.schluessel, text: "" });
   const text = suchFeld.fuer === leistung?.schluessel ? suchFeld.text : "";
   const gruppen = artenFiltern(leistung ? [leistung] : props.leistungen, text);
+  const rand = leistung ? geschwisterRand(props.leistungen, leistung) : { erste: true, letzte: true };
   return (
     <section className="sd-mitte" aria-labelledby="sd-titel">
       <header className="sd-kopf">
@@ -45,10 +46,12 @@ export function StammdatenMitte(props: {
               {
                 text: "Nach oben",
                 onWahl: () => void ausfuehren(() => leistungVerschiebenFn({ data: { schluessel: leistung.schluessel, richtung: -1 } })),
+                gesperrt: rand.erste,
               },
               {
                 text: "Nach unten",
                 onWahl: () => void ausfuehren(() => leistungVerschiebenFn({ data: { schluessel: leistung.schluessel, richtung: 1 } })),
+                gesperrt: rand.letzte,
               },
             ]}
           />

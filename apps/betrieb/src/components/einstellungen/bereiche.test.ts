@@ -13,9 +13,9 @@ describe("Bereiche", () => {
     expect(html).toContain('data-ansicht="bereich"');
   });
 
-  it("ohne ?bereich: Leistungen ist Standard, Listenansicht fürs Handy mit Zurück-Link im Bereich", () => {
+  it("ohne ?bereich: Höhe ist Standard (Leistungen verweist nur auf die Stammdaten), Listenansicht fürs Handy mit Zurück-Link im Bereich", () => {
     const html = renderToStaticMarkup(createElement(Bereiche, { bereich: undefined }, "Inhalt"));
-    expect(html).toMatch(/href="\/einstellungen\?bereich=leistungen" aria-current="page"/);
+    expect(html).toMatch(/href="\/einstellungen\?bereich=hoehe" aria-current="page"/);
     expect(html).toContain('data-ansicht="liste"');
     expect(html).toContain("‹ Einstellungen");
   });

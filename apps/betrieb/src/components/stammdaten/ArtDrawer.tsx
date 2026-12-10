@@ -27,6 +27,99 @@ export function ArtDrawer(props: { ziel: ArtZiel | null; zu: () => void; onLoesc
   );
 }
 
+/** Eingaben einer Art; Beträge und Minuten sind null/undefined, solange das Feld ungültig ist */
+type ArtWerte = {
+  name: string;
+  einheit: Einheit;
+  preis: number | null;
+  material: number | null;
+  minuten: number | null | undefined;
+  aktiv: boolean;
+};
+
+function artWerteAus(art: ArtMitNutzung | null): ArtWerte {
+  return {
+    name: art?.name ?? "",
+    einheit: (art?.einheit as Einheit | undefined) ?? "stueck",
+    preis: art?.preisCent ?? 0,
+    material: art?.materialCent ?? 0,
+    minuten: art?.minutenJe10Einheiten ?? 0,
+    aktiv: art?.aktiv ?? true,
+  };
+}
+
+/** Prüft die Eingaben im Browser (dieselben Meldungen wie der Server) und speichert neu oder geändert; danach schließt der Drawer */
+function useArtSpeichern(leistung: LeistungMitArtikel, art: ArtMitNutzung | null, w: ArtWerte, zu: () => void) {
+  const router = useRouter();
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function speichern(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const { preis, material, minuten } = w;
+    if (w.name.trim() === "") return setFehler("Der Name braucht 1 bis 60 Zeichen");
+    if (preis === null || material === null || minuten == null) return setFehler("Bitte die markierten Felder korrigieren.");
+    if (material > preis) return setFehler(MATERIAL_MELDUNG);
+    setBusy(true);
+    setFehler(null);
+    try {
+      const werte = { name: w.name, einheit: w.einheit, preisCent: preis, materialCent: material, minutenJe10Einheiten: minuten };
+      if (art) await typAendernFn({ data: { id: art.id, eingabe: { ...werte, aktiv: w.aktiv } } });
+      else await typAnlegenFn({ data: { schluessel: leistung.schluessel, eingabe: werte } });
+      await router.invalidate();
+      zu();
+    } catch (e) {
+      setFehler(fehlerText(e, "Das Speichern hat nicht geklappt."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { fehler, busy, speichern };
+}
+
+/** Preis und Material je Einheit, darunter die Arbeit je Einheit (Preis − Material, § 35a) nur zum Lesen */
+function PreisFelder(props: { art: ArtMitNutzung | null; w: ArtWerte; setze: (teil: Partial<ArtWerte>) => void }) {
+  const { art, w } = props;
+  const arbeit = arbeitCent(w.preis, w.material);
+  const zuViel = arbeit !== null && arbeit < 0;
+  const je = jeEinheit(w.einheit);
+  return (
+    <>
+      <EuroFeld
+        label={
+          <>
+            Preis je Einheit
+            <Zusatz text={`in Euro inklusive Umsatzsteuer, ${je}`} />
+          </>
+        }
+        cent={art?.preisCent ?? 0}
+        onChange={(preis) => props.setze({ preis })}
+        einheit={`€ ${je}`}
+        hinweis="Brutto, Material eingeschlossen"
+      />
+      <EuroFeld
+        label={
+          <>
+            Material je Einheit
+            <Zusatz text={`in Euro, ${je}`} />
+          </>
+        }
+        cent={art?.materialCent ?? 0}
+        onChange={(material) => props.setze({ material })}
+        einheit={`€ ${je}`}
+        hinweis="Brutto; zählt nicht zu den Arbeitskosten nach § 35a"
+      />
+      <div className="feld sd-wert">
+        <span className="feld-name">Arbeit je Einheit</span>
+        <output className={zuViel ? "num feld-fehler" : "num"} aria-live="polite">
+          {arbeit === null ? "–" : zuViel ? MATERIAL_MELDUNG : `${centZuEuro(arbeit)} € ${je}`}
+        </output>
+        <small className="feld-hinweis">Preis minus Material; zählt als Arbeitskosten nach § 35a</small>
+      </div>
+    </>
+  );
+}
+
 /**
  * Name, Einheit, Preis und Material je Einheit, daraus die Arbeit je Einheit (§ 35a, nur lesen), Minuten je 10 Einheiten, aktiv. Die
  * Einheit ist fest, sobald ein Angebot die Art nutzt (der Server prüft es ebenso).
@@ -38,41 +131,10 @@ export function ArtFormular(props: {
   onLoeschen: (ziel: { leistung: LeistungMitArtikel; art: ArtMitNutzung }) => void;
 }) {
   const { leistung, art } = props;
-  const router = useRouter();
   const formId = useId();
-  const [name, setName] = useState(art?.name ?? "");
-  const [einheit, setEinheit] = useState<Einheit>((art?.einheit as Einheit | undefined) ?? "stueck");
-  const [preis, setPreis] = useState<number | null>(art?.preisCent ?? 0);
-  const [material, setMaterial] = useState<number | null>(art?.materialCent ?? 0);
-  const [minuten, setMinuten] = useState<number | null | undefined>(art?.minutenJe10Einheiten ?? 0);
-  const [aktiv, setAktiv] = useState(art?.aktiv ?? true);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const arbeit = arbeitCent(preis, material);
-  const zuViel = arbeit !== null && arbeit < 0;
-  const je = jeEinheit(einheit);
-
-  async function speichern(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    if (name.trim() === "") return setFehler("Der Name braucht 1 bis 60 Zeichen");
-    if (preis === null || material === null || minuten == null) return setFehler("Bitte die markierten Felder korrigieren.");
-    if (zuViel) return setFehler(MATERIAL_MELDUNG);
-    setBusy(true);
-    setFehler(null);
-    try {
-      const werte = { name, einheit, preisCent: preis, materialCent: material, minutenJe10Einheiten: minuten };
-      if (art) await typAendernFn({ data: { id: art.id, eingabe: { ...werte, aktiv } } });
-      else await typAnlegenFn({ data: { schluessel: leistung.schluessel, eingabe: werte } });
-      await router.invalidate();
-      props.zu();
-    } catch (e) {
-      setFehler(fehlerText(e, "Das Speichern hat nicht geklappt."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const [w, setW] = useState<ArtWerte>(() => artWerteAus(art));
+  const setze = (teil: Partial<ArtWerte>) => setW((x) => ({ ...x, ...teil }));
+  const { fehler, busy, speichern } = useArtSpeichern(leistung, art, w, props.zu);
   return (
     <>
       <DrawerKopf titel={art ? "Art bearbeiten" : `Neue Art für ${leistung.name}`} />
@@ -80,46 +142,16 @@ export function ArtFormular(props: {
         {fehler ? <Meldung art="fehler">{fehler}</Meldung> : null}
         <label className="feld">
           Name
-          <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-invalid={name.trim() === ""} />
+          <input value={w.name} maxLength={60} onChange={(e) => setze({ name: e.target.value })} aria-invalid={w.name.trim() === ""} />
         </label>
         <Auswahl
           label="Einheit"
-          value={einheit}
-          onChange={(wert) => setEinheit(wert as Einheit)}
+          value={w.einheit}
+          onChange={(wert) => setze({ einheit: wert as Einheit })}
           optionen={EINHEITEN.filter(([e]) => !art?.imAngebot || e === art.einheit)}
           hint={art?.imAngebot ? "Die Einheit ist fest, weil ein Angebot diese Art nutzt." : undefined}
         />
-        <EuroFeld
-          label={
-            <>
-              Preis je Einheit
-              <Zusatz text={`in Euro inklusive Umsatzsteuer, ${je}`} />
-            </>
-          }
-          cent={art?.preisCent ?? 0}
-          onChange={setPreis}
-          einheit={`€ ${je}`}
-          hinweis="Brutto, Material eingeschlossen"
-        />
-        <EuroFeld
-          label={
-            <>
-              Material je Einheit
-              <Zusatz text={`in Euro, ${je}`} />
-            </>
-          }
-          cent={art?.materialCent ?? 0}
-          onChange={setMaterial}
-          einheit={`€ ${je}`}
-          hinweis="Brutto; zählt nicht zu den Arbeitskosten nach § 35a"
-        />
-        <div className="feld sd-wert">
-          <span className="feld-name">Arbeit je Einheit</span>
-          <output className={zuViel ? "num feld-fehler" : "num"} aria-live="polite">
-            {arbeit === null ? "–" : zuViel ? MATERIAL_MELDUNG : `${centZuEuro(arbeit)} € ${je}`}
-          </output>
-          <small className="feld-hinweis">Preis minus Material; zählt als Arbeitskosten nach § 35a</small>
-        </div>
+        <PreisFelder art={art} w={w} setze={setze} />
         <ZahlFeld
           label={
             <>
@@ -128,14 +160,14 @@ export function ArtFormular(props: {
             </>
           }
           wert={art?.minutenJe10Einheiten ?? 0}
-          onChange={setMinuten}
+          onChange={(minuten) => setze({ minuten })}
           einheit="Min."
           hinweis="Zeitschätzung für Termine"
         />
         {art ? (
           <div className="feld">
             <label className="feld-haken">
-              <input type="checkbox" checked={aktiv} onChange={(e) => setAktiv(e.target.checked)} />
+              <input type="checkbox" checked={w.aktiv} onChange={(e) => setze({ aktiv: e.target.checked })} />
               Art aktiv
             </label>
             <small className="feld-hinweis">Ausgeblendete Arten stehen nicht in den Bausteinen. Bestehende Angebote ändern sich nicht.</small>

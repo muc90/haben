@@ -75,7 +75,7 @@ export const leistungAendernFn = createServerFn({ method: "POST" })
 export const leistungVerschiebenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(durchreichen<{ schluessel: string; richtung: -1 | 1 }>)
-  .handler(async ({ data }) => leistungVerschieben(db, data.schluessel, data.richtung === -1 ? -1 : 1));
+  .handler(async ({ data }) => leistungVerschieben(db, data.schluessel, data.richtung));
 
 export const leistungLoeschenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
@@ -95,7 +95,7 @@ export const typAendernFn = createServerFn({ method: "POST" })
 export const typVerschiebenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(durchreichen<{ id: string; richtung: -1 | 1 }>)
-  .handler(async ({ data }) => typVerschieben(db, data.id, data.richtung === -1 ? -1 : 1));
+  .handler(async ({ data }) => typVerschieben(db, data.id, data.richtung));
 
 export const typLoeschenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)

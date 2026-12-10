@@ -59,6 +59,12 @@ export function leistungsBaum(leistungen: readonly LeistungMitArtikel[]): Listen
   ]);
 }
 
+/** Steht die Leistung unter ihren Geschwistern (gleiche Hauptleistung oder oben) zuerst oder zuletzt? Dann geht es nicht weiter hoch/runter. */
+export function geschwisterRand(leistungen: readonly LeistungMitArtikel[], leistung: LeistungMitArtikel): { erste: boolean; letzte: boolean } {
+  const geschwister = leistungen.filter((l) => l.hauptLeistungId === leistung.hauptLeistungId);
+  return { erste: geschwister[0]?.id === leistung.id, letzte: geschwister.at(-1)?.id === leistung.id };
+}
+
 /** Arbeitsanteil je Einheit (§ 35a): Preis − Material; null, solange eines der Felder ungültig ist */
 export function arbeitCent(preisCent: number | null, materialCent: number | null): number | null {
   if (preisCent === null || materialCent === null) return null;
