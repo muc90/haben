@@ -154,14 +154,31 @@ Angebotsblatt. Katalog mit Preisen: `tectovia/docs/katalog-2026-12.md`.
   - Letzte Art löschen wird abgelehnt.
   - Material größer als Preis wird abgelehnt.
 - [ ] **Step 2:** FAIL.
-- [ ] **Step 3: Server und Oberfläche umsetzen.**
-  - Die Liste „Leistungen“ bekommt „+ Leistung“ (Dialog: Name, Startbereich, Hauptleistung), Pfeile zum Ordnen und Spalten
-    Name, Arten, Hauptleistung, Haben-Artikel, aktiv.
-  - Die Detailseite zeigt für jede Leistung die Karte „Arten“ mit „+ Art“. Spalten: Name, Einheit, Preis, Material je Einheit,
-    Minuten je 10, aktiv, ⋮ (Nach oben, Nach unten, Löschen).
-  - In der Kopfkarte stehen Startbereich, Hauptleistung, Name in der Gruppe (nur bei Hauptleistungen mit Unterleistungen),
-    Mindestpreis und Rüstzeit.
-  - Unten auf der Detailseite steht „Leistung löschen“ (rot), deaktiviert mit Grund, wenn genutzt.
+- [ ] **Step 3: Server und Oberfläche umsetzen – neue Seite „Stammdaten“ wie bei Plancraft (Wunsch des Inhabers 10.12.2026).**
+  - **Navigation:** Eigener Punkt „Stammdaten“ in der linken Navigation von Betrieb, zwischen Plantafel und Einstellungen.
+    Route `/stammdaten`. Einstellungen › Leistungen verweist mit einem Satz und Link dorthin; die alte Detailroute
+    `einstellungen/leistungen.$schluessel` leitet auf `/stammdaten?leistung=<schluessel>` um.
+  - **Aufbau am Desktop, drei Teile:**
+    - Links die Liste der Leistungen (wie die Ordner bei Plancraft): Name, Anzahl Arten, Unterleistungen eingerückt unter ihrer
+      Hauptleistung, ausgeblendete grau. Oben „Alle Leistungen“, unten „+ Leistung“.
+    - Mitte die Arten der gewählten Leistung als Tabelle: Name, Einheit, Preis, Material, Arbeit (= Preis − Material), Minuten
+      je 10. Darüber die Suche „Suche in <Leistung> …“ und Reiter „Arten“ und „Zuschläge“ (Zuschläge wie die bisherige
+      Zuschlags-Karte). „+ Art“ über der Tabelle.
+  - **Drawer von rechts:**
+    - Klick auf eine Art öffnet einen Drawer von rechts, etwa 560 px breit, mit Schatten. Der Hintergrund bleibt sichtbar und
+      wird leicht abgedunkelt.
+    - Bewegung: `translateX(100%)` → 0, 240 ms `cubic-bezier(0.32, 0.72, 0, 1)`. Schließen schneller, 180 ms. Esc, Klick auf
+      den Hintergrund und × schließen. Der Fokus bleibt im Drawer und geht beim Schließen zurück. Bei `prefers-reduced-motion`
+      gibt es keine Bewegung.
+    - Inhalt „Art bearbeiten“: Name, Einheit, Preis je Einheit, Material je Einheit, darunter „Arbeit je Einheit“ (berechnet,
+      nur lesen), Minuten je 10 Einheiten, aktiv.
+    - Unten links „Löschen“ (rot, deaktiviert mit Grund), rechts „Abbrechen“ und „Speichern“.
+    - Derselbe Drawer bearbeitet über „Leistung bearbeiten“ (⋮ an der Leistung) die Leistung selbst: Name, Startbereich,
+      Hauptleistung, Name in der Gruppe, Mindestpreis, Rüstzeit, Erinnerung, Haben-Artikel (Auswahl + „Artikel in Haben
+      anlegen“), aktiv, unten „Leistung löschen“.
+    - „+ Leistung“ und „+ Art“ öffnen den Drawer leer.
+  - **Handy (< 900 px):** Liste der Leistungen oben als Auswahl, darunter die Arten. Der Drawer füllt die volle Breite.
+  - Die Adresse merkt sich Leistung, Reiter und offene Art (`?leistung=…&reiter=…&art=…`), damit Zurück im Browser funktioniert.
 - [ ] **Step 4:** PASS, Typecheck, Lint. Im Browser prüft der Controller.
 - [ ] **Step 5: Commit** `feat(betrieb): Leistungen und Arten in den Einstellungen anlegen, ordnen und löschen`
 
