@@ -6,25 +6,23 @@ import { ABWAHL_MS, AUSWAHL_LEER, type AuswahlEreignis, auswahlSchritt, type Aus
 import { blockVorbei } from "../../lib/plan/bedienung.ts";
 import { jetztHier } from "../../lib/plan/datum.ts";
 import { hinweiseFuer, type TagHinweise } from "../../lib/plan/hinweise.ts";
-import { vorwahlSchluessel } from "../../lib/plan/vorwahl.ts";
+import { vorwahlEreignis } from "../../lib/plan/vorwahl.ts";
 import { type Wunsch, wunschZeitraum } from "../../lib/plan/wunsch.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import type { PlanStand } from "../../server/plan/stand.ts";
-import { finde, umfeldVon, wahlFuer } from "./plan-daten.ts";
+import { finde, type Gewaehlt, umfeldVon, wahlFuer } from "./plan-daten.ts";
+import { istBlatt } from "./use-blatt.ts";
 
 export type PlanZustand = ReturnType<typeof usePlan>;
 
 /** Erkannter Wunsch des Gewählten mit dem Text der Anfrage und dem Kunden (für den Hinweis über der Tafel) */
 export type WunschWahl = Wunsch & { text: string; kunde: string };
 
-export function usePlan(stand: PlanStand, vorwahl?: string) {
-  const router = useRouter();
-  const aktion = useAktion();
+/** Auswahl (Klick, Doppelklick, Alt+Enter, Escape, Abwahl nach Doppelklick-Zeit) und welcher Eintrag im Drawer steht */
+function useAuswahl() {
   const [auswahl, setAuswahl] = useState<AuswahlZustand>(AUSWAHL_LEER);
   const aktuell = useRef(auswahl);
   const [drawer, setDrawer] = useState<string | null>(null);
-  // Beim Ziehen zeigt die Tafel „passt“ und „in der Nähe“ für das Gezogene statt für das Gewählte
-  const [gezogen, setGezogen] = useState<string | null>(null);
 
   const schritt = useCallback((e: AuswahlEreignis) => {
     const r = auswahlSchritt(aktuell.current, e);
@@ -52,25 +50,25 @@ export function usePlan(stand: PlanStand, vorwahl?: string) {
     return () => document.removeEventListener("keydown", taste);
   }, [drawer, schritt]);
 
-  // Nach dem Neuladen kann die gewählte Sache fehlen (eingeplant, gelöscht): dann gilt nichts als gewählt
-  const gewaehlt = useMemo(() => finde(stand, auswahl.gewaehlt), [stand, auswahl.gewaehlt]);
-  const imDrawer = useMemo(() => finde(stand, drawer), [stand, drawer]);
-  // Fehlt die gewählte Sache nach dem Neuladen (eingeplant, gelöscht), gilt nichts mehr als gewählt
-  useEffect(() => {
-    if (aktuell.current.gewaehlt && !gewaehlt) schritt({ typ: "aufheben" });
-  }, [gewaehlt, schritt]);
+  return { auswahl, aktuell, drawer, setDrawer, schritt };
+}
 
-  // `?besichtigung=`: den Kandidaten einmal wählen; eine unbekannte oder schon eingeplante Anfrage wird übergangen
+/** `?besichtigung=`: den Kandidaten einmal wählen (am Handy: Details öffnen); eine unbekannte oder schon eingeplante Anfrage wird übergangen */
+function useVorwahl(stand: PlanStand, vorwahl: string | undefined, schritt: (e: AuswahlEreignis) => void) {
   const vorgewaehlt = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!vorwahl || vorgewaehlt.current === vorwahl) return;
     vorgewaehlt.current = vorwahl;
-    const s = vorwahlSchluessel(stand.besichtigungKandidaten, vorwahl);
-    if (s) schritt({ typ: "klick", id: s, anzahl: 1 });
+    // Im Effekt, nicht über useBlatt: beim Hydrieren gälte sonst zuerst der Desktop
+    const e = vorwahlEreignis(stand.besichtigungKandidaten, vorwahl, istBlatt());
+    if (e) schritt(e);
   }, [vorwahl, stand, schritt]);
+}
 
-  const hinweise = useMemo(() => {
-    const wahl = wahlFuer(stand, finde(stand, gezogen) ?? gewaehlt);
+/** „passt“ und „in der Nähe“ je Tag für das Gezogene, sonst das Gewählte */
+function useHinweise(stand: PlanStand, wahlSache: Gewaehlt | null) {
+  return useMemo(() => {
+    const wahl = wahlFuer(stand, wahlSache);
     const je = new Map<string, TagHinweise>();
     // Nur mit einer Wahl (im Browser): abgelaufene Blöcke bekommen kein „passt“
     const jetzt = wahl ? jetztHier() : null;
@@ -82,22 +80,29 @@ export function usePlan(stand: PlanStand, vorwahl?: string) {
           hinweiseFuer(tag, tag.eintraege, wahl, (b) => blockVorbei(tag.datum, b, stand.planung, jetzt), umfeld),
         );
     return je;
-  }, [stand, gewaehlt, gezogen]);
+  }, [stand, wahlSache]);
+}
 
-  // Wunschzeitraum des gewählten bzw. gezogenen Auftrags (oder der Besichtigung): Tage außerhalb blendet die Tafel ab,
-  // darüber steht „Wunsch von …“
-  const wunsch = useMemo((): WunschWahl | null => {
-    const g = finde(stand, gezogen) ?? gewaehlt;
+/**
+ * Wunschzeitraum des gewählten bzw. gezogenen Auftrags (oder der Besichtigung): Tage außerhalb blendet die Tafel ab,
+ * darüber steht „Wunsch von …“
+ */
+function useWunsch(g: Gewaehlt | null) {
+  return useMemo((): WunschWahl | null => {
     const k =
       g?.art === "auftrag" ? { text: g.a.wunschzeitraum, kunde: g.a.kunde } : g?.art === "kandidat" ? { text: g.k.wunschzeitraum, kunde: g.k.kunde } : null;
     const w = k?.text ? wunschZeitraum(k.text, jetztHier().heute) : null;
     return k?.text && w ? { ...w, text: k.text, kunde: k.kunde } : null;
-  }, [stand, gewaehlt, gezogen]);
+  }, [g]);
+}
 
-  /**
-   * Führt eine Änderung aus und lädt danach den Stand des Servers; Fehler stehen als Meldung über der Tafel.
-   * Läuft schon eine, geschieht nichts (ein zweiter Zug oder Menüpunkt während des Ladens).
-   */
+/**
+ * Führt eine Änderung aus und lädt danach den Stand des Servers; Fehler stehen als Meldung über der Tafel.
+ * Läuft schon eine, geschieht nichts (ein zweiter Zug oder Menüpunkt während des Ladens).
+ */
+function useAusfuehren() {
+  const router = useRouter();
+  const aktion = useAktion();
   const laeuft = useRef(false);
   const ausfuehren = async (arbeit: () => Promise<unknown>): Promise<boolean> => {
     if (laeuft.current) return false;
@@ -114,6 +119,26 @@ export function usePlan(stand: PlanStand, vorwahl?: string) {
       laeuft.current = false;
     }
   };
+  return { aktion, laeuft, ausfuehren };
+}
+
+export function usePlan(stand: PlanStand, vorwahl?: string) {
+  const { auswahl, aktuell, drawer, setDrawer, schritt } = useAuswahl();
+  const { aktion, laeuft, ausfuehren } = useAusfuehren();
+  // Beim Ziehen zeigt die Tafel „passt“ und „in der Nähe“ für das Gezogene statt für das Gewählte
+  const [gezogen, setGezogen] = useState<string | null>(null);
+
+  // Nach dem Neuladen kann die gewählte Sache fehlen (eingeplant, gelöscht): dann gilt nichts als gewählt
+  const gewaehlt = useMemo(() => finde(stand, auswahl.gewaehlt), [stand, auswahl.gewaehlt]);
+  const imDrawer = useMemo(() => finde(stand, drawer), [stand, drawer]);
+  useEffect(() => {
+    if (aktuell.current.gewaehlt && !gewaehlt) schritt({ typ: "aufheben" });
+  }, [gewaehlt, schritt, aktuell]);
+  useVorwahl(stand, vorwahl, schritt);
+
+  const fuerHinweise = useMemo(() => finde(stand, gezogen) ?? gewaehlt, [stand, gezogen, gewaehlt]);
+  const hinweise = useHinweise(stand, fuerHinweise);
+  const wunsch = useWunsch(fuerHinweise);
 
   return {
     stand,

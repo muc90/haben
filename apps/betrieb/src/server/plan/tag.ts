@@ -38,24 +38,12 @@ export async function besichtigungEintragen(db: Db, b: { anfrageId: string; datu
   });
 }
 
-/** Privater Eintrag mit Titel; ohne Startzeit über den ganzen Tag */
+/** Privater Eintrag mit Titel an einem Tag; ohne Startzeit über den ganzen Tag (wie `blockiertEintragenTage` mit einem Tag) */
 export async function blockiertEintragen(db: Db, b: { datum: string; startMinuten: number | null; dauerMinuten: number; titel: string }) {
-  return db.transaction(async (tx) => {
-    await offenPruefen(tx, b.datum, await tagSperren(tx, b.datum));
-    const [neu] = await tx
-      .insert(planeintrag)
-      .values({
-        art: "blockiert",
-        datum: b.datum,
-        startMinuten: b.startMinuten,
-        ganzerTag: b.startMinuten === null,
-        dauerMinuten: b.dauerMinuten,
-        titel: b.titel,
-      })
-      .returning({ id: planeintrag.id });
-    if (!neu) throw new Error("Eintrag nicht angelegt");
-    return { eintragId: neu.id };
-  });
+  const { datum, ...rest } = b;
+  const [eintragId] = (await blockiertEintragenTage(db, { ...rest, tage: [datum] })).eintragIds;
+  if (!eintragId) throw new Error("Eintrag nicht angelegt");
+  return { eintragId };
 }
 
 /** Blockiert an mehreren Tagen in einer Transaktion: alle Tage gesperrt (aufsteigend), ist einer zu, entsteht keiner */
@@ -95,7 +83,7 @@ export async function blockiertZeit(db: Db, b: { eintragId: string; startMinuten
     const s = status.get(e.datum);
     if (!s) throw new Error(`Tagstatus ${e.datum} fehlt`);
     await offenPruefen(tx, e.datum, s);
-    await tx.update(planeintrag).set({ startMinuten: b.startMinuten }).where(eq(planeintrag.id, e.id));
+    await tx.update(planeintrag).set({ startMinuten: b.startMinuten, geaendertAm: new Date() }).where(eq(planeintrag.id, e.id));
   });
 }
 

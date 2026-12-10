@@ -142,7 +142,8 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     mailAbsender: raw.BETRIEB_MAIL_ABSENDER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_ABSENDER", true),
     mailInhaber: raw.BETRIEB_MAIL_INHABER === undefined ? undefined : mailAdresse(raw, "BETRIEB_MAIL_INHABER", false),
     orsApiKey: raw.ORS_API_KEY?.trim() || undefined,
-    anfragenLauf: raw.BETRIEB_ANFRAGEN_LAUF === undefined ? false : pflicht(raw, "BETRIEB_ANFRAGEN_LAUF", z.enum(["an", "aus"], { error: "an oder aus" })) === "an",
+    anfragenLauf:
+      raw.BETRIEB_ANFRAGEN_LAUF === undefined ? false : pflicht(raw, "BETRIEB_ANFRAGEN_LAUF", z.enum(["an", "aus"], { error: "an oder aus" })) === "an",
   };
 }
 

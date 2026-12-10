@@ -7,7 +7,7 @@ import { ablage, type Bereich, markierBereich, minuteAus, type Punkt } from "../
 import { jetztHier } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Block } from "../../lib/plan/typen.ts";
-import { type Annahme, ablageAnnahme, ablageListe, aufBlock, planbar, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
+import { type Annahme, ablageAnnahme, ablageListe, aufBlock, planbar, teilenStatt, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
 import type { NochEinzuplanen } from "../../server/plan/stand.ts";
 import { auftragSchluessel, type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import type { PlanZustand } from "./use-plan.ts";
@@ -25,8 +25,8 @@ export type Dialog =
   | { art: "kasten"; datum: string; block: Block; start: number }
   | { art: "ersetzen"; datum: string; mittagId: string }
   | { art: "eintragen"; was: "blockiert" | "abwesenheit" | "ausfall"; bereich: Bereich }
-  /** Auftrag länger als ein Tag: Teil 1 über den ganzen Tag, der Rest bleibt einzuplanen */
-  | { art: "teilen"; a: NochEinzuplanen };
+  /** Auftrag länger als ein Tag: Teil 1 über den ganzen Tag, der Rest bleibt einzuplanen; `datum`: dort abgelegt (vorgewählt) */
+  | { art: "teilen"; a: NochEinzuplanen; datum?: string };
 
 type Markierung = { a: Punkt; b: Punkt; anker: { x: number; y: number } | null };
 
@@ -117,7 +117,16 @@ type ZugTeile = {
   zeige: (v: Vorschau | null) => void;
   ziehEnde: () => void;
   ablegen: (arbeit: () => Promise<unknown>) => void;
+  /** Auftrag länger als ein Tag: „Teilen …“ für diesen Tag statt einer Buchung über 15 Stunden */
+  teilen: (a: NochEinzuplanen, datum: string) => void;
 };
+
+/** Auf einen Block legen; ein Auftrag länger als ein Tag öffnet stattdessen „Teilen …“ für diesen Tag */
+function legeAuf(z: ZugTeile, g: Gewaehlt, datum: string, block: Block, nach?: string | null) {
+  const lang = teilenStatt(z.plan.stand, g);
+  if (lang) return z.teilen(lang, datum);
+  z.ablegen(() => aufBlock(z.plan.stand, g, datum, block, nach));
+}
 
 /** Aus „Noch einzuplanen“ (Auftrag, Besichtigung): nur das nimmt die Zeitleiste an */
 const ausDerListe = (g: Gewaehlt | null): g is Extract<Gewaehlt, { art: "auftrag" | "kandidat" }> => g?.art === "auftrag" || g?.art === "kandidat";
@@ -144,14 +153,73 @@ export function haelftenZiehen(z: ZugTeile) {
       const a = annahme(tag, block);
       z.ziehEnde();
       if (a === "vorbei" || a === "gesperrt") return z.plan.melde(grundText(z.plan.stand, tag, a, block));
-      z.ablegen(() => aufBlock(z.plan.stand, g, tag.datum, block));
+      legeAuf(z, g, tag.datum, block);
     },
   };
 }
 
-/** Ziehen mit HTML5 Drag and Drop: Vorschau (Block, Ablagelinie) und Ablegen auf Tag oder links */
-function useZiehen(plan: PlanZustand, achse: Achse) {
-  const { stand } = plan;
+/** Woche: Vorschau (Block, Ablagelinie) und Ablegen auf einen Tag an die Stelle unter dem Zeiger */
+function tageZiehen(z: ZugTeile, achse: Achse) {
+  const { stand } = z.plan;
+  const stelle = (tag: PlanTag, ev: DragEvent<HTMLElement>) => stelleUnter(z.gezogen.current, stand, achse, tag, ev);
+  /** Über einem gesperrten Tag: ablegen erlauben, damit das Loslassen sagen kann, warum es dort nicht geht */
+  const gesperrtDa = (tag: PlanTag) => z.gezogen.current !== null && tag.gesperrt !== null;
+  return {
+    ueberTag(tag: PlanTag, ev: DragEvent<HTMLElement>) {
+      if (gesperrtDa(tag)) {
+        ev.preventDefault();
+        z.zeige(null);
+        return;
+      }
+      const s = stelle(tag, ev);
+      if (!s) return;
+      ev.preventDefault();
+      // Abgelaufener Block: annehmen, damit das Loslassen erklären kann, aber ohne Vorschau
+      if (ablageAnnahme(s.g, tag, s.a.block, stand.planung, jetztHier()) === "vorbei") return z.zeige(null);
+      ev.dataTransfer.dropEffect = "move";
+      z.zeige({ art: "tag", datum: tag.datum, block: s.a.block, linieMinute: s.a.linieMinute });
+    },
+    ablegenTag(tag: PlanTag, ev: DragEvent<HTMLElement>) {
+      if (gesperrtDa(tag)) {
+        ev.preventDefault();
+        z.ziehEnde();
+        z.plan.melde(`${tagKurz(tag.datum)}: ${sperrGrund(tag, stand)?.text ?? "gesperrt"} – dort lässt sich nichts einplanen.`);
+        return;
+      }
+      const s = stelle(tag, ev);
+      if (!s) return;
+      ev.preventDefault();
+      z.ziehEnde();
+      if (ablageAnnahme(s.g, tag, s.a.block, stand.planung, jetztHier()) === "vorbei") return z.plan.melde(grundText(stand, tag, "vorbei", s.a.block));
+      legeAuf(z, s.g, tag.datum, s.a.block, s.a.nachEintragId);
+    },
+  };
+}
+
+/** Zurück nach „Noch einzuplanen“ (links) und das Verlassen einer Ablagefläche */
+function linksZiehen(z: ZugTeile) {
+  return {
+    ueberLinks(ev: DragEvent<HTMLElement>) {
+      if (!zurueckbar(z.gezogen.current)) return;
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = "move";
+      z.zeige({ art: "links" });
+    },
+    ablegenLinks(ev: DragEvent<HTMLElement>) {
+      const g = z.gezogen.current;
+      if (!zurueckbar(g)) return;
+      ev.preventDefault();
+      z.ziehEnde();
+      z.ablegen(() => zurueckNachLinks(g));
+    },
+    verlassen(ev: DragEvent<HTMLElement>) {
+      if (!(ev.relatedTarget instanceof Node && ev.currentTarget.contains(ev.relatedTarget))) z.zeige(null);
+    },
+  };
+}
+
+/** Ziehen mit HTML5 Drag and Drop: Vorschau (Block, Ablagelinie) und Ablegen auf Tag, Tageshälfte oder links */
+function useZiehen(plan: PlanZustand, achse: Achse, teilen: ZugTeile["teilen"]) {
   const [vorschau, setVorschau] = useState<Vorschau | null>(null);
   const gezogen = useRef<Gewaehlt | null>(null);
 
@@ -172,11 +240,7 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
     void plan.ausfuehren(arbeit);
   }
 
-  const stelle = (tag: PlanTag, ev: DragEvent<HTMLElement>) => stelleUnter(gezogen.current, stand, achse, tag, ev);
-
-  /** Über einem gesperrten Tag: ablegen erlauben, damit das Loslassen sagen kann, warum es dort nicht geht */
-  const gesperrtDa = (tag: PlanTag) => gezogen.current !== null && tag.gesperrt !== null;
-
+  const z: ZugTeile = { plan, gezogen, zeige, ziehEnde, ablegen, teilen };
   const ziehen = {
     start(g: Gewaehlt, ev: DragEvent<HTMLElement>) {
       if (!planbar(g)) return ev.preventDefault();
@@ -193,51 +257,9 @@ function useZiehen(plan: PlanZustand, achse: Achse) {
       });
     },
     ende: ziehEnde,
-    ueberTag(tag: PlanTag, ev: DragEvent<HTMLElement>) {
-      if (gesperrtDa(tag)) {
-        ev.preventDefault();
-        zeige(null);
-        return;
-      }
-      const s = stelle(tag, ev);
-      if (!s) return;
-      ev.preventDefault();
-      // Abgelaufener Block: annehmen, damit das Loslassen erklären kann, aber ohne Vorschau
-      if (ablageAnnahme(s.g, tag, s.a.block, stand.planung, jetztHier()) === "vorbei") return zeige(null);
-      ev.dataTransfer.dropEffect = "move";
-      zeige({ art: "tag", datum: tag.datum, block: s.a.block, linieMinute: s.a.linieMinute });
-    },
-    ablegenTag(tag: PlanTag, ev: DragEvent<HTMLElement>) {
-      if (gesperrtDa(tag)) {
-        ev.preventDefault();
-        ziehEnde();
-        plan.melde(`${tagKurz(tag.datum)}: ${sperrGrund(tag, stand)?.text ?? "gesperrt"} – dort lässt sich nichts einplanen.`);
-        return;
-      }
-      const s = stelle(tag, ev);
-      if (!s) return;
-      ev.preventDefault();
-      ziehEnde();
-      if (ablageAnnahme(s.g, tag, s.a.block, stand.planung, jetztHier()) === "vorbei") return plan.melde(grundText(stand, tag, "vorbei", s.a.block));
-      ablegen(() => aufBlock(stand, s.g, tag.datum, s.a.block, s.a.nachEintragId));
-    },
-    ueberLinks(ev: DragEvent<HTMLElement>) {
-      if (!zurueckbar(gezogen.current)) return;
-      ev.preventDefault();
-      ev.dataTransfer.dropEffect = "move";
-      zeige({ art: "links" });
-    },
-    ablegenLinks(ev: DragEvent<HTMLElement>) {
-      const g = gezogen.current;
-      if (!zurueckbar(g)) return;
-      ev.preventDefault();
-      ziehEnde();
-      ablegen(() => zurueckNachLinks(g));
-    },
-    verlassen(ev: DragEvent<HTMLElement>) {
-      if (!(ev.relatedTarget instanceof Node && ev.currentTarget.contains(ev.relatedTarget))) zeige(null);
-    },
-    ...haelftenZiehen({ plan, gezogen, zeige, ziehEnde, ablegen }),
+    ...tageZiehen(z, achse),
+    ...linksZiehen(z),
+    ...haelftenZiehen(z),
   };
   return { vorschau, ziehen };
 }
@@ -253,7 +275,13 @@ export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void)
     [stand],
   );
   const [dialog, setDialog] = useState<{ d: Dialog; nr: number; offen: boolean } | null>(null);
-  const { vorschau, ziehen } = useZiehen(plan, achse);
+  /** Ein neuer Dialog beginnt ohne die Meldung der letzten Aktion; null schließt ihn */
+  const dialogSetzen = (d: Dialog | null) => {
+    if (!d) return setDialog((alt) => (alt ? { ...alt, offen: false } : null));
+    plan.meldungWeg();
+    setDialog((alt) => ({ d, nr: (alt?.nr ?? 0) + 1, offen: true }));
+  };
+  const { vorschau, ziehen } = useZiehen(plan, achse, (a, datum) => dialogSetzen({ art: "teilen", a, datum }));
 
   const m = useMarkieren(stand, achse);
 
@@ -265,12 +293,7 @@ export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void)
     ziehen,
     /** Der Dialog bleibt beim Schließen stehen, bis Base UI fertig ist (Fokus zurück, Ausblenden); `nr` trennt neue Dialoge */
     dialog,
-    /** Ein neuer Dialog beginnt ohne die Meldung der letzten Aktion; null schließt ihn */
-    setDialog: (d: Dialog | null) => {
-      if (!d) return setDialog((alt) => (alt ? { ...alt, offen: false } : null));
-      plan.meldungWeg();
-      setDialog((alt) => ({ d, nr: (alt?.nr ?? 0) + 1, offen: true }));
-    },
+    setDialog: dialogSetzen,
     dialogWeg: () => setDialog((alt) => (alt?.offen ? alt : null)),
     dialogFokus: () => (dialog ? fokusFuer(dialog.d) : null),
     loeschen,

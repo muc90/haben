@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { wocheVon } from "./datum.ts";
+import { plusTage } from "./datum.ts";
 import { handyTag, streifenKopf, tagSchritt } from "./streifen.ts";
 
+/** Sieben Tage ab dem Montag */
+const wocheVon = (montag: string) => Array.from({ length: 7 }, (_, i) => plusTage(montag, i));
 const WOCHE = wocheVon("2026-12-14"); // Mo 14.12. bis So 20.12.
 
 describe("Tagesstreifen am Handy", () => {

@@ -60,8 +60,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Einstellungen der Planung", () 
     await expect(schlecht({ pufferMinuten: -5 })).rejects.toThrow("Der Puffer");
     await expect(schlecht({ zeitGiltFuer: "mittag" })).rejects.toThrow("Wähle Ankunft oder Abfahrt");
     await expect(schlecht({ blockMinuten: 12.5 })).rejects.toThrow("Die Blocklänge");
-    await schlecht({ vormittagAb: 0, nachmittagAb: 1440, blockMinuten: 30 });
+    await schlecht({ vormittagAb: 0, nachmittagAb: 1410, blockMinuten: 30 });
     await planungSpeichern(db, VORGABE);
+    expect(await planungLaden(db)).toEqual(VORGABE);
+  });
+
+  it("lehnt Zeiten ab, die nicht zueinander passen", async () => {
+    const schlecht = (extra: Partial<PlanungEingabe>) => planungSpeichern(db, { ...VORGABE, ...extra });
+    await expect(schlecht({ blockMinuten: 360 })).rejects.toThrow("Der Vormittag endet erst nach Beginn des Nachmittags");
+    await expect(schlecht({ vormittagAb: 480, nachmittagAb: 1300, blockMinuten: 200 })).rejects.toThrow("24:00");
+    await expect(schlecht({ mittagAb: 300 })).rejects.toThrow("Mittagspause");
     expect(await planungLaden(db)).toEqual(VORGABE);
   });
 

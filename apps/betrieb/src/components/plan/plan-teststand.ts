@@ -1,4 +1,4 @@
-// Stand der Woche für die Render-Tests (Mo 14.12.2026 wie im Entwurf): Hofer, Rieder, Bichler am Montag, Do Urlaub
+// Stand der Woche für die Render-Tests (Mo 14.12.2026 wie im Entwurf): Hofer, Rieder, Bichler am Montag, Do Urlaub (nur aus Tests importieren)
 import { plusTage } from "../../lib/plan/datum.ts";
 import { tagesablauf } from "../../lib/plan/tagesablauf.ts";
 import { fahrtWieImEntwurf, MONTAG, ORTE, PLANUNG } from "../../lib/plan/testdaten.ts";

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { dauerText } from "../../lib/angebot-summe.ts";
 import type { ArtikelJeLeistung } from "../../lib/angebot-zeilen.ts";
 import { basispunkteZuProzent, centZuEuro, euroZuCent } from "../../lib/geld.ts";
-import { kmVorschlagAnzeige } from "../../lib/rechner/km-vorschlag.ts";
+import { kmVorschlagAnzeige, kmVorschlagText } from "../../lib/rechner/km-vorschlag.ts";
 import { type VorschauZeile, vorschau } from "../../lib/rechner/vorschau.ts";
 import { euroText } from "../../lib/rechner-anzeige.ts";
 import type { AngebotStand } from "../../server/angebote/stand.ts";
@@ -32,9 +32,9 @@ function useVorschauArtikel(): { artikel: ArtikelJeLeistung; verfuegbar: boolean
   return stand;
 }
 
-/** Fahrstrecke Startort → Einsatzort in km, einmal je Seite; null, solange nichts da ist oder der Ort fehlt */
-function useKmVorschlag(angebotId: string): number | null {
-  const [km, setKm] = useState<number | null>(null);
+/** Fahrstrecke Startort → Einsatzort in km (geschätzt bei Luftlinie), einmal je Seite; null, solange nichts da ist oder der Ort fehlt */
+function useKmVorschlag(angebotId: string): { km: number; geschaetzt: boolean } | null {
+  const [km, setKm] = useState<{ km: number; geschaetzt: boolean } | null>(null);
   useEffect(() => {
     let aktiv = true;
     kmVorschlagFn({ data: angebotId })
@@ -50,7 +50,7 @@ function useKmVorschlag(angebotId: string): number | null {
 /** Entfernung ab Hausham über dem Blatt; der Betrag steht im Blatt als Zeile „Anfahrt“, darunter der Vorschlag aus der Fahrstrecke */
 function AnfahrtFeld({ anf, angebotId }: { anf: ReturnType<typeof useAnfahrtAmStand>; angebotId: string }) {
   const vorschlag = useKmVorschlag(angebotId);
-  const anzeige = kmVorschlagAnzeige(vorschlag, anf.km);
+  const anzeige = kmVorschlagAnzeige(vorschlag?.km ?? null, anf.km);
   return (
     <div className="rk-anfahrt-zeile">
       <Field label="Anfahrt ab Hausham" error={anf.km === "ungueltig" ? "Bitte eine ganze Zahl von 0 bis 2000 eingeben" : undefined}>
@@ -62,10 +62,10 @@ function AnfahrtFeld({ anf, angebotId }: { anf: ReturnType<typeof useAnfahrtAmSt
       </Field>
       <span className="muted rk-klein">{anf.betrag ? anf.betrag.text : "Ohne Entfernung keine Anfahrt im Angebot."}</span>
       <SpeicherHinweis status={anf.status} />
-      {anzeige === "vorschlagen" ? (
+      {anzeige === "vorschlagen" && vorschlag ? (
         <span className="muted rk-klein rk-km-vorschlag">
-          Vorschlag: {vorschlag} km ·{" "}
-          <button type="button" className="link-knopf" onClick={() => anf.aendern(String(vorschlag))}>
+          {kmVorschlagText(vorschlag.km, vorschlag.geschaetzt)} ·{" "}
+          <button type="button" className="link-knopf" onClick={() => anf.aendern(String(vorschlag.km))}>
             übernehmen
           </button>
         </span>

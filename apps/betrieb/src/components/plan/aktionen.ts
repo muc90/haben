@@ -3,8 +3,8 @@
 import { type AblageEintrag, blockVorbei, type Jetzt } from "../../lib/plan/bedienung.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { besichtigungEintragenFn, einplanenFn, verschiebenFn, zurueckFn } from "../../server/functions/plan.ts";
-import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
-import { type Gewaehlt, ganzerTagNoetig, type PlanTag, zeitVon } from "./plan-daten.ts";
+import type { EintragAnzeige, NochEinzuplanen, PlanStand } from "../../server/plan/stand.ts";
+import { type Gewaehlt, ganzerTagNoetig, type PlanTag, umfangFuer, zeitVon } from "./plan-daten.ts";
 
 /** Lässt sich auf einen Block legen: Auftrag, Besichtigungs-Kandidat, Einsatz oder Besichtigung auf der Tafel */
 export function planbar(g: Gewaehlt | null): boolean {
@@ -16,6 +16,14 @@ export function planbar(g: Gewaehlt | null): boolean {
 /** Liegt auf der Tafel und kann zurück nach links */
 export const zurueckbar = (g: Gewaehlt | null): g is Extract<Gewaehlt, { art: "eintrag" }> =>
   g?.art === "eintrag" && (g.e.art === "einsatz" || g.e.art === "besichtigung");
+
+/**
+ * Ein Auftrag länger als ein Tag (noch nicht geteilt) wird nicht ganz gebucht: Ablegen öffnet „Teilen …“ für diesen Tag.
+ * Gibt den Auftrag zurück, sonst null.
+ */
+export function teilenStatt(stand: PlanStand, g: Gewaehlt | null): NochEinzuplanen | null {
+  return g?.art === "auftrag" && !g.a.teil && umfangFuer(stand, g.a.restMinuten) === "zuLang" ? g.a : null;
+}
 
 /**
  * Einplanen (Auftrag, Kandidat) bzw. verschieben (Termin) nach Tag und Block, an die Stelle hinter `nach`. Ein langer

@@ -20,6 +20,7 @@ function zug(g: Gewaehlt | null) {
     zeige: vi.fn<(v: Vorschau | null) => void>(),
     ziehEnde: vi.fn(),
     ablegen: vi.fn<(arbeit: () => Promise<unknown>) => void>(),
+    teilen: vi.fn(),
   };
   const ev = { preventDefault: vi.fn(), dataTransfer: { dropEffect: "none" } } as unknown as DragEvent<HTMLElement>;
   return { z, ev, h: haelftenZiehen(z) };
@@ -54,6 +55,15 @@ describe("Zeitleiste: Ziehen aus „Noch einzuplanen“ auf eine Hälfte", () =>
     const v = zug(auftrag);
     v.h.ablegenHaelfte(tag("2026-12-15"), "vormittag", v.ev);
     expect(v.z.melde).toHaveBeenCalledWith(expect.stringContaining("schon vorbei"));
+  });
+
+  it("ein Auftrag länger als ein Tag öffnet „Teilen …“ für diesen Tag statt einer Buchung über den ganzen Tag", () => {
+    vorher();
+    const lang = { art: "auftrag", schluessel: "a2", a: { auftragId: "a2", restMinuten: 900, teil: null } } as unknown as Gewaehlt;
+    const { z, ev, h } = zug(lang);
+    h.ablegenHaelfte(tag("2026-12-15"), "vormittag", ev);
+    expect(z.ablegen).not.toHaveBeenCalled();
+    expect(z.teilen).toHaveBeenCalledWith((lang as { a: unknown }).a, "2026-12-15");
   });
 
   it("nimmt nur Aufträge und Besichtigungen an, keine Termine der Tafel", () => {

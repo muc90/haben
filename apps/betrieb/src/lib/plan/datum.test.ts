@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caZeit, heute, minutenJetzt, plusTage, rund5, uhrzeit, wocheVon, wochentag } from "./datum.ts";
+import { caZeit, heute, minutenJetzt, plusTage, rund5, uhrzeit, wochentag } from "./datum.ts";
 
 describe("heute in Europe/Berlin", () => {
   it("nach 23 Uhr UTC ist in Deutschland schon der nächste Tag", () => {
@@ -27,6 +27,9 @@ describe("heute in Europe/Berlin", () => {
     expect(minutenJetzt(new Date("2026-12-14T23:00:00Z"))).toBe(0);
   });
 });
+
+/** Die sieben Tage (Mo–So) der Woche von `datum`, aus wochentag und plusTage */
+const wocheVon = (datum: string) => Array.from({ length: 7 }, (_, i) => plusTage(datum, i - wochentag(datum)));
 
 describe("Kalendertage", () => {
   it("Woche beginnt am Montag", () => {

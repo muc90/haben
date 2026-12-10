@@ -65,6 +65,22 @@ describe("Wunschzeitraum aus dem Text der Anfrage", () => {
       expect(wunschZeitraum(t, HEUTE), t).toBeNull();
   });
 
+  it("Verneinung: null statt des Gegenteils („nicht im Mai“ ist kein Mai); nur „nicht vor …“ heißt „ab …“", () => {
+    for (const t of [
+      "nicht im Mai",
+      "kein Mai",
+      "keinesfalls im Mai",
+      "bitte nicht im Sommer",
+      "außer im Mai",
+      "nicht ab März",
+      "nicht nach Ostern",
+      "Mai nicht",
+      "nicht bald",
+    ])
+      expect(wunschZeitraum(t, HEUTE), t).toBeNull();
+    expect(wunschZeitraum("nicht vor Mai", HEUTE)).toMatchObject({ label: "ab Mai" });
+  });
+
   it("ein ausdrückliches Jahr, das vorbei ist: null", () => {
     expect(wunschZeitraum("ab 15.3.2025", HEUTE)).toBeNull();
   });

@@ -83,11 +83,7 @@ export async function orsGeokodieren(o: OrsOptionen, text: string): Promise<Koor
 }
 
 /** Fahrstrecke mit dem Auto in Metern und Sekunden; `null`: keine Route im Ergebnis, `undefined`: Aufruf gescheitert (oder Pause) */
-export async function orsFahren(
-  o: OrsOptionen,
-  von: { lat: number; lon: number },
-  nach: { lat: number; lon: number },
-): Promise<Strecke | null | undefined> {
+export async function orsFahren(o: OrsOptionen, von: { lat: number; lon: number }, nach: { lat: number; lon: number }): Promise<Strecke | null | undefined> {
   if (!o.apiKey) return null;
   if (orsPausiert(o)) return undefined;
   try {

@@ -4,6 +4,8 @@ import type { Db } from "../db/index.ts";
 import { planeintrag } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
+import { fassung, umfangVon } from "../../lib/plan/lang.ts";
+import { alsPlanung } from "../../lib/plan/planung.ts";
 import { auftragSperren, blockOrdnen, eintragSperren, type Tx } from "./sperre.ts";
 
 async function einsatzSperren(tx: Tx, eintragId: string) {
@@ -12,15 +14,20 @@ async function einsatzSperren(tx: Tx, eintragId: string) {
   return { ...e, auftragId: e.auftragId, block: e.block ?? "vormittag" };
 }
 
-/** Teilt den Einsatz in „1/2“ und „2/2“; der zweite Teil folgt direkt im selben Block, danach sind beide unabhängig */
+/**
+ * Teilt den Einsatz in „1/2“ und „2/2“; der zweite Teil folgt direkt im selben Block, danach sind beide unabhängig. Lief er
+ * über den ganzen Tag und passt Teil 1 nun in einen Block, läuft Teil 1 nicht mehr über den ganzen Tag.
+ */
 export async function teilen(db: Db, eintragId: string, ersterTeilMinuten: number): Promise<{ zweiterId: string }> {
   return db.transaction(async (tx) => {
     const e = await einsatzSperren(tx, eintragId);
     if (e.teil) throw new EingabeFehler("Ein geteilter Einsatz lässt sich nicht weiter teilen");
     if (ersterTeilMinuten >= e.dauerMinuten) throw new EingabeFehler(`Der erste Teil muss kürzer sein als der Einsatz (${e.dauerMinuten} Min.)`);
+    const p = alsPlanung(await planungLaden(tx as unknown as Db));
+    const ganzerTag = e.ganzerTag && umfangVon(ersterTeilMinuten + p.abbauMinuten, fassung(p)) !== "block";
     await tx
       .update(planeintrag)
-      .set({ dauerMinuten: ersterTeilMinuten, dauerVonHand: false, teil: "1/2", block: e.block, geaendertAm: new Date() })
+      .set({ dauerMinuten: ersterTeilMinuten, dauerVonHand: false, teil: "1/2", block: e.block, ganzerTag, geaendertAm: new Date() })
       .where(eq(planeintrag.id, e.id));
     const [zweiter] = await tx
       .insert(planeintrag)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kalenderwoche, tagKurz, tagLang, wocheAusParam, wochenText } from "./woche.ts";
+import { kalenderwoche, tagKurz, tagLang, wocheAusParam } from "./woche.ts";
 
 describe("Wochennavigation", () => {
   it("rechnet die Kalenderwoche nach ISO 8601, auch über den Jahreswechsel", () => {
@@ -26,8 +26,6 @@ describe("Wochennavigation", () => {
   });
 
   it("beschriftet die Woche wie im Entwurf", () => {
-    expect(wochenText("2026-12-14")).toBe("KW 51 · Mo 14.12. bis So 20.12.");
-    expect(wochenText("2026-12-28")).toBe("KW 53 · Mo 28.12. bis So 3.1.");
     expect(tagKurz("2026-12-24")).toBe("Do 24.12.");
     expect(tagLang("2026-12-24")).toBe("Donnerstag, 24. Dezember");
   });

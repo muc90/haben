@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nochEinzuplanen } from "./auftraege.ts";
+import { teilen } from "./einsatz.ts";
 import { einplanen, verschieben } from "./eintraege.ts";
 import { auftragStatus, DI, MO, planTestumgebung, testAuftrag } from "./plan-testumgebung.ts";
 
@@ -46,5 +47,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Lange Aufträge: ganzer Tag und
     const { eintragId } = await einplanen(u.db, { auftragId: await testAuftrag(u, "Lang", 300), datum: MO, block: "nachmittag" });
     await verschieben(u.db, { eintragId, datum: DI, block: "nachmittag", ganzerTag: true });
     expect(await zeile(eintragId)).toMatchObject({ block: "vormittag", ganzer_tag: true });
+  });
+
+  it("teilen eines Einsatzes über den ganzen Tag: passt Teil 1 in einen Block, läuft er nicht mehr über den ganzen Tag", async () => {
+    const { eintragId } = await einplanen(u.db, { auftragId: await testAuftrag(u, "Lang", 300), datum: MO, block: "vormittag", ganzerTag: true });
+    await teilen(u.db, eintragId, 150); // 150 + 20 Abbau passen in einen Block (210)
+    expect(await zeile(eintragId)).toMatchObject({ teil: "1/2", ganzer_tag: false, dauer_minuten: 150 });
+    const nochLang = (await einplanen(u.db, { auftragId: await testAuftrag(u, "Riesig", 420), datum: DI, block: "vormittag", ganzerTag: true })).eintragId;
+    await teilen(u.db, nochLang, 300);
+    expect(await zeile(nochLang)).toMatchObject({ teil: "1/2", ganzer_tag: true });
   });
 });

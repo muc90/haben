@@ -8,3 +8,6 @@ export function kmVorschlagAnzeige(vorschlag: number | null, eingabe: number | n
   if (vorschlag === null || !Number.isInteger(vorschlag) || vorschlag < 0 || vorschlag > 2000) return null;
   return eingabe === vorschlag ? "gleich" : "vorschlagen";
 }
+
+/** „Vorschlag: 12 km“; bei Luftlinie „Vorschlag: ca. 12 km (geschätzt)“ */
+export const kmVorschlagText = (km: number, geschaetzt: boolean): string => (geschaetzt ? `Vorschlag: ca. ${km} km (geschätzt)` : `Vorschlag: ${km} km`);

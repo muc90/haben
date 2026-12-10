@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { kmVorschlagAnzeige } from "./km-vorschlag.ts";
+import { kmVorschlagAnzeige, kmVorschlagText } from "./km-vorschlag.ts";
 
 describe("km-Vorschlag im Rechner", () => {
   it("zeigt nichts, solange es keinen Vorschlag gibt (Ort unbekannt, Dienst weg)", () => {
@@ -26,5 +26,12 @@ describe("km-Vorschlag im Rechner", () => {
     expect(quelle).toContain("const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware]");
     const teil = quelle.split("export const kmVorschlagFn = createServerFn(")[1];
     expect(teil?.slice(0, 80)).toMatch(/^\{ method: "GET" \}\)\s*\.middleware\(MIDDLEWARE\)/);
+  });
+});
+
+describe("Text des km-Vorschlags", () => {
+  it("markiert eine geschätzte Strecke", () => {
+    expect(kmVorschlagText(12, false)).toBe("Vorschlag: 12 km");
+    expect(kmVorschlagText(12, true)).toBe("Vorschlag: ca. 12 km (geschätzt)");
   });
 });

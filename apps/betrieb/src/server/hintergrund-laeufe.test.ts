@@ -24,7 +24,12 @@ describe("Hintergrundläufe des Plugins", () => {
   });
 
   it("Kundenteil: keiner", () => {
-    const kunde = parseEnv({ BETRIEB_TEIL: "kunde", BETRIEB_DATABASE_URL: innen.BETRIEB_DATABASE_URL, BETRIEB_AUTH_URL: "http://localhost:3101", BETRIEB_DATEIEN: "/d" });
+    const kunde = parseEnv({
+      BETRIEB_TEIL: "kunde",
+      BETRIEB_DATABASE_URL: innen.BETRIEB_DATABASE_URL,
+      BETRIEB_AUTH_URL: "http://localhost:3101",
+      BETRIEB_DATEIEN: "/d",
+    });
     expect(laeufe(kunde)).toEqual({ anfragen: false, wetter: false });
   });
 

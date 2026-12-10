@@ -26,12 +26,6 @@ export const plusTage = (datum: string, tage: number): string => ausUtc(alsUtc(d
 /** 0 = Montag … 6 = Sonntag */
 export const wochentag = (datum: string): number => (new Date(alsUtc(datum)).getUTCDay() + 6) % 7;
 
-/** Die sieben Tage (Mo–So) der Woche, in der `datum` liegt */
-export function wocheVon(datum: string): string[] {
-  const montag = plusTage(datum, -wochentag(datum));
-  return Array.from({ length: 7 }, (_, i) => plusTage(montag, i));
-}
-
 /** Anzeige auf 5 Minuten gerundet (Spec §5) */
 export const rund5 = (minuten: number): number => Math.round(minuten / 5) * 5;
 

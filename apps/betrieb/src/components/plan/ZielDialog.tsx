@@ -8,7 +8,7 @@ import type { Block } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import { durchTerminErsetzenFn } from "../../server/functions/plan.ts";
 import { Icon } from "../Icon.tsx";
-import { ablageListe, aufBlock } from "./aktionen.ts";
+import { ablageListe, aufBlock, teilenStatt } from "./aktionen.ts";
 import { PlanDialog } from "./PlanDialog.tsx";
 import { auftragSchluessel, dauerRund, dauerText, eintragName, type Gewaehlt, kandidatSchluessel, ortKurz, umfeldVon, wahlFuer } from "./plan-daten.ts";
 import type { Bedienung, Dialog } from "./use-bedienung.ts";
@@ -58,6 +58,9 @@ function ZielListe(props: { B: Bedienung; g: Gewaehlt; heute: string; zu: () => 
   // Abgelaufene Blöcke (heute der Vormittag nach Mittag) bietet die Liste nicht an
   const ziele = zielKandidaten(tage, wahl, props.heute, 14, { ...jetztHier(), planung: B.stand.planung }, umfeldVon(B.stand));
   const waehle = (z: Ziel) => async () => {
+    // Länger als ein Tag: nicht ganz buchen, sondern „Teilen …“ für diesen Tag
+    const lang = teilenStatt(B.stand, g);
+    if (lang) return B.setDialog({ art: "teilen", a: lang, datum: z.datum });
     if (await B.plan.ausfuehren(() => aufBlock(B.stand, g, z.datum, z.block))) props.zu();
   };
   return (
@@ -106,6 +109,8 @@ function AuftragListe(props: { B: Bedienung; datum: string; block: Block | null;
   });
   zeilen.sort((x, y) => Number(y.passt) - Number(x.passt));
   const waehle = (g: Gewaehlt) => async () => {
+    const lang = props.ersetzen ? null : teilenStatt(B.stand, g);
+    if (lang) return B.setDialog({ art: "teilen", a: lang, datum });
     const arbeit = () => {
       if (props.ersetzen && g.art === "auftrag") return durchTerminErsetzenFn({ data: { datum, mittagEintragId: props.ersetzen, auftragId: g.a.auftragId } });
       const nach = tag && props.start !== null ? ablage(ablageListe(B.stand, tag), B.stand.planung, props.start, "").nachEintragId : undefined;

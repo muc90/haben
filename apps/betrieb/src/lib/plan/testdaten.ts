@@ -1,4 +1,4 @@
-// Testdaten nach dem Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html (Mo 14.12.2026)
+// Testdaten nach dem Entwurf tectovia/docs/entwuerfe/phase-5-plantafel.html (Mo 14.12.2026) (nur aus Tests importieren)
 import type { Eintrag, Fahrt, Ort, Planung } from "./typen.ts";
 
 export const PLANUNG: Planung = {

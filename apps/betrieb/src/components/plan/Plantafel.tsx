@@ -33,7 +33,7 @@ function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
   const zu = () => B.setDialog(null);
   // Neuer Schlüssel je Dialog: ein neuer Dialog beginnt mit frischen Feldern
   if (d.art === "eintragen") return <EintragenDialog key={`dlg-${nr}`} B={B} was={d.was} bereich={d.bereich} zu={zu} />;
-  if (d.art === "teilen") return <TeilenDialog key={`dlg-${nr}`} B={B} a={d.a} heute={heute} zu={zu} />;
+  if (d.art === "teilen") return <TeilenDialog key={`dlg-${nr}`} B={B} a={d.a} datum={d.datum} heute={heute} zu={zu} />;
   return <ZielDialog key={`dlg-${nr}`} B={B} dialog={d} heute={heute} zu={zu} />;
 }
 

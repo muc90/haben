@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import type { PlanungEingabe } from "../../server/einstellungen/planung.ts";
 import { planungSpeichernFn } from "../../server/functions/einstellungen.ts";
+import { planungWiderspruch } from "../../lib/plan/planung.ts";
 import { uhrzeitLesen, uhrzeitText } from "../../lib/uhrzeit.ts";
 import { Auswahl } from "../Auswahl.tsx";
 import { UhrzeitFeld } from "../UhrzeitFeld.tsx";
@@ -63,6 +64,8 @@ export function PlanungKarte(props: { planung: PlanungEingabe }) {
       zeitGiltFuer,
       mittagAn,
     };
+    const widerspruch = planungWiderspruch(eingabe);
+    if (widerspruch) return setFehler(widerspruch);
     try {
       await planungSpeichernFn({ data: eingabe });
       await router.invalidate();

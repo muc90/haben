@@ -20,7 +20,19 @@ function teilMinuten(text: string, auftrag: number): number | null {
   return Number.isInteger(n) && n >= 5 && n < auftrag ? n : null;
 }
 
-function TagWahl(props: { B: Bedienung; a: NochEinzuplanen; minuten: number | null; heute: string; zu: () => void }) {
+type Wahl = { B: Bedienung; a: NochEinzuplanen; minuten: number | null; zu: () => void };
+
+/** Teil 1 über den ganzen Tag an `datum` einplanen (ein Aufruf unter der Sperre des Tages) */
+const teilEinplanen = (p: Wahl, datum: string) => async () => {
+  const { minuten } = p;
+  if (minuten === null) return;
+  const ok = await p.B.plan.ausfuehren(() =>
+    einplanenFn({ data: { auftragId: p.a.auftragId, datum, block: "vormittag", ganzerTag: true, ersterTeilMinuten: minuten } }),
+  );
+  if (ok) p.zu();
+};
+
+function TagWahl(props: Wahl & { heute: string }) {
   const { B, a, minuten } = props;
   const { tage, fehler } = useNaechsteTage(props.heute);
   if (fehler) return <p className="feld-fehler">{fehler}</p>;
@@ -28,12 +40,7 @@ function TagWahl(props: { B: Bedienung; a: NochEinzuplanen; minuten: number | nu
   if (minuten === null) return null;
   const neu = { dauerMinuten: minuten + B.stand.planung.abbauMinuten, ort: a.ort };
   const liste = teilTage(tage, neu, umfeldVon(B.stand), { ...jetztHier(), planung: B.stand.planung });
-  const waehle = (datum: string) => async () => {
-    const ok = await B.plan.ausfuehren(() =>
-      einplanenFn({ data: { auftragId: a.auftragId, datum, block: "vormittag", ganzerTag: true, ersterTeilMinuten: minuten } }),
-    );
-    if (ok) props.zu();
-  };
+  const waehle = (datum: string) => teilEinplanen(props, datum);
   return (
     <div className="ziel-liste">
       {liste.map((t) => (
@@ -55,7 +62,8 @@ function TagWahl(props: { B: Bedienung; a: NochEinzuplanen; minuten: number | nu
   );
 }
 
-export function TeilenDialog(props: { B: Bedienung; a: NochEinzuplanen; heute: string; zu: () => void }) {
+/** `datum`: dort wurde der Auftrag abgelegt; dieser Tag steht vorgewählt als erster Knopf */
+export function TeilenDialog(props: { B: Bedienung; a: NochEinzuplanen; datum?: string | undefined; heute: string; zu: () => void }) {
   const { B, a } = props;
   const vorgabe = ersterTeilVorgabe(fassungVon(B.stand), B.stand.planung.abbauMinuten, a.restMinuten);
   const [text, setText] = useState(String(vorgabe));
@@ -75,7 +83,17 @@ export function TeilenDialog(props: { B: Bedienung; a: NochEinzuplanen; heute: s
           <input {...c} type="number" inputMode="numeric" min={5} max={a.restMinuten - 1} step={5} value={text} onChange={(e) => setText(e.target.value)} />
         )}
       </Field>
-      <p className="muted klein">Tag für Teil 1 wählen (die nächsten zwei Wochen):</p>
+      {props.datum ? (
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={B.plan.busy || minuten === null}
+          onClick={teilEinplanen({ B, a, minuten, zu: props.zu }, props.datum)}
+        >
+          Teil 1 am {tagLang(props.datum)} einplanen
+        </button>
+      ) : null}
+      <p className="muted klein">{props.datum ? "Oder einen anderen Tag wählen" : "Tag für Teil 1 wählen"} (die nächsten zwei Wochen):</p>
       <TagWahl B={B} a={a} minuten={minuten} heute={props.heute} zu={props.zu} />
     </PlanDialog>
   );

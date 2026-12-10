@@ -266,7 +266,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Orte und Fahrten", () => {
       const id = await angebotMitObjekt();
       await db.update(schema.anfahrt).set({ startort: "Hausham" });
       const { fetch: f } = fake(({ url }) => (url.includes("/pelias/") ? treffer(11.8, 47.7) : route(12_400, 1000)));
-      expect(await kmVorschlag(db, id, opt(f))).toBe(12);
+      expect(await kmVorschlag(db, id, opt(f))).toEqual({ km: 12, geschaetzt: false });
+    });
+
+    it("Fahrstrecke nicht erreichbar: Luftlinie, als geschätzt markiert", async () => {
+      const id = await angebotMitObjekt();
+      await db.update(schema.anfahrt).set({ startort: "Hausham" });
+      let n = 0;
+      const { fetch: f } = fake(({ url }) => (url.includes("/pelias/") ? treffer(11.8 + n++ / 10, 47.7) : json({}, 404)));
+      expect(await kmVorschlag(db, id, opt(f))).toMatchObject({ geschaetzt: true });
     });
 
     it("null, wenn Objekt oder ein Ort fehlt", async () => {

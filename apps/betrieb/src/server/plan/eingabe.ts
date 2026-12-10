@@ -36,15 +36,6 @@ export const teilenEingabe = z.object({ eintragId: id("des Eintrags"), ersterTei
 export const ganzerTagEingabe = z.object({ eintragId: id("des Eintrags"), an: z.boolean({ error: "Wähle an oder aus" }) });
 export const dauerEingabe = z.object({ eintragId: id("des Eintrags"), minuten: dauer.nullable() });
 export const besichtigungEingabe = z.object({ anfrageId: id("der Anfrage"), datum, block });
-export const blockiertEingabe = z
-  .object({
-    datum,
-    startMinuten: startMinuten.nullable(),
-    dauerMinuten: dauer,
-    titel: z.string({ error: "Der Titel fehlt" }).trim().min(1, "Der Titel darf nicht leer sein").max(200, "Der Titel ist zu lang"),
-  })
-  .refine((b) => b.startMinuten === null || b.startMinuten + b.dauerMinuten <= 1440, "Der Eintrag muss bis Mitternacht enden");
-
 export const blockiertZeitEingabe = z.object({
   eintragId: id("des Eintrags"),
   startMinuten: startMinuten.multipleOf(5, "Die Startzeit geht in Schritten von 5 Minuten"),

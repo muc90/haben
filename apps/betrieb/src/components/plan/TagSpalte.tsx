@@ -11,7 +11,7 @@ import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { type DragEvent, Fragment, type PointerEvent } from "react";
 import { Icon } from "../Icon.tsx";
 import { ablage, blockVorbei } from "../../lib/plan/bedienung.ts";
-import { ablageListe, aufBlock, planbar } from "./aktionen.ts";
+import { ablageListe, aufBlock, planbar, teilenStatt } from "./aktionen.ts";
 import { Eintrag, type KartenBedienung, MittagKarte } from "./Eintrag.tsx";
 import { MenueKnopf } from "./Menue.tsx";
 import { tagPunkte } from "./menue-punkte.ts";
@@ -116,6 +116,8 @@ function freiKlick(B: Bedienung, tag: PlanTag, block: Block, start: number) {
   if (blockVorbei(tag.datum, block, B.stand.planung, jetztHier())) return B.plan.melde(`${tagKurz(tag.datum)} ${BLOCK_WORT[block]} ist schon vorbei.`);
   const g = B.plan.gewaehlt;
   if (!g || !planbar(g)) return B.setDialog({ art: "kasten", datum: tag.datum, block, start });
+  const lang = teilenStatt(B.stand, g);
+  if (lang) return B.setDialog({ art: "teilen", a: lang, datum: tag.datum });
   const nach = ablage(ablageListe(B.stand, tag), B.stand.planung, start, g.art === "eintrag" ? g.e.id : "").nachEintragId;
   void B.plan.ausfuehren(() => aufBlock(B.stand, g, tag.datum, block, nach));
 }

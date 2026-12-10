@@ -193,7 +193,12 @@ describe("Zeitleiste", () => {
     const t = stand(14);
     const mo = t.tage[0];
     if (!mo) throw new Error("Testtag fehlt");
-    t.tage[0] = { ...mo, frei: { ...mo.frei, nachmittag: -20 }, vonHand: { ...mo.vonHand, vormittag: "voll" } };
+    t.tage[0] = {
+      ...mo,
+      frei: { ...mo.frei, nachmittag: -20 },
+      status: { ...mo.status, nachmittag: "ueberbucht" },
+      vonHand: { ...mo.vonHand, vormittag: "voll" },
+    };
     const h = renderToStaticMarkup(createElement(Zeitleiste, { stand: t, heute: "2026-12-14", heuteMontag: "2026-12-14" }));
     expect(h).toContain('<span class="zl-haelfte" data-ton="ueber"');
     expect(h).toContain('<span class="zl-frei">über 0:20</span>');

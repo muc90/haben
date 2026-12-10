@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { vorwahlAusParam, vorwahlSchluessel } from "./vorwahl.ts";
+import { vorwahlAusParam, vorwahlEreignis, vorwahlSchluessel } from "./vorwahl.ts";
 
 const ID = "3f2a9c1e-5b7d-4e68-9a0b-1c2d3e4f5a6b";
 const kandidaten = [{ anfrageId: ID }, { anfrageId: "11111111-1111-4111-8111-111111111111" }];
@@ -19,6 +19,12 @@ describe("Vorauswahl ?besichtigung=", () => {
     expect(vorwahlSchluessel(kandidaten, "22222222-2222-4222-8222-222222222222")).toBeNull();
     expect(vorwahlSchluessel([], ID)).toBeNull();
     expect(vorwahlSchluessel(kandidaten, undefined)).toBeNull();
+  });
+
+  it("am Computer wählt ein Klick vor, am Handy öffnen sich gleich die Details (dort „Einplanen in …“)", () => {
+    expect(vorwahlEreignis(kandidaten, ID, false)).toEqual({ typ: "klick", id: `kandidat:${ID}`, anzahl: 1 });
+    expect(vorwahlEreignis(kandidaten, ID, true)).toEqual({ typ: "details", id: `kandidat:${ID}` });
+    expect(vorwahlEreignis([], ID, true)).toBeNull();
   });
 
   it("der Schlüssel passt zu dem, den die Tafel für den Kandidaten bildet", async () => {

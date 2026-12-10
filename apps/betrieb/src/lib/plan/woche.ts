@@ -37,6 +37,3 @@ export function tagLang(datum: string): string {
   const [, m, t] = teile(datum);
   return `${WT_LANG[wochentag(datum)]}, ${t}. ${MONATE[m - 1]}`;
 }
-
-/** „KW 51 · Mo 14.12. bis So 20.12.“ */
-export const wochenText = (montag: string): string => `KW ${kalenderwoche(montag)} · ${tagKurz(montag)} bis ${tagKurz(plusTage(montag, 6))}`;

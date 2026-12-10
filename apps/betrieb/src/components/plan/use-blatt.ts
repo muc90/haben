@@ -8,6 +8,7 @@ const abonniere = (f: () => void) => {
   mq.addEventListener("change", f);
   return () => mq.removeEventListener("change", f);
 };
-const istBlatt = () => window.matchMedia(BLATT).matches;
+/** Gerade im Blatt-Maß (Handy)? Nur im Browser aufrufen (z. B. in einem Effekt) */
+export const istBlatt = () => window.matchMedia(BLATT).matches;
 
 export const useBlatt = () => useSyncExternalStore(abonniere, istBlatt, () => false);

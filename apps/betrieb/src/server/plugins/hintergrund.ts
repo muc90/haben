@@ -35,7 +35,7 @@ export default definePlugin(() => {
   if (g.betriebHintergrund) return;
   g.betriebHintergrund = true;
   console.info(
-      `Hintergrundlauf: gestartet (${wahl.anfragen ? "Anfragen jede Minute" : "Anfragen aus, einschalten mit BETRIEB_ANFRAGEN_LAUF=an"}, Wetter stündlich)`,
+    `Hintergrundlauf: gestartet (${wahl.anfragen ? "Anfragen jede Minute" : "Anfragen aus, einschalten mit BETRIEB_ANFRAGEN_LAUF=an"}, Wetter stündlich)`,
   );
   setTimeout(() => {
     if (wahl.anfragen) {

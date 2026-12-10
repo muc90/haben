@@ -42,7 +42,13 @@ describe("Eintrag hinter einem Einsatz über den ganzen Tag (Review)", () => {
     const imVormittag = tag([gross, bes("vormittag", 2)]);
     const imNachmittag = tag([gross, bes("nachmittag", 1)]);
     expect(imVormittag.status.vormittag).not.toBe("ueberbucht");
-    expect(imVormittag.segmente.find((s) => s.eintragId === "bes")).toEqual({ art: "besichtigung", eintragId: "bes", start: 860, ende: 890, block: "nachmittag" });
+    expect(imVormittag.segmente.find((s) => s.eintragId === "bes")).toEqual({
+      art: "besichtigung",
+      eintragId: "bes",
+      start: 860,
+      ende: 890,
+      block: "nachmittag",
+    });
     expect(imVormittag).toEqual(imNachmittag);
   });
 

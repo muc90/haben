@@ -181,10 +181,13 @@ const REGELN: Regel[] = [
   },
 ];
 
-/** Zeitraum zum Wunsch-Text (heute = Datum in Deutschland); null, wenn der Text keinen erkennbaren Zeitraum nennt */
+/** Verneint („nicht im Mai“, „kein Mai“, „außer im Mai“): dann lieber nichts erkennen als das Gegenteil. „nicht vor …“ ist schon „ab …“. */
+const VERNEINT = /\b(nicht|kein|keine|keinen|keinesfalls|keinsfalls|ausser|niemals|nie)\b/;
+
+/** Zeitraum zum Wunsch-Text (heute = Datum in Deutschland); null, wenn der Text keinen erkennbaren Zeitraum nennt oder verneint */
 export function wunschZeitraum(text: string | null | undefined, heute: string): Wunsch | null {
   const t = vereinfacht(text ?? "");
-  if (!t) return null;
+  if (!t || VERNEINT.test(t)) return null;
   for (const r of REGELN) {
     const m = t.match(r.muster);
     if (m) return r.wunsch(m, heute);

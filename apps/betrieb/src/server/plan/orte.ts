@@ -199,8 +199,11 @@ async function fahrtenSammeln(tage: TagOrte[], holen: (von: NonNullable<Ort>, na
   };
 }
 
-/** Vorschlag für das km-Feld im Rechner: Fahrstrecke Startort → Einsatzort des Angebots in km (gerundet); null, wenn ein Ort fehlt */
-export async function kmVorschlag(db: Db, angebotId: string, o: OrsOptionen = standardOrs()): Promise<number | null> {
+/**
+ * Vorschlag für das km-Feld im Rechner: Fahrstrecke Startort → Einsatzort des Angebots in km (gerundet), `geschaetzt` bei
+ * Luftlinie (openrouteservice nicht erreichbar); null, wenn ein Ort fehlt
+ */
+export async function kmVorschlag(db: Db, angebotId: string, o: OrsOptionen = standardOrs()): Promise<{ km: number; geschaetzt: boolean } | null> {
   const [zeile] = await db
     .select({ strasse: schema.objekt.strasse, plz: schema.objekt.plz, ort: schema.objekt.ort })
     .from(schema.angebot)
@@ -210,5 +213,6 @@ export async function kmVorschlag(db: Db, angebotId: string, o: OrsOptionen = st
   if (!zeile) return null;
   const [start, ziel] = [await startortHolen(db, o), await ortHolen(db, zeile, o)];
   if (!start || !ziel) return null;
-  return Math.round((await fahrtHolen(db, start, ziel, o)).meter / 1000);
+  const f = await fahrtHolen(db, start, ziel, o);
+  return { km: Math.round(f.meter / 1000), geschaetzt: f.geschaetzt };
 }
