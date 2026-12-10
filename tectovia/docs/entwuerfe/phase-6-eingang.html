@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entwurf: Eingang mit allen Ständen (vor Phase 6)</title>
+<style>
+/* ===== Farben und Grundwerte: wie apps/betrieb/src/styles/innen.css ===== */
+:root {
+  --ink:#152030; --ink-2:#3c4859; --muted:#546173; --ground:#f3f5f8; --surface:#fff;
+  --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda; --control-border:#858f9c;
+  --nav:#131c2b; --nav-active:#24324a; --nav-ink:#b6c2d4; --brand:#4a90d9;
+  --accent:#1d5fa8; --accent-hover:#164a84; --accent-ink:#174d8a; --accent-soft:#e4eefa; --accent-fg:#fff;
+  --danger-ink:#9b1c1c; --danger-soft:#fbe4e4; --warn-ink:#8a3f05; --warn-soft:#fbebdd; --warn-dot:#c2610c;
+  --shadow-xs:0 1px 2px rgb(0 0 0 / .05); --hover:var(--line-soft); --fade:.15s ease;
+  --control-h:40px; --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dunkel"] {
+  --ink:#f4f4f5; --ink-2:#d4d4d8; --muted:#a1a1aa; --ground:#111113; --surface:#1a1a1d;
+  --line:#2c2c31; --line-soft:#232327; --line-strong:#3f3f46; --control-border:#66666b;
+  --nav:#111113; --nav-active:#232327; --nav-ink:#b4b4bb;
+  --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113;
+  --danger-ink:#f2a8a8; --danger-soft:#371d1e; --warn-ink:#f0bd8c; --warn-soft:#30241a; --warn-dot:#e08a3c;
+  --shadow-xs:0 1px 2px rgb(0 0 0 / .3); color-scheme:dark;
+}
+@media (pointer: coarse) { :root { --control-h:44px; } }
+* { box-sizing:border-box; }
+* { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ink) 55%, transparent) transparent; }
+body { margin:0; background:var(--ground); color:var(--ink); font:14px/1.5 var(--sans); }
+h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
+h2 { margin:0; font-size:18px; line-height:24px; font-weight:600; }
+p { margin:0; }
+a { color:var(--accent-ink); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.muted { color:var(--muted); }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+
+/* ===== Knöpfe (Haben) ===== */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px;
+  border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500;
+  text-decoration:none; cursor:pointer; box-shadow:var(--shadow-xs); transition:background-color var(--fade); white-space:nowrap; }
+.btn:hover { background:var(--hover); }
+.btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.btn-primary:hover { background:var(--accent-hover); }
+.btn-sm { min-height:32px; padding:0 12px; font-size:13px; }
+.btn-ghost { border-color:transparent; background:transparent; box-shadow:none; }
+@media (pointer: coarse) { .btn-sm { min-height:44px; } }
+.link { padding:0; border:0; background:none; color:var(--accent-ink); font:inherit; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+
+/* ===== Entwurfs-Leiste und App-Rahmen ===== */
+.entwurf { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; padding:6px 16px;
+  background:var(--warn-soft); color:var(--warn-ink); font-size:13px; font-weight:500; }
+.segment { display:inline-flex; padding:2px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); }
+.segment button { min-height:30px; padding:0 10px; border:0; border-radius:6px; background:none; color:var(--ink-2); font:inherit; font-weight:500; cursor:pointer; }
+.segment button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); box-shadow:inset 0 0 0 1px var(--accent); }
+@media (pointer: coarse) { .segment button { min-height:40px; } }
+.app { display:grid; grid-template-columns:56px minmax(0,1fr); min-height:calc(100vh - 44px); }
+.rail { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 0; background:var(--nav); color:var(--nav-ink); }
+.rail .marke { display:grid; place-items:center; width:32px; height:32px; margin-bottom:12px; border-radius:8px; background:var(--brand); color:#fff; font-weight:700; }
+.rail a { position:relative; display:grid; place-items:center; width:40px; height:40px; border-radius:8px; color:var(--nav-ink); }
+.rail a[aria-current="page"] { background:var(--nav-active); color:#fff; }
+.rail a svg { width:20px; height:20px; }
+.rail .zahl { position:absolute; top:2px; right:0; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--brand); color:#fff; font-size:10px; font-weight:700; line-height:16px; text-align:center; }
+.topbar { display:none; }
+.main { min-width:0; max-width:1440px; padding:16px 24px 48px; }
+
+/* ===== Seitenkopf, Chips, Suche ===== */
+.page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; margin-bottom:12px; }
+.werkzeuge { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+.suche { display:flex; align-items:center; gap:8px; min-height:36px; width:min(320px, 100%); padding:0 12px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--muted); }
+.suche input { flex:1; min-width:0; border:0; background:none; color:var(--ink); font:inherit; outline:none; }
+.suche:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
+.chip { display:inline-flex; align-items:center; min-height:36px; padding:0 14px; border-radius:18px; border:1px solid var(--control-border); background:var(--surface); color:var(--ink-2); font:inherit; font-size:13px; cursor:pointer; }
+.chip:hover { color:var(--ink); }
+.chip[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); border-color:var(--accent); }
+@media (pointer: coarse) { .chip, .suche { min-height:44px; } }
+
+/* ===== Gruppen: eine Karte je Gruppe, Tabelle wie in Haben (.table-row als Link) ===== */
+.gruppen { display:flex; flex-direction:column; gap:16px; }
+.gruppe { display:flex; flex-direction:column; gap:8px; padding:16px 8px 8px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); }
+.gruppe-kopf { display:flex; align-items:baseline; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; padding:0 12px; }
+.gruppe-titel { display:flex; align-items:baseline; gap:8px; font-size:16px; }
+.gruppe-anzahl { color:var(--muted); font-size:14px; font-weight:400; font-variant-numeric:tabular-nums; }
+.gruppe-hinweis { color:var(--muted); font-size:13px; }
+.gruppe-leer { padding:8px 12px 10px; color:var(--muted); border-top:1px solid var(--line-soft); }
+.table { display:flex; flex-direction:column; }
+.table-row { display:grid; gap:12px; align-items:center; min-height:52px; padding:6px 12px; border-top:1px solid var(--line-soft); color:var(--ink); text-decoration:none; }
+a.table-row:hover { background:var(--ground); }
+.table-row.head { min-height:32px; padding:0 12px; border-top:0; font-size:13px; color:var(--muted); }
+.cols { grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1.9fr) 104px 96px; }
+.cols > * { min-width:0; overflow-wrap:anywhere; }
+.row-title { font-weight:500; color:var(--accent-ink); }
+.ungelesen .row-title { font-weight:700; }
+.ungelesen .z-ort { font-weight:600; }
+.z-stand { display:flex; flex-direction:column; }
+.stand-text { color:var(--ink); }
+.stand-detail { color:var(--muted); font-size:13px; }
+.warn .stand-text { color:var(--warn-ink); font-weight:500; }
+.warn .stand-text::before { content:""; display:inline-block; width:7px; height:7px; margin-right:7px; border-radius:4px; background:var(--warn-dot); vertical-align:1px; }
+.z-kanal { display:flex; flex-direction:column; color:var(--muted); font-size:13px; }
+.z-datum { color:var(--muted); font-size:13px; text-align:right; font-variant-numeric:tabular-nums; }
+/* Vorschlag zum Zusammenführen: eigene Zeile unter der Anfrage, kein Link (darin liegen Knöpfe) */
+.doppelt { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; margin:0 0 6px; padding:8px 12px; border-radius:8px; background:var(--accent-soft); color:var(--accent-ink); font-size:13px; }
+
+/* ===== Hinweise zum Entwurf ===== */
+.notizen { margin-top:24px; padding:16px 20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.notizen summary { cursor:pointer; font-weight:600; }
+.notizen ul { margin:12px 0 0; padding-left:20px; display:flex; flex-direction:column; gap:6px; color:var(--ink-2); }
+
+/* ===== Dialog und Meldung ===== */
+dialog { width:min(520px, calc(100vw - 32px)); padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:0 16px 48px rgb(0 0 0 / .2); }
+dialog::backdrop { background:rgb(0 0 0 / .35); }
+.dlg-kopf { padding:16px 20px 0; }
+.dlg-rumpf { display:flex; flex-direction:column; gap:12px; padding:12px 20px; }
+.dlg-fuss { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px 16px; border-top:1px solid var(--line); }
+.wahl { display:flex; gap:12px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+.wahl:has(input:checked) { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.wahl input { margin-top:3px; accent-color:var(--accent); }
+.dlg-liste { margin:0; padding-left:18px; color:var(--ink-2); }
+.meldung { position:fixed; left:50%; bottom:24px; z-index:50; display:flex; align-items:center; gap:16px; padding:10px 16px; border-radius:8px; background:var(--ink); color:var(--surface); transform:translateX(-50%); box-shadow:0 8px 24px rgb(0 0 0 / .2); }
+.meldung[hidden] { display:none; }
+.meldung .link { color:inherit; }
+
+/* ===== Handy: wie Haben bis 900 px – Kopfleiste, jede Anfrage als Karte ===== */
+@media (max-width: 899px) {
+  .app { display:block; }
+  .rail { display:none; }
+  .topbar { display:flex; position:sticky; top:0; z-index:30; align-items:center; gap:8px; height:56px; padding:0 8px; background:var(--nav); color:#fff; font-weight:600; }
+  .topbar .btn { color:#fff; width:44px; min-height:44px; padding:0; }
+  .main { padding:12px 16px calc(32px + env(safe-area-inset-bottom)); }
+  .page-head h1 { font-size:22px; }
+  .suche { width:100%; }
+  .gruppe { padding:0; border:0; background:none; box-shadow:none; gap:8px; }
+  .gruppe-kopf { padding:0 2px; }
+  .gruppe-hinweis { width:100%; }
+  .gruppe .table { gap:8px; }
+  .table-row.head { display:none; }
+  .table-row.cols { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name datum" "ort ort" "stand stand";
+    gap:2px 12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-xs); }
+  .z-name { grid-area:name; }
+  .z-datum { grid-area:datum; }
+  .z-ort { grid-area:ort; color:var(--ink-2); }
+  .z-leistungen, .z-kanal { display:none; }
+  .z-stand { grid-area:stand; margin-top:6px; padding-top:6px; border-top:1px solid var(--line-soft); }
+  .z-ort .handy-leistung { color:var(--muted); font-weight:400; }
+  .gruppe-leer { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+  .doppelt { margin:-4px 0 0; }
+  .meldung { left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); transform:none; justify-content:space-between; }
+}
+@media (min-width: 900px) { .handy-leistung { display:none; } }
+</style>
+</head>
+<body>
+<div class="entwurf">
+  <span role="note">Entwurf zum Ausprobieren, nichts wird gespeichert. Heute ist Do 10.12.2026; Kunden und Beträge sind erfunden.</span>
+  <div class="actions">
+    <div class="segment" role="group" aria-label="Gruppen" id="seg-gruppen"></div>
+    <div class="segment" role="group" aria-label="Beispieldaten" id="seg-daten"></div>
+    <div class="segment" role="group" aria-label="Darstellung" id="seg-theme"></div>
+  </div>
+</div>
+
+<div class="app">
+  <nav class="rail" aria-label="Hauptnavigation">
+    <span class="marke" aria-hidden="true">B</span>
+    <a href="#" aria-current="page" aria-label="Eingang"><svg class="i" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg><span class="zahl" id="rail-zahl"></span></a>
+    <a href="#" aria-label="Plantafel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></a>
+    <a href="#" aria-label="Kunden"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-4-5.5"/></svg></a>
+    <a href="#" aria-label="Einstellungen"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></a>
+  </nav>
+  <div>
+    <header class="topbar">
+      <button class="btn btn-ghost" aria-label="Menü (im Entwurf ohne Funktion)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <span>Eingang</span>
+    </header>
+    <main class="main">
+      <header class="page-head">
+        <h1>Eingang</h1>
+        <div class="actions"><a href="#" class="btn btn-primary">Neue Anfrage</a></div>
+      </header>
+      <div class="werkzeuge">
+        <label class="suche"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <span class="sr-only">Suchen</span><input id="suche" type="search" placeholder="Name, Ort, Telefon oder E-Mail" autocomplete="off"></label>
+        <button class="chip" id="archiv" aria-pressed="false">Archiv anzeigen</button>
+      </div>
+      <div class="gruppen" id="gruppen"></div>
+
+      <details class="notizen" open>
+        <summary>Was dieser Entwurf zeigt</summary>
+        <ul>
+          <li><b>Drei Gruppen nach „Wer ist dran?“</b>: <i>Zu tun</i> (ich), <i>Wartet</i> (Kunde oder Termin), <i>Angenommen, noch einzuplanen</i>. Den genauen Stand zeigt jede Zeile. Oben lässt sich auf die heutigen feinen Gruppen umschalten (11 Stück, wenn alles vorkommt).</li>
+          <li><b>Die Gruppen stehen immer da</b>, auch leer („Nichts zu tun“). So sieht der Eingang auch ohne Daten fertig aus und der Aufbau bleibt gleich. Mit „Leer“ oben ausprobieren.</li>
+          <li><b>Reihenfolge in „Zu tun“</b>: Rückmeldungen von Kunden, dann Neues, dann die am längsten liegenden zuerst. In „Wartet“ und „Angenommen“ die ältesten zuerst.</li>
+          <li><b>Aus einer Anfrage wird ein Auftrag</b>, sobald der Kunde annimmt (Entscheidung vom 10.12.). Eingeplante Aufträge verlassen den Eingang und stehen in der Plantafel. Abgesagte und erledigte kommen ins Archiv.</li>
+          <li><b>Zusammenführen</b>: Bei gleicher Telefonnummer oder E-Mail schlägt Betrieb das von selbst vor (Beispiel Maria Huber). Von Hand geht es auf der Anfrage-Seite über ⋯ › „Zu bestehender Anfrage hinzufügen“.</li>
+          <li>Rückmeldungen („Termin passt nicht“, „Termin fiel aus“) und „Angebot verschickt/abgelaufen“ kommen mit Phase 6, „Mangel gemeldet“ mit Phase 7.</li>
+          <li>Ein Klick auf eine Zeile öffnet die Anfrage. Im Entwurf passiert dabei nichts.</li>
+        </ul>
+      </details>
+    </main>
+  </div>
+</div>
+
+<dialog id="zusammen" aria-labelledby="zus-titel">
+  <form method="dialog">
+    <div class="dlg-kopf"><h2 id="zus-titel">Zu bestehender Anfrage hinzufügen</h2></div>
+    <div class="dlg-rumpf">
+      <p>Die WhatsApp-Nachricht von <b>Maria Huber</b> (heute 07:55, 2 Fotos) gehört zu:</p>
+      <label class="wahl"><input type="radio" name="ziel" value="huber" checked>
+        <span><b>Maria Huber, Gmund</b> · Website, 08.12.<br><span class="muted">Fenster · Fotos da (6) · gleiche Telefonnummer</span></span></label>
+      <label class="wahl"><input type="radio" name="ziel" value="andere">
+        <span>Andere Anfrage suchen …<br><span class="muted">Name, Ort, Telefon oder E-Mail</span></span></label>
+      <p class="muted">Danach stehen Nachricht und Fotos bei der Anfrage vom 08.12., ihr Kanal zeigt „Website, WhatsApp“, und die Anfrage ist wieder ungelesen. Die WhatsApp-Anfrage verschwindet; im Verlauf steht, dass sie hinzugefügt wurde.</p>
+    </div>
+    <div class="dlg-fuss"><button class="btn" value="abbrechen">Abbrechen</button><button class="btn btn-primary" value="ok">Hinzufügen</button></div>
+  </form>
+</dialog>
+<div class="meldung" id="meldung" role="status" hidden><span id="meldung-text"></span><button class="link" id="rueckgaengig">Rückgängig</button></div>
+
+<script>
+/* ===== Beispieldaten: heute Do 10.12.2026 ===== */
+const HEUTE = new Date(2026, 11, 10, 11, 0);
+const KANAL = { website:"Website", telefon:"Telefon", whatsapp:"WhatsApp", email:"E-Mail", manuell:"Von Hand" };
+/* Stand: Schlüssel → feine Gruppe, grobe Gruppe, Rang innerhalb „Zu tun“ (kleiner = weiter oben), Warnung */
+const STAND = {
+  rueckmeldung: { fein:"rueckmeldung", grob:"zutun", rang:0, warn:true },
+  mangel:       { fein:"rueckmeldung", grob:"zutun", rang:0, warn:true },
+  neu:          { fein:"neu",          grob:"zutun", rang:1 },
+  link_ab:      { fein:"fotos_wartet", grob:"zutun", rang:2, warn:true },
+  fotos_da:     { fein:"fotos_da",     grob:"zutun", rang:2 },
+  ohne_fotos:   { fein:"ohne_fotos",   grob:"zutun", rang:2 },
+  entwurf:      { fein:"entwurf",      grob:"zutun", rang:2 },
+  fertig:       { fein:"fertig",       grob:"zutun", rang:2 },
+  abgelaufen:   { fein:"abgelaufen",   grob:"zutun", rang:2, warn:true },
+  fotos_wartet: { fein:"fotos_wartet", grob:"wartet" },
+  verschickt:   { fein:"verschickt",   grob:"wartet" },
+  besichtigung: { fein:"besichtigung", grob:"wartet" },
+  angenommen:   { fein:"angenommen",   grob:"angenommen" },
+  ausgefallen:  { fein:"angenommen",   grob:"angenommen", warn:true },
+};
+const GROB = [
+  { id:"zutun", titel:"Zu tun", leer:"Nichts zu tun." },
+  { id:"wartet", titel:"Wartet", hinweis:"auf Fotos, Antwort zum Angebot oder Besichtigung", leer:"Nichts offen beim Kunden." },
+  { id:"angenommen", titel:"Angenommen, noch einzuplanen", plantafel:true, leer:"Alle angenommenen Aufträge sind eingeplant." },
+];
+const FEIN = [
+  ["rueckmeldung","Rückmeldungen von Kunden"], ["neu","Neu"], ["fotos_wartet","Wartet auf Fotos"], ["fotos_da","Bereit zur Kalkulation"],
+  ["ohne_fotos","Ohne Fotos"], ["besichtigung","Besichtigung"], ["entwurf","Angebot in Arbeit"], ["fertig","Angebot festgeschrieben, noch nicht versendet"],
+  ["verschickt","Angebot verschickt"], ["abgelaufen","Angebot abgelaufen"], ["angenommen","Angenommen, noch einzuplanen"],
+].map(([id, titel]) => ({ id, titel, plantafel: id === "angenommen" }));
+
+const t = (tag, std = 9, min = 0) => new Date(2026, 11, tag, std, min);
+const START = [
+  { id:"bachmair", name:"Familie Bachmair", ort:"Rottach-Egern", leist:"Fenster, Wintergarten", kanal:["website"], am:t(10,8,12), stand:"rueckmeldung", text:"Termin passt nicht", detail:"möchte neue Vorschläge · Angebot AN-2026-011 angenommen", tel:"08022 41123" },
+  { id:"schmid", name:"Georg Schmid", ort:"Hausham", leist:"Fenster", kanal:["telefon"], am:t(9,17,30), stand:"mangel", text:"Mangel gemeldet", detail:"Streifen an den Südfenstern · Einsatz vom 04.12.", tel:"08026 9930" },
+  { id:"gruber", name:"Thomas Gruber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:t(10,9,40), stand:"neu", text:"Neu", detail:"Rückruf erbeten, ca. 24 Module", ungelesen:true, tel:"0171 5520114" },
+  { id:"huber-wa", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["whatsapp"], am:t(10,7,55), stand:"neu", text:"Neu", detail:"2 Fotos per WhatsApp", ungelesen:true, tel:"0160 4471208", doppelt:"huber" },
+  { id:"huber", name:"Maria Huber", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,19,2), stand:"fotos_da", text:"Fotos da · kalkulieren", detail:"6 Fotos, alle Schritte erledigt", tel:"0160 4471208" },
+  { id:"lechner", name:"Sebastian Lechner", ort:"Miesbach", leist:"Fenster, Dachrinne", kanal:["website"], am:t(7,14,20), stand:"fotos_da", text:"Fotos da · kalkulieren", detail:"14 Fotos" },
+  { id:"moser", name:"Julia Moser", ort:"Waakirchen", leist:"Fenster", kanal:["website"], am:t(1,10,5), stand:"link_ab", text:"Foto-Link abgelaufen", detail:"neu schicken oder archivieren · 2 von 6 Schritten" },
+  { id:"reiter", name:"Anna Reiter", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(6,11,0), stand:"ohne_fotos", text:"Ohne Fotos", detail:"Foto-Link schicken oder Besichtigung einplanen" },
+  { id:"hofbauer", name:"Hofbauer Ferienwohnungen GmbH", ort:"Tegernsee", leist:"Fenster", kanal:["email"], am:t(5,8,45), stand:"entwurf", text:"Angebot in Arbeit", detail:"Entwurf 1.860 € · 3 Häuser" },
+  { id:"strasser", name:"Peter Strasser", ort:"Bad Wiessee", leist:"Fenster", kanal:["website"], am:t(8,16,10), stand:"fertig", text:"Angebot festgeschrieben · versenden", detail:"AN-2026-014 · 490 €" },
+  { id:"wimmer", name:"Klaus Wimmer", ort:"Fischbachau", leist:"Solaranlage", kanal:["website"], am:t(7,0,5), stand:"abgelaufen", text:"Angebot abgelaufen am 07.12.", detail:"nachfassen oder archivieren · AN-2026-006 · 380 €" },
+  { id:"brandl", name:"Lisa Brandl", ort:"Gmund", leist:"Fenster", kanal:["website"], am:t(8,12,30), stand:"fotos_wartet", text:"Foto-Link offen", detail:"3 von 8 Schritten · gültig bis 22.12." },
+  { id:"obermaier", name:"Franz Obermaier", ort:"Kreuth", leist:"Solaranlage", kanal:["website","telefon"], am:t(8,10,0), stand:"verschickt", text:"Angebot verschickt am 08.12.", detail:"AN-2026-013 · 640 € · gültig bis 22.12." },
+  { id:"kirchberger", name:"Elisabeth Kirchberger", ort:"Tegernsee", leist:"Fenster, Wintergarten", kanal:["email"], am:t(3,9,15), stand:"verschickt", text:"Angebot verschickt am 03.12.", detail:"AN-2026-009 · 1.120 € · gültig bis 17.12." },
+  { id:"weber", name:"Weber Hausverwaltung", ort:"Miesbach", leist:"Fenster", kanal:["email"], am:t(4,13,0), stand:"besichtigung", text:"Besichtigung Mo 14.12., Vormittag", detail:"Mehrfamilienhaus, 4 Eingänge" },
+  { id:"fischer", name:"Christine Fischer", ort:"Rottach-Egern", leist:"Fenster", kanal:["website"], am:t(9,18,40), stand:"angenommen", text:"Angenommen am 09.12.", detail:"3 Std. · ab sofort möglich" },
+  { id:"kainz", name:"Robert Kainz", ort:"Schliersee", leist:"Solaranlage", kanal:["telefon"], am:t(7,8,30), stand:"angenommen", text:"Angenommen am 07.12.", detail:"2 Std. 30 · frühestens 11.01.2027" },
+  { id:"pichler", name:"Familie Pichler", ort:"Hausham", leist:"Fenster, Dachrinne", kanal:["website"], am:t(9,7,0), stand:"ausgefallen", text:"Termin fiel aus (Regen, 09.12.)", detail:"Kunde bekommt neue Vorschläge · 4 Std." },
+];
+const ARCHIV = [
+  { id:"a1", name:"Monika Holzer", ort:"Warngau", leist:"Fenster", kanal:["website"], am:new Date(2026,10,20,9,0), stand:"archiv", text:"Abgesagt", detail:"zu weit für den Preis" },
+  { id:"a2", name:"Josef Huber", ort:"Hausham", leist:"Solaranlage", kanal:["telefon"], am:new Date(2026,10,26,9,0), stand:"archiv", text:"Erledigt", detail:"Rechnung RE-2026-021 bezahlt" },
+];
+
+/* ===== Zustand ===== */
+const S = { gruppen:"grob", daten:"voll", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dunkel" : "hell", archiv:false, suche:"", liste:structuredClone(START), vorher:null };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+const tage = (d) => Math.round((new Date(HEUTE.getFullYear(), HEUTE.getMonth(), HEUTE.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+function datumText(d) {
+  const n = tage(d), hm = d.toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" });
+  if (n === 0) return `heute ${hm}`;
+  if (n === 1) return `gestern ${hm}`;
+  if (n < 7) return `vor ${n} Tagen`;
+  return d.toLocaleDateString("de-DE", { day:"2-digit", month:"2-digit" });
+}
+
+function zeile(a) {
+  const st = STAND[a.stand] ?? {};
+  const kanal = a.kanal.map((k) => KANAL[k]).join(", ");
+  const klasse = ["table-row", "cols", a.ungelesen ? "ungelesen" : "", st.warn ? "warn" : ""].join(" ");
+  let h = `<a href="#" class="${klasse}" data-akt="oeffnen">
+    <div class="z-name"><span class="row-title">${esc(a.name)}</span>${a.ungelesen ? '<span class="sr-only"> (ungelesen)</span>' : ""}</div>
+    <div class="z-ort">${esc(a.ort)}<span class="handy-leistung"> · ${esc(a.leist)}</span></div>
+    <div class="z-leistungen muted">${esc(a.leist)}</div>
+    <div class="z-stand"><span class="stand-text">${esc(a.text)}</span><span class="stand-detail">${esc(a.detail)}</span></div>
+    <div class="z-kanal">${esc(kanal)}</div>
+    <div class="z-datum"><time title="${a.am.toLocaleString("de-DE")}">${datumText(a.am)}</time></div>
+  </a>`;
+  if (a.doppelt) h += `<div class="doppelt"><span>Gleiche Telefonnummer wie die Anfrage von Maria Huber vom 08.12.</span>
+    <span class="actions"><button class="btn btn-sm" data-akt="getrennt">Ist jemand anderes</button><button class="btn btn-sm btn-primary" data-akt="zusammen">Hinzufügen …</button></span></div>`;
+  return h;
+}
+
+function gruppeHtml(g, liste) {
+  const kopf = `<div class="gruppe-kopf"><h2 class="gruppe-titel">${esc(g.titel)} <span class="gruppe-anzahl">${liste.length}</span></h2>
+    ${g.hinweis ? `<span class="gruppe-hinweis">${esc(g.hinweis)}</span>` : ""}
+    ${g.plantafel && liste.length ? '<a href="#" class="gruppe-hinweis">In der Plantafel einplanen →</a>' : ""}</div>`;
+  const rumpf = liste.length
+    ? `<div class="table"><div class="table-row head cols"><div>Name</div><div>Ort</div><div>Leistungen</div><div>Stand</div><div>Kanal</div><div style="text-align:right">Zuletzt</div></div>${liste.map(zeile).join("")}</div>`
+    : `<p class="gruppe-leer">${esc(g.leer ?? "Keine Anfragen.")}</p>`;
+  return `<section class="gruppe" aria-label="${esc(g.titel)}">${kopf}${rumpf}</section>`;
+}
+
+function passt(a) {
+  if (!S.suche) return true;
+  const q = S.suche.toLowerCase();
+  return [a.name, a.ort, a.tel ?? "", a.leist].some((f) => f.toLowerCase().includes(q));
+}
+
+function zeichnen() {
+  document.documentElement.dataset.theme = S.theme;
+  const liste = (S.daten === "leer" ? [] : S.liste).filter(passt);
+  const archiv = S.archiv && S.daten !== "leer" ? ARCHIV.filter(passt) : [];
+  let html = "";
+  if (S.gruppen === "grob") {
+    for (const g of GROB) {
+      // Ungelesenes (auch nach dem Zusammenführen) zählt in „Zu tun“ wie „Neu“
+      const rang = (a) => (a.ungelesen ? Math.min(1, STAND[a.stand].rang) : STAND[a.stand].rang);
+      const rein = liste.filter((a) => STAND[a.stand].grob === g.id)
+        .sort((x, y) => (g.id === "zutun" ? rang(x) - rang(y) : 0) || (g.id === "zutun" && rang(x) < 2 ? y.am - x.am : x.am - y.am));
+      html += gruppeHtml(g, rein);
+    }
+  } else {
+    // Heute: leere Gruppen fehlen ganz
+    for (const g of FEIN) {
+      const rein = liste.filter((a) => STAND[a.stand].fein === g.id).sort((x, y) => y.am - x.am);
+      if (rein.length) html += gruppeHtml(g, rein);
+    }
+    if (!html) html = `<section class="gruppe"><p class="gruppe-leer" style="border:0">Keine offenen Anfragen.</p></section>`;
+  }
+  if (S.archiv) html += gruppeHtml({ titel:"Archiv", leer:"Keine archivierten Anfragen." }, archiv);
+  document.getElementById("gruppen").innerHTML = html;
+  const zutun = S.daten === "leer" ? 0 : S.liste.filter((a) => STAND[a.stand].grob === "zutun").length;
+  const rz = document.getElementById("rail-zahl");
+  rz.textContent = zutun || ""; rz.hidden = !zutun;
+  rz.parentElement.setAttribute("aria-label", zutun ? `Eingang, ${zutun} zu tun` : "Eingang");
+  segmente();
+}
+
+function segment(id, wert, optionen, setzen) {
+  document.getElementById(id).innerHTML = optionen.map(([v, txt]) => `<button data-seg="${id}" data-v="${v}" aria-pressed="${wert === v}">${txt}</button>`).join("");
+}
+function segmente() {
+  segment("seg-gruppen", S.gruppen, [["grob", "3 Gruppen (Vorschlag)"], ["fein", "Feine Gruppen (heute)"]]);
+  segment("seg-daten", S.daten, [["voll", "Beispiele"], ["leer", "Leer"]]);
+  segment("seg-theme", S.theme, [["hell", "Hell"], ["dunkel", "Dunkel"]]);
+}
+
+let meldungTimer;
+function melden(text) {
+  const m = document.getElementById("meldung");
+  document.getElementById("meldung-text").textContent = text;
+  m.hidden = false;
+  clearTimeout(meldungTimer);
+  meldungTimer = setTimeout(() => (m.hidden = true), 8000);
+}
+
+document.addEventListener("click", (e) => {
+  const seg = e.target.closest("[data-seg]");
+  if (seg) {
+    const key = { "seg-gruppen":"gruppen", "seg-daten":"daten", "seg-theme":"theme" }[seg.dataset.seg];
+    S[key] = seg.dataset.v; zeichnen(); return;
+  }
+  const akt = e.target.closest("[data-akt]")?.dataset.akt;
+  if (akt === "oeffnen") { e.preventDefault(); return; }
+  if (akt === "zusammen") { document.getElementById("zusammen").showModal(); return; }
+  if (akt === "getrennt") {
+    S.vorher = structuredClone(S.liste);
+    S.liste.find((a) => a.id === "huber-wa").doppelt = null;
+    zeichnen(); melden("Bleibt eine eigene Anfrage."); return;
+  }
+});
+document.getElementById("zusammen").addEventListener("close", (e) => {
+  const d = e.target;
+  if (d.returnValue !== "ok") return;
+  if (d.querySelector("input:checked").value !== "huber") { melden("Im Entwurf nur das Beispiel Maria Huber."); return; }
+  S.vorher = structuredClone(S.liste);
+  S.liste = S.liste.filter((a) => a.id !== "huber-wa");
+  const z = S.liste.find((a) => a.id === "huber");
+  Object.assign(z, { kanal:["website", "whatsapp"], am:t(10,7,55), ungelesen:true, detail:"8 Fotos (2 neu per WhatsApp)" });
+  zeichnen(); melden("Zur Anfrage vom 08.12. hinzugefügt.");
+});
+document.getElementById("rueckgaengig").addEventListener("click", () => {
+  if (S.vorher) { S.liste = S.vorher.map((a) => ({ ...a, am:new Date(a.am) })); S.vorher = null; }
+  document.getElementById("meldung").hidden = true; zeichnen();
+});
+document.getElementById("archiv").addEventListener("click", (e) => {
+  S.archiv = !S.archiv;
+  e.currentTarget.setAttribute("aria-pressed", S.archiv);
+  e.currentTarget.textContent = S.archiv ? "Archiv ausblenden" : "Archiv anzeigen";
+  zeichnen();
+});
+document.getElementById("suche").addEventListener("input", (e) => { S.suche = e.target.value.trim(); zeichnen(); });
+zeichnen();
+</script>
+</body>
+</html>
