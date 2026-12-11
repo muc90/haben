@@ -4,7 +4,7 @@ import type { NotizArt } from "../../server/anfragen/notizen.ts";
 import { Field } from "../Field.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { Segmented } from "../Segmented.tsx";
-import { FormDialog } from "./FormDialog.tsx";
+import { FormDialog, useDialogBusy } from "./FormDialog.tsx";
 
 const ARTEN: { value: NotizArt; label: string }[] = [
   { value: "telefon", label: "Telefon" },
@@ -37,6 +37,7 @@ export function NotizInhalt(props: Props & { titelId?: string }) {
   const [text, setText] = useState("");
   const [geprueft, setGeprueft] = useState(false);
   const { busy, meldung, run } = useAktion();
+  useDialogBusy(busy);
   const fehler = text.trim() === "" ? "Schreib auf, was besprochen wurde." : null;
 
   function absenden(event: FormEvent<HTMLFormElement>) {

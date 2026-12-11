@@ -144,7 +144,7 @@ describe("eingangStand", () => {
       gruppe: "zutun",
       status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" },
       detail: "seit 05.12. · 1 Foto",
-      schritt: { art: "seite", text: "Link neu schicken", ziel: "foto-link" },
+      schritt: { art: "seite", text: "Link neu senden", ziel: "foto-link" },
     });
   });
 
@@ -153,7 +153,7 @@ describe("eingangStand", () => {
       gruppe: "zutun",
       status: { wort: "Ohne Fotos", ton: "neutral" },
       detail: "Foto-Link oder Besichtigung",
-      schritt: { art: "seite", text: "Foto-Link schicken", ziel: "foto-link" },
+      schritt: { art: "seite", text: "Foto-Link senden", ziel: "foto-link" },
     });
     expect(eingangStand(fakten({ link: { stand: "gesperrt", gueltigBis: null } }), jetzt).detail).toBe("Link gesperrt");
   });
@@ -189,14 +189,14 @@ describe("eingangStand", () => {
         gruppe: "zutun",
         kundeWartet: false,
         status: { wort: "Wiedervorlage", ton: "warn" },
-        detail: "fällig seit 10.12.",
+        detail: "heute fällig",
         schritt: { art: "seite", text: "Anfrage öffnen", ziel: "anfrage" },
       });
     });
 
     it("um 23:30 Uhr UTC des Vortags (00:30 Uhr in Berlin) schon fällig", () => {
       const s = eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), new Date("2026-12-10T23:30:00Z"));
-      expect(s).toMatchObject({ gruppe: "zutun", status: { wort: "Wiedervorlage" }, detail: "fällig seit 11.12." });
+      expect(s).toMatchObject({ gruppe: "zutun", status: { wort: "Wiedervorlage" }, detail: "heute fällig" });
       // eine Stunde vorher ist in Berlin noch der 10.
       expect(eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), new Date("2026-12-10T22:30:00Z")).status.wort).toBe("Foto-Link offen");
     });

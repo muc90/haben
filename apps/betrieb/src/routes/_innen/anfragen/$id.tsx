@@ -114,8 +114,8 @@ function useSeitenAktionen(a: Anfrage, aktion: Aktion): VorgangSeite & WeitereAk
       setNeu({ adresse: r.adresse, gueltigBis: new Date(r.gueltigBis) });
       await router.invalidate();
       if (r.mail?.ok) melden({ ton: "ok", text: `Foto-Link erstellt und per E-Mail an ${a.email} gesendet.` });
-      else if (r.mail) melden({ ton: "danger", text: `Foto-Link erstellt. E-Mail nicht gesendet: ${r.mail.grund}. Kopiere den Link und schick ihn selbst.` });
-      else melden({ ton: "ok", text: "Foto-Link erstellt. Kopiere ihn und schick ihn dem Kunden." });
+      else if (r.mail) melden({ ton: "danger", text: `Foto-Link erstellt. E-Mail nicht gesendet: ${r.mail.grund}. Kopiere den Link und sende ihn selbst.` });
+      else melden({ ton: "ok", text: "Foto-Link erstellt. Kopiere ihn und sende ihn dem Kunden." });
     });
 
   return {
@@ -180,7 +180,6 @@ function AnfrageSeite() {
   const aktion = useAktion();
   const seite = useSeitenAktionen(a, aktion);
   const [zusammen, setZusammen] = useState<{ vorschlagId: string | null } | null>(null);
-  const [jetzt] = useState(() => new Date());
 
   // Erst beim Anzeigen als gelesen markieren, nicht im Loader: Den ruft der Router schon beim Überfahren im Eingang auf
   const ungelesen = a.gelesenAm === null;
@@ -188,6 +187,8 @@ function AnfrageSeite() {
     if (ungelesen) void alsGelesenFn({ data: a.id }).catch(() => {});
   }, [a.id, ungelesen]);
 
+  // Die Zeit kommt mit den Daten vom Server: gleich beim Rendern auf Server und Browser, und `router.invalidate()` erneuert sie
+  const jetzt = a.jetzt;
   const stand = eingangStand(a.eingang, jetzt);
   const schritt = hauptSchritt(stand);
   const aktionen: HauptAktionen = {

@@ -86,7 +86,7 @@ function regel(f: EingangFakten, jetzt: Date, zuletzt: Date): Teil {
     return {
       gruppe: "zutun",
       status: { wort: "Wiedervorlage", ton: "warn", stufe: "notice" },
-      detail: `fällig seit ${formatTagMonat(f.wiedervorlage)}`,
+      detail: f.wiedervorlage === heute(jetzt) ? "heute fällig" : `fällig seit ${formatTagMonat(f.wiedervorlage)}`,
       schritt: seite("Anfrage öffnen", "anfrage"),
     };
   }
@@ -182,14 +182,14 @@ function arbeitsStand(f: EingangFakten, jetzt: Date): Teil {
       gruppe: "zutun",
       status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" },
       detail: punkt(seit, fotos.alle > 0 && fotosText(fotos.alle)),
-      schritt: seite("Link neu schicken", "foto-link"),
+      schritt: seite("Link neu senden", "foto-link"),
     };
   }
   return {
     gruppe: "zutun",
     status: { wort: "Ohne Fotos", ton: "neutral" },
     detail: link.stand === "gesperrt" ? "Link gesperrt" : "Foto-Link oder Besichtigung",
-    schritt: seite("Foto-Link schicken", "foto-link"),
+    schritt: seite("Foto-Link senden", "foto-link"),
   };
 }
 

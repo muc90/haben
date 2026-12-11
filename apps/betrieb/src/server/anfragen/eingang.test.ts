@@ -168,9 +168,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     await auftrag(spaet, "offen");
     await auftrag(frueh, "offen");
     await auftrag(ohne, "offen");
-    const sql = eig;
-    await sql`update innen.auftrag set fruehestens = '2027-02-01' where anfrage_id = ${spaet}`;
-    await sql`update innen.auftrag set fruehestens = '2027-01-10' where anfrage_id = ${frueh}`;
+    await eig`update innen.auftrag set fruehestens = '2027-02-01' where anfrage_id = ${spaet}`;
+    await eig`update innen.auftrag set fruehestens = '2027-01-10' where anfrage_id = ${frueh}`;
     const d = await eingang.eingangLaden(db, jetzt);
     const ids = d.offen.filter((z) => z.stand.gruppe === "angenommen").map((z) => z.id);
     expect(ids).toEqual([ohne, frueh, spaet]);
@@ -178,9 +177,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
 
   it("nimmt am selben Tag die Besichtigung am Vormittag vor der am Nachmittag", async () => {
     const id = await anlegen("Zwei", { status: "besichtigung" });
-    const sql = eig;
-    await sql`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'nachmittag', 30, ${id})`;
-    await sql`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'vormittag', 30, ${id})`;
+    await eig`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'nachmittag', 30, ${id})`;
+    await eig`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'vormittag', 30, ${id})`;
     const z = (await eingang.eingangLaden(db, jetzt)).offen.find((x) => x.id === id);
     expect(z?.stand.detail).toContain("Vormittag");
   });

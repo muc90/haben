@@ -3,7 +3,7 @@ import { heute, plusTage } from "../../lib/plan/datum.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import { Field } from "../Field.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
-import { FormDialog } from "./FormDialog.tsx";
+import { FormDialog, useDialogBusy } from "./FormDialog.tsx";
 
 /** „morgen“, „in 3 Tagen“, „in einer Woche“, gezählt in Kalendertagen von Berlin */
 export function wiedervorlageVorschlaege(jetzt: Date): { text: string; am: string }[] {
@@ -46,6 +46,7 @@ export function WiedervorlageInhalt(props: Props & { titelId?: string }) {
   const [am, setAm] = useState(props.am ?? "");
   const [geprueft, setGeprueft] = useState(false);
   const { busy, meldung, run } = useAktion();
+  useDialogBusy(busy);
   const fehler = pruefen(am, ab);
 
   const sichern = (wert: string | null) => void run(() => props.speichern(wert)).then((ok) => ok && props.onDone(wert));

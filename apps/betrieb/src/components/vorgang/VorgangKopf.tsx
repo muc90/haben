@@ -31,7 +31,7 @@ export function hauptSchritt(stand: EingangStand): NaechsterSchritt | null {
 /**
  * Der eine Hauptknopf: der nächste Schritt aus `eingangStand`, wie im Eingang. Ohne Schritt (abgesagt, erledigt, Kunde ist dran)
  * gibt es keinen. Auf der Seite selbst führt er gleich zur Sache: Einplanen der Besichtigung mit dieser Anfrage als Kandidat,
- * „Foto-Link schicken“ erstellt den Link.
+ * „Foto-Link senden“ erstellt den Link.
  */
 export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: Pick<KopfAnfrage, "id" | "angebot">; aktionen: HauptAktionen }) {
   const { schritt, anfrage: a, aktionen } = props;

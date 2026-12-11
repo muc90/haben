@@ -52,7 +52,7 @@ export const anfrageDetailFn = createServerFn({ method: "GET" })
   .validator(z.guid())
   .handler(async ({ data: id }) => {
     const detail = await anfrageDetail(db, id);
-    return detail ? { ...detail, mailEingerichtet: mailEingerichtet() } : null;
+    return detail ? { ...detail, mailEingerichtet: mailEingerichtet(), jetzt: new Date() } : null;
   });
 
 /** Die Seite ist wirklich offen: gelesen_am setzen, nur beim ersten Mal */
