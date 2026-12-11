@@ -88,7 +88,11 @@ describe("VersandStand", () => {
     const ohne = html(versand({ stand: "angenommen", termine: [] }));
     expect(ohne).not.toContain("Vorschläge");
     expect(ohne).not.toContain("Keiner mehr frei");
-    expect(html(versand({ stand: "angenommen", termine: [{ datum: "2027-01-27", block: "vormittag" }] }))).toContain("Neu: ");
+    const annahme = (verarbeitet: boolean) => ({ verarbeitet }) as unknown as VersandErfolgt["annahme"];
+    const neu = [{ datum: "2027-01-27", block: "vormittag" as const }];
+    expect(html(versand({ stand: "angenommen", termine: neu, annahme: annahme(true) }))).toContain("Neu: ");
+    // In der Minute vor Schritt 1 stehen noch die Vorschläge des Angebots: nicht „Neu“
+    expect(html(versand({ stand: "angenommen", termine: neu, annahme: annahme(false) }))).not.toContain("Neu: ");
   });
 
   it("ohne Möglichkeit zur Zusage von Hand: der Grund statt des Knopfs", () => {

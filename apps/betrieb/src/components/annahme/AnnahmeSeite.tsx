@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { AngebotSeitenStand } from "../../lib/annahme.ts";
+import { type AngebotSeitenStand, einsatzOrt } from "../../lib/annahme.ts";
 import { angebotAdresse } from "../../lib/annahme-api.ts";
 import { datumLang } from "../../lib/annahme-anzeige.ts";
 import { KundeRahmen } from "../KundeRahmen.tsx";
@@ -16,7 +16,8 @@ type Seite = { token: string; stand: AngebotSeitenStand };
 
 function Seitenkopf(props: Seite & { alleWeg: boolean }) {
   const { inhalt } = props.stand;
-  const ort = inhalt.einsatzort && inhalt.einsatzort !== "wie Anschrift" ? ` Einsatzort: ${inhalt.einsatzort}.` : "";
+  const einsatz = einsatzOrt(inhalt);
+  const ort = einsatz ? ` Einsatzort: ${einsatz}.` : "";
   return (
     <header className="seitenkopf">
       <p className="lead">

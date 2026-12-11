@@ -34,7 +34,9 @@ export function useAuftrag(token: string, start: AngebotSeitenStand) {
     setFehler(null);
     const r = await meldungSchicken(token, e);
     if (r.ok) {
-      await neuLaden((a) => nachMeldung(a, e.art, new Date().toISOString()));
+      // Der Eingang laut Server, nie die Uhr des Browsers
+      const am = r.erstelltAm;
+      await neuLaden((a) => nachMeldung(a, e.art, am));
       setDialog(null);
     } else setFehler(r.meldung);
     setSendet(false);

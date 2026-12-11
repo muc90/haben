@@ -1,7 +1,7 @@
 /**
  * Was die Seite „Ihr Auftrag“ (Kundenteil) über den Stand eines angenommenen Versands weiß. Die Rolle betrieb_kunde liest nur
  * `buchung`, `terminvorschlag` und von `meldung` Art, Eingang und `bearbeitet_am`; den Auftrag und die Plantafel sieht sie nicht.
- * Darum gilt (der Innenteil hält sich daran): Nach Schritt 1 des Laufs stehen in `terminvorschlag` nur neue Vorschläge zur Wahl
+ * Den geltenden Termin spiegelt der Innenteil in `versand.termin_*` (versand/termin-spiegel.ts). Außerdem gilt: Nach Schritt 1 des Laufs stehen in `terminvorschlag` nur neue Vorschläge zur Wahl
  * (Schritt 1 verbraucht die des Angebots, der Lauf löscht sie, sobald ein gewählter Termin eingetragen ist), und eine `buchung` zu
  * einem angenommenen Versand ist ein gewählter, noch nicht eingetragener Termin.
  */
@@ -32,7 +32,13 @@ export async function termineVon(db: Db, versandId: string): Promise<{ vorschlae
   return { vorschlaege, gebucht };
 }
 
-export type AnnahmeFuerAuftrag = { art: Kundenart; angenommenAm: string; sofortBeginnen: boolean | null };
+export type AnnahmeFuerAuftrag = {
+  art: Kundenart;
+  angenommenAm: string;
+  sofortBeginnen: boolean | null;
+  /** Der vom Innenteil gespiegelte Termin des Versands (`termin_stand`, `termin_datum`, `termin_block`) */
+  spiegel: { stand: "geplant" | "offen" | null; geplant: Termin | null };
+};
 
 /**
  * Neue Vorschläge, die der Kunde wählen kann: nicht gebucht, nicht vorbei, bei Privatkunden ohne „Sofort beginnen“ (auch nicht
@@ -76,5 +82,7 @@ export async function auftragLesen(db: Db, versandId: string, a: AnnahmeFuerAuft
     frueherVerlangt,
     terminPasstNicht: eingang(zeilen, "termin_passt_nicht", true),
     keinerPasst: eingang(zeilen, "neue_termine", true),
+    terminStand: a.spiegel.stand,
+    geplant: a.spiegel.stand === "geplant" ? a.spiegel.geplant : null,
   };
 }

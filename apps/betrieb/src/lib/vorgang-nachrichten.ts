@@ -24,6 +24,7 @@ const MAIL_AN_KUNDE: Record<string, string> = {
   zusage_bestaetigung: "Bestätigung der Zusage mit Angebot",
   widerruf_eingang: "Eingangsbestätigung des Widerrufs",
   termin_neu: "Neuer Termin",
+  termin_vorschlaege: "Terminvorschläge oder Bitte, neu zu wählen",
 };
 
 /** Kanal einer Gesprächsnotiz: „Telefon“, „Persönlich“, „Notiz“ */

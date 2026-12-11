@@ -21,6 +21,7 @@ import { annahmeBestaetigen, annahmeBestaetigt } from "./bestaetigung.ts";
 import { inhaberMailSenden } from "./inhaber.ts";
 import { versuchFaellig, versuchMerken, versuchVergessen } from "./lauf-regeln.ts";
 import { type Annahme, annahmeStand, type InhaberMail, wasIstDran } from "./lauf-stand.ts";
+import { versandTerminSetzen } from "./termin-spiegel.ts";
 import { freieTermine } from "./vorschlaege.ts";
 
 /** Fehler im Log nur mit Kennung und Art, nie mit Namen, Adressen oder Unterschriften */
@@ -60,7 +61,7 @@ export async function terminEintragen(
 }
 
 /**
- * Schritt 1, atomar: Auftrag, Einsatz (bei Termin), Buchung und Vorschläge des Angebots gelöscht, `verarbeitet_am`. true: gewählter
+ * Schritt 1, atomar: Auftrag, Einsatz (bei Termin), Buchung und Vorschläge des Angebots gelöscht, Termin im Versand gespiegelt, `verarbeitet_am`. true: gewählter
  * Block war belegt. Die Vorschläge sind mit der Annahme verbraucht: Danach stehen in `terminvorschlag` nur neue zur Wahl, und die
  * Seite „Ihr Auftrag“ bietet an, was dort steht (kunde/auftrag.ts).
  */
@@ -84,6 +85,8 @@ async function auftragAusAnnahme(tx: Tx, a: Annahme, jetzt: Date): Promise<boole
           jetzt,
         ))
       : false;
+  // Der Kunde sieht auf „Ihr Auftrag“ nur den gespiegelten Termin: eingetragen „geplant“, sonst (ohne Termin oder belegt) „offen“
+  await versandTerminSetzen(tx, a.versandId, a.datum && a.block && !belegt ? { datum: a.datum, block: a.block } : null);
   // Der Ausgang bleibt stehen: Mails und Karte lesen ihn, statt ihn später aus der Tafel zu raten
   await tx
     .update(annahme)

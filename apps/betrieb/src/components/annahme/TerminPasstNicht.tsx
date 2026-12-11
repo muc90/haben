@@ -15,6 +15,7 @@ export function TerminPasstNicht(props: {
 }) {
   const [text, setText] = useState("");
   const id = useId();
+  const fehlerId = useId();
   return (
     <KundeDialog
       offen={props.offen}
@@ -35,9 +36,10 @@ export function TerminPasstNicht(props: {
         maxLength={2000}
         placeholder="z. B. nur nachmittags, nicht vor dem 20. Januar"
         value={text}
+        aria-describedby={props.fehler ? fehlerId : undefined}
         onChange={(e) => setText(e.currentTarget.value)}
       />
-      <DialogFehler text={props.fehler} />
+      <DialogFehler text={props.fehler} id={fehlerId} />
     </KundeDialog>
   );
 }

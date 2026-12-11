@@ -29,11 +29,16 @@ export const DialogFehler = (props: { text: string | null; id?: string }) =>
  */
 export function KundeDialog(props: { offen: boolean; titel: string; onZu: () => void; onSenden: () => void; children: ReactNode; knoepfe: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titel = useRef<HTMLHeadingElement>(null);
   const titelId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (props.offen && !d.open) d.showModal();
+    // Fokus auf die Überschrift wie im Entwurf: Der Screenreader liest den Titel, am Handy springt keine Tastatur auf
+    if (props.offen && !d.open) {
+      d.showModal();
+      titel.current?.focus();
+    }
     if (!props.offen && d.open) d.close();
   }, [props.offen]);
   const senden = (e: FormEvent) => {
@@ -51,7 +56,9 @@ export function KundeDialog(props: { offen: boolean; titel: string; onZu: () => 
       }}
     >
       <div className="dialog-kopf">
-        <h2 id={titelId}>{props.titel}</h2>
+        <h2 id={titelId} ref={titel} tabIndex={-1}>
+          {props.titel}
+        </h2>
         <button type="button" className="btn btn-leise btn-klein" onClick={props.onZu}>
           Schließen
         </button>

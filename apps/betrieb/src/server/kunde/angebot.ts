@@ -5,7 +5,7 @@
  * zugleich sichern die Unique-Schlüssel von `buchung` (Termin) und `annahme` (Versand). Die Annahme wird mit SQL eingefügt: Drizzle
  * nennt jede Spalte (die übrigen mit `default`), die Rolle darf aber nur bestimmte Spalten setzen.
  */
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -27,7 +27,7 @@ import type { Db } from "../db/index.ts";
 import { annahme, buchung, versand } from "../db/schema-versand.ts";
 import { istUuid } from "../fotos/ablage.ts";
 import { linkLesen } from "../links.ts";
-import { dateiname, VERSAND_PFAD, versandBeendet } from "../versand/ablage.ts";
+import { dateiname, NACHWEIS_PFAD, nachweisDatei, VERSAND_PFAD, versandBeendet } from "../versand/ablage.ts";
 import { auftragLesen, termineVon } from "./auftrag.ts";
 import { benutzt, type Ergebnis, type Fehler, fehler, LINK_UNGUELTIG } from "./fotoseite.ts";
 
@@ -55,6 +55,10 @@ export type GelesenerVersand = {
   pdfDatei: string;
   anlageDatei: string | null;
   stand: VersandStand;
+  /** Die Annahme dieses Versands, falls es eine gibt */
+  annahmeId: string | null;
+  /** Der geltende Termin, vom Innenteil gespiegelt (null: Annahme noch nicht verarbeitet) */
+  termin: { stand: "geplant" | "offen" | null; geplant: Termin | null };
 };
 
 /**
@@ -73,9 +77,11 @@ export async function versandFuer(db: Db, token: string, heute: string): Promise
     .where(eq(versand.id, versandId));
   if (!v) return UNGUELTIG;
   const linkId = l.id;
-  const { id, inhalt, kundenart, gueltigBis, termineSpaeter, pdfDatei, anlageDatei, beendet } = v.v;
+  const { id, inhalt, kundenart, gueltigBis, termineSpaeter, pdfDatei, anlageDatei, beendet, terminStand, terminDatum, terminBlock } = v.v;
+  const termin = { stand: terminStand ?? null, geplant: terminDatum && terminBlock ? { datum: terminDatum, block: terminBlock } : null };
   const stand = versandStand({ gueltigBis, beendet: beendet ?? null, angenommen: v.annahmeId !== null }, heute);
-  return { ok: true, wert: { id, linkId, inhalt, art: kundenart ?? "privat", gueltigBis, termineSpaeter, pdfDatei, anlageDatei, stand } };
+  const art = kundenart ?? "privat";
+  return { ok: true, wert: { id, linkId, inhalt, art, gueltigBis, termineSpaeter, pdfDatei, anlageDatei, stand, annahmeId: v.annahmeId, termin } };
 }
 
 /** Was der Kunde noch wählen kann, gesperrte (nur mit „Sofort beginnen“) eingeschlossen: nicht gebucht, nicht vorbei */
@@ -102,13 +108,23 @@ export async function annahmeLesen(db: Db, versandId: string): Promise<AnnahmeKu
 }
 
 /** Stand für die Seite, auch nach Annahme, Ablauf, Storno oder Ersatz; nie Unterschrift oder IP */
-export async function angebotStand(db: Db, token: string, heute: string): Promise<Ergebnis<AngebotStandKunde>> {
+/** Liegt der Nachweis der Annahme schon ab (erst nach Schritt 1)? Ohne Ordner (Tests der Regeln) nein */
+async function nachweisDa(dateien: string | undefined, annahmeId: string | null): Promise<boolean> {
+  if (!dateien || !annahmeId) return false;
+  return access(join(dateien, nachweisDatei(annahmeId))).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Stand für die Seite, auch nach Annahme, Ablauf, Storno oder Ersatz; nie Unterschrift oder IP. `dateien`: für den Nachweis */
+export async function angebotStand(db: Db, token: string, heute: string, dateien?: string): Promise<Ergebnis<AngebotStandKunde>> {
   const v = await versandFuer(db, token, heute);
   if (!v.ok) return v;
   const { id, inhalt, art, stand } = v.wert;
   const termine = stand === "offen" ? offeneTermine(await termineVon(db, id), art, heute) : [];
   const annahmeKunde = stand === "angenommen" ? await annahmeLesen(db, id) : null;
-  const auftrag = annahmeKunde ? await auftragLesen(db, id, { art, ...annahmeKunde }, heute) : null;
+  const auftrag = annahmeKunde ? await auftragLesen(db, id, { art, ...annahmeKunde, spiegel: v.wert.termin }, heute) : null;
   await benutzt(db, v.wert.linkId);
   const { dauerMinuten: _dauer, ...kundenInhalt } = inhalt;
   return {
@@ -125,6 +141,7 @@ export async function angebotStand(db: Db, token: string, heute: string): Promis
       heute,
       fruehester: fruehesterTermin(heute),
       anlage: v.wert.anlageDatei !== null,
+      nachweis: annahmeKunde !== null && (await nachweisDa(dateien, v.wert.annahmeId)),
     },
   };
 }
@@ -138,7 +155,7 @@ export function verletzterSchluessel(error: unknown): string | undefined {
   return undefined;
 }
 
-const vergeben = (meldung: string, termine: Termin[]): Vergeben => ({ ok: false, status: 409, meldung, termine });
+export const vergeben = (meldung: string, termine: Termin[]): Vergeben => ({ ok: false, status: 409, meldung, termine });
 
 /** Prüft die Eingabe gegen Versand und Termine; ein Fehler (400) oder ein vergebener Termin (409) kommt als Ergebnis zurück */
 async function pruefen(db: Db, v: GelesenerVersand, e: AnnahmeEingabe, heute: string): Promise<Ergebnis<AnnahmeEingabe> | Vergeben> {
@@ -205,22 +222,32 @@ export async function annehmen(
   }
 }
 
-/** Das abgelegte Angebot oder die Anlage, wie der Kunde sie per Mail bekam; nur Pfade, wie versenden.ts sie anlegt */
+const DATEI_NAME = { angebot: "Angebot", anlage: "Anlage", nachweis: "Nachweis" } as const;
+
+/** Der Pfad der Datei; der Nachweis nur aus der ID der Annahme dieses Versands, nie aus einer Angabe des Clients */
+function dateiVon(v: GelesenerVersand, art: keyof typeof DATEI_NAME): string | null {
+  if (art === "angebot") return VERSAND_PFAD.test(v.pdfDatei) ? v.pdfDatei : null;
+  if (art === "anlage") return v.anlageDatei && VERSAND_PFAD.test(v.anlageDatei) ? v.anlageDatei : null;
+  const datei = v.stand === "angenommen" && v.annahmeId ? nachweisDatei(v.annahmeId) : null;
+  return datei && NACHWEIS_PFAD.test(datei) ? datei : null;
+}
+
+/** Das abgelegte Angebot oder die Anlage, wie der Kunde sie per Mail bekam, oder der Nachweis der Annahme (sobald abgelegt) */
 export async function angebotDatei(
   db: Db,
   dateien: string,
   token: string,
-  art: "angebot" | "anlage",
+  art: keyof typeof DATEI_NAME,
   heute: string,
 ): Promise<Ergebnis<{ bytes: Uint8Array; name: string }>> {
   const v = await versandFuer(db, token, heute);
   if (!v.ok) return v;
-  const datei = art === "angebot" ? v.wert.pdfDatei : v.wert.anlageDatei;
+  const datei = dateiVon(v.wert, art);
   const fehlt = fehler(404, "Diese Datei gibt es nicht.");
-  if (!datei || !VERSAND_PFAD.test(datei)) return fehlt;
+  if (!datei) return fehlt;
   try {
     const bytes = new Uint8Array(await readFile(join(dateien, datei)));
-    return { ok: true, wert: { bytes, name: dateiname(v.wert.inhalt.nummer, art === "angebot" ? "Angebot" : "Anlage") } };
+    return { ok: true, wert: { bytes, name: dateiname(v.wert.inhalt.nummer, DATEI_NAME[art]) } };
   } catch {
     return fehlt;
   }

@@ -52,6 +52,8 @@ const faelle: [teil: "innen" | "kunde", pfad: string, erlaubt: boolean][] = [
   ["kunde", "/api/kunde/angebot/abc/anlage", true],
   ["kunde", "/api/kunde/angebot/abc/meldung", true],
   ["kunde", "/api/kunde/angebot/abc/termin", true],
+  ["kunde", "/api/kunde/angebot/abc/nachweis", true],
+  ["innen", "/api/kunde/angebot/abc/nachweis", false],
   ["innen", "/k/a/abc", false],
   ["innen", "/api/kunde/angebot/abc/meldung", false],
   ["innen", "/api/kunde/angebot/abc/termin", false],

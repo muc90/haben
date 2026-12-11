@@ -69,6 +69,8 @@ describe("nachrichtenListe", () => {
     );
     expect(l.find((n) => n.id === "m1")).toMatchObject({ richtung: "an_kunde", text: "Eingangsbestätigung des Widerrufs" });
     expect(l.find((n) => n.id === "m2")).toMatchObject({ richtung: "an_kunde", text: "Neuer Termin" });
+    const v = nachrichtenListe(vorgangFakten({ mails: [mail("m3", "2026-12-04", { art: "termin_vorschlaege" })] }));
+    expect(v[0]).toMatchObject({ richtung: "an_kunde", text: "Terminvorschläge oder Bitte, neu zu wählen" });
   });
 
   it("Benachrichtigungen an den Inhaber sind keine Nachrichten", () => {

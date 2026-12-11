@@ -3,6 +3,10 @@
 /** Nur Pfade, wie versenden.ts sie anlegt (aus der Versand-ID, relativ zu BETRIEB_DATEIEN) */
 export const VERSAND_PFAD = /^angebote\/[0-9a-f-]{36}(-anlage)?\.pdf$/;
 
+/** Der Nachweis einer Annahme: nur aus ihrer ID (bestaetigung.ts legt ihn ab, der Kundenteil liefert ihn aus) */
+export const NACHWEIS_PFAD = /^nachweise\/[0-9a-f-]{36}\.pdf$/;
+export const nachweisDatei = (annahmeId: string): string => `nachweise/${annahmeId}.pdf`;
+
 /**
  * „Angebot-AN-2026-001.pdf“: Dateiname für Anhang und Anzeige. Nur Buchstaben, Ziffern und Bindestrich; alles andere wird zu einem
  * Bindestrich (kein Anführungszeichen, kein Zeilenumbruch im Header)

@@ -1,7 +1,8 @@
 // Regeln für die Annahme eines Angebots im Netz: Fristen, Terminwahl, Prüfung der Eingabe. Ohne Datenbank, ohne Oberfläche.
 // Datum immer als „2027-01-31“; Rechnen mit Kalendertagen über `plusTage` (UTC auf reinen Daten, Zeitumstellung stört nicht).
 import { deutscherTag } from "./datum.ts";
-import { plusTage } from "./plan/datum.ts";
+import { plusTage, wochentag } from "./plan/datum.ts";
+import { feiertagAm } from "./plan/feiertage.ts";
 
 export type Kundenart = "privat" | "firma";
 export type Termin = { datum: string; block: "vormittag" | "nachmittag" };
@@ -52,8 +53,22 @@ export const SOFORT_TEXT =
  */
 export const FRUEHER_BEGINNEN_KNOPF = "Bitte schon vor Ablauf der 14 Tage beginnen";
 
-/** Erster Tag, an dem ohne „Sofort beginnen“ gearbeitet werden darf: `ab` + 15 Kalendertage */
-export const fruehesterTermin = (ab: string): string => plusTage(ab, WIDERRUF_TAGE + 1);
+/** Werktag im Sinne von § 193 BGB: kein Samstag, Sonntag oder Feiertag (die Feiertage der Plantafel, lib/plan/feiertage.ts) */
+const werktag = (datum: string, istFeiertag: (d: string) => boolean): boolean => wochentag(datum) < 5 && !istFeiertag(datum);
+
+/**
+ * Letzter Tag der Widerrufsfrist: Tag der Annahme (in Deutschland) plus 14 Kalendertage; fällt er auf einen Samstag, Sonntag oder
+ * Feiertag, endet die Frist am nächsten Werktag (§ 193 BGB). `angenommenAm` als Zeitpunkt (ISO) oder Tag.
+ */
+export function widerrufBis(angenommenAm: string, istFeiertag: (d: string) => boolean = (d) => feiertagAm(d) !== undefined): string {
+  const tag = /^\d{4}-\d{2}-\d{2}$/.test(angenommenAm) ? angenommenAm : deutscherTag(new Date(angenommenAm));
+  let bis = plusTage(tag, WIDERRUF_TAGE);
+  while (!werktag(bis, istFeiertag)) bis = plusTage(bis, 1);
+  return bis;
+}
+
+/** Erster Tag, an dem ohne „Sofort beginnen“ gearbeitet werden darf: der Tag nach dem letzten Tag der Widerrufsfrist ab `ab` */
+export const fruehesterTermin = (ab: string): string => plusTage(widerrufBis(ab), 1);
 
 /** Summe des Angebots plus die gewählten optionalen Zeilen (ganze Cent) */
 export function summeMitOptionen(inhalt: Pick<VersandInhalt, "zeilen" | "summeCent">, optionen: number[]): number {
@@ -95,10 +110,6 @@ export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art
   return !v.termineSpaeter && v.waehlbar.length > 0 ? "Bitte wählen Sie einen Termin." : null;
 }
 
-/** Letzter Tag der Widerrufsfrist: Tag der Annahme in Deutschland plus 14 Tage. `angenommenAm` als Zeitpunkt (ISO) oder Tag */
-export const widerrufBis = (angenommenAm: string): string =>
-  plusTage(/^\d{4}-\d{2}-\d{2}$/.test(angenommenAm) ? angenommenAm : deutscherTag(new Date(angenommenAm)), WIDERRUF_TAGE);
-
 /** Ein Privatkunde kann bis einschließlich zum 14. Tag nach der Annahme widerrufen, ein Firmenkunde nie. `heute` rechnet der Server */
 export const widerrufMoeglich = (a: { art: Kundenart; angenommenAm: string }, heute: string): boolean =>
   a.art === "privat" && heute <= widerrufBis(a.angenommenAm);
@@ -122,6 +133,9 @@ export type AuftragKunde = {
   frueherVerlangt: string | null;
   terminPasstNicht: string | null;
   keinerPasst: string | null;
+  /** Der geltende Termin aus dem Versand (Spiegel der Plantafel); null: die Annahme ist noch nicht verarbeitet */
+  terminStand: "geplant" | "offen" | null;
+  geplant: Termin | null;
 };
 
 /** Der Stand gleich nach der eigenen Annahme, ohne neue Abfrage */
@@ -133,6 +147,8 @@ export const auftragNeu = (art: Kundenart, angenommenAm: string): AuftragKunde =
   frueherVerlangt: null,
   terminPasstNicht: null,
   keinerPasst: null,
+  terminStand: null,
+  geplant: null,
 });
 
 const EINGANG: Record<MeldungArt, keyof AuftragKunde> = {
@@ -183,6 +199,12 @@ export type AngebotStandKunde = {
   heute: string;
   fruehester: string;
   anlage: boolean;
+  /** Der Nachweis der Annahme liegt als PDF bereit (nach Schritt 1 des Laufs) */
+  nachweis: boolean;
 };
 /** Was die Seite bekommt: dazu die Telefonnummer des Betriebs für „Rufen Sie mich an“ (null, wenn keine eingestellt ist) */
 export type AngebotSeitenStand = AngebotStandKunde & { telefon: string | null };
+
+/** Der Einsatzort für die Kundenseite und Mails: leer bei „wie Anschrift“ */
+export const einsatzOrt = (inhalt: Pick<VersandInhalt, "einsatzort">): string | null =>
+  inhalt.einsatzort && inhalt.einsatzort !== "wie Anschrift" ? inhalt.einsatzort : null;

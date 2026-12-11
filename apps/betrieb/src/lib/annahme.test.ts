@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   annahmeFehler,
   auftragNeu,
+  einsatzOrt,
   frueherMoeglich,
   fruehesterTermin,
   knopfText,
@@ -31,12 +32,17 @@ const inhalt: VersandInhalt = {
 const t = (datum: string, block: Termin["block"] = "vormittag"): Termin => ({ datum, block });
 
 describe("fruehesterTermin", () => {
-  it("rechnet 15 Kalendertage", () => {
-    expect(fruehesterTermin("2027-01-31")).toBe("2027-02-15");
-    expect(fruehesterTermin("2027-02-14")).toBe("2027-03-01");
+  it("der Tag nach dem letzten Tag der Frist (§ 193 BGB: Wochenende und Feiertag verschieben ihn)", () => {
+    // 31.01. + 14 = So 14.02. → Mo 15.02., frühestens Di 16.02. (vor § 193: 15.02.)
+    expect(fruehesterTermin("2027-01-31")).toBe("2027-02-16");
+    // 14.02. + 14 = So 28.02. → Mo 01.03., frühestens 02.03. (vor § 193: 01.03.)
+    expect(fruehesterTermin("2027-02-14")).toBe("2027-03-02");
+    // Ohne Verschiebung: 04.01. + 14 = Mo 18.01., frühestens 19.01.
+    expect(fruehesterTermin("2027-01-04")).toBe("2027-01-19");
   });
   it("über die Zeitumstellung am 28.03.2027", () => {
-    expect(fruehesterTermin("2027-03-20")).toBe("2027-04-04");
+    // 20.03. + 14 = Sa 03.04. → Mo 05.04., frühestens 06.04. (vor § 193: 04.04.)
+    expect(fruehesterTermin("2027-03-20")).toBe("2027-04-06");
   });
 });
 
@@ -48,6 +54,16 @@ describe("widerrufMoeglich", () => {
     expect(widerrufMoeglich(privat, "2027-01-04")).toBe(true);
     expect(widerrufMoeglich(privat, "2027-01-18")).toBe(true);
     expect(widerrufMoeglich(privat, "2027-01-19")).toBe(false);
+  });
+
+  it("§ 193 BGB: fällt der letzte Tag auf Samstag, Sonntag oder Feiertag, endet die Frist am nächsten Werktag", () => {
+    // 11.12.2026 + 14 = Fr 25.12. (1. Weihnachtstag), 26.12. (2. Weihnachtstag), So 27.12. → Mo 28.12.
+    expect(widerrufBis("2026-12-11")).toBe("2026-12-28");
+    const privat = { art: "privat" as const, angenommenAm: "2026-12-11T09:00:00Z" };
+    expect(widerrufMoeglich(privat, "2026-12-28")).toBe(true);
+    expect(widerrufMoeglich(privat, "2026-12-29")).toBe(false);
+    // Ostern 2027: 12.03. + 14 = Fr 26.03. (Karfreitag) → Sa, So, Mo 29.03. (Ostermontag) → Di 30.03.
+    expect(widerrufBis("2027-03-12")).toBe("2027-03-30");
   });
 
   it("rechnet mit dem Tag in Deutschland: 23:30 Uhr deutscher Zeit am 4. Januar zählt als 4. Januar", () => {
@@ -110,9 +126,11 @@ describe("versandStand", () => {
 describe("waehlbareTermine", () => {
   const vorschlaege = [t("2027-01-09"), t("2027-01-20"), t("2027-01-25")];
   const heute = "2027-01-10";
-  it("Privatkunde ohne „sofort“ erst ab 15 Tagen", () => {
-    expect(waehlbareTermine(vorschlaege, [], { art: "privat", sofort: false, heute })).toEqual([t("2027-01-25")]);
-    expect(waehlbareTermine(vorschlaege, [], { art: "privat", sofort: null, heute })).toEqual([t("2027-01-25")]);
+  it("Privatkunde ohne „sofort“ erst nach dem letzten Tag der Frist (§ 193 BGB)", () => {
+    // 10.01. + 14 = So 24.01. → letzter Tag Mo 25.01.: der 25.01. (vor § 193 wählbar) ist es nicht mehr, der 26.01. schon
+    const mitDienstag = [...vorschlaege, t("2027-01-26")];
+    expect(waehlbareTermine(mitDienstag, [], { art: "privat", sofort: false, heute })).toEqual([t("2027-01-26")]);
+    expect(waehlbareTermine(mitDienstag, [], { art: "privat", sofort: null, heute })).toEqual([t("2027-01-26")]);
   });
   it("mit „sofort“ beide, gestern nie", () => {
     expect(waehlbareTermine(vorschlaege, [], { art: "privat", sofort: true, heute })).toEqual([t("2027-01-20"), t("2027-01-25")]);
@@ -162,5 +180,13 @@ describe("annahmeFehler", () => {
   });
   it("kein Termin, wenn nichts wählbar ist", () => {
     expect(annahmeFehler({ ...eingabe, termin: null }, { ...regeln, waehlbar: [] })).toBeNull();
+  });
+});
+
+describe("einsatzOrt", () => {
+  it("der Einsatzort, außer „wie Anschrift“ oder leer", () => {
+    expect(einsatzOrt({ einsatzort: "Seestraße 12, Starnberg" })).toBe("Seestraße 12, Starnberg");
+    expect(einsatzOrt({ einsatzort: "wie Anschrift" })).toBeNull();
+    expect(einsatzOrt({ einsatzort: "" })).toBeNull();
   });
 });

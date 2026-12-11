@@ -91,13 +91,25 @@ export async function versandMitLink(u: AngebotTestumgebung, o: VersandOptionen 
  */
 export async function angenommenerVersand(
   u: AngebotTestumgebung,
-  o: VersandOptionen & { sofort?: boolean | null; angenommenAm?: string; ohneTermin?: boolean; neueTermine?: Termin[] } = {},
+  o: VersandOptionen & {
+    sofort?: boolean | null;
+    angenommenAm?: string;
+    ohneTermin?: boolean;
+    neueTermine?: Termin[];
+    /** Was Schritt 1 in den Versand spiegelt; ohne: noch nicht verarbeitet */
+    terminStand?: "geplant" | "offen";
+    geplant?: Termin;
+  } = {},
 ): Promise<{ versandId: string; token: string }> {
   const v = await versandMitLink(u, { ...o, termine: [] });
   const sofort = o.sofort === undefined ? (o.art === "firma" ? null : false) : o.sofort;
   const termin = o.ohneTermin ? null : SPAET;
   await u.sql`insert into kunde.annahme (versand_id, weg, name, sofort_beginnen, datum, block, angenommen_am)
     values (${v.versandId}, 'online', 'Maria Huber', ${sofort}, ${termin?.datum ?? null}, ${termin?.block ?? null}, ${o.angenommenAm ?? "2027-01-04T10:00:00Z"})`;
+  if (o.terminStand) {
+    await u.sql`update kunde.versand set termin_stand = ${o.terminStand}, termin_datum = ${o.geplant?.datum ?? null}, termin_block = ${o.geplant?.block ?? null}
+      where id = ${v.versandId}`;
+  }
   for (const t of o.neueTermine ?? []) {
     await u.sql`insert into kunde.terminvorschlag (versand_id, datum, block) values (${v.versandId}, ${t.datum}, ${t.block})`;
   }

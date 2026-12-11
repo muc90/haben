@@ -6,21 +6,21 @@
  * denn die Sperre der Datenbank gegen beendete Versände gilt nur für die Annahme.
  */
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { type AnnahmeKunde, type AuftragKunde, type MeldungArt, type MeldungEingabe, NAME_FEHLT, type Termin, widerrufMoeglich } from "../../lib/annahme.ts";
+import { type AnnahmeKunde, type AuftragKunde, type MeldungArt, type MeldungEingabe, NAME_FEHLT, type Termin } from "../../lib/annahme.ts";
 import { gleicherTermin } from "../../lib/annahme-anzeige.ts";
 import type { Db } from "../db/index.ts";
 import { buchung, meldung } from "../db/schema-versand.ts";
-import { annahmeLesen, type GelesenerVersand, STAND_MELDUNG, VERGEBEN, type Vergeben, verletzterSchluessel, versandFuer } from "./angebot.ts";
+import { annahmeLesen, type GelesenerVersand, STAND_MELDUNG, VERGEBEN, type Vergeben, verletzterSchluessel, vergeben, versandFuer } from "./angebot.ts";
 import { auftragLesen, termineVon } from "./auftrag.ts";
 import { type Ergebnis, type Fehler, fehler } from "./fotoseite.ts";
 
-export const WIDERRUF_ABGELAUFEN = "Die Widerrufsfrist ist abgelaufen. Bitte melden Sie sich direkt bei uns.";
 const NICHT_ANGENOMMEN = "Dieses Angebot ist noch nicht angenommen.";
 const WIDERRUFEN = "Ihr Widerruf ist bereits eingegangen.";
 const DIREKT = "Bitte melden Sie sich dazu direkt bei uns.";
 const HAKEN_FEHLT = "Bitte bestätigen Sie mit dem Haken, dass wir früher beginnen sollen.";
 const SCHON_GEWAEHLT = "Sie haben schon einen Termin gewählt. Die Bestätigung bekommen Sie per E-Mail.";
 const KEINE_WAHL = "Für diesen Auftrag gibt es gerade keine Termine zur Wahl.";
+const KEIN_TERMIN = "Für diesen Auftrag steht noch kein Termin fest. Ich melde mich mit einem Termin bei Ihnen.";
 const NICHT_IM_ANGEBOT = "Dieser Termin steht nicht zur Wahl.";
 const ZU_LANG = "Bitte fassen Sie sich etwas kürzer.";
 /** Grenzen wie in der Datenbank (meldung.text) und auf der Annahmeseite (Name) */
@@ -38,21 +38,27 @@ async function lageFuer(db: Db, token: string, heute: string): Promise<Ergebnis<
   if (stand === "storniert" || stand === "ersetzt") return fehler(409, STAND_MELDUNG[stand]);
   const annahme = stand === "angenommen" ? await annahmeLesen(db, id) : null;
   if (!annahme) return fehler(409, NICHT_ANGENOMMEN);
-  return { ok: true, wert: { v: v.wert, annahme, auftrag: await auftragLesen(db, id, { art, ...annahme }, heute) } };
+  return { ok: true, wert: { v: v.wert, annahme, auftrag: await auftragLesen(db, id, { art, ...annahme, spiegel: v.wert.termin }, heute) } };
 }
 
 /** Widerruf und früher Beginnen gelten einmal je Versand; die beiden anderen einmal, solange der Inhaber sie nicht erledigt hat */
 const einmalig = (art: MeldungArt) => art === "widerruf" || art === "sofort_beginnen";
 
-async function vorhandene(db: Db, versandId: string, art: MeldungArt): Promise<string | null> {
+type Eingang = { id: string; erstelltAm: string };
+
+async function vorhandene(db: Db, versandId: string, art: MeldungArt): Promise<Eingang | null> {
   const [m] = await db
-    .select({ id: meldung.id })
+    .select({ id: meldung.id, erstelltAm: meldung.erstelltAm })
     .from(meldung)
     .where(and(eq(meldung.versandId, versandId), eq(meldung.art, art), einmalig(art) ? undefined : isNull(meldung.bearbeitetAm)))
     .orderBy(desc(meldung.erstelltAm))
     .limit(1);
-  return m?.id ?? null;
+  return m ? { id: m.id, erstelltAm: m.erstelltAm.toISOString() } : null;
 }
+
+/** Ein Termin, zu dem „passt nicht“ Sinn hat: eingeplant, gewählt und noch nicht eingetragen, oder vor Schritt 1 der der Annahme */
+const terminDa = (l: Lage): boolean =>
+  l.auftrag.terminStand === "geplant" || l.auftrag.gewaehlt !== null || (l.auftrag.terminStand === null && l.annahme.termin !== null);
 
 /** Prüft die Meldung gegen den Stand; gibt Name und Text zurück, wie sie gespeichert werden (getrimmt, nur was zur Art gehört) */
 function pruefen(e: MeldungEingabe, l: Lage, heute: string): Fehler | { name: string | null; text: string | null } {
@@ -60,9 +66,9 @@ function pruefen(e: MeldungEingabe, l: Lage, heute: string): Fehler | { name: st
   const name = e.name?.trim() ?? "";
   const text = e.text?.trim() ?? "";
   const { art } = l.v;
+  // Ein Privatkunde kann den Widerruf immer erklären, auch nach dem letzten Tag; ob er gilt, entscheidet der Inhaber (Mail „verspätet“)
   if (e.art === "widerruf") {
     if (art !== "privat") return fehler(409, DIREKT);
-    if (!widerrufMoeglich({ art, angenommenAm: l.annahme.angenommenAm }, heute)) return fehler(409, WIDERRUF_ABGELAUFEN);
     return name ? { name, text: null } : fehler(400, NAME_FEHLT);
   }
   if (e.art === "sofort_beginnen") {
@@ -71,6 +77,8 @@ function pruefen(e: MeldungEingabe, l: Lage, heute: string): Fehler | { name: st
     if (e.bestaetigt !== true) return fehler(400, HAKEN_FEHLT);
     return name ? { name, text: null } : fehler(400, NAME_FEHLT);
   }
+  if (e.art === "termin_passt_nicht" && !terminDa(l)) return fehler(409, KEIN_TERMIN);
+  if (e.art === "neue_termine" && l.auftrag.neueTermine.length === 0) return fehler(409, KEINE_WAHL);
   return { name: null, text: text || null };
 }
 
@@ -79,27 +87,26 @@ function pruefen(e: MeldungEingabe, l: Lage, heute: string): Fehler | { name: st
  * gibt dieselbe zurück, ohne Zeile. Gegen zwei gleichzeitige hält eine Sperre der Transaktion je Versand und Art (die Rolle darf
  * nichts sperren oder ändern, aber Advisory Locks nehmen). Eingefügt mit SQL, weil die Rolle nur bestimmte Spalten setzen darf.
  */
-export async function meldungSenden(db: Db, token: string, e: MeldungEingabe, ip: string | null, heute: string): Promise<Ergebnis<{ id: string }>> {
+export async function meldungSenden(db: Db, token: string, e: MeldungEingabe, ip: string | null, heute: string): Promise<Ergebnis<Eingang>> {
   if ((e.name?.trim().length ?? 0) > NAME_MAX || (e.text?.trim().length ?? 0) > TEXT_MAX) return fehler(400, ZU_LANG);
   const l = await lageFuer(db, token, heute);
   if (!l.ok) return l;
   const versandId = l.wert.v.id;
   const schon = await vorhandene(db, versandId, e.art);
-  if (schon) return { ok: true, wert: { id: schon } };
+  if (schon) return { ok: true, wert: schon };
   const g = pruefen(e, l.wert, heute);
   if ("ok" in g) return g;
-  const id = await db.transaction(async (tx) => {
+  const eingang = await db.transaction(async (tx): Promise<Eingang> => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`meldung:${versandId}:${e.art}`}, 0))`);
     const inzwischen = await vorhandene(tx as unknown as Db, versandId, e.art);
     if (inzwischen) return inzwischen;
-    const neu = crypto.randomUUID();
-    await tx.execute(sql`insert into kunde.meldung (id, versand_id, art, name, text, ip) values (${neu}, ${versandId}, ${e.art}, ${g.name}, ${g.text}, ${ip})`);
-    return neu;
+    const id = crypto.randomUUID();
+    const [neu] = (await tx.execute(sql`insert into kunde.meldung (id, versand_id, art, name, text, ip)
+      values (${id}, ${versandId}, ${e.art}, ${g.name}, ${g.text}, ${ip}) returning erstellt_am`)) as unknown as { erstellt_am: Date }[];
+    return { id, erstelltAm: new Date(neu?.erstellt_am ?? Date.now()).toISOString() };
   });
-  return { ok: true, wert: { id } };
+  return { ok: true, wert: eingang };
 }
-
-const vergeben = (termine: Termin[]): Vergeben => ({ ok: false, status: 409, meldung: VERGEBEN, termine });
 
 /**
  * Ein Termin aus neuen Vorschlägen: nur nach der Annahme, ohne Widerruf, solange keiner gewählt ist und der Termin zur Wahl steht.
@@ -116,7 +123,7 @@ export async function terminWaehlen(db: Db, token: string, termin: Termin, heute
   if (!auftrag.neueTermine.some((t) => gleicherTermin(t, termin))) {
     const t = await termineVon(db, v.id);
     const weg = t.vorschlaege.some((x) => gleicherTermin(x, termin)) && t.gebucht.some((x) => gleicherTermin(x, termin));
-    return weg ? vergeben(auftrag.neueTermine) : fehler(400, NICHT_IM_ANGEBOT);
+    return weg ? vergeben(VERGEBEN, auftrag.neueTermine) : fehler(400, NICHT_IM_ANGEBOT);
   }
   try {
     await db.transaction(async (tx) => {
@@ -127,7 +134,7 @@ export async function terminWaehlen(db: Db, token: string, termin: Termin, heute
     const schluessel = verletzterSchluessel(error);
     if (schluessel === "buchung_versand_id_unique") return fehler(409, SCHON_GEWAEHLT);
     if (schluessel !== "buchung_datum_block_pk") throw error;
-    const jetzt = await auftragLesen(db, v.id, { art: v.art, ...l.wert.annahme }, heute);
-    return vergeben(jetzt.neueTermine);
+    const jetzt = await auftragLesen(db, v.id, { art: v.art, ...l.wert.annahme, spiegel: v.termin }, heute);
+    return vergeben(VERGEBEN, jetzt.neueTermine);
   }
 }

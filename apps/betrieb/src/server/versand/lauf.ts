@@ -60,7 +60,12 @@ async function dran(db: Db, jetzt: Date): Promise<string[]> {
  */
 export async function versandLauf(db: Db, jetzt: Date, transport?: MailTransport): Promise<VersandLaufErgebnis> {
   let annahmen = 0;
-  for (const id of await dran(db, jetzt)) {
+  // Scheitert schon das Sammeln, laufen Meldungen und Abgleich trotzdem
+  const ids = await dran(db, jetzt).catch((error: unknown) => {
+    console.error("Versand-Lauf: Annahmen nicht gesammelt", { fehler: error instanceof Error ? error.name : typeof error });
+    return [] as string[];
+  });
+  for (const id of ids) {
     try {
       await annahmeVerarbeiten(db, id, transport, jetzt);
       annahmen += 1;

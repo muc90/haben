@@ -212,6 +212,7 @@
 .annahme.auftrag-neu .wahl { min-height: 3.25rem; align-items: center; font-weight: 600; }
 .annahme.auftrag-neu .wahl small { font-weight: 400; }
 .annahme .neu-knoepfe { margin-top: 1rem; }
+.annahme.auftrag-neu .auftrag-seite { margin-top: 2.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 
 /* Dialoge von „Ihr Auftrag“: Kopf mit „Schließen“ bleibt stehen, der Inhalt scrollt, die Knöpfe stehen unten */
 .annahme dialog.kunde-dialog {

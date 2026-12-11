@@ -47,6 +47,7 @@ const stand = (o: Partial<AngebotSeitenStand> = {}): AngebotSeitenStand => ({
   heute: "2027-01-04",
   fruehester: "2027-01-19",
   anlage: true,
+  nachweis: false,
   telefon: "08151 123456",
   ...o,
 });
@@ -171,7 +172,8 @@ describe("Ihr Auftrag", () => {
     const a = { ...annahme, ...o.a };
     const s = stand({ stand: "angenommen", art: o.art ?? "privat", annahme: a, heute: o.heute ?? "2027-01-05" });
     const rechtstexte = { ...s.inhalt.rechtstexte, geprueft: o.geprueft ?? false };
-    const zustand = { ...auftragNeu(o.art ?? "privat", a.angenommenAm), ...o.auftrag };
+    const geplant = { terminStand: a.termin ? ("geplant" as const) : ("offen" as const), geplant: a.termin };
+    const zustand = { ...auftragNeu(o.art ?? "privat", a.angenommenAm), ...geplant, ...o.auftrag };
     return renderToStaticMarkup(createElement(AuftragSeite, { token: TOKEN, stand: { ...s, inhalt: { ...s.inhalt, rechtstexte }, auftrag: zustand } }));
   };
   const leiserKnopf = (text: string) => new RegExp(`<button type="button" class="btn btn-leise btn-klein"[^>]*>${text}</button>`);
@@ -211,7 +213,12 @@ describe("Ihr Auftrag", () => {
     expect(html).toContain("Widerrufstext");
     expect(auftrag({ geprueft: true })).not.toContain("Entwurf, noch nicht rechtlich geprüft");
     expect(auftrag({ heute: "2027-01-18" })).toMatch(leiserKnopf("Vertrag widerrufen"));
-    expect(auftrag({ heute: "2027-01-19" })).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    // Nach dem letzten Tag bleibt der Weg offen, nur leiser und mit dem Datum
+    const spaet = auftrag({ heute: "2027-01-19" });
+    expect(spaet).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(spaet).toContain("Die Frist von 14 Tagen endete am 18. Januar 2027.");
+    expect(spaet).toMatch(/<button type="button" class="textlink"[^>]*>Trotzdem Widerruf erklären<\/button>/);
+    expect(spaet).toContain("Hiermit widerrufe ich");
     const firma = auftrag({ art: "firma", a: { sofortBeginnen: null } });
     expect(firma).not.toMatch(/widerruf/i);
   });
@@ -245,8 +252,9 @@ describe("Ihr Auftrag", () => {
 
   it("neu gewählter Termin, noch nicht bestätigt: groß, mit dem Hinweis auf die Mail", () => {
     const html = auftrag({ auftrag: { gewaehlt: NEU } });
+    expect(html).toContain("Ihr gewählter Termin");
     expect(html).toContain("Mittwoch, 27. Januar, vormittags");
-    expect(html).toContain("Die Bestätigung bekommen Sie per E-Mail.");
+    expect(html).toContain("Die Bestätigung folgt in Kürze.");
   });
 
   it("neue Vorschläge: Seite „Neuer Termin“ mit Wahl, „Termin bestätigen“ und „Keiner passt“", () => {
@@ -269,6 +277,52 @@ describe("Ihr Auftrag", () => {
     expect(html).toMatch(/<input type="checkbox"[^>]*\/?>(<span>)?Ich verlange ausdrücklich/);
     expect(html).toMatch(/>Ja, bitte früher beginnen<\/button>/);
     expect(html).toContain("Wann passt es Ihnen besser? (freiwillig)");
+  });
+
+  it("der geltende Termin kommt aus dem Versand: geplant zeigt dessen Datum, offen „Termin folgt“, nicht den gewählten", () => {
+    const verschoben = auftrag({ auftrag: { terminStand: "geplant", geplant: NEU } });
+    expect(verschoben).toContain("Mittwoch, 27. Januar, vormittags");
+    expect(verschoben).not.toContain("Montag, 25. Januar");
+    const offen = auftrag({ auftrag: { terminStand: "offen", geplant: null } });
+    expect(offen).toContain("Termin folgt");
+    expect(offen).not.toContain("Montag, 25. Januar");
+    expect(offen).toContain("Ich melde mich mit einem Termin bei Ihnen.");
+    expect(offen).not.toContain("Bescheid geben, dass der Termin nicht passt");
+    const vorher = auftrag({ auftrag: { terminStand: null, geplant: null } });
+    expect(vorher).toContain("Ihr gewählter Termin");
+    expect(vorher).toContain("Montag, 25. Januar, nachmittags");
+    expect(vorher).toContain("Die Bestätigung folgt in Kürze.");
+  });
+
+  it("neue Vorschläge: Unterlagen und Widerruf stehen auch unter der Wahl", () => {
+    const html = auftrag({ auftrag: { neueTermine: [NEU], terminStand: "offen", geplant: null } });
+    expect(html).toContain("Termin bestätigen");
+    expect(html).toContain("Ihre Unterlagen");
+    expect(html).toMatch(leiserKnopf("Vertrag widerrufen"));
+  });
+
+  it("Nachweis der Annahme als PDF, sobald er abgelegt ist", () => {
+    const html = (nachweis: boolean) =>
+      renderToStaticMarkup(
+        createElement(AuftragSeite, {
+          token: TOKEN,
+          stand: { ...stand({ stand: "angenommen", annahme, heute: "2027-01-05", nachweis }), auftrag: auftragNeu("privat", annahme.angenommenAm) },
+        }),
+      );
+    expect(html(true)).toContain(`href="/api/kunde/angebot/${TOKEN}/nachweis"`);
+    expect(html(true)).toContain("Nachweis Ihrer Annahme (PDF)");
+    expect(html(false)).not.toContain("Nachweis Ihrer Annahme");
+  });
+
+  it("Widerruf: verspricht keine Mail, nur dass der Eingang bestätigt wird; Entwurfsmarke an der Erklärung; Fokus auf der Überschrift", () => {
+    const html = auftrag();
+    expect(html).toContain("Der Eingang wird Ihnen bestätigt.");
+    expect(html).not.toContain("Sie erhalten sofort eine Bestätigung per E-Mail");
+    expect(html).toMatch(/Entwurf, noch nicht rechtlich geprüft<\/span><\/p><p>Hiermit widerrufe ich/);
+    expect(html).toMatch(/<h2 id="[^"]+" tabindex="-1">Vertrag widerrufen<\/h2>/);
+    const nach = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z" } });
+    expect(nach).toContain("Der Eingang wird Ihnen bestätigt.");
+    expect(nach).not.toContain("per E-Mail");
   });
 
   it("spricht den Kunden mit Sie an", () => {

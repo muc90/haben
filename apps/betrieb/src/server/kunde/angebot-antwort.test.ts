@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { angenommenerVersand, angebotTestumgebung, FRUEH, HEUTE, SPAET, SPAETER, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
@@ -109,16 +111,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
       return pfad === "meldung" ? meldungAntwort(request, token, a()) : terminAntwort(request, token, a());
     };
 
-    it("Widerruf: 200 mit der ID, die IP aus der Umgebung steht an der Meldung; nach der Frist 409", async () => {
+    it("Widerruf: 200 mit ID und Eingang, die IP aus der Umgebung steht an der Meldung; auch nach der Frist 200", async () => {
       const { versandId, token } = await angenommenerVersand(u);
       const r = await json(await senden("meldung", token, JSON.stringify({ art: "widerruf", name: "Maria Huber" })));
-      expect(r).toEqual({ status: 200, body: { id: expect.any(String) } });
+      expect(r).toEqual({ status: 200, body: { id: expect.any(String), erstelltAm: expect.any(String) } });
       expect(await u.sql`select ip from kunde.meldung where versand_id = ${versandId}`).toEqual([{ ip }]);
       const spaet = await angenommenerVersand(u, { angenommenAm: "2026-12-01T10:00:00Z" });
-      expect(await json(await senden("meldung", spaet.token, JSON.stringify({ art: "widerruf", name: "Maria Huber" })))).toEqual({
-        status: 409,
-        body: { meldung: "Die Widerrufsfrist ist abgelaufen. Bitte melden Sie sich direkt bei uns." },
-      });
+      expect((await senden("meldung", spaet.token, JSON.stringify({ art: "widerruf", name: "Maria Huber" }))).status).toBe(200);
     });
 
     it("Meldung: höchstens 8 KB JSON (413), nur JSON (415), unbekannte Art oder Felder 400", async () => {
@@ -150,6 +149,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
   it("unbekannter Link: 404 mit der Telefonnummer des Betriebs, wenn eine eingestellt ist", async () => {
     const r = await json(await angebotStandAntwort("q".repeat(43), { ...a(), telefon: "08151 123456" }));
     expect(r).toEqual({ status: 404, body: { meldung: expect.any(String), telefon: "08151 123456" } });
+  });
+
+  it("Nachweis: erst nach Schritt 1 (Datei unter nachweise/<Annahme-ID>.pdf), vorher 404; vor der Annahme 404", async () => {
+    const offen = await versandMitLink(u, { dateien: true });
+    expect((await angebotDateiAntwort(offen.token, "nachweis", a())).status).toBe(404);
+    const { versandId, token } = await angenommenerVersand(u, { dateien: true });
+    expect((await angebotDateiAntwort(token, "nachweis", a())).status).toBe(404);
+    const [z] = await u.sql`select id from kunde.annahme where versand_id = ${versandId}`;
+    await mkdir(join(u.dateien, "nachweise"), { recursive: true });
+    await writeFile(join(u.dateien, `nachweise/${z?.id}.pdf`), "%PDF-1.7 Nachweis");
+    const pdf = await angebotDateiAntwort(token, "nachweis", a());
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get("content-disposition")).toBe('inline; filename="Nachweis-AN-2027-0001.pdf"');
+    expect(await pdf.text()).toBe("%PDF-1.7 Nachweis");
+    const stand = await json(await angebotStandAntwort(token, a()));
+    expect(stand.body.nachweis).toBe(true);
+    expect((await json(await angebotStandAntwort(offen.token, a()))).body.nachweis).toBe(false);
   });
 
   it("PDF: fehlende Datei 404 ohne Fehlversuch; ein Pfad, den versenden.ts nie anlegt, wird nicht gelesen", async () => {

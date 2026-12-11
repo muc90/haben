@@ -36,9 +36,22 @@ export const versand = kunde.table(
     wunsch: text("wunsch").$type<"beruecksichtigt" | "nicht_moeglich">(),
     verschicktAm: timestamp("verschickt_am", { withTimezone: true }).notNull().defaultNow(),
     beendet: text("beendet").$type<"storniert" | "ersetzt">(),
+    /**
+     * Der geltende Termin, wie die Seite „Ihr Auftrag“ ihn zeigt: der Innenteil spiegelt ihn von der Plantafel (versand/termin-spiegel.ts).
+     * `geplant` mit Tag und Block, `offen` ohne; null: die Annahme ist noch nicht verarbeitet.
+     */
+    terminStand: text("termin_stand").$type<"geplant" | "offen">(),
+    terminDatum: date("termin_datum"),
+    terminBlock: text("termin_block").$type<Block>(),
   },
   (t) => [
     check("versand_kundenart", sql`${t.kundenart} in ('privat', 'firma')`),
+    check("versand_termin_stand", sql`${t.terminStand} in ('geplant', 'offen')`),
+    check("versand_termin_block", sql`${t.terminBlock} in ('vormittag', 'nachmittag')`),
+    check(
+      "versand_termin_geplant",
+      sql`(${t.terminStand} = 'geplant') = (${t.terminDatum} is not null and ${t.terminBlock} is not null) or ${t.terminStand} is null`,
+    ),
     check("versand_wunsch", sql`${t.wunsch} in ('beruecksichtigt', 'nicht_moeglich')`),
     check("versand_beendet", sql`${t.beendet} in ('storniert', 'ersetzt')`),
   ],
@@ -130,6 +143,8 @@ export const meldung = kunde.table(
     bearbeitetAm: timestamp("bearbeitet_am", { withTimezone: true }),
     /** Eingangsbestätigung verschickt */
     quittiertAm: timestamp("quittiert_am", { withTimezone: true }),
+    /** Vom Lauf übernommen (früher Beginnen am Auftrag eingetragen); danach nie wieder angewendet */
+    uebernommenAm: timestamp("uebernommen_am", { withTimezone: true }),
   },
   (t) => [
     index("meldung_versand_idx").on(t.versandId),

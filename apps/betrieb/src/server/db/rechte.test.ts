@@ -388,6 +388,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     it("Kunde darf versand nicht ändern, nicht löschen, nicht anlegen", async () => {
       const kunde = kundeSql;
       expect(await fehler(kunde`update kunde.versand set wunsch = 'beruecksichtigt'`)).toContain("permission denied");
+      // Den geltenden Termin (Spiegel der Plantafel) liest der Kunde, schreibt ihn aber nie
+      expect(await kunde`select termin_stand, termin_datum, termin_block from kunde.versand`).toHaveLength(1);
+      expect(await fehler(kunde`update kunde.versand set termin_stand = 'geplant', termin_datum = '2027-01-27', termin_block = 'vormittag'`)).toContain(
+        "permission denied",
+      );
+      expect(await fehler(innenSql`update kunde.versand set termin_stand = 'quatsch'`)).toContain("versand_termin_stand");
       expect(await fehler(kunde`delete from kunde.versand`)).toContain("permission denied");
       expect(await fehler(versandAnlegen(kunde, zweiterVersand, angebotId, linkId))).toContain("permission denied");
     });

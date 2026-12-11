@@ -58,10 +58,11 @@ export function VersandStand(p: Props) {
         setSendeFehler(fehlerText(error));
       }
     });
-  // Nach der Annahme sind die Vorschläge des Angebots verbraucht (Schritt 1 des Laufs); was dann noch dasteht, ist neu vorgeschlagen
+  // Nach der Annahme verbraucht Schritt 1 des Laufs die Vorschläge des Angebots; was danach dasteht, ist neu vorgeschlagen. In der
+  // Minute davor stehen noch die alten: dann keine Zeile.
   const angenommen = v.stand === "angenommen";
   const vorschlaege = angenommen
-    ? v.termine.length > 0
+    ? v.termine.length > 0 && v.annahme?.verarbeitet
       ? `Neu: ${v.termine.map(terminText).join(" · ")}`
       : null
     : v.termineSpaeter

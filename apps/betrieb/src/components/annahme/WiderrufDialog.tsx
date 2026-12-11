@@ -60,6 +60,11 @@ export function WiderrufDialog(props: {
       onSenden={senden}
       knoepfe={<DialogKnoepfe text="Widerruf absenden" sendet={props.sendet} onAbbrechen={props.onZu} />}
     >
+      {props.widerruf.geprueft ? null : (
+        <p>
+          <span className="rechts-entwurf">{ENTWURF}</span>
+        </p>
+      )}
       <p>
         Hiermit widerrufe ich den Vertrag über das Angebot {props.nummer} vom {datumLang(deutscherTag(new Date(props.angenommenAm)))}.
       </p>
@@ -71,16 +76,11 @@ export function WiderrufDialog(props: {
           setFehlt(false);
         }}
       />
-      <p className="meta">Sie erhalten sofort eine Bestätigung per E-Mail, dass Ihr Widerruf eingegangen ist.</p>
+      <p className="meta">Der Eingang wird Ihnen bestätigt.</p>
       <DialogFehler text={props.fehler} />
       {props.widerruf.text.trim() ? (
         <details className="belehrung">
           <summary>Widerrufsbelehrung lesen</summary>
-          {props.widerruf.geprueft ? null : (
-            <p>
-              <span className="rechts-entwurf">{ENTWURF}</span>
-            </p>
-          )}
           {absaetze(props.widerruf.text).map((a, i) => (
             <p key={i}>{a}</p>
           ))}

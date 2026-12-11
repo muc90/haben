@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NAME_FEHLT, type Termin } from "../../lib/annahme.ts";
 import { angebotStand } from "./angebot.ts";
 import { angenommenerVersand, angebotTestumgebung, HEUTE, mitSchranke, SPAET, SPAETER, schranke, versandMitLink } from "./angebot-testumgebung.ts";
-import { meldungSenden, terminWaehlen, WIDERRUF_ABGELAUFEN } from "./meldung.ts";
+import { meldungSenden, terminWaehlen } from "./meldung.ts";
 
 const IP = "198.51.100.9";
 const NEU_A: Termin = { datum: "2027-01-27", block: "vormittag" };
@@ -24,7 +24,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Meldungen und Terminwahl auf �
     it("Widerruf: eine Meldung mit Name und IP; die Seite kennt den Eingang; ein zweiter Widerruf legt keine zweite Zeile an", async () => {
       const { versandId, token } = await angenommenerVersand(u);
       const erster = await meldungSenden(u.kunde, token, { art: "widerruf", name: "  Maria Huber " }, IP, HEUTE);
-      expect(erster.ok).toBe(true);
+      expect(erster).toEqual({ ok: true, wert: { id: expect.any(String), erstelltAm: expect.any(String) } });
       expect(await meldungen(versandId)).toEqual([{ art: "widerruf", name: "Maria Huber", text: null, ip: IP }]);
       expect((await auftragVon(token))?.widerruf).toEqual(expect.any(String));
       const zweiter = await meldungSenden(u.kunde, token, { art: "widerruf", name: "Maria Huber" }, IP, HEUTE);
@@ -32,15 +32,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Meldungen und Terminwahl auf �
       expect(await meldungen(versandId)).toHaveLength(1);
     });
 
-    it("Widerruf: ohne Namen 400, nach dem 14. Tag 409, Firmenkunde 409; nichts gespeichert", async () => {
+    it("Widerruf eines Privatkunden wird nie abgewiesen, auch nach dem letzten Tag; ohne Namen 400; Firmenkunde 409", async () => {
       const { versandId, token } = await angenommenerVersand(u);
       expect(await meldungSenden(u.kunde, token, { art: "widerruf", name: "  " }, IP, HEUTE)).toEqual({ ok: false, status: 400, meldung: NAME_FEHLT });
-      expect(await meldungSenden(u.kunde, token, { art: "widerruf", name: "Maria Huber" }, IP, "2027-01-19")).toEqual({
-        ok: false,
-        status: 409,
-        meldung: WIDERRUF_ABGELAUFEN,
-      });
-      expect((await meldungSenden(u.kunde, token, { art: "widerruf", name: "Maria Huber" }, IP, "2027-01-18")).ok).toBe(true);
+      // Angenommen 04.01.2027, letzter Tag Mo 18.01.; am 19.01. verspätet, aber eingetragen
+      expect((await meldungSenden(u.kunde, token, { art: "widerruf", name: "Maria Huber" }, IP, "2027-01-19")).ok).toBe(true);
+      expect((await auftragVon(token, "2027-01-19"))?.widerrufBis).toBe("2027-01-18");
       const firma = await angenommenerVersand(u, { art: "firma" });
       expect(await meldungSenden(u.kunde, firma.token, { art: "widerruf", name: "Maria Huber" }, IP, HEUTE)).toMatchObject({ ok: false, status: 409 });
       expect(await meldungen(firma.versandId)).toEqual([]);
@@ -59,6 +56,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Meldungen und Terminwahl auf �
       expect((await meldungSenden(u.kunde, token, { art: "termin_passt_nicht" }, IP, HEUTE)).ok).toBe(true);
       expect(await meldungen(versandId)).toHaveLength(2);
       expect(await meldungSenden(u.kunde, token, { art: "termin_passt_nicht", text: "x".repeat(2001) }, IP, HEUTE)).toMatchObject({ status: 400 });
+    });
+
+    it("„passt nicht“ nur mit geplantem oder gewähltem Termin, „keiner passt“ nur mit offenen neuen Vorschlägen", async () => {
+      const ohne = await angenommenerVersand(u, { ohneTermin: true, terminStand: "offen" });
+      expect(await meldungSenden(u.kunde, ohne.token, { art: "termin_passt_nicht" }, IP, HEUTE)).toMatchObject({ ok: false, status: 409 });
+      expect(await meldungSenden(u.kunde, ohne.token, { art: "neue_termine" }, IP, HEUTE)).toMatchObject({ ok: false, status: 409 });
+      const mitNeuen = await angenommenerVersand(u, { ohneTermin: true, terminStand: "offen", neueTermine: [NEU_A] });
+      expect((await meldungSenden(u.kunde, mitNeuen.token, { art: "neue_termine" }, IP, HEUTE)).ok).toBe(true);
+      const geplant = await angenommenerVersand(u, { ohneTermin: true, terminStand: "geplant", geplant: NEU_B });
+      expect((await meldungSenden(u.kunde, geplant.token, { art: "termin_passt_nicht" }, IP, HEUTE)).ok).toBe(true);
+      expect(await meldungen(ohne.versandId)).toEqual([]);
+    });
+
+    it("die Seite zeigt den Termin aus dem Versand: geplant mit Datum, offen ohne, vor Schritt 1 nichts", async () => {
+      const vorher = await angenommenerVersand(u);
+      expect(await auftragVon(vorher.token)).toMatchObject({ terminStand: null, geplant: null });
+      const offen = await angenommenerVersand(u, { terminStand: "offen" });
+      expect(await auftragVon(offen.token)).toMatchObject({ terminStand: "offen", geplant: null });
+      const geplant = await angenommenerVersand(u, { terminStand: "geplant", geplant: NEU_B });
+      expect(await auftragVon(geplant.token)).toMatchObject({ terminStand: "geplant", geplant: NEU_B });
     });
 
     it("früher beginnen: nur Privatkunde ohne „Sofort beginnen“, mit Bestätigung und Namen", async () => {

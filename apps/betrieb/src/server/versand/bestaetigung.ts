@@ -17,7 +17,7 @@ import { angebotLinkTage, linkAdresse, linkMitToken } from "../links.ts";
 import { annahmeBestaetigungText, annahmeBetreff, type TerminLage, zusageBestaetigungText } from "../mail/texte.ts";
 import { absenderName, fehlversuchProtokollieren, type MailAnhang, type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
 import type { Tx } from "../plan/sperre.ts";
-import { dateiname, VERSAND_PFAD } from "./ablage.ts";
+import { dateiname, NACHWEIS_PFAD, nachweisDatei, VERSAND_PFAD } from "./ablage.ts";
 import { type NachweisDaten, nachweisPdf } from "./nachweis.ts";
 import { type Annahme, type AnnahmeStand, bestaetigungArt } from "./lauf-stand.ts";
 
@@ -25,7 +25,6 @@ import { type Annahme, type AnnahmeStand, bestaetigungArt } from "./lauf-stand.t
 export const PRUEFSUMME_FALSCH = "Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme";
 /** Grund im Mailprotokoll, wenn die Angebotsdatei fehlt oder der Nachweis sich nicht bauen ließ */
 export const VORBEREITUNG_FEHLT = "Die Bestätigung ließ sich nicht vorbereiten (Angebotsdatei oder Nachweis)";
-const NACHWEIS_PFAD = /^nachweise\/[0-9a-f-]{36}\.pdf$/;
 const WOCHENTAG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
 /** „Montag, 11. Januar 2027, 8–12 Uhr“ */
@@ -104,7 +103,7 @@ export async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag, link?: ()
     if (vorhanden) return new Uint8Array(vorhanden);
   }
   const pdf = await nachweisPdf(nachweisDaten(a, k, link ? await link() : null));
-  const datei = `nachweise/${a.id}.pdf`;
+  const datei = nachweisDatei(a.id);
   if (!NACHWEIS_PFAD.test(datei)) throw new Error("Nachweis-Pfad nur aus einer UUID");
   await mkdir(join(ordner, "nachweise"), { recursive: true });
   const vorlaeufig = join(ordner, `${datei}.${randomUUID()}.neu`);

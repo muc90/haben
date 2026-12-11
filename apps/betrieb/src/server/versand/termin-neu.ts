@@ -1,22 +1,30 @@
 // Teil des Versand-Laufs: Ein Kunde hat nach der Annahme einen Termin aus neuen Vorschlägen gewählt (kunde/meldung.ts `terminWaehlen`
 // legt nur die Buchung an). Unter der Sperre der Annahme: Einsatz eintragen wie in Schritt 1 (`terminEintragen`), Vorschläge löschen,
-// dann „Ihr Termin“ an den Kunden. Die Buchung bleibt stehen, bis diese Mail angekommen ist (oder nicht gehen kann): Solange zeigt
+// den Termin in den Versand spiegeln (termin-spiegel.ts), dann „Ihr Termin“ an den Kunden. Die Buchung bleibt stehen, bis diese Mail angekommen ist (oder nicht gehen kann): Solange zeigt
 // die Seite „Ihr Auftrag“ den gewählten Termin, und ein späterer Lauf versucht die Mail erneut, ohne doppelt einzutragen. Ist der
-// Block nicht mehr frei, steht schon ein Einsatz auf der Tafel oder ist der Auftrag storniert, wird nichts eingetragen; der Inhaber
-// erfährt es (außer beim Storno), Buchung und dieser Vorschlag fallen weg.
+// Block nicht mehr frei, steht schon ein Einsatz auf der Tafel oder ist der Auftrag storniert, wird nichts eingetragen; Kunde (soll neu
+// wählen) und Inhaber erfahren es (außer beim Storno), Buchung und dieser Vorschlag fallen weg.
 import { and, asc, eq, isNotNull } from "drizzle-orm";
-import type { Termin } from "../../lib/annahme.ts";
+import { einsatzOrt, type Termin } from "../../lib/annahme.ts";
 import { adresseInnen } from "../anfragen/hintergrund.ts";
 import type { Db } from "../db/index.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
 import { annahme, buchung, terminvorschlag, versand } from "../db/schema-versand.ts";
-import { meldungInhaberBetreff, meldungInhaberText, terminNeuBetreff, terminNeuText } from "../mail/texte.ts";
+import {
+  meldungInhaberBetreff,
+  meldungInhaberText,
+  terminNeuBetreff,
+  terminNeuText,
+  terminNichtFreiBetreff,
+  terminNichtFreiText,
+} from "../mail/texte-auftrag.ts";
 import { kennungTreffer, mailSenden } from "../mail/versand.ts";
 import type { Tx } from "../plan/sperre.ts";
-import { kontextLaden, terminLang } from "./bestaetigung.ts";
+import { auftragLinkNeu, kontextLaden, terminLang } from "./bestaetigung.ts";
 import { wiederFaellig } from "./lauf-regeln.ts";
 import { type Annahme, type AnnahmeStand, annahmeStand, mailStand } from "./lauf-stand.ts";
 import { absender, type LaufUmgebung } from "./meldungen.ts";
+import { versandTerminSetzen } from "./termin-spiegel.ts";
 import { schritt, terminEintragen } from "./verarbeiten.ts";
 
 const TAG_MS = 24 * 60 * 60_000;
@@ -53,13 +61,35 @@ async function eintragen(tx: Tx, a: Annahme, t: Termin, jetzt: Date): Promise<"n
   // Die eigene Buchung belegt den Block für freieTermine: erst weg, bei Bedarf danach wieder hinein (dieselbe Transaktion)
   await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
   const ok = await terminEintragen(tx, { auftragId: k.auftragId, angebotId: k.angebotId, annahmeId: a.id, abHeute: false }, t, jetzt);
-  if (!ok) return "nein";
+  if (!ok) {
+    await versandTerminSetzen(tx, a.versandId, null);
+    return "nein";
+  }
+  await versandTerminSetzen(tx, a.versandId, t);
   await tx.delete(terminvorschlag).where(eq(terminvorschlag.versandId, a.versandId));
   await tx.insert(buchung).values({ ...t, versandId: a.versandId });
   return "neu";
 }
 
+/** Der Kunde soll neu wählen (oder hört, dass neue Termine kommen), einmal mit Kennung; Art `termin_vorschlaege` */
+async function nichtFreiKunde(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: LaufUmgebung): Promise<void> {
+  if (!u.mail || !s.adresse) return;
+  const k = await kontextLaden(tx, s.annahme);
+  const weitere = await tx.select({ id: terminvorschlag.id }).from(terminvorschlag).where(eq(terminvorschlag.versandId, s.annahme.versandId));
+  const text = terminNichtFreiText({
+    anrede: k.inhalt.anrede,
+    termin: terminLang(t, k.inhalt.zeiten),
+    adresse: await auftragLinkNeu(db, s.annahme, k),
+    weitere: weitere.length > 0,
+    absender: absender(),
+  });
+  const kennung = `${terminKennung(s.annahme.id, t)}:kunde-frei`;
+  const betreff = terminNichtFreiBetreff(k.inhalt.nummer);
+  await mailSenden(db, { anfrageId: s.anfrageId, art: "termin_vorschlaege", an: s.adresse, kennung, betreff, text }, u.transport);
+}
+
 async function nichtFreiMelden(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: LaufUmgebung): Promise<void> {
+  await nichtFreiKunde(db, tx, s, t, u);
   if (!u.mail || !u.an) return;
   const k = await kontextLaden(tx, s.annahme);
   const text = meldungInhaberText({
@@ -91,7 +121,7 @@ async function terminMitteilen(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: La
   }
   if (!wiederFaellig(stand, s.jetzt)) return false;
   const { inhalt } = await kontextLaden(tx, s.annahme);
-  const ort = inhalt.einsatzort && inhalt.einsatzort !== "wie Anschrift" ? inhalt.einsatzort : null;
+  const ort = einsatzOrt(inhalt);
   const text = terminNeuText({ anrede: inhalt.anrede, nummer: inhalt.nummer, termin: terminLang(t, inhalt.zeiten), ort, absender: absender() });
   const r = await mailSenden(
     db,

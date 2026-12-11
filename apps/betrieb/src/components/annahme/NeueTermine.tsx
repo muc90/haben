@@ -1,16 +1,17 @@
 import { useId, useState } from "react";
-import type { Termin } from "../../lib/annahme.ts";
+import type { AnnahmeKunde, Termin } from "../../lib/annahme.ts";
 import { blockText, gleicherTermin, tagLang, terminSchluessel, zeitpunktText } from "../../lib/annahme-anzeige.ts";
 import { KundeRahmen } from "../KundeRahmen.tsx";
-import { Frage } from "./Kontakt.tsx";
+import { AuftragSeitenteil, WiderrufFenster } from "./AuftragTeile.tsx";
 import { TerminPasstNicht } from "./TerminPasstNicht.tsx";
 import type { AuftragZustand } from "./useAuftrag.ts";
 
 /**
  * „Neuer Termin“ (Entwurf k-neue-termine): Der Betrieb hat nach der Annahme neue Termine vorgeschlagen. Der Kunde wählt einen
- * („Termin bestätigen“) oder sagt „Keiner passt“; danach steht dort, dass wir uns melden.
+ * („Termin bestätigen“) oder sagt „Keiner passt“; danach steht dort, dass wir uns melden. Darunter Unterlagen und Widerruf wie auf
+ * „Ihr Auftrag“.
  */
-export function NeueTermine(props: { z: AuftragZustand }) {
+export function NeueTermine(props: { z: AuftragZustand; annahme: AnnahmeKunde; token: string }) {
   const { z } = props;
   const { inhalt } = z.stand;
   const [wahl, setWahl] = useState<Termin | null>(null);
@@ -83,7 +84,8 @@ export function NeueTermine(props: { z: AuftragZustand }) {
           />
         </>
       )}
-      <Frage telefon={z.stand.telefon} />
+      <AuftragSeitenteil z={z} annahme={props.annahme} token={props.token} />
+      <WiderrufFenster z={z} annahme={props.annahme} />
     </KundeRahmen>
   );
 }

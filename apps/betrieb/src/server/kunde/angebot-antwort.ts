@@ -72,7 +72,7 @@ export function angebotStandAntwort(token: string, a: AngebotAbhaengigkeiten): P
   const telefon = a.telefon ?? null;
   return antworten(
     a,
-    (heute) => angebotStand(a.db, token, heute),
+    (heute) => angebotStand(a.db, token, heute, a.dateien),
     (wert) => Response.json({ ...wert, telefon }),
     telefon ? { telefon } : {},
   );
@@ -165,8 +165,8 @@ export function terminAntwort(request: Request, token: string, a: AngebotAbhaeng
   );
 }
 
-/** GET …/$token/pdf bzw. …/anlage: die beim Versand abgelegte Datei, zum Ansehen im Browser, nie zwischengespeichert */
-export function angebotDateiAntwort(token: string, art: "angebot" | "anlage", a: AngebotAbhaengigkeiten): Promise<Response> {
+/** GET …/$token/pdf, …/anlage bzw. …/nachweis: die abgelegte Datei, zum Ansehen im Browser, nie zwischengespeichert */
+export function angebotDateiAntwort(token: string, art: "angebot" | "anlage" | "nachweis", a: AngebotAbhaengigkeiten): Promise<Response> {
   return antworten(
     a,
     (heute) => angebotDatei(a.db, a.dateien, token, art, heute),
