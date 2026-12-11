@@ -1,12 +1,23 @@
 import { smtpOptions } from "@speicherstadt/mail/smtp";
+import { type SQL, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
+import type { MailArt } from "../db/schema-vorgang.ts";
 import { env, type SmtpEinstellung } from "../env.ts";
 
-export type MailArt = "foto_link" | "neue_anfrage" | "fotos_da";
+export type { MailArt };
 
-export type MailNachricht = { from: string; to: string; subject: string; text: string };
+export type MailAnhang = { name: string; inhalt: Uint8Array; typ: "application/pdf" };
+
+/** Wie nodemailer sie nimmt; `attachments` nur, wenn es Anhänge gibt */
+export type MailNachricht = {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+};
 
 /** Das Wenige, was der Versand vom Transport braucht; Tests geben einen eigenen mit */
 export interface MailTransport {
@@ -60,10 +71,23 @@ export function transportBauen(smtp: SmtpEinstellung): MailTransport {
   return nodemailer.createTransport(smtpOptions({ ...zugang, security: smtp.sicherheit }, grenzen));
 }
 
+/** `kennung`: Marke, an der sich eine Mail an den Inhaber wiederfindet (nur ohne Daten von Kunden, etwa „annahme:<id>:angenommen“) */
+type Protokoll = { anfrageId?: string; art: MailArt; an: string; kennung?: string };
+
+/** Bedingung „Zeile gehört zu dieser Kennung“ für Abfragen auf innen.mail_versand (Marke der Mails an den Inhaber, Spalte `kennung`) */
+export const kennungTreffer = (kennung: string | SQL) => sql`${mailVersand.kennung} = ${kennung}`;
+
 /** Ein gescheitertes Protokoll darf das Ergebnis nicht ändern: Die Mail ist dann schon raus */
-async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an: string }, ergebnis: MailErgebnis): Promise<void> {
+async function protokollieren(db: Db, m: Protokoll, ergebnis: MailErgebnis): Promise<void> {
   try {
-    await db.insert(mailVersand).values({ anfrageId: m.anfrageId ?? null, art: m.art, an: m.an, ok: ergebnis.ok, fehler: ergebnis.ok ? null : ergebnis.grund });
+    await db.insert(mailVersand).values({
+      anfrageId: m.anfrageId ?? null,
+      art: m.art,
+      an: m.an,
+      ok: ergebnis.ok,
+      fehler: ergebnis.ok ? null : ergebnis.grund,
+      kennung: m.kennung ?? null,
+    });
   } catch (error) {
     // Nur Metadaten: Ein Datenbankfehler kann Empfänger und Betreff als Parameter enthalten
     const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
@@ -76,10 +100,15 @@ async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an:
   }
 }
 
+/** Ein Versuch, der gar nicht erst zum Versand kam (etwa weil ein Anhang nicht stimmt), steht wie ein gescheiterter im Protokoll */
+export async function fehlversuchProtokollieren(db: Db, m: Protokoll, grund: string): Promise<void> {
+  await protokollieren(db, m, { ok: false, grund });
+}
+
 /** Verschickt eine Mail und protokolliert jeden Versuch in innen.mail_versand. Wirft nicht bei Mailfehlern. */
 export async function mailSenden(
   db: Db,
-  mail: { anfrageId?: string; art: MailArt; an: string; betreff: string; text: string },
+  mail: { anfrageId?: string; art: MailArt; an: string; betreff: string; text: string; anhaenge?: MailAnhang[]; kennung?: string },
   transport?: MailTransport,
 ): Promise<MailErgebnis> {
   const e = innenEnv();
@@ -91,7 +120,14 @@ export async function mailSenden(
     ergebnis = { ok: false, grund: ungueltig };
   } else {
     try {
-      await (transport ?? transportBauen(e.smtp)).sendMail({ from: e.mailAbsender, to: mail.an, subject: mail.betreff, text: mail.text });
+      const anhaenge = mail.anhaenge?.map((a) => ({ filename: a.name, content: Buffer.from(a.inhalt), contentType: a.typ }));
+      await (transport ?? transportBauen(e.smtp)).sendMail({
+        from: e.mailAbsender,
+        to: mail.an,
+        subject: mail.betreff,
+        text: mail.text,
+        ...(anhaenge?.length ? { attachments: anhaenge } : {}),
+      });
       ergebnis = { ok: true };
     } catch (error) {
       ergebnis = { ok: false, grund: error instanceof Error ? error.message : String(error) };

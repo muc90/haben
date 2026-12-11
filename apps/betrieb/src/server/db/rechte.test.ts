@@ -202,7 +202,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
         ),
       ).toContain("foto_quelle");
       expect(await fehler(sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('hash-k2', 'fotos', now(), ${anfrageId})`)).toContain(
-        "link_anfrage_zweck",
+        "link_anfrage_fotos",
       );
     });
 
@@ -336,6 +336,353 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       expect(await sql`select 1 from innen.angebot_bereich`).toHaveLength(0);
       expect(await sql`select 1 from innen.angebot_position`).toHaveLength(0);
       await sql`delete from kunde.anfrage where id = ${anfrageId}`;
+    });
+  });
+  describe("Versand und Annahme", () => {
+    const anfrageId = "00000000-0000-4000-8000-0000000000c1";
+    const angebotId = "00000000-0000-4000-8000-0000000000c2";
+    const linkId = "00000000-0000-4000-8000-0000000000c3";
+    const versandId = "00000000-0000-4000-8000-0000000000c4";
+    const zweiterVersand = "00000000-0000-4000-8000-0000000000c5";
+    const annahmeId = "00000000-0000-4000-8000-0000000000c6";
+    const code = async (aufruf: PromiseLike<unknown>) => {
+      try {
+        await aufruf;
+      } catch (e) {
+        return (e as { code?: string }).code;
+      }
+      return undefined;
+    };
+
+    // Die Datenbank prüft die Annahme der Kundenrolle gegen ihre echte Uhr (0037): weit in der Zukunft gültig
+    async function versandAnlegen(sql: ReturnType<BetriebTestDb["sql"]>, id: string, angebot: string, link: string, gueltigBis = "2099-12-31") {
+      await sql`insert into kunde.versand (id, angebot_id, link_id, inhalt, pdf_datei, pdf_sha256, gueltig_bis)
+        values (${id}, ${angebot}, ${link}, '{}'::jsonb, 'a.pdf', 'abc', ${gueltigBis})`;
+    }
+
+    // Je Rolle eine Verbindungsgruppe für die ganze Gruppe: testDb.sql() öffnet bei jedem Aufruf eine neue (bis zu 2 Verbindungen, erst
+    // beim Schließen der Datenbank frei), und viele davon erschöpfen die Verbindungen des Testservers.
+    let kundeSql: ReturnType<BetriebTestDb["sql"]>;
+    let innenSql: ReturnType<BetriebTestDb["sql"]>;
+    let eigSql: ReturnType<BetriebTestDb["sql"]>;
+
+    beforeAll(async () => {
+      kundeSql = testDb.sql("kunde");
+      innenSql = testDb.sql("innen");
+      eigSql = testDb.sql("eigentuemer");
+      const sql = eigSql;
+      await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrageId}, 'website', 'V', 'O', ${["fenster"]})`;
+      await sql`insert into innen.angebot (id, anfrage_id) values (${angebotId}, ${anfrageId})`;
+      await sql`insert into kunde.link (id, token_hash, zweck, gueltig_bis, anfrage_id) values (${linkId}, 'hash-versand', 'angebot', now() + interval '1 day', ${anfrageId})`;
+      await versandAnlegen(sql, versandId, angebotId, linkId);
+    });
+
+    it("Kunde liest alle fünf Tabellen, Innen darf alles", async () => {
+      const kunde = kundeSql;
+      for (const tabelle of ["versand", "terminvorschlag", "buchung", "annahme", "meldung"]) {
+        expect(await fehler(innenSql.unsafe(`select * from kunde.${tabelle}`))).toBe("");
+      }
+      for (const tabelle of ["versand", "terminvorschlag", "buchung"]) expect(await fehler(kunde.unsafe(`select * from kunde.${tabelle}`))).toBe("");
+      expect(await kunde`select id from kunde.versand`).toHaveLength(1);
+    });
+
+    it("Kunde darf versand nicht ändern, nicht löschen, nicht anlegen", async () => {
+      const kunde = kundeSql;
+      expect(await fehler(kunde`update kunde.versand set wunsch = 'beruecksichtigt'`)).toContain("permission denied");
+      // Den geltenden Termin (Spiegel der Plantafel) liest der Kunde, schreibt ihn aber nie
+      expect(await kunde`select termin_stand, termin_datum, termin_block from kunde.versand`).toHaveLength(1);
+      expect(await fehler(kunde`update kunde.versand set termin_stand = 'geplant', termin_datum = '2027-01-27', termin_block = 'vormittag'`)).toContain(
+        "permission denied",
+      );
+      expect(await fehler(innenSql`update kunde.versand set termin_stand = 'quatsch'`)).toContain("versand_termin_stand");
+      expect(await fehler(kunde`delete from kunde.versand`)).toContain("permission denied");
+      expect(await fehler(versandAnlegen(kunde, zweiterVersand, angebotId, linkId))).toContain("permission denied");
+    });
+
+    it("Kunde darf terminvorschlag nicht löschen, ändern oder anlegen", async () => {
+      const kunde = kundeSql;
+      await innenSql`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-12', 'vormittag')`;
+      expect(await fehler(kunde`delete from kunde.terminvorschlag`)).toContain("permission denied");
+      expect(await fehler(kunde`update kunde.terminvorschlag set block = 'nachmittag'`)).toContain("permission denied");
+      expect(await fehler(kunde`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-13', 'vormittag')`)).toContain(
+        "permission denied",
+      );
+      expect(await code(innenSql`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-12', 'vormittag')`)).toBe("23505");
+    });
+
+    it("Kunde legt eine Annahme mit den erlaubten Spalten an, aber nicht mit verarbeitet_am; zweite Annahme für denselben Versand scheitert", async () => {
+      const kunde = kundeSql;
+      await kunde`insert into kunde.annahme (id, versand_id, weg, name, unterschrift, ip, sofort_beginnen, optionen, datum, block)
+        values (${annahmeId}, ${versandId}, 'online', 'Max', 'data:image/png;base64,AAAA', '127.0.0.1', true, '[1]'::jsonb, '2027-01-12', 'vormittag')`;
+      for (const spalte of ["verarbeitet_am", "haben_gemeldet_am", "bestaetigt_am", "angenommen_am"]) {
+        expect(
+          await fehler(
+            kunde.unsafe(
+              `insert into kunde.annahme (id, versand_id, weg, name, ${spalte}) values ('00000000-0000-4000-8000-0000000000c7', '${versandId}', 'online', 'x', now())`,
+            ),
+          ),
+        ).toContain("permission denied");
+      }
+      expect(
+        await code(
+          kunde`insert into kunde.annahme (id, versand_id, weg, name, unterschrift, ip)
+            values (${"00000000-0000-4000-8000-0000000000c8"}, ${versandId}, 'online', 'x', 'data:image/png;base64,AAAA', '127.0.0.1')`,
+        ),
+      ).toBe("23505");
+      expect(await fehler(kunde`update kunde.annahme set verarbeitet_am = now()`)).toContain("permission denied");
+      expect(await fehler(kunde`delete from kunde.annahme`)).toContain("permission denied");
+      expect(await innenSql`update kunde.annahme set verarbeitet_am = now() where id = ${annahmeId} returning id`).toHaveLength(1);
+    });
+
+    it("Prüfungen der Annahme: Weg und Länge der Unterschrift", async () => {
+      const innen = innenSql;
+      expect(
+        await fehler(innen`insert into kunde.annahme (id, versand_id, weg, name) values (${"00000000-0000-4000-8000-0000000000c9"}, ${versandId}, 'fax', 'x')`),
+      ).toContain("annahme_weg");
+      const gross = "x".repeat(300_001);
+      expect(
+        await fehler(
+          innen`insert into kunde.annahme (id, versand_id, weg, name, unterschrift) values (${"00000000-0000-4000-8000-0000000000c9"}, ${versandId}, 'online', 'x', ${gross})`,
+        ),
+      ).toContain("annahme_unterschrift");
+    });
+
+    it("Zweite Buchung für denselben Termin scheitert, auch von einem anderen Versand", async () => {
+      const kunde = kundeSql;
+      const eigentuemer = eigSql;
+      const link2 = "00000000-0000-4000-8000-0000000000d3";
+      const angebot2 = "00000000-0000-4000-8000-0000000000d2";
+      await eigentuemer`insert into innen.angebot (id, anfrage_id, status) values (${angebot2}, ${anfrageId}, 'ersetzt')`;
+      await eigentuemer`insert into kunde.link (id, token_hash, zweck, gueltig_bis, anfrage_id) values (${link2}, 'hash-versand-2', 'x', now() + interval '1 day', ${anfrageId})`;
+      await versandAnlegen(eigentuemer, zweiterVersand, angebot2, link2);
+      await kunde`insert into kunde.buchung (datum, block, versand_id) values ('2027-01-12', 'vormittag', ${versandId})`;
+      expect(await code(kunde`insert into kunde.buchung (datum, block, versand_id) values ('2027-01-12', 'vormittag', ${zweiterVersand})`)).toBe("23505");
+      expect(await code(kunde`insert into kunde.buchung (datum, block, versand_id) values ('2027-01-13', 'vormittag', ${versandId})`)).toBe("23505");
+      expect(await fehler(kunde`delete from kunde.buchung`)).toContain("permission denied");
+      expect(await fehler(kunde`update kunde.buchung set datum = '2027-02-01'`)).toContain("permission denied");
+    });
+
+    it("Meldung: nur die Spalten des Kunden, Text höchstens 2000 Zeichen", async () => {
+      const kunde = kundeSql;
+      const id = "00000000-0000-4000-8000-0000000000e1";
+      await kunde`insert into kunde.meldung (id, versand_id, art, name, text, ip) values (${id}, ${versandId}, 'widerruf', 'Max', 'Hallo', '127.0.0.1')`;
+      expect(
+        await fehler(
+          kunde`insert into kunde.meldung (id, versand_id, art, quittiert_am) values (${"00000000-0000-4000-8000-0000000000e2"}, ${versandId}, 'widerruf', now())`,
+        ),
+      ).toContain("permission denied");
+      expect(await fehler(kunde`update kunde.meldung set bearbeitet_am = now()`)).toContain("permission denied");
+      expect(await fehler(kunde`delete from kunde.meldung`)).toContain("permission denied");
+      const innen = innenSql;
+      expect(await fehler(innen`insert into kunde.meldung (versand_id, art) values (${versandId}, 'quatsch')`)).toContain("meldung_art");
+      expect(await fehler(innen`insert into kunde.meldung (versand_id, art, text) values (${versandId}, 'widerruf', ${"x".repeat(2001)})`)).toContain(
+        "meldung_text",
+      );
+    });
+
+    it("Kunde hat keinen Zugriff auf innen.rechtstext, Innen schon; die Startzeile ist da", async () => {
+      expect(await fehler(kundeSql`select * from innen.rechtstext`)).toContain("permission denied");
+      const zeilen = await innenSql`select agb, widerruf, datenschutz, geprueft from innen.rechtstext where id = 1`;
+      expect(zeilen).toHaveLength(1);
+      expect(zeilen[0]?.geprueft).toBe(false);
+      expect(String(zeilen[0]?.agb)).toContain("Platzhalter");
+    });
+
+    it("Angebot: Kundenart mit Vorgabe privat; Auftrag: Storno-Spalten mit Prüfung; Mail-Arten erweitert", async () => {
+      const innen = innenSql;
+      const [a] = await innen`select kundenart from innen.angebot where id = ${angebotId}`;
+      expect(a?.kundenart).toBe("privat");
+      expect(await fehler(innen`update innen.angebot set kundenart = 'amt' where id = ${angebotId}`)).toContain("angebot_kundenart");
+      expect(
+        await fehler(innen`insert into innen.auftrag (angebot_id, anfrage_id, dauer_minuten, storno_grund) values (${angebotId}, ${anfrageId}, 60, 'laune')`),
+      ).toContain("auftrag_storno_grund");
+      for (const art of [
+        "angebot",
+        "annahme_bestaetigung",
+        "zusage_bestaetigung",
+        "termin_neu",
+        "termin_vorschlaege",
+        "widerruf_eingang",
+        "storno",
+        "kunde_meldung",
+      ]) {
+        await innen`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${anfrageId}, ${art}, 'a@b.de', true)`;
+      }
+      expect(await fehler(innen`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${anfrageId}, 'quatsch', 'a@b.de', true)`)).toContain(
+        "mail_versand_art",
+      );
+    });
+
+    it("Kunde liest von annahme und meldung nur die Spalten, die die Seiten brauchen", async () => {
+      const kunde = kundeSql;
+      const verboten = async (aufruf: PromiseLike<unknown>) => expect(await code(aufruf)).toBe("42501");
+      await verboten(kunde`select unterschrift from kunde.annahme`);
+      await verboten(kunde`select ip from kunde.annahme`);
+      await verboten(kunde`select * from kunde.annahme`);
+      await verboten(kunde`select verarbeitet_am from kunde.annahme`);
+      await verboten(kunde`select text from kunde.meldung`);
+      await verboten(kunde`select * from kunde.meldung`);
+      await verboten(kunde`select quittiert_am from kunde.meldung`);
+      expect(await kunde`select id, versand_id, weg, name, sofort_beginnen, optionen, datum, block, angenommen_am from kunde.annahme`).toHaveLength(1);
+      expect(await kunde`select id, versand_id, art, erstellt_am, bearbeitet_am from kunde.meldung`).toHaveLength(1);
+      const a = await kunde`insert into kunde.annahme (id, versand_id, weg, name, unterschrift, ip)
+        values (${"00000000-0000-4000-8000-0000000000f1"}, ${zweiterVersand}, 'online', 'x', 'data:image/png;base64,AAAA', '127.0.0.1') returning id`;
+      expect(a).toHaveLength(1);
+      const m =
+        await kunde`insert into kunde.meldung (id, versand_id, art) values (${"00000000-0000-4000-8000-0000000000f2"}, ${zweiterVersand}, 'widerruf') returning id`;
+      expect(m).toHaveLength(1);
+      await eigSql`delete from kunde.annahme where id = ${"00000000-0000-4000-8000-0000000000f1"}`;
+    });
+
+    it("Kunde legt nur Foto-Links an; ein Link zum Angebot geht nur vom Innenteil (sonst ließe sich jeder Versand öffnen)", async () => {
+      const angebotLink = (sql: ReturnType<BetriebTestDb["sql"]>, hash: string) =>
+        sql`insert into kunde.link (token_hash, zweck, gueltig_bis, inhalt) values (${hash}, 'angebot', now() + interval '1 day', ${sql.json({ versandId })})`;
+      expect(await code(angebotLink(kundeSql, "hash-fremd"))).toBe("42501");
+      expect(await kundeSql`select 1 from kunde.link where token_hash = 'hash-fremd'`).toHaveLength(0);
+      await kundeSql`insert into kunde.link (token_hash, zweck, gueltig_bis) values ('hash-foto-k', 'fotos', now() + interval '1 day')`;
+      await angebotLink(innenSql, "hash-innen-a");
+      await innenSql`insert into kunde.link (token_hash, zweck, gueltig_bis) values ('hash-foto-i', 'fotos', now() + interval '1 day')`;
+      expect(await eigSql`select zweck from kunde.link where token_hash in ('hash-foto-k', 'hash-innen-a', 'hash-foto-i') order by zweck`).toHaveLength(3);
+    });
+
+    it("Kunde sieht und setzt termin_belegt und bestaetigung_an nicht, Innen schon", async () => {
+      expect(await code(kundeSql`select termin_belegt from kunde.annahme`)).toBe("42501");
+      expect(await code(kundeSql`select bestaetigung_an from kunde.annahme`)).toBe("42501");
+      for (const spalte of ["termin_belegt", "bestaetigung_an"]) {
+        const wert = spalte === "termin_belegt" ? "true" : "'a@b.de'";
+        expect(
+          await code(
+            kundeSql.unsafe(
+              `insert into kunde.annahme (id, versand_id, weg, name, ${spalte}) values ('00000000-0000-4000-8000-0000000000d9', '${zweiterVersand}', 'online', 'x', ${wert})`,
+            ),
+          ),
+        ).toBe("42501");
+      }
+      expect(await innenSql`select termin_belegt, bestaetigung_an from kunde.annahme`).not.toHaveLength(0);
+    });
+
+    it("Annahme zu einem beendeten Versand scheitert für beide Rollen mit BE001 und hinterlässt nichts", async () => {
+      const anfrage = "00000000-0000-4000-8000-0000000000e1";
+      const angebot = "00000000-0000-4000-8000-0000000000e2";
+      const link = "00000000-0000-4000-8000-0000000000e3";
+      const vers = "00000000-0000-4000-8000-0000000000e4";
+      await eigSql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrage}, 'website', 'V', 'O', ${["fenster"]})`;
+      await eigSql`insert into innen.angebot (id, anfrage_id) values (${angebot}, ${anfrage})`;
+      await eigSql`insert into kunde.link (id, token_hash, zweck, gueltig_bis, anfrage_id) values (${link}, 'hash-beendet', 'angebot', now() + interval '1 day', ${anfrage})`;
+      await versandAnlegen(eigSql, vers, angebot, link);
+      await eigSql`update kunde.versand set beendet = 'storniert' where id = ${vers}`;
+      for (const sql of [kundeSql, innenSql]) {
+        expect(await code(sql`insert into kunde.annahme (id, versand_id, weg, name) values (${crypto.randomUUID()}, ${vers}, 'online', 'x')`)).toBe("BE001");
+      }
+      expect(await eigSql`select 1 from kunde.annahme where versand_id = ${vers}`).toHaveLength(0);
+      await eigSql`delete from kunde.anfrage where id = ${anfrage}`;
+    });
+
+    describe("Was die Kundenrolle über HTTP nie anlegen dürfte, lehnt auch die Datenbank ab (0037)", () => {
+      const anfrage = "00000000-0000-4000-8000-0000000000b1";
+      let nr = 0;
+      /** Ein eigener offener Versand je Fall (eine Annahme je Versand); `gueltigBis` gestern: abgelaufen */
+      async function neuerVersand(o: { gueltigBis?: string; beendet?: "storniert" | "ersetzt"; annahme?: boolean } = {}) {
+        nr += 1;
+        const link = crypto.randomUUID();
+        const vers = crypto.randomUUID();
+        const ang = crypto.randomUUID();
+        if (nr === 1) await eigSql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrage}, 'website', 'V', 'O', ${["fenster"]})`;
+        // Mehrere Angebote einer Anfrage: nur ein Entwurf ist erlaubt, der Stand spielt hier keine Rolle
+        await eigSql`insert into innen.angebot (id, anfrage_id, status) values (${ang}, ${anfrage}, 'ersetzt')`;
+        await eigSql`insert into kunde.link (id, token_hash, zweck, gueltig_bis, anfrage_id) values (${link}, ${`hash-b-${nr}`}, 'angebot', now() + interval '1 day', ${anfrage})`;
+        await versandAnlegen(eigSql, vers, ang, link, o.gueltigBis);
+        if (o.annahme) await eigSql`insert into kunde.annahme (versand_id, weg, name) values (${vers}, 'telefon', 'Max')`;
+        if (o.beendet) await eigSql`update kunde.versand set beendet = ${o.beendet} where id = ${vers}`;
+        return vers;
+      }
+      const annahme = (sql: ReturnType<BetriebTestDb["sql"]>, vers: string, o: { weg?: string; unterschrift?: string | null; ip?: string | null } = {}) =>
+        sql`insert into kunde.annahme (id, versand_id, weg, name, unterschrift, ip)
+          values (${crypto.randomUUID()}, ${vers}, ${o.weg ?? "online"}, 'Max', ${o.unterschrift === undefined ? "data:image/png;base64,AAAA" : o.unterschrift},
+            ${o.ip === undefined ? "198.51.100.7" : o.ip})`;
+      const gestern = () => new Date(Date.now() - 36 * 3_600_000).toISOString().slice(0, 10);
+      const keineAnnahme = async (vers: string) => expect(await eigSql`select 1 from kunde.annahme where versand_id = ${vers}`).toHaveLength(0);
+
+      it("Annahme als Kunde nur online, mit Unterschrift und IP; Innen trägt eine Zusage am Telefon ohne beides ein", async () => {
+        const telefon = await neuerVersand();
+        expect(await code(annahme(kundeSql, telefon, { weg: "telefon" }))).toBe("BE002");
+        await keineAnnahme(telefon);
+        const ohneUnterschrift = await neuerVersand();
+        expect(await code(annahme(kundeSql, ohneUnterschrift, { unterschrift: null }))).toBe("BE002");
+        await keineAnnahme(ohneUnterschrift);
+        const ohneIp = await neuerVersand();
+        expect(await code(annahme(kundeSql, ohneIp, { ip: null }))).toBe("BE002");
+        await keineAnnahme(ohneIp);
+        await annahme(innenSql, telefon, { weg: "telefon", unterschrift: null, ip: null });
+        await annahme(kundeSql, ohneUnterschrift);
+      });
+
+      it("Annahme als Kunde zu einem abgelaufenen Versand: abgelehnt mit „abgelaufen“ in der Meldung; Innen darf (Zusage nach Ablauf)", async () => {
+        const alt = await neuerVersand({ gueltigBis: gestern() });
+        const fehlerText = await fehler(annahme(kundeSql, alt));
+        expect(fehlerText).toContain("annahme_kunde:abgelaufen");
+        expect(await code(annahme(kundeSql, alt))).toBe("BE002");
+        await keineAnnahme(alt);
+        await annahme(innenSql, alt, { weg: "email", unterschrift: null, ip: null });
+      });
+
+      it("Meldung als Kunde nur mit Annahme und zu einem nicht beendeten Versand", async () => {
+        const meldung = (vers: string) =>
+          kundeSql`insert into kunde.meldung (id, versand_id, art, name, ip) values (${crypto.randomUUID()}, ${vers}, 'widerruf', 'Max', '198.51.100.7')`;
+        const ohne = await neuerVersand();
+        expect(await code(meldung(ohne))).toBe("BE003");
+        const storniert = await neuerVersand({ annahme: true, beendet: "storniert" });
+        expect(await code(meldung(storniert))).toBe("BE001");
+        expect(await eigSql`select 1 from kunde.meldung where versand_id in (${ohne}, ${storniert})`).toHaveLength(0);
+        const gut = await neuerVersand({ annahme: true });
+        await meldung(gut);
+      });
+
+      it("Buchung als Kunde nur zu einem nicht beendeten Versand", async () => {
+        const buchung = (vers: string, datum: string) =>
+          kundeSql`insert into kunde.buchung (datum, block, versand_id) values (${datum}, 'nachmittag', ${vers})`;
+        const storniert = await neuerVersand({ annahme: true, beendet: "storniert" });
+        expect(await code(buchung(storniert, "2027-03-01"))).toBe("BE001");
+        const ersetzt = await neuerVersand({ beendet: "ersetzt" });
+        expect(await code(buchung(ersetzt, "2027-03-02"))).toBe("BE001");
+        expect(await eigSql`select 1 from kunde.buchung where versand_id in (${storniert}, ${ersetzt})`).toHaveLength(0);
+        await buchung(await neuerVersand(), "2027-03-03");
+        await eigSql`delete from kunde.annahme where versand_id in (select v.id from kunde.versand v join innen.angebot g on g.id = v.angebot_id where g.anfrage_id = ${anfrage})`;
+        await eigSql`delete from kunde.anfrage where id = ${anfrage}`;
+      });
+    });
+
+    it("Anfrage mit Versand ohne Annahme: Löschen räumt Versand, Vorschläge, Buchung und Meldungen auf", async () => {
+      const eigentuemer = eigSql;
+      await eigentuemer`delete from kunde.annahme`;
+      await eigentuemer`delete from kunde.anfrage where id = ${anfrageId}`;
+      for (const tabelle of ["versand", "terminvorschlag", "buchung", "annahme", "meldung"]) {
+        expect(await eigentuemer.unsafe(`select 1 from kunde.${tabelle}`)).toHaveLength(0);
+      }
+    });
+
+    it("Versand mit Annahme: Löschen von Anfrage, Link oder Angebot scheitert mit 23503 und lässt alle Zeilen", async () => {
+      const eigentuemer = eigSql;
+      const anfrage = "00000000-0000-4000-8000-0000000000a1";
+      const angebot = "00000000-0000-4000-8000-0000000000a2";
+      const link = "00000000-0000-4000-8000-0000000000a3";
+      const vers = "00000000-0000-4000-8000-0000000000a4";
+      await eigentuemer`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrage}, 'website', 'V', 'O', ${["fenster"]})`;
+      await eigentuemer`insert into innen.angebot (id, anfrage_id) values (${angebot}, ${anfrage})`;
+      await eigentuemer`insert into kunde.link (id, token_hash, zweck, gueltig_bis, anfrage_id) values (${link}, 'hash-schutz', 'angebot', now() + interval '1 day', ${anfrage})`;
+      await versandAnlegen(eigentuemer, vers, angebot, link);
+      await eigentuemer`insert into kunde.terminvorschlag (versand_id, datum, block) values (${vers}, '2027-03-01', 'vormittag')`;
+      await eigentuemer`insert into kunde.annahme (id, versand_id, weg, name) values (${"00000000-0000-4000-8000-0000000000a5"}, ${vers}, 'online', 'Max')`;
+      expect(await code(eigentuemer`delete from kunde.anfrage where id = ${anfrage}`)).toBe("23503");
+      expect(await code(eigentuemer`delete from kunde.link where id = ${link}`)).toBe("23503");
+      expect(await code(eigentuemer`delete from innen.angebot where id = ${angebot}`)).toBe("23503");
+      expect(await code(eigentuemer`delete from kunde.versand where id = ${vers}`)).toBe("23503");
+      expect(await eigentuemer`select 1 from kunde.annahme where versand_id = ${vers}`).toHaveLength(1);
+      expect(await eigentuemer`select 1 from kunde.versand where id = ${vers}`).toHaveLength(1);
+      expect(await eigentuemer`select 1 from kunde.terminvorschlag where versand_id = ${vers}`).toHaveLength(1);
+      expect(await eigentuemer`select 1 from kunde.link where id = ${link}`).toHaveLength(1);
+      expect(await eigentuemer`select 1 from innen.angebot where id = ${angebot}`).toHaveLength(1);
+      expect(await eigentuemer`select 1 from kunde.anfrage where id = ${anfrage}`).toHaveLength(1);
     });
   });
 });

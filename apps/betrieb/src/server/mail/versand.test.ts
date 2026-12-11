@@ -65,6 +65,33 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("mailSenden", () => {
     expect(zeilen.find((x) => x.an === "ok@example.org")?.ok).toBe(true);
   });
 
+  it("Kennung (Mails an den Inhaber) steht in eigener Spalte; `fehler` trägt nur den Grund", async () => {
+    umgebung(true);
+    versand = await import("./versand.ts");
+    const k = "annahme:00000000-0000-4000-8000-000000000001:angenommen";
+    await versand.mailSenden(db, { ...basis, art: "kunde_meldung", an: "chef1@example.org", kennung: k }, { sendMail: async () => {} });
+    const kaputt = { sendMail: async () => Promise.reject(new Error("Verbindung abgelehnt")) };
+    await versand.mailSenden(db, { ...basis, art: "kunde_meldung", an: "chef2@example.org", kennung: k }, kaputt);
+    const zeilen = await db.select().from(schema.mailVersand);
+    expect(zeilen.find((x) => x.an === "chef1@example.org")).toMatchObject({ ok: true, kennung: k, fehler: null });
+    expect(zeilen.find((x) => x.an === "chef2@example.org")).toMatchObject({ ok: false, kennung: k, fehler: "Verbindung abgelehnt" });
+  });
+
+  it("Anhänge gehen als PDF an den Transport", async () => {
+    umgebung(true);
+    versand = await import("./versand.ts");
+    const gesendet: Record<string, unknown>[] = [];
+    const inhalt = new Uint8Array([37, 80, 68, 70]);
+    const r = await versand.mailSenden(
+      db,
+      { ...basis, art: "angebot", an: "anhang@example.org", anhaenge: [{ name: "Angebot-AN-1.pdf", inhalt, typ: "application/pdf" }] },
+      { sendMail: async (m) => void gesendet.push(m as unknown as Record<string, unknown>) },
+    );
+    expect(r).toEqual({ ok: true });
+    expect(gesendet[0]?.attachments).toEqual([{ filename: "Angebot-AN-1.pdf", content: Buffer.from(inhalt), contentType: "application/pdf" }]);
+    expect((await db.select().from(schema.mailVersand)).find((x) => x.an === "anhang@example.org")?.art).toBe("angebot");
+  });
+
   it("Protokoll scheitert nach erfolgreichem Versand: kein Wurf, ok true", async () => {
     umgebung(true);
     versand = await import("./versand.ts");

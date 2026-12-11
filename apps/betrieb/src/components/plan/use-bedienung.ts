@@ -7,7 +7,7 @@ import { ablage, type Bereich, markierBereich, minuteAus, type Punkt } from "../
 import { jetztHier } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import type { Block } from "../../lib/plan/typen.ts";
-import { type Annahme, ablageAnnahme, ablageListe, aufBlock, planbar, teilenStatt, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
+import { type Annahme, ablageAnnahme, ablageListe, aufBlock, kundeFragen, planbar, teilenStatt, zurueckbar, zurueckNachLinks } from "./aktionen.ts";
 import type { NochEinzuplanen } from "../../server/plan/stand.ts";
 import { auftragSchluessel, type Gewaehlt, type PlanTag, sperrGrund } from "./plan-daten.ts";
 import type { PlanZustand } from "./use-plan.ts";
@@ -26,7 +26,9 @@ export type Dialog =
   | { art: "ersetzen"; datum: string; mittagId: string }
   | { art: "eintragen"; was: "blockiert" | "abwesenheit" | "ausfall"; bereich: Bereich }
   /** Auftrag länger als ein Tag: Teil 1 über den ganzen Tag, der Rest bleibt einzuplanen; `datum`: dort abgelegt (vorgewählt) */
-  | { art: "teilen"; a: NochEinzuplanen; datum?: string };
+  | { art: "teilen"; a: NochEinzuplanen; datum?: string }
+  /** Vor dem Speichern eines neuen Termins mit festem Kundentermin: Kunde per Mail informieren? (aktionen.ts `kundeFragen`) */
+  | { art: "informieren"; g: Gewaehlt; datum: string; block: Block; nach?: string | null };
 
 type Markierung = { a: Punkt; b: Punkt; anker: { x: number; y: number } | null };
 
@@ -41,6 +43,7 @@ export { kopfMenue };
 function fokusFuer(d: Dialog): HTMLElement | null {
   if (d.art === "ziel") return karteMit(d.g.schluessel) ?? (d.g.art === "eintrag" ? kopfMenue(d.g.e.datum) : null);
   if (d.art === "teilen") return karteMit(auftragSchluessel(d.a));
+  if (d.art === "informieren") return karteMit(d.g.schluessel) ?? kopfMenue(d.datum);
   return kopfMenue(d.art === "eintragen" ? d.bereich.tage[0] : d.datum);
 }
 
@@ -119,12 +122,15 @@ type ZugTeile = {
   ablegen: (arbeit: () => Promise<unknown>) => void;
   /** Auftrag länger als ein Tag: „Teilen …“ für diesen Tag statt einer Buchung über 15 Stunden */
   teilen: (a: NochEinzuplanen, datum: string) => void;
+  /** Ein Auftrag mit festem Kundentermin: erst fragen, ob der Kunde eine Mail bekommt */
+  fragen: (d: Extract<Dialog, { art: "informieren" }>) => void;
 };
 
-/** Auf einen Block legen; ein Auftrag länger als ein Tag öffnet stattdessen „Teilen …“ für diesen Tag */
+/** Auf einen Block legen; ein Auftrag länger als ein Tag öffnet stattdessen „Teilen …“, ein Kundentermin erst die Frage nach der Mail */
 function legeAuf(z: ZugTeile, g: Gewaehlt, datum: string, block: Block, nach?: string | null) {
   const lang = teilenStatt(z.plan.stand, g);
   if (lang) return z.teilen(lang, datum);
+  if (kundeFragen(g, datum, block)) return z.fragen({ art: "informieren", g, datum, block, nach });
   z.ablegen(() => aufBlock(z.plan.stand, g, datum, block, nach));
 }
 
@@ -219,7 +225,7 @@ function linksZiehen(z: ZugTeile) {
 }
 
 /** Ziehen mit HTML5 Drag and Drop: Vorschau (Block, Ablagelinie) und Ablegen auf Tag, Tageshälfte oder links */
-function useZiehen(plan: PlanZustand, achse: Achse, teilen: ZugTeile["teilen"]) {
+function useZiehen(plan: PlanZustand, achse: Achse, teilen: ZugTeile["teilen"], fragen: ZugTeile["fragen"]) {
   const [vorschau, setVorschau] = useState<Vorschau | null>(null);
   const gezogen = useRef<Gewaehlt | null>(null);
 
@@ -240,7 +246,7 @@ function useZiehen(plan: PlanZustand, achse: Achse, teilen: ZugTeile["teilen"]) 
     void plan.ausfuehren(arbeit);
   }
 
-  const z: ZugTeile = { plan, gezogen, zeige, ziehEnde, ablegen, teilen };
+  const z: ZugTeile = { plan, gezogen, zeige, ziehEnde, ablegen, teilen, fragen };
   const ziehen = {
     start(g: Gewaehlt, ev: DragEvent<HTMLElement>) {
       if (!planbar(g)) return ev.preventDefault();
@@ -281,7 +287,7 @@ export function useBedienung(plan: PlanZustand, loeschen: (g: Gewaehlt) => void)
     plan.meldungWeg();
     setDialog((alt) => ({ d, nr: (alt?.nr ?? 0) + 1, offen: true }));
   };
-  const { vorschau, ziehen } = useZiehen(plan, achse, (a, datum) => dialogSetzen({ art: "teilen", a, datum }));
+  const { vorschau, ziehen } = useZiehen(plan, achse, (a, datum) => dialogSetzen({ art: "teilen", a, datum }), dialogSetzen);
 
   const m = useMarkieren(stand, achse);
 

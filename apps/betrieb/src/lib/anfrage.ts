@@ -17,3 +17,6 @@ export function neueAnfragenText(anzahl: number): string {
   if (anzahl === 0) return "keine neuen Anfragen";
   return anzahl === 1 ? "1 neue Anfrage" : `${anzahl} neue Anfragen`;
 }
+
+/** Eine abgesagte Anfrage bekommt keinen Foto-Link (Entscheidung des Inhabers vom 11.12.2026); „Wieder öffnen“ gibt ihn frei */
+export const FOTO_LINK_ABGESAGT = "Die Anfrage ist abgesagt. Öffne sie wieder, um einen Foto-Link zu senden.";

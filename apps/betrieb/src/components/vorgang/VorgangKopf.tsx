@@ -4,7 +4,7 @@ import { formatDatumZeit } from "../../lib/datum.ts";
 import type { EingangStand, NaechsterSchritt } from "../../lib/eingang-stand.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
-import { telLink } from "../anfragen/EingangZeile.tsx";
+import { schrittPfad, telLink } from "../anfragen/EingangZeile.tsx";
 import { Icon } from "../Icon.tsx";
 import { Status } from "../StatusAnzeige.tsx";
 import type { VerweisKomponente } from "../verweis.tsx";
@@ -18,6 +18,9 @@ export type HauptAktionen = {
   /** Neuen Foto-Link erstellen, per E-Mail, wenn es eine Adresse gibt */
   onFotoLink: () => void;
   onZusammenfuehren: (vorschlagId: string) => void;
+  /** Der Reiter, der gerade offen ist: Zielt der Hauptknopf auf ihn, rollt er dorthin (`onZumReiter`), statt dieselbe Seite zu laden */
+  reiter?: string;
+  onZumReiter?: () => void;
 };
 
 type KopfAnfrage = Pick<AnfrageDetail, "id" | "name" | "ort" | "leistungen" | "kanal" | "erstelltAm" | "angebot">;
@@ -25,7 +28,8 @@ type KopfAnfrage = Pick<AnfrageDetail, "id" | "name" | "ort" | "leistungen" | "k
 /**
  * Der eine Hauptknopf: der nächste Schritt der Arbeit (`standOhneWiedervorlage`), wie im Eingang, nur ohne „Anfrage öffnen“ für eine
  * fällige Wiedervorlage. Ohne Schritt (abgesagt, erledigt, Kunde ist dran) gibt es keinen. Auf der Seite selbst führt er gleich zur
- * Sache: Einplanen der Besichtigung mit dieser Anfrage als Kandidat, „Foto-Link senden“ erstellt den Link.
+ * Sache: Einplanen der Besichtigung mit dieser Anfrage als Kandidat, „Foto-Link senden“ erstellt den Link, Widerruf und Terminwünsche
+ * öffnen den Reiter Termine, Versand und Bestätigung die Seite „Angebot in Haben“.
  */
 export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: Pick<KopfAnfrage, "id" | "angebot">; aktionen: HauptAktionen }) {
   const { schritt, anfrage: a, aktionen } = props;
@@ -39,14 +43,16 @@ export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: P
       </a>
     );
   }
+  // Auf der Seite gilt die eigene Beschriftung, wo der Eingang eine andere braucht („Widerruf bearbeiten“ statt „Auftrag öffnen“)
+  const text = (schritt.art === "seite" && schritt.textSeite) || schritt.text;
   const knopf = (onClick: () => void) => (
     <button type="button" className="btn btn-primary" disabled={busy} onClick={onClick}>
-      {schritt.text}
+      {text}
     </button>
   );
   const verweis = (to: string) => (
     <Verweis to={to} className="btn btn-primary">
-      {schritt.text}
+      {text}
     </Verweis>
   );
   if (schritt.art === "zusammenfuehren") return knopf(() => aktionen.onZusammenfuehren(schritt.zielId));
@@ -59,6 +65,10 @@ export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: P
       return verweis(`/plan?besichtigung=${a.id}`);
     case "plantafel":
       return verweis("/plan");
+    case "termine":
+      return aktionen.reiter === "termine" && aktionen.onZumReiter ? knopf(aktionen.onZumReiter) : verweis(schrittPfad(a.id, schritt.ziel));
+    case "versand":
+      return verweis(schrittPfad(a.id, schritt.ziel));
     case "anfrage":
       return null;
   }

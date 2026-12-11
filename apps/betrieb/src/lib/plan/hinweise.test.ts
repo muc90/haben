@@ -22,6 +22,11 @@ describe("Hinweise beim Wählen: passt und in der Nähe", () => {
     expect(hinweiseFuer(tag, MONTAG, { dauerMinuten: 80, ort: null }).passt).toEqual([]);
   });
 
+  it("vor dem frühesten Tag (Widerrufsfrist ohne „Sofort beginnen“) passt nichts; ab dem Tag wieder", () => {
+    expect(hinweiseFuer(tag, MONTAG, { dauerMinuten: 35, ort: null, fruehestens: "2026-12-15" }).passt).toEqual([]);
+    expect(hinweiseFuer(tag, MONTAG, { dauerMinuten: 35, ort: null, fruehestens: "2026-12-14" }).passt).toEqual([620, 950]);
+  });
+
   it("rechnet die geschätzte Fahrt vom Ort vor der Lücke dazu", () => {
     // Gmund liegt rund 15 Min. von Schliersee: 35 + 15 > 40, aber von Miesbach aus passt es in die 70 Min.
     expect(hinweiseFuer(tag, MONTAG, { dauerMinuten: 35, ort: ORTE.Gmund }).passt).toEqual([620]);

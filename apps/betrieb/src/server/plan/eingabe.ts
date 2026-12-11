@@ -16,6 +16,9 @@ export const dauer = z.number({ error: DAUER }).int(DAUER).min(1, DAUER).max(144
 /** undefined: ans Ende des Blocks; null: an den Anfang; sonst direkt hinter diesen Eintrag */
 const nach = id("des Eintrags davor").nullable().optional();
 
+/** Beim Verschieben oder Einplanen eines Auftrags mit festem Kundentermin: soll der Kunde „Ihr neuer Termin“ bekommen? */
+const kundeInformieren = z.boolean({ error: "Wähle, ob der Kunde informiert wird" }).optional();
+
 /** Langer Auftrag (Spec §11.9): über den ganzen Tag; länger als ein Tag: nur der erste Teil (`ersterTeilMinuten`, ohne Abbau) */
 const ganzerTagWahl = z.boolean({ error: "Wähle, ob der Einsatz über den ganzen Tag läuft" }).optional();
 export const einplanenEingabe = z.object({
@@ -25,8 +28,9 @@ export const einplanenEingabe = z.object({
   nachEintragId: nach,
   ganzerTag: ganzerTagWahl,
   ersterTeilMinuten: dauer.optional(),
+  kundeInformieren,
 });
-export const verschiebenEingabe = z.object({ eintragId: id("des Eintrags"), datum, block, nachEintragId: nach, ganzerTag: ganzerTagWahl });
+export const verschiebenEingabe = z.object({ eintragId: id("des Eintrags"), datum, block, nachEintragId: nach, ganzerTag: ganzerTagWahl, kundeInformieren });
 export const reihenfolgeEingabe = z.object({
   eintragId: id("des Eintrags"),
   richtung: z.enum(["hoch", "runter"], { error: "Die Richtung ist ungültig" }),

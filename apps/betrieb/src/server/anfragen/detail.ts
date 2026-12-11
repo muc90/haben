@@ -4,7 +4,7 @@ import { z } from "zod";
 import { type AngabeEinheit, schritteFuer } from "../../lib/foto-schritte.ts";
 import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.ts";
+import { anfrage, angabe, angebot, foto, link, mailVersand, versand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import type { EingangFakten } from "../../lib/eingang-stand.ts";
 import { type BesichtigungTermin, besichtigungTermin } from "./besichtigung.ts";
@@ -18,7 +18,9 @@ import {
   mitGleicherNummer,
   objektDesAngebots,
 } from "./detail-vorgang.ts";
+import { type AngebotVersand, versaendeDerAnfrage } from "./detail-versaende.ts";
 import { type LinkStand, eingangFakten, linkStandAus } from "./eingang.ts";
+import { type AuftragKarteDaten, type AuftragMeldung, angenommenCent, auftragKarte, meldungenOhneAuftrag } from "../versand/auftrag-karte.ts";
 import { type Notiz, notizenVon } from "./notizen.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,10 +83,25 @@ export type AnfrageDetail = {
   frueher: FruehereAnfrage[];
   /** Alle Fassungen des Angebots, neueste zuerst */
   angebote: AngebotFassung[];
+  /** Jeder Versand, auch früherer Angebote, jüngster zuerst (Reiter Dokumente, frühere Fassungen, Verlauf) */
+  versaende: AngebotVersand[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
-  angebot: { status: string; nummer: string | null; summeCent: number; warnung: string | null } | null;
+  angebot: {
+    status: string;
+    nummer: string | null;
+    summeCent: number;
+    /** Nach der Annahme: der Festpreis mit den gewählten Optionen (sonst fehlt das Feld oder ist null) */
+    angenommenCent?: number | null;
+    warnung: string | null;
+    /** Versand an den Kunden; `anlage`: mit Anlage (Reiter Dokumente). Ob die Mail ankam: `eingang.versand.gescheitert` */
+    versand: { id: string; am: Date; anlage: boolean } | null;
+  } | null;
   /** Der geplante Besichtigungstermin auf der Plantafel; null, solange keiner eingeplant ist */
   besichtigung: BesichtigungTermin | null;
+  /** Der Auftrag aus einem angenommenen Angebot (Reiter Termine und Dokumente); null ohne Annahme */
+  auftrag: AuftragKarteDaten | null;
+  /** Angenommen, der Auftrag noch nicht angelegt: offene Meldungen des Kunden für den Reiter Termine (mit Auftrag stehen sie auf der Karte) */
+  meldungenOhneAuftrag: AuftragMeldung[];
 };
 
 type Schritte = ReturnType<typeof schritteFuer>;
@@ -168,11 +185,12 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
       .limit(1),
   ]);
 
-  const [notizen, objekt, frueher, angebote] = await Promise.all([
+  const [notizen, objekt, frueher, angebote, versaende] = await Promise.all([
     notizenVon(db, id),
     objektDesAngebots(db, id),
     fruehereAnfragen(db, a),
     angebotFassungen(db, id),
+    versaendeDerAnfrage(db, id),
   ]);
   const leistungen = a.leistungen as KundenLeistung[];
   // Alle Fenstertypen: Es erscheinen ohnehin nur ausgefüllte Mengen, auch die eines inzwischen abgeschalteten Typs
@@ -209,15 +227,27 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
     objekt,
     frueher,
     angebote,
+    versaende,
     angebot: ang ? await angebotKurz(db, ang) : null,
     besichtigung: await besichtigungTermin(db, id),
+    auftrag: await auftragKarte(db, id, jetzt),
+    meldungenOhneAuftrag: await meldungenOhneAuftrag(db, id),
   };
 }
 
-/** Stand, Nummer und Summe für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn Betrieb anders rechnete) */
+/**
+ * Stand, Nummer, Summe und der Versand (wann, ob die Mail ankam), für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn
+ * Betrieb anders rechnete)
+ */
 async function angebotKurz(db: Db, ang: { id: string; status: string; nummer: string | null }): Promise<NonNullable<AnfrageDetail["angebot"]>> {
-  const summe = await angebotSumme(db, ang);
-  return { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung };
+  const [summe, [v], angenommen] = await Promise.all([
+    angebotSumme(db, ang),
+    db.select({ id: versand.id, am: versand.verschicktAm, anlage: versand.anlageDatei }).from(versand).where(eq(versand.angebotId, ang.id)),
+    angenommenCent(db, ang.id),
+  ]);
+  const kurz = { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, angenommenCent: angenommen, warnung: summe.warnung };
+  // Ob die Mail ankam, steht in `eingang.versand.gescheitert` (eine Quelle für Eingang und Seite)
+  return { ...kurz, versand: v ? { id: v.id, am: v.am, anlage: v.anlage !== null } : null };
 }
 
 /** Was der Inhaber auf der Seite setzen kann; „erledigt“ entsteht später mit dem Auftrag */

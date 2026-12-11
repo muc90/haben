@@ -8,7 +8,7 @@ import type { Block } from "../../lib/plan/typen.ts";
 import { tagKurz, tagLang } from "../../lib/plan/woche.ts";
 import { durchTerminErsetzenFn } from "../../server/functions/plan.ts";
 import { Icon } from "../Icon.tsx";
-import { ablageListe, aufBlock, teilenStatt } from "./aktionen.ts";
+import { ablageListe, aufBlock, kundeFragen, teilenStatt } from "./aktionen.ts";
 import { PlanDialog } from "./PlanDialog.tsx";
 import { auftragSchluessel, dauerRund, dauerText, eintragName, type Gewaehlt, kandidatSchluessel, ortKurz, umfeldVon, wahlFuer } from "./plan-daten.ts";
 import type { Bedienung, Dialog } from "./use-bedienung.ts";
@@ -61,6 +61,7 @@ function ZielListe(props: { B: Bedienung; g: Gewaehlt; heute: string; zu: () => 
     // Länger als ein Tag: nicht ganz buchen, sondern „Teilen …“ für diesen Tag
     const lang = teilenStatt(B.stand, g);
     if (lang) return B.setDialog({ art: "teilen", a: lang, datum: z.datum });
+    if (kundeFragen(g, z.datum, z.block)) return B.setDialog({ art: "informieren", g, datum: z.datum, block: z.block });
     if (await B.plan.ausfuehren(() => aufBlock(B.stand, g, z.datum, z.block))) props.zu();
   };
   return (
@@ -111,10 +112,12 @@ function AuftragListe(props: { B: Bedienung; datum: string; block: Block | null;
   const waehle = (g: Gewaehlt) => async () => {
     const lang = props.ersetzen ? null : teilenStatt(B.stand, g);
     if (lang) return B.setDialog({ art: "teilen", a: lang, datum });
+    const nach = tag && props.start !== null ? ablage(ablageListe(B.stand, tag), B.stand.planung, props.start, "").nachEintragId : undefined;
+    const block = props.block ?? "vormittag";
+    if (!props.ersetzen && kundeFragen(g, datum, block)) return B.setDialog({ art: "informieren", g, datum, block, nach });
     const arbeit = () => {
       if (props.ersetzen && g.art === "auftrag") return durchTerminErsetzenFn({ data: { datum, mittagEintragId: props.ersetzen, auftragId: g.a.auftragId } });
-      const nach = tag && props.start !== null ? ablage(ablageListe(B.stand, tag), B.stand.planung, props.start, "").nachEintragId : undefined;
-      return aufBlock(B.stand, g, datum, props.block ?? "vormittag", nach);
+      return aufBlock(B.stand, g, datum, block, nach);
     };
     if (await B.plan.ausfuehren(arbeit)) props.zu();
   };

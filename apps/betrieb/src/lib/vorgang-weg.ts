@@ -1,7 +1,9 @@
 // Der Weg eines Vorgangs in acht Schritten, von der Anfrage bis zur bezahlten Rechnung. Reine Funktion über die Fakten der Seite:
 // Welcher Schritt „jetzt“ dran ist, sagt der Eingang (`eingangStand`), damit Liste und Seite nie verschiedener Meinung sind.
 import type { AnfrageDetail } from "../server/anfragen/detail.ts";
+import { WEG_KURZ } from "./eingang-auftrag.ts";
 import { standOhneWiedervorlage } from "./eingang-stand.ts";
+import { terminText } from "./eingang-text.ts";
 import { formatTagMonat } from "./datum.ts";
 import { centZuEuro } from "./geld.ts";
 import { fotosText } from "./fotoseite.ts";
@@ -21,7 +23,16 @@ const SCHRITTE: { schluessel: WegSchluessel; titel: string }[] = [
 ];
 const stelle = (k: WegSchluessel) => SCHRITTE.findIndex((s) => s.schluessel === k);
 /** Wohin die Seite im Eingang führt (`schritt.ziel`) und welcher Schritt des Wegs das ist */
-const ZIEL: Record<string, WegSchluessel> = { anfrage: "anfrage", "foto-link": "fotos", besichtigung: "fotos", angebot: "angebot", plantafel: "termin" };
+const ZIEL: Record<string, WegSchluessel> = {
+  anfrage: "anfrage",
+  "foto-link": "fotos",
+  besichtigung: "fotos",
+  angebot: "angebot",
+  plantafel: "termin",
+  // Versand, Annahme und Bestätigung stehen auf „Angebot in Haben“; Widerruf und Termine des Auftrags im Reiter Termine
+  versand: "annahme",
+  termine: "termin",
+};
 
 const LINK_TEXT = { offen: "Link verschickt", abgelaufen: "Link abgelaufen", gesperrt: "Link gesperrt" } as const;
 
@@ -33,11 +44,13 @@ function fotosFertig(f: AnfrageDetail): boolean {
 
 /** Der erste Schritt, der noch nicht erledigt ist, allein nach den Fakten; null, wenn ein Auftrag storniert ist */
 function ersterOffener(f: AnfrageDetail): WegSchluessel | null {
-  const { auftrag, angebot } = f.eingang;
+  const { auftrag, angebot, versand } = f.eingang;
   if (auftrag) {
     if (auftrag.status === "storniert") return null;
     return { offen: "termin", eingeplant: "einsatz", erledigt: "rechnung" }[auftrag.status] as WegSchluessel;
   }
+  // Angenommen, der Lauf legt den Auftrag gleich an
+  if (versand?.annahme) return "termin";
   if (angebot?.status === "festgeschrieben") return "annahme";
   if (angebot || fotosFertig(f)) return "angebot";
   return "fotos";
@@ -47,9 +60,10 @@ function ersterOffener(f: AnfrageDetail): WegSchluessel | null {
  * Der Schritt „jetzt“: wohin der Eingang führt, sonst der erste offene; null, wenn nichts mehr zu tun ist oder abgesagt wurde. Eine
  * fällige Wiedervorlage führt im Eingang auf die Anfrage selbst; der Weg übergeht sie und zeigt, wo die Arbeit steht.
  */
-function aktuell(f: AnfrageDetail, heute: string): WegSchluessel | null {
-  const stand = standOhneWiedervorlage(f.eingang, new Date(`${heute}T12:00:00Z`));
-  if (stand.gruppe === "archiv") return null;
+function aktuell(f: AnfrageDetail, zeit: Date): WegSchluessel | null {
+  const stand = standOhneWiedervorlage(f.eingang, zeit);
+  // Ein stornierter Auftrag hat keinen nächsten Schritt mehr, auch wenn Haben die Absage noch nicht angenommen hat
+  if (stand.gruppe === "archiv" || f.eingang.auftrag?.status === "storniert") return null;
   const schritt = stand.schritt;
   if (schritt?.art !== "seite") return ersterOffener(f);
   // „Angebot öffnen“ gehört zu einem festgeschriebenen Angebot: Es wartet auf die Annahme
@@ -69,29 +83,49 @@ function fotosDetail(f: AnfrageDetail, stand: WegSchritt["stand"]): string {
 function angebotDetail(f: AnfrageDetail, fertig: boolean, jetzt: boolean): string {
   const a = f.eingang.angebot;
   if (fertig && a?.status === "festgeschrieben") {
-    const cent = f.angebot?.summeCent ?? a.bruttoCent;
+    // Nach der Annahme die angenommene Summe (mit den gewählten Optionen)
+    const cent = f.angebot?.angenommenCent ?? f.angebot?.summeCent ?? a.bruttoCent;
     return [cent != null && `${centZuEuro(cent)} €`, formatTagMonat(a.festgeschriebenAm ?? a.geaendertAm)].filter(Boolean).join(", ");
   }
   if (a?.status === "entwurf") return "in Arbeit";
   return jetzt ? "kalkulieren" : "";
 }
 
+/** Annahme: angenommen (Tag, Weg), sonst verschickt oder gescheitert */
+function annahmeDetail(f: AnfrageDetail): string {
+  const v = f.eingang.versand;
+  if (!v) return "";
+  if (v.annahme) return `angenommen am ${formatTagMonat(v.annahme.am)}, ${WEG_KURZ[v.annahme.weg]}`;
+  return v.gescheitert ? "Versand gescheitert" : `verschickt am ${formatTagMonat(v.verschicktAm)}`;
+}
+
+/** Termin: storniert, sonst der Termin der Plantafel */
+function terminDetail(f: AnfrageDetail): string {
+  const t = f.eingang.auftrag;
+  if (t?.storno) return `storniert am ${formatTagMonat(t.storno.am)}`;
+  return t?.termin && t.status !== "storniert" ? terminText(t.termin) : "";
+}
+
+const DETAIL: Partial<Record<WegSchluessel, (f: AnfrageDetail) => string>> = {
+  anfrage: (f) => formatTagMonat(f.erstelltAm),
+  annahme: annahmeDetail,
+  termin: terminDetail,
+};
+
 /** Immer acht Schritte in dieser Reihenfolge; genau einer ist „jetzt“, außer die Anfrage ist abgesagt oder erledigt (dann keiner) */
-export function vorgangWeg(f: AnfrageDetail, heute: string): WegSchritt[] {
-  const jetzt = aktuell(f, heute);
+export function vorgangWeg(f: AnfrageDetail, zeit: Date): WegSchritt[] {
+  const jetzt = aktuell(f, zeit);
   // Ohne „jetzt“ (abgesagt, erledigt) gilt als fertig, was vor dem ersten offenen Schritt liegt
   const grenze = stelle(jetzt ?? ersterOffener(f) ?? "termin");
   const abgeschlossen = f.eingang.status === "erledigt";
   return SCHRITTE.map(({ schluessel, titel }, i) => {
     const stand = schluessel === jetzt ? "jetzt" : i < grenze || (abgeschlossen && i <= stelle("einsatz")) ? "fertig" : "offen";
     const detail =
-      schluessel === "anfrage"
-        ? formatTagMonat(f.erstelltAm)
-        : schluessel === "fotos"
-          ? fotosDetail(f, stand)
-          : schluessel === "angebot"
-            ? angebotDetail(f, stand === "fertig", stand === "jetzt")
-            : "";
+      schluessel === "fotos"
+        ? fotosDetail(f, stand)
+        : schluessel === "angebot"
+          ? angebotDetail(f, stand === "fertig", stand === "jetzt")
+          : (DETAIL[schluessel]?.(f) ?? "");
     return { schluessel, titel, stand, detail };
   });
 }

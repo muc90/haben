@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { KundenLeistung } from "../lib/katalog.ts";
+import { heute as heuteVon } from "../lib/plan/datum.ts";
 import type { Db } from "./db/index.ts";
 import { link } from "./db/schema.ts";
 import { env } from "./env.ts";
 
-export type LinkZweck = "fotos";
+export type LinkZweck = "fotos" | "angebot";
 
 /**
  * `fenstertypen`: die aktiven Typen bei der Erstellung, der Kundenteil kann `innen` nicht lesen. Fehlt es, gelten alle Typen.
@@ -13,11 +14,29 @@ export type LinkZweck = "fotos";
  * „inhaber“ ein Link, den der Inhaber selbst erstellt oder erneuert hat. Nachgefasst wird nur bei „website“; ältere Links ohne
  * Angabe gelten als vom Inhaber.
  */
-export type LinkInhalt = { anrede: string; leistungen: KundenLeistung[]; fenstertypen?: string[]; quelle?: "website" | "inhaber" };
+export type FotoLinkInhalt = { anrede: string; leistungen: KundenLeistung[]; fenstertypen?: string[]; quelle?: "website" | "inhaber" };
+/** Der Link zum Angebot zeigt auf den Versand; alles Weitere steht dort */
+export type AngebotLinkInhalt = { versandId: string };
+type InhaltJeZweck = { fotos: FotoLinkInhalt; angebot: AngebotLinkInhalt };
+export type LinkInhalt = InhaltJeZweck[LinkZweck];
 
-export type GueltigerLink = { id: string; anfrageId: string | null; inhalt: LinkInhalt; gueltigBis: Date; erledigtAm: Date | null };
+export type GueltigerLink<Z extends LinkZweck = "fotos"> = {
+  id: string;
+  anfrageId: string | null;
+  inhalt: InhaltJeZweck[Z];
+  gueltigBis: Date;
+  erledigtAm: Date | null;
+};
 
 export const GUELTIGKEIT_FOTOS_TAGE = 30;
+/** Die Seite „Ihr Auftrag“ muss nach der Annahme erreichbar bleiben; ob angenommen werden darf, entscheidet `gueltig_bis` des Versands */
+export const NACHLAUF_ANGEBOT_TAGE = 400;
+
+/** Gültigkeit des Angebots-Links in Tagen ab dem Tag in Deutschland: bis `gueltig_bis` des Angebots (YYYY-MM-DD) plus Nachlauf */
+export function angebotLinkTage(gueltigBis: string, jetzt: Date = new Date()): number {
+  const tage = Math.ceil((Date.parse(`${gueltigBis}T00:00:00Z`) - Date.parse(`${heuteVon(jetzt)}T00:00:00Z`)) / 86_400_000);
+  return Math.max(tage, 0) + NACHLAUF_ANGEBOT_TAGE;
+}
 
 function neuesToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
@@ -28,7 +47,7 @@ function hashVon(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-type LinkOptionen = { anfrageId: string; zweck: LinkZweck; inhalt: LinkInhalt; gueltigTage?: number };
+type LinkOptionen = { [Z in LinkZweck]: { anfrageId: string; zweck: Z; inhalt: InhaltJeZweck[Z]; gueltigTage?: number } }[LinkZweck];
 
 function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
   if (!Number.isInteger(gueltigTage) || gueltigTage < 1) throw new Error("gueltigTage muss eine positive ganze Zahl sein");
@@ -39,7 +58,7 @@ function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
 }
 
 /**
- * Gibt es den Link für Anfrage und Zweck schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt.
+ * Für „fotos“ gilt: Gibt es den Link der Anfrage schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt.
  * Ein erneuerter Link beginnt ganz von vorn: Neben Hash, Gültigkeit und Sperre werden auch `erledigt_am`, `zuletzt_benutzt_am`,
  * `inhalt` und `erstellt_am` neu gesetzt. So kann der Kunde nach einem neuen Link weiter hochladen und erneut abschicken; Fotos
  * und Angaben hängen an der Anfrage und bleiben. Der Hintergrundlauf meldet ein erneutes Abschicken wieder („Fotos da“, weil
@@ -48,13 +67,35 @@ function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
 export async function linkErzeugen(
   db: Db,
   { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: LinkOptionen,
-): Promise<{ token: string; gueltigBis: Date }> {
+): Promise<{ id: string; token: string; gueltigBis: Date }> {
   const { token, gueltigBis, werte } = neueWerte(inhalt, gueltigTage);
-  await db
+  // Angebots-Links sind je Versand eigen: immer eine neue Zeile, der Link eines früheren Versands bleibt gültig
+  if (zweck !== "fotos") {
+    const [neu] = await db
+      .insert(link)
+      .values({ anfrageId, zweck, ...werte })
+      .returning({ id: link.id });
+    return { id: String(neu?.id), token, gueltigBis };
+  }
+  const [zeile] = await db
     .insert(link)
     .values({ anfrageId, zweck, ...werte })
-    .onConflictDoUpdate({ target: [link.anfrageId, link.zweck], set: werte });
-  return { token, gueltigBis };
+    .onConflictDoUpdate({ target: link.anfrageId, targetWhere: sql`${link.zweck} = 'fotos'`, set: werte })
+    .returning({ id: link.id });
+  return { id: String(zeile?.id), token, gueltigBis };
+}
+
+/**
+ * Ein Link mit vorgegebenem Token, höchstens einmal: Gibt es ihn schon (gleicher Hash), bleibt er, wie er ist. Für Links, deren Token
+ * sich aus einem Geheimnis des Innenteils ableitet (Seite „Ihr Auftrag“ je Annahme, versand/bestaetigung.ts).
+ */
+export async function linkMitToken(db: Db, token: string, { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: LinkOptionen): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("Token in unerwarteter Form");
+  const { werte } = neueWerte(inhalt, gueltigTage);
+  await db
+    .insert(link)
+    .values({ anfrageId, zweck, ...werte, tokenHash: hashVon(token) })
+    .onConflictDoNothing({ target: link.tokenHash });
 }
 
 /**
@@ -76,14 +117,14 @@ export async function linkNeu(
  * Gewollt: Ein gesperrter Link ist für den Kunden „ungültig“, auch wenn er schon abgeschickt hatte; im Eingang und auf der Seite
  * der Anfrage geht „abgeschickt“ dagegen vor „gesperrt“ (eingang.ts, linkStandAus).
  */
-export async function linkLesen(db: Db, token: string, zweck: LinkZweck): Promise<GueltigerLink | null> {
+export async function linkLesen<Z extends LinkZweck>(db: Db, token: string, zweck: Z): Promise<GueltigerLink<Z> | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const [zeile] = await db
     .select()
     .from(link)
     .where(and(eq(link.tokenHash, hashVon(token)), eq(link.zweck, zweck)));
   if (!zeile || zeile.gesperrtAm || zeile.gueltigBis.getTime() <= Date.now()) return null;
-  return { id: zeile.id, anfrageId: zeile.anfrageId, inhalt: zeile.inhalt as LinkInhalt, gueltigBis: zeile.gueltigBis, erledigtAm: zeile.erledigtAm };
+  return { id: zeile.id, anfrageId: zeile.anfrageId, inhalt: zeile.inhalt as InhaltJeZweck[Z], gueltigBis: zeile.gueltigBis, erledigtAm: zeile.erledigtAm };
 }
 
 export async function linkSperren(db: Db, anfrageId: string, zweck: LinkZweck): Promise<void> {
@@ -93,9 +134,11 @@ export async function linkSperren(db: Db, anfrageId: string, zweck: LinkZweck): 
     .where(and(eq(link.anfrageId, anfrageId), eq(link.zweck, zweck)));
 }
 
-/** Nur im Innenteil: Die Adresse des Kundenteils kennt nur er */
-export function linkAdresse(token: string): string {
+const PFAD: Record<LinkZweck, string> = { fotos: "f", angebot: "a" };
+
+/** Nur im Innenteil: Die Adresse des Kundenteils kennt nur er. Fotos unter /k/f/, Angebote unter /k/a/ */
+export function linkAdresse(token: string, zweck: LinkZweck = "fotos"): string {
   const e = env();
   if (e.teil !== "innen") throw new Error("Link-Adressen gibt es nur im Innenteil");
-  return `${e.kundeUrl.replace(/\/+$/, "")}/k/f/${token}`;
+  return `${e.kundeUrl.replace(/\/+$/, "")}/k/${PFAD[zweck]}/${token}`;
 }

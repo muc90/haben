@@ -27,6 +27,8 @@ export function schrittPfad(id: string, ziel: SeitenZiel): string {
   if (ziel === "besichtigung") return `/anfragen/${id}#besichtigung`;
   if (ziel === "angebot") return `/anfragen/${id}/angebot`;
   if (ziel === "plantafel") return "/plan";
+  if (ziel === "termine") return `/anfragen/${id}?reiter=termine`;
+  if (ziel === "versand") return `/anfragen/${id}/angebot/haben`;
   return `/anfragen/${id}`;
 }
 

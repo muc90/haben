@@ -85,7 +85,7 @@ function Mitte(props: ReiterInhaltProps) {
       <FotosKurz {...props} />
       {a.angebot ? (
         <div className="card">
-          <AngebotKarte angebot={a.angebot}>
+          <AngebotKarte angebot={a.angebot} eingang={a.eingang}>
             <Verweis reiter="angebot" className="small">
               Angebot ansehen
             </Verweis>

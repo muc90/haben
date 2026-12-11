@@ -145,7 +145,7 @@ function Gruppen(props: { treffer: Zeile[]; gesucht: boolean; z: Zeilen; zu: Kla
           titel="Wartet"
           anzahl={wartet.length}
           leer="Nichts offen beim Kunden."
-          hinweis="auf Fotos oder Besichtigung"
+          hinweis="auf Fotos, Antwort zum Angebot, Terminwahl oder Besichtigung"
           warn={warn(wartet)}
           klappen={klappen("wartet")}
         >

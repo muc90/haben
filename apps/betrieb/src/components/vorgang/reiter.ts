@@ -1,13 +1,15 @@
-// Reiter der Seite einer Anfrage; der gewählte steht in der Adresse (`?reiter=fotos`). Phase 6 und 7 hängen „termine“,
-// „dokumente“ und „nachkalkulation“ an; bis dahin zeigt ein Lesezeichen auf sie die Übersicht.
+// Reiter der Seite einer Anfrage; der gewählte steht in der Adresse (`?reiter=fotos`). Phase 7 hängt „nachkalkulation“ an; bis dahin
+// zeigt ein Lesezeichen darauf die Übersicht.
 
-export const REITER = ["uebersicht", "fotos", "angebot", "nachrichten", "verlauf"] as const;
+export const REITER = ["uebersicht", "fotos", "angebot", "termine", "dokumente", "nachrichten", "verlauf"] as const;
 export type ReiterId = (typeof REITER)[number];
 
 export const REITER_TEXT: Record<ReiterId, string> = {
   uebersicht: "Übersicht",
   fotos: "Fotos",
   angebot: "Angebot",
+  termine: "Termine",
+  dokumente: "Dokumente",
   nachrichten: "Nachrichten",
   verlauf: "Verlauf",
 };

@@ -11,6 +11,7 @@ export type Rolle = "eigentuemer" | "innen" | "kunde";
 
 export interface BetriebTestDb {
   url(rolle: Rolle): string;
+  /** Die Verbindungsgruppe der Rolle: bei jedem Aufruf dieselbe, `close()` beendet alle */
   sql(rolle: Rolle): postgres.Sql;
   close(): Promise<void>;
 }
@@ -75,7 +76,7 @@ export async function betriebTestDb(optionen: { bis?: string } = {}): Promise<Be
   if (!basis) throw new Error("TEST_DATABASE_URL fehlt");
   const name = `betrieb_t_${randomBytes(6).toString("hex")}`;
   const admin = postgres(basis, { max: 1, onnotice: () => {} });
-  const offen = new Set<postgres.Sql>();
+  const offen = new Map<Rolle, postgres.Sql>();
   try {
     await rolleAnlegen(admin, ROLLEN.innen);
     await rolleAnlegen(admin, ROLLEN.kunde);
@@ -90,9 +91,14 @@ export async function betriebTestDb(optionen: { bis?: string } = {}): Promise<Be
     kunde: mitDatenbank(basis, name, { name: ROLLEN.kunde, passwort: PASSWORT }),
   };
 
+  // Je Rolle eine Verbindungsgruppe für die ganze Testdatei, beim ersten Aufruf geöffnet. Eine neue je Aufruf füllte bei Dateien, die
+  // `sql(rolle)` in jedem Test aufrufen, max_connections des Testservers; parallel laufende Dateien warteten dann bis zum Timeout.
+  // Vier statt zwei: Mehrere Teile einer Datei teilen sich jetzt die Gruppe, auch während ein Test eine Transaktion offen hält.
   const sql = (rolle: Rolle): postgres.Sql => {
-    const client = postgres(urls[rolle], { max: 2, onnotice: () => {} });
-    offen.add(client);
+    const vorhanden = offen.get(rolle);
+    if (vorhanden) return vorhanden;
+    const client = postgres(urls[rolle], { max: 4, onnotice: () => {} });
+    offen.set(rolle, client);
     return client;
   };
 
@@ -107,7 +113,7 @@ export async function betriebTestDb(optionen: { bis?: string } = {}): Promise<Be
     url: (rolle) => urls[rolle],
     sql,
     async close() {
-      await Promise.all([...offen].map((c) => c.end({ timeout: 2 })));
+      await Promise.all([...offen.values()].map((c) => c.end({ timeout: 2 })));
       offen.clear();
       await loeschen(basis, name);
     },

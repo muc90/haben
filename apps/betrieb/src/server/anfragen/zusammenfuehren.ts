@@ -7,7 +7,7 @@ import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 import { formatDatum, formatTagMonat } from "../../lib/datum.ts";
 import { telefonSchluessel, telefonSuchSchluessel } from "../../lib/telefon.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angabe, angebot, auftrag, foto, gespraechsnotiz, link, mailVersand, planeintrag } from "../db/schema.ts";
+import { anfrage, angabe, angebot, auftrag, foto, gespraechsnotiz, link, mailVersand, planeintrag, versand } from "../db/schema.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { fotoDatei, istUuid } from "../fotos/ablage.ts";
 import { eingangLaden } from "./eingang.ts";
@@ -96,6 +96,20 @@ async function hatVorgang(tx: Tx, id: string): Promise<boolean> {
   return a.length + t.length + b.length > 0;
 }
 
+/**
+ * Ein verschicktes Angebot (Versand) über ein Angebot der Anfrage oder einen Angebots-Link an ihr: Die Quelle wird beim Zusammenführen
+ * gelöscht, das scheiterte an einer Annahme oder nähme dem Kunden seinen Link
+ */
+async function hatVersand(tx: Tx, id: string): Promise<boolean> {
+  const [v] = await tx.select({ id: versand.id }).from(versand).innerJoin(angebot, eq(angebot.id, versand.angebotId)).where(eq(angebot.anfrageId, id)).limit(1);
+  const [l] = await tx
+    .select({ id: link.id })
+    .from(link)
+    .where(and(eq(link.anfrageId, id), eq(link.zweck, "angebot")))
+    .limit(1);
+  return v !== undefined || l !== undefined;
+}
+
 /** Kanäle des Ziels: eigener Kanal vorn nicht doppelt, dann die weiteren des Ziels, dann Kanal und weitere der Quelle */
 function kanaeleVon(ziel: Zeile, quelle: Zeile): string[] {
   const alle = [...ziel.weitereKanaele, quelle.kanal, ...quelle.weitereKanaele];
@@ -165,6 +179,7 @@ export async function anfrageZusammenfuehren(db: Db, dateien: string, quelleId: 
       if (!["offen", "besichtigung"].includes(q.status) || !["offen", "besichtigung"].includes(z.status)) {
         throw new EingabeFehler("Archivierte Anfragen lassen sich nicht zusammenführen.");
       }
+      if (await hatVersand(tx, q.id)) throw new EingabeFehler("Diese Anfrage hat ein verschicktes Angebot und lässt sich nicht zusammenführen.");
       if (await hatVorgang(tx, q.id)) {
         throw new EingabeFehler("Diese Anfrage hat schon ein Angebot, einen Auftrag oder eine Besichtigung und lässt sich deshalb nicht mehr hinzufügen.");
       }

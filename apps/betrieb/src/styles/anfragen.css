@@ -68,9 +68,16 @@ html:has(.action-bar) { scroll-padding-bottom: 80px; }
 .untertitel + .table-row { border-top: 0; }
 .table-row.head + .untertitel { border-top: 0; padding-top: 6px; }
 
-.cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 1fr) 112px minmax(0, 1.5fr) 196px; }
+/* Die letzte Spalte fasst den längsten Schritt („Bestätigung zustellen“, „Vorschläge schicken“) in einer Zeile und das Menü ⋯ */
+.cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 1fr) 112px minmax(0, 1.5fr) 212px; }
 .cols > * { min-width: 0; overflow-wrap: anywhere; }
 .cols > .z-stand { margin-left: 12px; }
+/* In der Zeile bricht der Stand um, statt abgeschnitten zu werden: Auf dem Handy und mit der Tastatur gibt es keinen Tooltip */
+.z-stand .status-label, .z-stand .status-detail { white-space: normal; }
+.z-stand .status-label { align-items: flex-start; }
+.z-stand .status-label::before { margin-top: 6px; }
+.z-stand .status-urgent .status-label::before { margin-top: 4px; }
+.z-stand .status-text, .z-stand .status-detail { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .z-stand .status { min-height: 38px; }
 .row-link { font-weight: 500; color: var(--ink); text-decoration: none; }
 .row-link::after { content: ""; position: absolute; inset: 0; }
@@ -85,6 +92,7 @@ html:has(.action-bar) { scroll-padding-bottom: 80px; }
 .z-kanal { font-size: 12px; line-height: 16px; }
 .z-aktionen { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; align-self: center; }
 .z-aktionen .btn-icon { width: 36px; min-height: 36px; }
+.z-aktionen .btn { white-space: nowrap; }
 /* Offenes Menü ⋯ über den Knöpfen der Zeilen darunter */
 .z-aktionen:has([aria-expanded="true"]) { z-index: 2; }
 .z-aktionen .menue-liste { min-width: 232px; }
@@ -100,7 +108,7 @@ html:has(.action-bar) { scroll-padding-bottom: 80px; }
 .leer-eingang h2 { font-size: 16px; }
 /* Schmaler als die sechs Spalten: Leistungen und Kopf fallen weg, Stand und Knöpfe rücken unter die Angaben (Handy: Task 5) */
 @media (max-width: 1099px) {
-  .cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) 112px minmax(0, 1.5fr) 196px; }
+  .cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) 112px minmax(0, 1.5fr) 212px; }
   .cols > .z-leistungen, .cols.head > :nth-child(3) { display: none; }
 }
 @media (max-width: 760px) {

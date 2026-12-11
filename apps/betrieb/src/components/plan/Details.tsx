@@ -53,7 +53,7 @@ function inhalt(g: Gewaehlt, stand: PlanStand): Inhalt {
       ["Abbau und Geräte reinigen", dauerText(abbau)],
       ["Zusammen (ohne Fahrt)", dauerRund(a.restMinuten + abbau)],
     ];
-    return { fakten, rechnung, hinweis: a.ausgefallenAm ? `Ausgefallen am ${tagKurz(a.ausgefallenAm)} – Kunde bekommt neue Terminvorschläge.` : null };
+    return { fakten, rechnung, hinweis: a.ausgefallenAm ? `Ausgefallen am ${tagKurz(a.ausgefallenAm)} – schicke dem Kunden neue Terminvorschläge.` : null };
   }
   if (g.art === "kandidat") {
     const fakten: Zeile[] = [

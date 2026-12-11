@@ -165,8 +165,13 @@ Software für Fensterputzer und Außendienst (Jobber, Squeegee) und sollen **ein
 7. „Angebot senden“: Betrieb holt das PDF aus Haben und schickt dem Kunden eine E-Mail mit dem PDF und dem Link zur
    Annahmeseite. Schritte 5 und 7 können ein Knopf sein („Festschreiben und senden“), mit einer Sicherheitsabfrage.
 
-**Umsetzung (Stand 09.12.2026):** Phase 4 baut die Schritte 1 bis 5. Die Schritte 6 und 7 (Terminvorschläge und
-Versand) kommen in Phase 5 zusammen mit der Annahmeseite, weil die Mail deren Link braucht. Preise im Rechner und im
+**Umsetzung (Stand 11.12.2026):** Phase 4 baute die Schritte 1 bis 5, Phase 6 die Schritte 6 und 7. Vorschläge gibt
+es ab morgen, höchstens 60 Tage voraus, nur aus freien Blöcken; bei Privatkunden steht dabei, wie viele in der
+Widerrufsfrist liegen. Festschreiben und Senden bleiben zwei Schritte. Die Mail hat zwei PDFs: das Angebot aus Haben und
+die Anlage mit Mengen und Maßen ohne Preise, die Betrieb selbst setzt (die Haben-API kennt keine Anhänge). Nicht
+verschickt wird ein Angebot ohne Arbeitszeit in der Kalkulation, ohne Bruttopreise in Haben oder dessen Zeilen nicht
+zur Summe aus Haben passen; ohne E-Mail-Adresse bleibt die Zusage von Hand (6.3). Jeder Versand hat einen eigenen Link;
+erneutes Senden macht den bisherigen ungültig. Preise im Rechner und im
 Angebot sind brutto (`priceMode: brutto` in Haben). Eine Zeile je Leistung („Pauschale“) mit dem Umfang in der
 Beschreibung; dazu bei Bedarf eine Zeile „Anfahrt“ (Arbeitskosten), freie Zusatzzeilen mit eigenem Haken
 „Arbeitskosten“ (z. B. Material) und optionale Positionen. Ein Objekt je Angebot; mehrere Objekte später. Die
@@ -178,17 +183,17 @@ Widerrufsrecht und:
 
 - die Wahl **„Sofort beginnen“**, also das ausdrückliche Verlangen nach Beginn vor Ablauf der Widerrufsfrist, oder
   **„Nach Ablauf der 14 Tage“**,
-- die Terminvorschläge. Termine innerhalb der 14 Tage sind nur mit „Sofort beginnen“ wählbar.
+- die Terminvorschläge. Termine innerhalb der Widerrufsfrist sind nur mit „Sofort beginnen“ wählbar.
 - die Unterschrift (mit Finger oder Maus) und den vollen Namen,
-- den Knopf „Verbindlich annehmen“.
+- den Knopf „Verbindlich annehmen“ (Firmenkunden; Privatkunden siehe unten).
 
 **Termine, wer zuerst wählt:**
 - Die Seite zeigt nur Termine, die beim Laden frei sind.
 - Beim Absenden prüft der Server den Termin erneut und vergibt ihn im selben Schritt. Die Datenbank lässt technisch
   nur eine Buchung pro Termin zu.
 - Ist der Termin inzwischen vergeben, sieht der Kunde sofort einen Hinweis und die noch freien Termine. Die Annahme
-  ist erst abgeschlossen, wenn ein gültiger Termin gewählt ist. Sind alle vergeben, gibt es „Neue Termine anfragen“,
-  und der Inhaber wird benachrichtigt.
+  ist erst abgeschlossen, wenn ein gültiger Termin gewählt ist. Sind alle vergeben, bittet die Seite den Kunden, sich
+  zu melden (Telefon aus `BETRIEB_TELEFON`, sonst E-Mail).
 - Ohne Terminvorschläge nimmt der Kunde nur an. Die Termine schickt der Inhaber danach als eigenen Link (gleiche
   Regeln).
 - Trägt der Inhaber selbst einen Termin ein, verschwindet er sofort aus allen offenen Vorschlägen.
@@ -224,9 +229,10 @@ trägt der Inhaber das am festgeschriebenen Angebot ein („Kunde hat zugesagt�
 Positionen, Termin. Betrieb legt den Auftrag an, meldet die Annahme an Haben und schickt dem Kunden eine Bestätigung
 mit Angebots-PDF und Widerrufsbelehrung. Ohne E-Mail-Adresse übergibt der Inhaber die Bestätigung auf Papier; bis
 dahin zeigt Betrieb „Bestätigung noch nicht zugestellt“.
-- **Sofort beginnen:** Die Bestätigung enthält den Knopf „Bitte schon vor Ablauf der 14 Tage beginnen“. Solange der
-  Kunde ihn nicht drückt, sind nur Termine nach Ablauf von 14 Tagen ab Versand der Bestätigung möglich. Ohne E-Mail
-  unterschreibt der Kunde das Verlangen vor Beginn am Handy des Inhabers.
+- **Sofort beginnen:** Die Bestätigung enthält bei Privatkunden den Link zu „Ihr Auftrag“ mit dem Knopf „Bitte schon
+  vor Ablauf der 14 Tage beginnen“. Solange der Kunde ihn nicht drückt, sind nur Termine nach der Widerrufsfrist ab dem
+  Tag der Zusage möglich. Ohne E-Mail steht derselbe Link im gedruckten Nachweis; eine Unterschrift am Handy des
+  Inhabers gibt es nicht.
 - **Abgelaufenes Angebot:** Die Zusage lässt sich trotzdem eintragen. Betrieb zeigt „Angebot ist seit dem …
   abgelaufen“ und bietet „Trotzdem zum alten Preis annehmen“ oder „Neues Angebot daraus“.
 
@@ -237,13 +243,38 @@ dahin zeigt Betrieb „Bestätigung noch nicht zugestellt“.
 - **Widerruf per Link:** Die Annahmebestätigung an Privatkunden enthält den Link „Vertrag widerrufen“, der während der
   Widerrufsfrist gilt (Richtlinie (EU) 2023/2673, anzuwenden seit 19.06.2026; Umfang der Pflicht klärt der Anwalt). Der
   Kunde bestätigt mit seinem Namen und bekommt sofort eine Eingangsbestätigung per E-Mail. Der Widerruf steht im Eingang
-  ganz oben; storniert wird erst, wenn der Inhaber es bestätigt.
+  ganz oben; storniert wird erst, wenn der Inhaber es bestätigt. Betrieb weist einen Widerruf nie ab: Nach Ablauf der
+  Frist wird er aufgenommen, nur sein Eingang bestätigt und dem Inhaber als „nach Ablauf“ gemeldet; der Inhaber
+  entscheidet. Statt zu stornieren kann er ihn mit „Erledigt, Auftrag bleibt“ abschließen (keine Mail); der Kunde kann
+  danach erneut widerrufen.
 - **Auftrag stornieren:** Knopf am Auftrag mit Grund (Widerruf, Absage des Kunden, Absage des Inhabers). Der Termin
   wird frei, der Kunde bekommt eine Bestätigung per E-Mail, und Betrieb setzt das Angebot in Haben auf „abgelehnt“.
-  Gibt es schon eine Rechnung, weist Betrieb deutlich darauf hin; storniert wird sie nur in Haben, nie von Betrieb.
+  Gibt es schon eine Rechnung, weist Betrieb deutlich darauf hin; storniert wird sie nur in Haben, nie von Betrieb
+  (der Hinweis kommt mit den Rechnungen in Phase 7).
 - **Schon gearbeitet:** Gibt es beim Stornieren einen begonnenen oder abgeschlossenen Einsatz, bietet Betrieb
   „Rechnungsentwurf über das Geleistete in Haben anlegen“ an. Den Betrag trägt der Inhaber in Haben ein; Betrieb rechnet
-  keinen Wertersatz.
+  keinen Wertersatz (Phase 7).
+
+**Umsetzung (Stand 11.12.2026, Phase 6):** gebaut wie oben, mit diesen Entscheidungen beim Bau:
+- **Widerrufsfrist:** 14 Tage ab dem Tag der Annahme. Fällt das Ende auf Samstag, Sonntag oder einen Feiertag, endet sie
+  am nächsten Werktag (§ 193 BGB); es zählen die Feiertage des Bundeslands des Betriebs (Bayern, wie auf der Plantafel).
+  Ohne „Sofort beginnen“ ist der erste mögliche Termin der Tag nach dem Ende der Frist.
+- **Neue Vorschläge** (nach „Termin passt nicht“, Ausfall oder ohne Termin) schickt der Inhaber ab morgen; wählbar ist ein
+  Vorschlag nur, solange sein Tag nach heute liegt, nicht gebucht ist und nicht vor der Frist liegt, auf der Seite des
+  Kunden, im Eingang und auf der Karte gleich. Der bisherige Termin geht dabei zurück nach „Noch einzuplanen“.
+- **Links:** Jeder Versand hat seinen Link; die Bestätigung einer Zusage von Hand legt einen zusätzlichen Link zu „Ihr
+  Auftrag“ an, der Link aus der Angebotsmail gilt weiter. Nach der Annahme zeigt der Link „Ihr Auftrag“, nach einem Storno
+  „storniert“, nach „Neues Angebot daraus“ „ungültig“; annehmen lässt sich dann nichts mehr.
+- **Was der Kunde vom Termin sieht:** nur den Termin, den Betrieb aus der Plantafel spiegelt (bei jeder Änderung auf der
+  Tafel, bei Storno und neuen Vorschlägen). Die Plantafel selbst liest der Kundenteil nicht.
+- **Nachweis:** Eine Annahme lässt sich nicht löschen (die Datenbank verhindert es, auch beim Löschen der Anfrage).
+  Angebot, Anlage und Nachweis liegen als Dateien bei Betrieb; der Reiter Dokumente zeigt sie für jedes Angebot der
+  Anfrage, auch nach Storno und neuem Angebot.
+- **Kein Versand ohne Arbeitszeit:** Hat die Kalkulation keine Minuten, lässt sich das Angebot weder verschicken noch als
+  Zusage eintragen; der Lauf erfindet keine Dauer.
+- **Abgesagte Anfrage:** bekommt keinen Foto-Link (Entscheidung des Inhabers vom 11.12.2026).
+- **Verschieben auf der Plantafel:** Die Tafel fragt „Kunde über den neuen Termin informieren?“ (Standard ja); die Seite
+  „Ihr Auftrag“ zeigt den neuen Termin in jedem Fall.
 
 ### 6.4 Wochenplanung (Plantafel)
 - Wochenansicht mit Tagen, je Tag das Wetter als Hinweis, sofern ein Wetterdienst angebunden ist (siehe Abschnitt 12).
@@ -382,13 +413,17 @@ erscheint im Eingang mit dem Kanal „Stammkunde“.
 
 ## 8. Nachrichten an Kunden (E-Mail)
 
-Bestätigung der Anfrage mit Foto-Link · Erinnerung an Fotos · Angebot mit Link · Annahmebestätigung mit Nachweis ·
-Bestätigung einer Zusage ohne Annahmeseite · neuer Termin · Eingang des Widerrufs · Storno · Terminvorschläge nach Ausfall · Ankündigung
-(Dauerauftrag) · Reinigungsbericht mit Abnahme-Link · Nachtrag zur Bestätigung und als Kopie · Wieder fällig.
+Bestätigung der Anfrage mit Foto-Link · Erinnerung an Fotos · Angebot mit Link und Anlage · Annahmebestätigung mit Angebot
+und Nachweis · Bestätigung einer Zusage ohne Annahmeseite · neue Terminvorschläge · Ihr Termin (nach der Wahl) · Ihr neuer
+Termin (verschoben) · gewählter Termin nicht mehr frei · Eingang des Widerrufs · Storno · Ankündigung (Dauerauftrag) ·
+Reinigungsbericht mit Abnahme-Link · Nachtrag zur Bestätigung und als Kopie · Wieder fällig.
+An den Inhaber (Phase 6): Angebot angenommen · Eine Annahme hängt · Widerruf eingegangen · Termin passt nicht · keiner der
+neuen Termine passt · früher beginnen verlangt · gewählter Termin nicht eingetragen.
 Rechnungen verschickt Haben. Alle Texte sind als Vorlagen in den Einstellungen änderbar. Versand über den SMTP-Zugang
 der Firma.
 
-Stand Phase 3: Die Texte sind fest im Code. Als Vorlagen in den Einstellungen änderbar werden sie ab Phase 5.
+Stand Phase 6: Die Texte sind fest im Code (`src/server/mail/texte.ts`, `texte-auftrag.ts`). Als Vorlagen in den
+Einstellungen änderbar werden sie in einem späteren Plan.
 
 ## 9. Rechtliches: vor dem Echtbetrieb vom Anwalt prüfen lassen
 
@@ -407,6 +442,24 @@ Stand Phase 3: Die Texte sind fest im Code. Als Vorlagen in den Einstellungen ä
 - Abgrenzung Privatkunde und Firmenkunde (z. B. Vermieter, Hausverwaltung).
 - Wertersatz nach Widerruf oder Absage, wenn schon gearbeitet wurde.
 - Löschfrist für Anfragen ohne Auftrag (geplant: sechs Monate) und Aufbewahrung bei Aufträgen.
+- Aus dem Bau von Phase 6 (Dezember 2026):
+  - Ende der Widerrufsfrist nach § 193 BGB: Gilt die Verschiebung auf den nächsten Werktag hier, und zählen die Feiertage
+    am Ort des Betriebs (so gebaut: Bayern) oder am Ort des Kunden?
+  - Wortlaut „Trotzdem Widerruf erklären“ (Link nach Ablauf der Frist) und die Texte der Eingangsbestätigung des
+    Widerrufs (auf der Seite und per Mail).
+  - Umgang mit verspäteten Widerrufen: Betrieb nimmt sie auf und bestätigt den Eingang, der Inhaber entscheidet (stornieren
+    oder „Erledigt, Auftrag bleibt“). Genügt das, und was sagt man dem Kunden?
+  - Die Eingangsbestätigung des Widerrufs per E-Mail als dauerhafter Datenträger.
+  - Zusage am Telefon: Der Kunde verlangt den früheren Beginn auf „Ihr Auftrag“ per Knopf (ohne E-Mail über den Link im
+    gedruckten Nachweis). Reicht das als Verlangen auf einem dauerhaften Datenträger?
+  - Inhalt des Nachweises der Annahme: Name, Zeitpunkt, Weg, IP-Adresse, die Erklärung zum Beginn im Wortlaut, Optionen,
+    Festpreis, Termin, SHA-256 des Angebots-PDF, Unterschrift.
+  - AGB, Widerrufsbelehrung und Datenschutz sind Platzhalter (Einstellungen › Rechtstexte); erst nach der Prüfung setzt der
+    Inhaber dort „Vom Anwalt geprüft“, dann fällt die Marke „Entwurf“ weg.
+  - Nach einer Annahme mit „Sofort beginnen“ sagt „Ihr Auftrag“: „Sie können … bis zum <Tag> widerrufen“, ohne den Hinweis,
+    dass das Widerrufsrecht mit vollständiger Leistung endet. Muss der Hinweis dort stehen, und in welchem Wortlaut?
+  - Nach „Erledigt, Auftrag bleibt“ an einem Widerruf erfährt der Kunde auf der Seite nichts darüber. Was darf oder muss man ihm
+    sagen (die Aussage wäre eine rechtliche)?
 
 Bis zur Prüfung sind alle Rechtstexte Platzhalter und deutlich als Entwurf gekennzeichnet.
 

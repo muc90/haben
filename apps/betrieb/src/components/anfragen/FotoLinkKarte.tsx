@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { FOTO_LINK_ABGESAGT } from "../../lib/anfrage.ts";
 import { whatsappAdresse, whatsappText } from "../../lib/anfrage-seite.ts";
 import { formatDatum, formatDatumZeit } from "../../lib/datum.ts";
 import { copyText } from "../../lib/zwischenablage.ts";
@@ -69,19 +70,21 @@ function linkAktionen(link: LinkDetail | null, email: boolean, alsKnoepfe: boole
 }
 
 /** Stand des Links: ohne Fotos ein Satz mit Knöpfen darunter, sonst eine Zeile mit kleinen Aktionen */
-function LinkKopf(props: { link: LinkDetail | null; ohneFotos: boolean; aktionen: LinkAktion[]; busy: boolean }) {
+function LinkKopf(props: { link: LinkDetail | null; ohneFotos: boolean; aktionen: LinkAktion[]; busy: boolean; gesperrt: boolean }) {
   if (props.ohneFotos) {
     return (
       <>
         <h2>Fotos</h2>
-        <p className="vorgang-leer">{leerSatz(props.link)}</p>
-        <div className="actions">
-          {props.aktionen.map((a) => (
-            <button key={a.text} type="button" className="btn" disabled={props.busy} onClick={a.onClick}>
-              {a.text}
-            </button>
-          ))}
-        </div>
+        <p className="vorgang-leer">{props.gesperrt ? "Noch keine Fotos." : leerSatz(props.link)}</p>
+        {props.aktionen.length > 0 ? (
+          <div className="actions">
+            {props.aktionen.map((a) => (
+              <button key={a.text} type="button" className="btn" disabled={props.busy} onClick={a.onClick}>
+                {a.text}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </>
     );
   }
@@ -161,13 +164,27 @@ function NeuerLinkFeld({ neu, name }: { neu: NeuerLink; name: string }) {
 }
 
 /**
+ * Warum es keinen Foto-Link (mehr) gibt: Die Anfrage ist abgesagt (der Server lehnt ihn ab), oder es gibt einen Auftrag, auch einen
+ * stornierten: Die Fotos dienen dem Angebot. Die vorhandenen Fotos bleiben sichtbar. null: Der Link geht.
+ */
+function ohneLinkGrund(a: Pick<AnfrageDetail, "status" | "eingang">): string | null {
+  if (a.status === "abgesagt") return FOTO_LINK_ABGESAGT;
+  const t = a.eingang.auftrag;
+  if (!t) return null;
+  return t.status === "storniert"
+    ? "Der Auftrag ist storniert; einen Foto-Link braucht es dafür nicht mehr."
+    : "Der Kunde hat angenommen; einen Foto-Link braucht es nicht mehr.";
+}
+
+/**
  * Foto-Link als eine Zeile: „Foto-Link: gültig bis … · neu senden · sperren“. Ohne Fotos (`ohneFotos`, Reiter „Fotos“) stattdessen
  * ein Satz zum Link und die Aktionen als Knöpfe. Ohne Link „per E-Mail senden“ bzw. „Link erstellen“;
  * „neu senden“ fragt vorher (der alte Link endet dann), mit der Wahl „per E-Mail“. Der neue Link steht einmalig zum Kopieren darunter,
- * eine fehlgeschlagene letzte Mail ebenfalls. Das Ergebnis der Mail meldet die Seite.
+ * eine fehlgeschlagene letzte Mail ebenfalls. Das Ergebnis der Mail meldet die Seite. Einer abgesagten Anfrage bietet die Karte keinen
+ * Link an (der Server lehnt ihn ab), sondern sagt, dass „Wieder öffnen“ ihn freigibt.
  */
 export function FotoLinkKarte(props: {
-  anfrage: Pick<AnfrageDetail, "name" | "email" | "link" | "mails"> & { mailEingerichtet: boolean };
+  anfrage: Pick<AnfrageDetail, "name" | "email" | "link" | "mails" | "status" | "eingang"> & { mailEingerichtet: boolean };
   neu: NeuerLink | null;
   busy: boolean;
   onSenden: (perMail: boolean) => void;
@@ -180,11 +197,15 @@ export function FotoLinkKarte(props: {
   // Die Karte kennt nur die Mails mit dem Foto-Link; die Benachrichtigungen an den Inhaber gehören nicht hierher
   const letzte = mails.find((m) => m.art === "foto_link");
   const ohneFotos = props.ohneFotos === true;
-  const aktionen = linkAktionen(link, email !== null, ohneFotos, { neu: () => setFrage("neu"), senden: props.onSenden, sperren: () => setFrage("sperren") });
+  // Abgesagt oder mit Auftrag: kein neuer Link und nichts zu sperren, nur der Satz, warum
+  const grund = ohneLinkGrund(props.anfrage);
+  const ausloeser = { neu: () => setFrage("neu"), senden: props.onSenden, sperren: () => setFrage("sperren") };
+  const aktionen = grund ? [] : linkAktionen(link, email !== null, ohneFotos, ausloeser);
 
   return (
     <section id="foto-link" className="anfrage-teil anfrage-link" aria-label="Foto-Link">
-      <LinkKopf link={link} ohneFotos={ohneFotos} aktionen={aktionen} busy={props.busy} />
+      <LinkKopf link={link} ohneFotos={ohneFotos} aktionen={aktionen} busy={props.busy} gesperrt={grund !== null} />
+      {grund ? <p className="small muted">{grund}</p> : null}
       {props.neu ? <NeuerLinkFeld neu={props.neu} name={props.anfrage.name} /> : null}
       {letzte && !letzte.ok ? <p className="small fehler-text">Letzte Mail {mailText(letzte)}</p> : null}
       <ConfirmDialog

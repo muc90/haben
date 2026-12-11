@@ -1,5 +1,7 @@
 # Angebotsversand, Annahme und Terminwahl – Bauplan (Phase 6)
 
+**Abweichungen vom Plan:** `2026-12-10-betrieb-phase-6-offen.md` (gebaut ist, was dort steht, wo es diesem Plan widerspricht).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Der Inhaber verschickt ein festgeschriebenes Angebot mit Terminvorschlägen; der Kunde nimmt es online an (oder sagt am Telefon zu), wählt einen Termin, und daraus entsteht ein Auftrag auf der Plantafel. Dazu „Termin passt nicht“, Widerruf per Link und Storno.
@@ -64,7 +66,7 @@ Stand: `tectovia/docs/entwuerfe/phase-6-annahme.html` ist die Vorlage für Ausse
 
 Noch nicht gezeichnet und beim Bau wie im Text der Tasks zu lösen: kein freier Termin, Kunde ohne E-Mail-Adresse, Versand gescheitert, Haben nicht erreichbar.
 
-Die alten Schritte dieses Tasks (zur Nachvollziehbarkeit):
+Die alten Schritte dieses Tasks, nur noch zur Nachvollziehbarkeit (erledigt mit dem Entwurf; die Kästchen bleiben leer):
 
 **Files:**
 - Create: `tectovia/docs/entwuerfe/phase-6-annahme.html`
@@ -101,12 +103,12 @@ Ein klickbarer Entwurf wie `phase-3-fotoseite.html` (eine Datei, ohne Server) mi
 - `LinkZweck = "fotos" | "angebot"`; `LinkInhalt` wird zur Union, für `angebot`: `{ versandId: string }`. Gültigkeit des Angebots-Links: bis `gueltig_bis` des Angebots plus 400 Tage (die Seite „Ihr Auftrag“ muss nach der Annahme erreichbar bleiben; ob angenommen werden darf, entscheidet `gueltig_bis` des Versands, nicht der Link).
 - `rechtstexteLaden(db): Promise<Rechtstexte>`, `rechtstexteSpeichern(db, eingabe): Promise<void>` mit `type Rechtstexte = { agb: string; widerruf: string; datenschutz: string; geprueft: boolean }`.
 
-- [ ] **Step 1:** Tests in `rechte.test.ts` schreiben: `betrieb_kunde` darf `annahme` mit den genannten Spalten einfügen, aber nicht mit `verarbeitet_am`; darf `versand` nicht ändern; darf `terminvorschlag` nicht löschen; hat keinen Zugriff auf `innen.rechtstext`; zweite `buchung` für denselben `(datum, block)` scheitert mit 23505; zweite `annahme` für denselben Versand scheitert mit 23505.
-- [ ] **Step 2:** Tests laufen lassen, erwartet: rot (Tabellen fehlen).
-- [ ] **Step 3:** Schema schreiben, `db:generate`, Rechte-Migration mit `bunx drizzle-kit generate --custom --name=rechte_versand` (`0030_rechte_versand.sql`).
-- [ ] **Step 4:** Tests grün; Migration in der Dev-DB einspielen (`MIGRATE` wie im Plantafel-Plan).
-- [ ] **Step 5:** Test für `rechtstexteSpeichern` (speichert, `geprueft` bleibt ohne Angabe false, Text über 50 000 Zeichen wird abgelehnt), dann Funktion, Server Functions `rechtstexteFn` / `rechtstexteSpeichernFn` und die Karte „Rechtstexte“ unter Einstellungen (drei Textfelder, Haken „Vom Anwalt geprüft“).
-- [ ] **Step 6:** Commit `feat(betrieb): Datenmodell für Versand und Annahme, Rechtstexte`.
+- [x] **Step 1:** Tests in `rechte.test.ts` schreiben: `betrieb_kunde` darf `annahme` mit den genannten Spalten einfügen, aber nicht mit `verarbeitet_am`; darf `versand` nicht ändern; darf `terminvorschlag` nicht löschen; hat keinen Zugriff auf `innen.rechtstext`; zweite `buchung` für denselben `(datum, block)` scheitert mit 23505; zweite `annahme` für denselben Versand scheitert mit 23505.
+- [x] **Step 2:** Tests laufen lassen, erwartet: rot (Tabellen fehlen).
+- [x] **Step 3:** Schema schreiben, `db:generate`, Rechte-Migration mit `bunx drizzle-kit generate --custom --name=rechte_versand` (`0030_rechte_versand.sql`).
+- [x] **Step 4:** Tests grün; Migration in der Dev-DB einspielen (`MIGRATE` wie im Plantafel-Plan).
+- [x] **Step 5:** Test für `rechtstexteSpeichern` (speichert, `geprueft` bleibt ohne Angabe false, Text über 50 000 Zeichen wird abgelehnt), dann Funktion, Server Functions `rechtstexteFn` / `rechtstexteSpeichernFn` und die Karte „Rechtstexte“ unter Einstellungen (drei Textfelder, Haken „Vom Anwalt geprüft“).
+- [x] **Step 6:** Commit `feat(betrieb): Datenmodell für Versand und Annahme, Rechtstexte`.
 
 ---
 
@@ -139,14 +141,14 @@ export type AnnahmeEingabe = { name: string; unterschrift: string | null; sofort
 export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art: Kundenart; termineSpaeter: boolean; waehlbar: Termin[] }): string | null;
 ```
 
-- [ ] **Step 1:** Tests schreiben, unter anderem:
+- [x] **Step 1:** Tests schreiben, unter anderem:
   - `fruehesterTermin("2027-01-31") === "2027-02-15"`, `fruehesterTermin("2027-02-14") === "2027-03-01"`, `fruehesterTermin("2027-03-20") === "2027-04-04"` (über die Zeitumstellung am 28.03.2027).
   - `waehlbareTermine`: Privatkunde ohne „sofort“ am 10.01. sieht den 20.01. nicht, den 25.01. schon; mit „sofort“ beide; Firmenkunde beide; ein gebuchter Termin fehlt immer; gestern fehlt immer.
   - `annahmeFehler`: leerer Name → „Bitte geben Sie Ihren vollen Namen an.“; Privatkunde ohne Haken „Sofort beginnen“ ist gültig (`sofortBeginnen` false) und darf nur Termine ab `fruehesterTermin` wählen; fehlende Unterschrift bei `weg` online → „Bitte unterschreiben Sie im Feld.“; Option mit einer `nr`, die keine optionale Zeile ist → „Diese Auswahl gibt es im Angebot nicht.“; Termin, der nicht wählbar ist → „Dieser Termin ist nicht mehr frei.“; kein Termin, obwohl Vorschläge wählbar sind und `termineSpaeter` false → „Bitte wählen Sie einen Termin.“; kein Termin bei `termineSpaeter` → `null`.
   - `summeMitOptionen`: Summe 30 000 plus gewählte optionale Zeile 4 500 = 34 500; nicht gewählte zählt nicht.
   - `versandStand`: `gueltigBis` gestern und nicht angenommen → `abgelaufen`; gestern und angenommen → `angenommen`; `beendet` geht vor allem.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen (Datumsrechnung über `Date.UTC` mit Kalendertagen, wie `src/lib/plan/datum.ts`). **Step 4:** grün.
-- [ ] **Step 5:** Commit `feat(betrieb): Regeln für Annahme, Fristen und Terminwahl`.
+- [x] **Step 2:** rot. **Step 3:** umsetzen (Datumsrechnung über `Date.UTC` mit Kalendertagen, wie `src/lib/plan/datum.ts`). **Step 4:** grün.
+- [x] **Step 5:** Commit `feat(betrieb): Regeln für Annahme, Fristen und Terminwahl`.
 
 ---
 
@@ -165,9 +167,9 @@ Die Aufstellung je Leistung und Bereich ohne Preise, mit Maßen und Notizen (Spe
 - Route `/dateien/angebote/<id>/anlage` im Innenteil (wie `$id.pdf.ts`), damit der Inhaber die Anlage vor dem Versand ansieht.
 - Schlusstext: Der Satz „Die genaue Aufstellung der Mengen und Maße finden Sie in der Anlage.“ steht in der Vorgabe (`VORGABE_SCHLUSS`).
 
-- [ ] **Step 1:** Tests: `anlageDaten` für ein Angebot mit zwei Leistungen, zwei Bereichen und einer Position mit Maß „10 × 5 + 3 × 2“ liefert Menge „56 m²“ und das Maß als Text; eine Position mit Menge 0 fehlt; in der ganzen Struktur kommt kein Betrag vor (kein „€“, kein Feld mit `cent`); die Notiz des Bereichs steht dabei. `pdfBauen` liefert Bytes mit `%PDF` am Anfang. Route: ohne Anmeldung 401, unbekanntes Angebot 404.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün; das PDF einmal ansehen (A4, Kopf mit Angebotsnummer oder „Entwurf“, je Leistung eine Tabelle).
-- [ ] **Step 5:** Commit `feat(betrieb): Anlage mit Mengen und Maßen als PDF`.
+- [x] **Step 1:** Tests: `anlageDaten` für ein Angebot mit zwei Leistungen, zwei Bereichen und einer Position mit Maß „10 × 5 + 3 × 2“ liefert Menge „56 m²“ und das Maß als Text; eine Position mit Menge 0 fehlt; in der ganzen Struktur kommt kein Betrag vor (kein „€“, kein Feld mit `cent`); die Notiz des Bereichs steht dabei. `pdfBauen` liefert Bytes mit `%PDF` am Anfang. Route: ohne Anmeldung 401, unbekanntes Angebot 404.
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün; das PDF einmal ansehen (A4, Kopf mit Angebotsnummer oder „Entwurf“, je Leistung eine Tabelle).
+- [x] **Step 5:** Commit `feat(betrieb): Anlage mit Mengen und Maßen als PDF`.
 
 ---
 
@@ -190,11 +192,11 @@ Die Aufstellung je Leistung und Bereich ohne Preise, mit Maßen und Notizen (Spe
 
 Regeln für `angebotVersenden`: nur bei Status `festgeschrieben` und nur mit E-Mail-Adresse des Kontakts in Haben, sonst `EingabeFehler` („Das Angebot ist noch nicht festgeschrieben.“ / „Der Kunde hat keine E-Mail-Adresse. Trage die Zusage von Hand ein.“); 0 bis 3 Termine, bei `termineSpaeter` genau 0, sonst mindestens 1; jeder Termin muss in `freieTermine` liegen. Reihenfolge: PDF holen, nach `BETRIEB_DATEIEN/angebote/<versandId>.pdf` schreiben, SHA-256 bilden, Anlage bauen und als `<versandId>-anlage.pdf` daneben legen (`anlage_datei`), dann in einer Transaktion `link`, `versand`, `terminvorschlag` schreiben und `angebot.kundenart` setzen, dann die Mail (`art: "angebot"`, Angebot und Anlage als Anhänge, Link `BETRIEB_KUNDE_URL/k/a/<token>`). Scheitert die Mail, bleibt der Versand bestehen und die Seite zeigt den Fehler mit „Erneut senden“; ein erneutes Senden erneuert den Link und ersetzt die Vorschläge.
 
-- [ ] **Step 1:** Tests für `schnappschuss` (zwei Zeilen und eine optionale, `summeCent` aus Haben, Rechtstexte samt `geprueft`), `freieTermine` (voller Block und Feiertag fehlen), `angebotVersenden` (Entwurf abgelehnt; ohne E-Mail abgelehnt; Erfolg schreibt `versand`, drei Vorschläge und eine Mail mit zwei Anhängen (Angebot, Anlage); SHA-256 der Datei gleich `pdf_sha256`; Mailfehler lässt den Versand stehen und meldet `ok: false`; zweites Senden macht den ersten Link ungültig), `vorschlaegeAbgleichen` (nach einem Planeintrag im Block ist der Vorschlag weg) und `neuesAngebotDaraus` (Versand des alten Angebots ist `ersetzt`).
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Oberfläche nach dem abgenommenen Entwurf: Karte „Versenden“ auf der Seite „Angebot in Haben“, sichtbar nur bei festgeschriebenem Angebot; nach dem Versand zeigt sie Datum, Vorschläge und Stand. Im Browser prüfen, Mail in Mailpit ansehen.
-- [ ] **Step 6:** `vorschlaegeAbgleichen` nach jeder ändernden Server Function in `src/server/functions/plan.ts` aufrufen (ein gemeinsamer Helfer, kein Aufruf je Function von Hand).
-- [ ] **Step 7:** Commit `feat(betrieb): Angebot mit Terminvorschlägen und Link versenden`.
+- [x] **Step 1:** Tests für `schnappschuss` (zwei Zeilen und eine optionale, `summeCent` aus Haben, Rechtstexte samt `geprueft`), `freieTermine` (voller Block und Feiertag fehlen), `angebotVersenden` (Entwurf abgelehnt; ohne E-Mail abgelehnt; Erfolg schreibt `versand`, drei Vorschläge und eine Mail mit zwei Anhängen (Angebot, Anlage); SHA-256 der Datei gleich `pdf_sha256`; Mailfehler lässt den Versand stehen und meldet `ok: false`; zweites Senden macht den ersten Link ungültig), `vorschlaegeAbgleichen` (nach einem Planeintrag im Block ist der Vorschlag weg) und `neuesAngebotDaraus` (Versand des alten Angebots ist `ersetzt`).
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Oberfläche nach dem abgenommenen Entwurf: Karte „Versenden“ auf der Seite „Angebot in Haben“, sichtbar nur bei festgeschriebenem Angebot; nach dem Versand zeigt sie Datum, Vorschläge und Stand. Im Browser prüfen, Mail in Mailpit ansehen.
+- [x] **Step 6:** `vorschlaegeAbgleichen` nach jeder ändernden Server Function in `src/server/functions/plan.ts` aufrufen (ein gemeinsamer Helfer, kein Aufruf je Function von Hand).
+- [x] **Step 7:** Commit `feat(betrieb): Angebot mit Terminvorschlägen und Link versenden`.
 
 ---
 
@@ -215,12 +217,12 @@ Regeln für `angebotVersenden`: nur bei Status `festgeschrieben` und nur mit E-M
 
 Regeln für `annehmen`: eine Transaktion; Versand mit `FOR SHARE` lesen ist dem Kundenteil nicht erlaubt (kein `UPDATE`-Recht), darum sichern die beiden Unique-Bedingungen: erst `buchung` einfügen (bei Termin), dann `annahme`. Verstößt `buchung` gegen den Schlüssel `(datum, block)` → 409 „Dieser Termin wurde gerade vergeben.“ mit den noch wählbaren Terminen, nichts gespeichert. Verstößt `annahme` gegen `versand_id` → 409 „Dieses Angebot wurde bereits angenommen.“ Stand `abgelaufen`, `storniert` oder `ersetzt` → 409 mit der passenden Auskunft. Je IP höchstens 20 Aufrufe in 10 Minuten.
 
-- [ ] **Step 1:** Tests für `angebotStand` (unbekannter Token → 404 `LINK_UNGUELTIG`; abgelaufen; ersetzt; gebuchter Termin fehlt in `termine`; Rechtstexte kommen aus dem Schnappschuss, nicht aus den heutigen Einstellungen) und `annehmen` (Erfolg schreibt `annahme` und `buchung` mit IP; **zwei gleichzeitige Annahmen zweier Versände auf denselben Block: genau eine `ok`, die andere 409 und ohne `annahme`-Zeile**; zweite Annahme desselben Versands → 409; abgelaufener Versand → 409 und keine Zeile; Privatkunde ohne „Sofort beginnen“ mit Termin in der Frist → 400; Termin außerhalb der Vorschläge → 400; Aufruf mit der Rolle `betrieb_kunde`, nicht als Eigentümer).
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Seite nach dem abgenommenen Entwurf bauen. Unterschrift mit `signature_pad` auf einem `<canvas>` (Finger und Maus; PNG über `toDataURL()`, „leer“ über `isEmpty()`, nach einer Größenänderung neu zeichnen aus `toData()`). Eigener Code darum: Das Feld wächst beim ersten Antippen (erst danach wird gezeichnet), „Neu unterschreiben“ steht im Feld, sobald etwas gezeichnet ist; per Tastatur erreichbar mit dem Hinweis, dass Unterschreiben eine Zeigereingabe braucht. Der Name ist mit dem Namen aus dem Schnappschuss vorbelegt. Die Summe folgt den angekreuzten Optionen. Der Knopf heißt nach `knopfText`, der Preis steht direkt darüber. Jede Rechtstext-Fläche trägt „Entwurf, noch nicht rechtlich geprüft“, solange `geprueft` false ist.
-- [ ] **Step 6:** `apps/betrieb` hat keine Playwright-Tests. Darum: Komponententests mit `renderToStaticMarkup` wie `src/components/rahmen.test.ts` (Privatkunde zeigt Haken und „Zahlungspflichtig beauftragen“, Firmenkunde keines von beiden und „Verbindlich annehmen“; gesperrter Termin trägt `aria-disabled` und den Grund; Rechtstexte tragen „Entwurf“, solange `geprueft` false ist) und der Weg einmal von Hand am Handy-Format (390 px): Option ankreuzen, „Sofort beginnen“, Termin, unterschreiben, annehmen, Seite zeigt „Ihr Auftrag“.
-- [ ] **Step 7:** Proxy-Liste in der README („Kundenteil öffentlich betreiben“) bleibt gleich (`/k`, `/api/kunde`); prüfen, dass `/k/a/…` und `/api/kunde/angebot/…` im Kundenteil erreichbar und im Innenteil 404 sind (Test wie bei den Foto-Routen).
-- [ ] **Step 8:** Commit `feat(betrieb): Annahmeseite mit Unterschrift, Widerrufswahl und Terminwahl`.
+- [x] **Step 1:** Tests für `angebotStand` (unbekannter Token → 404 `LINK_UNGUELTIG`; abgelaufen; ersetzt; gebuchter Termin fehlt in `termine`; Rechtstexte kommen aus dem Schnappschuss, nicht aus den heutigen Einstellungen) und `annehmen` (Erfolg schreibt `annahme` und `buchung` mit IP; **zwei gleichzeitige Annahmen zweier Versände auf denselben Block: genau eine `ok`, die andere 409 und ohne `annahme`-Zeile**; zweite Annahme desselben Versands → 409; abgelaufener Versand → 409 und keine Zeile; Privatkunde ohne „Sofort beginnen“ mit Termin in der Frist → 400; Termin außerhalb der Vorschläge → 400; Aufruf mit der Rolle `betrieb_kunde`, nicht als Eigentümer).
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Seite nach dem abgenommenen Entwurf bauen. Unterschrift mit `signature_pad` auf einem `<canvas>` (Finger und Maus; PNG über `toDataURL()`, „leer“ über `isEmpty()`, nach einer Größenänderung neu zeichnen aus `toData()`). Eigener Code darum: Das Feld wächst beim ersten Antippen (erst danach wird gezeichnet), „Neu unterschreiben“ steht im Feld, sobald etwas gezeichnet ist; per Tastatur erreichbar mit dem Hinweis, dass Unterschreiben eine Zeigereingabe braucht. Der Name ist mit dem Namen aus dem Schnappschuss vorbelegt. Die Summe folgt den angekreuzten Optionen. Der Knopf heißt nach `knopfText`, der Preis steht direkt darüber. Jede Rechtstext-Fläche trägt „Entwurf, noch nicht rechtlich geprüft“, solange `geprueft` false ist.
+- [x] **Step 6:** `apps/betrieb` hat keine Playwright-Tests. Darum: Komponententests mit `renderToStaticMarkup` wie `src/components/rahmen.test.ts` (Privatkunde zeigt Haken und „Zahlungspflichtig beauftragen“, Firmenkunde keines von beiden und „Verbindlich annehmen“; gesperrter Termin trägt `aria-disabled` und den Grund; Rechtstexte tragen „Entwurf“, solange `geprueft` false ist) und der Weg einmal von Hand am Handy-Format (390 px): Option ankreuzen, „Sofort beginnen“, Termin, unterschreiben, annehmen, Seite zeigt „Ihr Auftrag“.
+- [x] **Step 7:** Proxy-Liste in der README („Kundenteil öffentlich betreiben“) bleibt gleich (`/k`, `/api/kunde`); prüfen, dass `/k/a/…` und `/api/kunde/angebot/…` im Kundenteil erreichbar und im Innenteil 404 sind (Test wie bei den Foto-Routen).
+- [x] **Step 8:** Commit `feat(betrieb): Annahmeseite mit Unterschrift, Widerrufswahl und Terminwahl`.
 
 ---
 
@@ -241,11 +243,11 @@ Regeln für `annehmen`: eine Transaktion; Versand mit `FOR SHARE` lesen ist dem 
 
 Der Termin bei Privatkunden ohne „sofort“: `fruehestens = fruehesterTermin(Tag der Annahme)`. Scheitert Schritt 2 (Haben), laufen 3 und 4 trotzdem; Schritt 2 wird in jedem Lauf wiederholt, bis er gelingt.
 
-- [ ] **Step 1:** Tests: Annahme mit Termin → ein Auftrag, ein Einsatz am Tag und Block, `buchung` gelöscht, `auftrag.status` `eingeplant`; ohne Termin → Auftrag `offen`; `sofort_beginnen` false → `fruehestens` 15 Tage nach der Annahme; **zweimal und zweimal gleichzeitig aufgerufen → ein Auftrag, ein Einsatz, eine Bestätigungsmail**; **Haben wirft → `haben_gemeldet_am` bleibt null, Bestätigungsmail geht trotzdem, nächster Lauf meldet nach**; Haben bekommt `choices` gleich den gewählten Positionsnummern; Mailfehler → `bestaetigt_am` bleibt null, nächster Lauf sendet einmal; `nachweisEingaben(d)` (die Texte, die an die Typst-Vorlage gehen) enthält Namen, Angebotsnummer, Weg, Zeitpunkt in deutscher Schreibweise und den SHA-256; `nachweisPdf` liefert Bytes, die mit `%PDF` beginnen und größer als 5 KB sind; `laeufe({teil:"innen", anfragenLauf:false}).versand === true`, im Kundenteil false.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen; das PDF über `pdfBauen` aus Task 2b. **Step 4:** grün.
-- [ ] **Step 5:** Plugin: `versandLaufGeschuetzt` jede Minute; `plugins.test.ts` anpassen.
-- [ ] **Step 6:** Von Hand: im Browser annehmen, in Mailpit die Bestätigung mit zwei Anhängen ansehen, Auftrag auf der Plantafel, Angebot in Haben „angenommen“. Testdaten danach löschen, auch in Haben.
-- [ ] **Step 7:** Commit `feat(betrieb): Annahme wird Auftrag, Nachweis und Bestätigung`.
+- [x] **Step 1:** Tests: Annahme mit Termin → ein Auftrag, ein Einsatz am Tag und Block, `buchung` gelöscht, `auftrag.status` `eingeplant`; ohne Termin → Auftrag `offen`; `sofort_beginnen` false → `fruehestens` 15 Tage nach der Annahme; **zweimal und zweimal gleichzeitig aufgerufen → ein Auftrag, ein Einsatz, eine Bestätigungsmail**; **Haben wirft → `haben_gemeldet_am` bleibt null, Bestätigungsmail geht trotzdem, nächster Lauf meldet nach**; Haben bekommt `choices` gleich den gewählten Positionsnummern; Mailfehler → `bestaetigt_am` bleibt null, nächster Lauf sendet einmal; `nachweisEingaben(d)` (die Texte, die an die Typst-Vorlage gehen) enthält Namen, Angebotsnummer, Weg, Zeitpunkt in deutscher Schreibweise und den SHA-256; `nachweisPdf` liefert Bytes, die mit `%PDF` beginnen und größer als 5 KB sind; `laeufe({teil:"innen", anfragenLauf:false}).versand === true`, im Kundenteil false.
+- [x] **Step 2:** rot. **Step 3:** umsetzen; das PDF über `pdfBauen` aus Task 2b. **Step 4:** grün.
+- [x] **Step 5:** Plugin: `versandLaufGeschuetzt` jede Minute; `plugins.test.ts` anpassen.
+- [x] **Step 6:** Von Hand: im Browser annehmen, in Mailpit die Bestätigung mit zwei Anhängen ansehen, Auftrag auf der Plantafel, Angebot in Haben „angenommen“. Testdaten danach löschen, auch in Haben.
+- [x] **Step 7:** Commit `feat(betrieb): Annahme wird Auftrag, Nachweis und Bestätigung`.
 
 ---
 
@@ -261,10 +263,10 @@ Der Termin bei Privatkunden ohne „sofort“: `fruehestens = fruehesterTermin(T
 
 Regeln: Gibt es noch keinen Versand, legt `zusageEintragen` ihn ohne Mail an (Schnappschuss, PDF, Link). Die Annahme entsteht mit `weg`, `name` = Name des Kontakts, ohne Unterschrift und IP, `sofort_beginnen` bei Privatkunden `false`. Der Termin darf bei Privatkunden frühestens `fruehesterTermin(heute)` sein, sonst `EingabeFehler` „Vor dem … geht es nur, wenn der Kunde den früheren Beginn verlangt. Die Bestätigung enthält dafür einen Knopf.“ Ist das Angebot abgelaufen und `trotzAbgelaufen` fehlt → `EingabeFehler` „Das Angebot ist seit dem … abgelaufen.“ (die Seite bietet dann „Trotzdem zum alten Preis annehmen“ und „Neues Angebot daraus“). Die Bestätigung (`art: "zusage_bestaetigung"`) enthält Angebots-PDF, Widerrufsbelehrung aus dem Schnappschuss und bei Privatkunden den Link zur Seite „Ihr Auftrag“ mit dem Knopf „Bitte schon vor Ablauf der 14 Tage beginnen“. Ohne E-Mail-Adresse: `bestaetigung: "offen"`, die Karte zeigt „Bestätigung noch nicht zugestellt“ mit „Bestätigung drucken“ (das Nachweis-PDF) und „Übergeben“.
 
-- [ ] **Step 1:** Tests: Zusage per Telefon legt Versand, Annahme und Auftrag an und verschickt eine Bestätigung; Privatkunde mit Termin in 5 Tagen → abgelehnt mit dem Datum in der Meldung; Firmenkunde mit Termin morgen → angenommen; abgelaufen ohne `trotzAbgelaufen` → abgelehnt, mit → angenommen; ohne E-Mail → `bestaetigung: "offen"`, keine Mail; zweite Zusage für dasselbe Angebot → `EingabeFehler` „Das Angebot ist schon angenommen.“
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Dialog nach dem Entwurf (Weg, Kundenart, Optionen, Termin aus freien Blöcken oder „Termin später“), Knopf „Kunde hat zugesagt“ in der Karte „Versenden“.
-- [ ] **Step 6:** Commit `feat(betrieb): Zusage am Telefon, per Mail oder persönlich eintragen`.
+- [x] **Step 1:** Tests: Zusage per Telefon legt Versand, Annahme und Auftrag an und verschickt eine Bestätigung; Privatkunde mit Termin in 5 Tagen → abgelehnt mit dem Datum in der Meldung; Firmenkunde mit Termin morgen → angenommen; abgelaufen ohne `trotzAbgelaufen` → abgelehnt, mit → angenommen; ohne E-Mail → `bestaetigung: "offen"`, keine Mail; zweite Zusage für dasselbe Angebot → `EingabeFehler` „Das Angebot ist schon angenommen.“
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Dialog nach dem Entwurf (Weg, Kundenart, Optionen, Termin aus freien Blöcken oder „Termin später“), Knopf „Kunde hat zugesagt“ in der Karte „Versenden“.
+- [x] **Step 6:** Commit `feat(betrieb): Zusage am Telefon, per Mail oder persönlich eintragen`.
 
 ---
 
@@ -283,11 +285,11 @@ Regeln: Gibt es noch keinen Versand, legt `zusageEintragen` ihn ohne Mail an (Sc
 
 Regeln für `meldungSenden`: `widerruf` nur, wenn `widerrufMoeglich`, mit vollem Namen, sonst 409 „Die Widerrufsfrist ist abgelaufen. Bitte melden Sie sich direkt bei uns.“; je Art höchstens eine unbearbeitete Meldung je Versand (zweite → 200 mit derselben Auskunft, keine zweite Zeile); `sofort_beginnen` nur bei Privatkunde und `sofort_beginnen = false`.
 
-- [ ] **Step 1:** Tests: `widerrufMoeglich` am 14. Tag true, am 15. false, Firmenkunde false; Widerruf schreibt eine Meldung, der Lauf verschickt genau eine Eingangsbestätigung und storniert **nichts**; zweiter Widerruf erzeugt keine zweite Zeile; `sofort_beginnen` setzt `fruehestens` auf null; `terminWaehlen` zweier Kunden auf denselben Block → einer 409; `terminWaehlen` vor der Annahme → 409; der Lauf macht aus der Buchung einen Einsatz und verschickt „Ihr Termin“ einmal.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Seite nach dem Entwurf: Termin oder „Termin folgt“, die Knöpfe je nach Stand, nach einer Meldung die Auskunft „Wir melden uns bei Ihnen“ bzw. „Ihr Widerruf ist eingegangen am …“.
-- [ ] **Step 6:** Komponententest der Seite je Stand (Widerruf nur innerhalb der Frist sichtbar, „früher beginnen“ nur bei Privatkunde ohne „sofort“) und einmal von Hand: Widerruf mit Namen absenden, Auskunft sichtbar.
-- [ ] **Step 7:** Commit `feat(betrieb): Seite „Ihr Auftrag“ mit Terminwunsch, Widerruf und früherem Beginn`.
+- [x] **Step 1:** Tests: `widerrufMoeglich` am 14. Tag true, am 15. false, Firmenkunde false; Widerruf schreibt eine Meldung, der Lauf verschickt genau eine Eingangsbestätigung und storniert **nichts**; zweiter Widerruf erzeugt keine zweite Zeile; `sofort_beginnen` setzt `fruehestens` auf null; `terminWaehlen` zweier Kunden auf denselben Block → einer 409; `terminWaehlen` vor der Annahme → 409; der Lauf macht aus der Buchung einen Einsatz und verschickt „Ihr Termin“ einmal.
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Seite nach dem Entwurf: Termin oder „Termin folgt“, die Knöpfe je nach Stand, nach einer Meldung die Auskunft „Wir melden uns bei Ihnen“ bzw. „Ihr Widerruf ist eingegangen am …“.
+- [x] **Step 6:** Komponententest der Seite je Stand (Widerruf nur innerhalb der Frist sichtbar, „früher beginnen“ nur bei Privatkunde ohne „sofort“) und einmal von Hand: Widerruf mit Namen absenden, Auskunft sichtbar.
+- [x] **Step 7:** Commit `feat(betrieb): Seite „Ihr Auftrag“ mit Terminwunsch, Widerruf und früherem Beginn`.
 
 ---
 
@@ -308,10 +310,10 @@ Regeln für `meldungSenden`: `widerruf` nur, wenn `widerrufMoeglich`, mit vollem
 
 Regeln: Storno nur bei Status `offen` oder `eingeplant`; ein erledigter Auftrag → `EingabeFehler` „Der Auftrag ist schon erledigt.“ Wird ein Einsatz auf der Plantafel verschoben, fragt die Tafel vor dem Speichern „Kunde über den neuen Termin informieren?“ (Standard ja; nein, wenn es schon abgesprochen ist). `tagFaelltAus`: für Aufträge mit festem Kundentermin setzt es wie bisher `ausgefallen_am`; die Anfrage-Seite und der Eingang bieten dann „Neue Terminvorschläge schicken“.
 
-- [ ] **Step 1:** Tests: Storno löscht den Einsatz, gibt den Block frei (`freieTermine` enthält ihn wieder), setzt Grund und Zeit, meldet `abgelehnt` an Haben, schickt eine Mail; **danach liefert `angebotStand` im Kundenteil `storniert`, und `annehmen`, `terminWaehlen` und `meldungSenden` antworten 409**; Storno bei Haben-Ausfall bleibt bestehen und wird im Lauf nachgemeldet; erledigter Auftrag abgelehnt; `neueVorschlaege` mit belegtem Block abgelehnt, Erfolg ersetzt die Vorschläge und verschickt eine Mail; `terminGeaendertMelden` nennt Tag und Block im Text.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Karte „Auftrag“ auf der Anfrage-Seite nach dem Entwurf: Stand, Termin, Nachweis-PDF, Meldungen des Kunden mit „Erledigt“, „Neue Terminvorschläge schicken“, „Auftrag stornieren“ (Dialog mit Grund, bei Widerruf vorgewählt, wenn eine Widerruf-Meldung offen ist).
-- [ ] **Step 6:** Commit `feat(betrieb): Auftrag stornieren, neue Terminvorschläge, Mail bei Terminänderung`.
+- [x] **Step 1:** Tests: Storno löscht den Einsatz, gibt den Block frei (`freieTermine` enthält ihn wieder), setzt Grund und Zeit, meldet `abgelehnt` an Haben, schickt eine Mail; **danach liefert `angebotStand` im Kundenteil `storniert`, und `annehmen`, `terminWaehlen` und `meldungSenden` antworten 409**; Storno bei Haben-Ausfall bleibt bestehen und wird im Lauf nachgemeldet; erledigter Auftrag abgelehnt; `neueVorschlaege` mit belegtem Block abgelehnt, Erfolg ersetzt die Vorschläge und verschickt eine Mail; `terminGeaendertMelden` nennt Tag und Block im Text.
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Karte „Auftrag“ auf der Anfrage-Seite nach dem Entwurf: Stand, Termin, Nachweis-PDF, Meldungen des Kunden mit „Erledigt“, „Neue Terminvorschläge schicken“, „Auftrag stornieren“ (Dialog mit Grund, bei Widerruf vorgewählt, wenn eine Widerruf-Meldung offen ist).
+- [x] **Step 6:** Commit `feat(betrieb): Auftrag stornieren, neue Terminvorschläge, Mail bei Terminänderung`.
 
 ---
 
@@ -332,10 +334,10 @@ Regeln: Storno nur bei Status `offen` oder `eingeplant`; ein erledigter Auftrag 
   5. Verschickt → `wartet`, Status „Angebot verschickt“ (`info`), Detail „am … · gültig bis …“.
   6. Festgeschrieben, nicht verschickt → wie bisher `zutun`, Schritt „Angebot senden“.
 
-- [ ] **Step 1:** Tests je Stand (ein Fall je Zeile oben, dazu die Rangfolge: Widerruf schlägt „Termin passt nicht“; „Abgelaufen“ erst am Tag nach `gueltigBis`) und für die Fakten aus `eingang.ts` (eine Abfrage je Tabelle, keine je Anfrage).
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Filter „Wartet auf Kunden“ zählt die neuen Stände mit; `AngebotKarte` zeigt „verschickt am …“ bzw. „angenommen am … (online / Telefon / …)“.
-- [ ] **Step 6:** Commit `feat(betrieb): Eingang zeigt verschickte, abgelaufene und gemeldete Vorgänge`.
+- [x] **Step 1:** Tests je Stand (ein Fall je Zeile oben, dazu die Rangfolge: Widerruf schlägt „Termin passt nicht“; „Abgelaufen“ erst am Tag nach `gueltigBis`) und für die Fakten aus `eingang.ts` (eine Abfrage je Tabelle, keine je Anfrage).
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Filter „Wartet auf Kunden“ zählt die neuen Stände mit; `AngebotKarte` zeigt „verschickt am …“ bzw. „angenommen am … (online / Telefon / …)“.
+- [x] **Step 6:** Commit `feat(betrieb): Eingang zeigt verschickte, abgelaufene und gemeldete Vorgänge`.
 
 ---
 
@@ -345,9 +347,9 @@ Regeln: Storno nur bei Status `offen` oder `eingeplant`; ein erledigter Auftrag 
 - Create: `tectovia/docs/plans/2026-12-10-betrieb-phase-6-offen.md`
 - Modify: `apps/betrieb/README.md` (Abschnitt „Versand und Annahme“, Umgebung, Lauf, Token-Rechte unverändert), `tectovia/FORK-AENDERUNGEN.md` (`bun.lock`: Typst-Compiler und `signature_pad` für `apps/betrieb`), `tectovia/docs/specs/2026-12-08-betrieb-v1-design.md` (Stand der Umsetzung in 6.2 und 6.3), `tectovia/docs/plans/2026-12-08-betrieb-v1.md` (Phasentabelle: Phase 6 gebaut), `tectovia/docs/plans/2026-12-10-eingang-umbau-offen.md` (erledigte Punkte)
 
-- [ ] **Step 1:** README und Spec nachziehen: kurz, für Menschen, ohne Wiederholungen.
-- [ ] **Step 2:** `…-phase-6-offen.md`: Abweichungen vom Plan, Aufgaben für den Inhaber (Rechtstexte eintragen und nach der Prüfung „geprüft“ setzen; Kundenart je Angebot prüfen), Zurückgestelltes.
-- [ ] **Step 3:** Ganze Vitest-Suite von `apps/betrieb` einmal, `lint`, `typecheck`, `build` für `BETRIEB_TEIL=innen` und `kunde`; übersprungene Tests nennen.
-- [ ] **Step 4:** Einmal von Hand den ganzen Weg: versenden, online annehmen, Termin, „Termin passt nicht“, neue Vorschläge, Widerruf, Storno; und einmal die Zusage am Telefon. Bildschirmfotos (Skill `pr-screenshots`). Testdaten in Betrieb und Haben löschen.
+- [x] **Step 1:** README und Spec nachziehen: kurz, für Menschen, ohne Wiederholungen.
+- [x] **Step 2:** `…-phase-6-offen.md`: Abweichungen vom Plan, Aufgaben für den Inhaber (Rechtstexte eintragen und nach der Prüfung „geprüft“ setzen; Kundenart je Angebot prüfen), Zurückgestelltes.
+- [x] **Step 3:** Ganze Vitest-Suite von `apps/betrieb` einmal, `lint`, `typecheck`, `build` für `BETRIEB_TEIL=innen` und `kunde`; übersprungene Tests nennen.
+- [x] **Step 4:** Einmal von Hand den ganzen Weg: versenden, online annehmen, Termin, „Termin passt nicht“, neue Vorschläge, Widerruf, Storno; und einmal die Zusage am Telefon. Bildschirmfotos (Skill `pr-screenshots`). Testdaten in Betrieb und Haben löschen.
 - [ ] **Step 5:** Unabhängige Prüfungen durch getrennte Subagenten, parallel: `tdd-review`, `doku-pruefen`, `sicherheit-pruefen` (neue Eingänge von außen, Rechte, neue Abhängigkeit).
 - [ ] **Step 6:** Commit `docs(betrieb): Phase 6 abgeschlossen`. Dem Inhaber melden: Ergebnis, offene Punkte, Frage nach dem Merge.

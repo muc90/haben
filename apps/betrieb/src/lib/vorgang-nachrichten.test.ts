@@ -48,8 +48,45 @@ describe("nachrichtenListe", () => {
     });
   });
 
+  it("das verschickte Angebot ist eine Mail an den Kunden", () => {
+    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "angebot" })] }));
+    expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Angebot mit Link zur Annahme" });
+  });
+
+  it("die Bestätigung der Annahme ist eine Mail an den Kunden", () => {
+    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "annahme_bestaetigung" })] }));
+    expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Bestätigung der Annahme mit Nachweis" });
+  });
+
+  it("die Bestätigung einer Zusage von Hand ist eine Mail an den Kunden", () => {
+    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "zusage_bestaetigung" })] }));
+    expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Bestätigung der Zusage mit Angebot" });
+  });
+
+  it("Eingangsbestätigung des Widerrufs und „Ihr Termin“ sind Mails an den Kunden", () => {
+    const l = nachrichtenListe(
+      vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "widerruf_eingang" }), mail("m2", "2026-12-03", { art: "termin_neu" })] }),
+    );
+    expect(l.find((n) => n.id === "m1")).toMatchObject({ richtung: "an_kunde", text: "Eingangsbestätigung des Widerrufs" });
+    expect(l.find((n) => n.id === "m2")).toMatchObject({ richtung: "an_kunde", text: "Neuer Termin" });
+    const v = nachrichtenListe(vorgangFakten({ mails: [mail("m3", "2026-12-04", { art: "termin_vorschlaege" })] }));
+    expect(v[0]).toMatchObject({ richtung: "an_kunde", text: "Terminvorschläge oder Bitte, neu zu wählen" });
+  });
+
+  it("die Stornierung des Auftrags ist eine Mail an den Kunden", () => {
+    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-05", { art: "storno" })] }));
+    expect(l[0]).toMatchObject({ richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Stornierung des Auftrags" });
+  });
+
   it("Benachrichtigungen an den Inhaber sind keine Nachrichten", () => {
-    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "neue_anfrage", an: "chef@example.org" })] }));
+    const l = nachrichtenListe(
+      vorgangFakten({
+        mails: [
+          mail("m1", "2026-12-02", { art: "neue_anfrage", an: "chef@example.org" }),
+          mail("m2", "2026-12-03", { art: "kunde_meldung", an: "chef@example.org" }),
+        ],
+      }),
+    );
     expect(l.map((n) => n.id)).toEqual(["anfrage"]);
   });
 

@@ -9,7 +9,17 @@ import { BLOECKE, type Block, type Eintrag, type Ort, type TagErgebnis, type Tag
  * `eintragId`, `datum` und `block` seinen Platz (dort kein „passt“, und es zählt nicht als Nachbar für sich selbst).
  * `umfang` (lang.ts): „tag“ = passt nur über den ganzen Tag, „zuLang“ = nicht einmal das; fehlt er, gilt ein Block.
  */
-export type Wahl = { dauerMinuten: number; ort: Ort; eintragId?: string; datum?: string; block?: Block | null; ganzerTag?: boolean; umfang?: Umfang };
+export type Wahl = {
+  dauerMinuten: number;
+  ort: Ort;
+  eintragId?: string;
+  datum?: string;
+  block?: Block | null;
+  ganzerTag?: boolean;
+  umfang?: Umfang;
+  /** Erster Tag nach der Widerrufsfrist, wenn der Kunde „Sofort beginnen“ nicht verlangt hat: davor passt nichts */
+  fruehestens?: string | null;
+};
 
 /**
  * `passt`: Start-Minuten der freien Kästchen, in die es passt; `nah`: Blöcke mit einem Ort höchstens 10 Min. entfernt.
@@ -44,6 +54,17 @@ export function hinweiseFuer(
   umfeld?: Umfeld,
 ): TagHinweise {
   if (tag.gesperrt) return { nah: [], passt: [], ganzerTag: false };
+  // In der Widerrufsfrist (ohne „Sofort beginnen“) ist kein Block ein guter Vorschlag; erlaubt bleibt es, die Tafel warnt (InformierenDialog)
+  if (wahl.fruehestens && tag.datum < wahl.fruehestens)
+    return {
+      nah: inDerNaehe(
+        tag,
+        wahl.ort,
+        eintraege.filter((e) => e.id !== wahl.eintragId),
+      ),
+      passt: [],
+      ganzerTag: false,
+    };
   const eigen = (b: Block) => wahl.datum === tag.datum && (wahl.ganzerTag || wahl.block === b);
   const ganzerTag = wahl.umfang === "tag" && !!umfeld && ganzerTagPasst(tag, eintraege, wahl, vorbei, umfeld);
   const passt: number[] = [];

@@ -7,6 +7,7 @@ export const BEREICHE = [
   { id: "hoehe", name: "Höhe", text: "Aufschlag je Ebene", titel: "Höhe" },
   { id: "planung", name: "Planung", text: "Blöcke, Pausen, Puffer", titel: "Planung" },
   { id: "anfahrt", name: "Anfahrt", text: "Startort, Kilometer, Pauschale", titel: "Anfahrt" },
+  { id: "rechtstexte", name: "Rechtstexte", text: "AGB, Widerruf, Datenschutz", titel: "Rechtstexte" },
   { id: "konto", name: "Konto", text: "E-Mail, Passkeys", titel: "Konto" },
 ] as const;
 export type BereichId = (typeof BEREICHE)[number]["id"];

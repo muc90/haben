@@ -69,7 +69,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
 
   it("liefert null bei falschem Zweck, abgelaufenem und gesperrtem Link", async () => {
     const { token } = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "fotos", inhalt });
-    expect(await links.linkLesen(db, token, "angebot" as never)).toBeNull();
+    expect(await links.linkLesen(db, token, "angebot")).toBeNull();
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 31 * 86_400_000);
@@ -79,6 +79,47 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
     expect(await links.linkLesen(db, token, "fotos")).not.toBeNull();
     await links.linkSperren(db, ANFRAGE, "fotos");
     expect(await links.linkLesen(db, token, "fotos")).toBeNull();
+  });
+
+  it("Zweck angebot: Inhalt mit versandId, richtiger Zweck liest, falscher nicht", async () => {
+    const versandId = "22222222-2222-4222-8222-222222222222";
+    const { token } = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "angebot", inhalt: { versandId }, gueltigTage: 450 });
+    const gelesen = await links.linkLesen(db, token, "angebot");
+    expect(gelesen?.inhalt).toEqual({ versandId });
+    expect(gelesen?.anfrageId).toBe(ANFRAGE);
+    expect(await links.linkLesen(db, token, "fotos")).toBeNull();
+    expect(await zeilen()).toHaveLength(1);
+  });
+
+  it("Angebots-Links derselben Anfrage bestehen nebeneinander, jeder mit eigenem versandId", async () => {
+    const eins = "22222222-2222-4222-8222-222222222221";
+    const zwei = "22222222-2222-4222-8222-222222222222";
+    const a = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "angebot", inhalt: { versandId: eins }, gueltigTage: 450 });
+    const b = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "angebot", inhalt: { versandId: zwei }, gueltigTage: 450 });
+    expect(a.id).not.toBe(b.id);
+    expect(a.token).not.toBe(b.token);
+    expect(await zeilen()).toHaveLength(2);
+    expect((await links.linkLesen(db, a.token, "angebot"))?.inhalt).toEqual({ versandId: eins });
+    expect((await links.linkLesen(db, b.token, "angebot"))?.inhalt).toEqual({ versandId: zwei });
+  });
+
+  it("ein zweiter Foto-Link derselben Anfrage ersetzt den ersten und behält seine Zeile", async () => {
+    const alt = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "fotos", inhalt });
+    const neu = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "fotos", inhalt });
+    expect(neu.id).toBe(alt.id);
+    expect(await zeilen()).toHaveLength(1);
+    expect(await links.linkLesen(db, alt.token, "fotos")).toBeNull();
+  });
+
+  it("Gültigkeit des Angebots-Links: bis gueltig_bis des Angebots plus 400 Tage", () => {
+    const heute = new Date("2027-01-10T10:00:00Z");
+    expect(links.angebotLinkTage("2027-01-31", heute)).toBe(21 + 400);
+    expect(links.angebotLinkTage("2027-01-10", heute)).toBe(400);
+  });
+
+  it("Gültigkeit des Angebots-Links zählt ab dem Tag in Deutschland: um 0:30 Uhr am 1. Februar ist der 1. Februar heute", () => {
+    const nachMitternacht = new Date("2027-01-31T23:30:00Z");
+    expect(links.angebotLinkTage("2027-02-01", nachMitternacht)).toBe(400);
   });
 
   it("liefert einen erledigten Link mit erledigtAm", async () => {
@@ -117,5 +158,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
 
   it("baut die Adresse aus BETRIEB_KUNDE_URL", () => {
     expect(links.linkAdresse("abc")).toBe("http://localhost:3101/k/f/abc");
+    expect(links.linkAdresse("abc", "angebot")).toBe("http://localhost:3101/k/a/abc");
   });
 });

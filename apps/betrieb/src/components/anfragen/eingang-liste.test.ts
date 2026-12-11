@@ -7,6 +7,8 @@ import { EingangListe, type EingangListeProps } from "./EingangListe.tsx";
 
 const jetzt = new Date("2026-12-08T10:00:00Z");
 const stand = (gruppe: EingangStand["gruppe"], wort: string, mehr: Partial<EingangStand> = {}): EingangStand => ({
+  kennung: "neu",
+  rang: 9,
   gruppe,
   kundeWartet: false,
   status: { wort, ton: "neutral" },
@@ -64,7 +66,7 @@ describe("EingangListe", () => {
 
   it("zeigt in einer leeren Gruppe ihren Leertext, den Hinweis bei „Wartet“ und „Zur Plantafel“ nur mit Zeilen", () => {
     expect(html).toContain("Alle angenommenen Aufträge sind eingeplant.");
-    expect(html).toContain("auf Fotos oder Besichtigung");
+    expect(html).toContain("auf Fotos, Antwort zum Angebot, Terminwahl oder Besichtigung");
     expect(html).not.toContain("Zur Plantafel");
     expect(render({ eingang: { offen: [wartet], archiv: [] } })).toContain("Nichts zu tun.");
     expect(render({ eingang: { offen: [neu], archiv: [] } })).toContain("Nichts offen beim Kunden.");

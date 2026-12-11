@@ -110,6 +110,7 @@ function fakeHaben(): Fake {
         f.steuern.gliederung?.();
         return angebot(id);
       },
+      antwort: () => Promise.reject(new Error("nicht vorgesehen")),
     },
   };
   return f;

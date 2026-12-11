@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { angebot, angebotBereich, angebotPosition, angebotZeile, kalkulation } from "../db/schema.ts";
+import { angebot, angebotBereich, angebotPosition, angebotZeile, annahme, kalkulation, versand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type HabenAngebot, habenClient } from "../haben/client.ts";
 import { uuid } from "./eingabe.ts";
@@ -114,9 +114,21 @@ export async function angebotPdf(db: Db, angebotId: string): Promise<{ nummer: s
 }
 
 /**
+ * Ein angenommenes Angebot wird nicht still ersetzt: erst der Storno des Auftrags. Die Zeile des Versands wird vorher gesperrt (FOR NO
+ * KEY UPDATE, wie das Beenden danach): Eine Annahme, die gerade eingeht, ist dann entweder schon da oder wartet am Trigger und sieht
+ * danach „ersetzt“.
+ */
+async function nichtAngenommen(tx: Tx, angebotId: string): Promise<void> {
+  const [v] = await tx.select({ id: versand.id, beendet: versand.beendet }).from(versand).where(eq(versand.angebotId, angebotId)).for("no key update");
+  if (!v || v.beendet === "storniert") return;
+  const [a] = await tx.select({ id: annahme.id }).from(annahme).where(eq(annahme.versandId, v.id));
+  if (a) throw new EingabeFehler("Das Angebot ist angenommen. Storniere zuerst den Auftrag.");
+}
+
+/**
  * Neuer Entwurf aus einem festgeschriebenen Angebot: Kalkulationen (mit Eingabe, Regeln und Überschreiben), Bereiche mit Positionen, Zeilen, Kilometer,
- * Anfahrtsregel, Kunde und Einsatzort werden kopiert. Das alte Angebot wird `ersetzt` und zeigt auf das neue. In Haben ändert sich
- * nichts. Die alte Zeile ist gesperrt; ein zweiter Klick wartet und findet dann `ersetzt`.
+ * Anfahrtsregel, Kunde und Einsatzort werden kopiert. Das alte Angebot wird `ersetzt` und zeigt auf das neue, sein Versand ebenso
+ * (der Link bleibt, damit die Seite des Kunden „ersetzt“ sagen kann). In Haben ändert sich nichts. Die alte Zeile ist gesperrt; ein zweiter Klick wartet und findet dann `ersetzt`.
  */
 export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ angebotId: string }> {
   pruefe(angebotsId, angebotId);
@@ -124,6 +136,7 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
     const [alt] = await tx.select().from(angebot).where(eq(angebot.id, angebotId)).for("update");
     if (!alt) throw new EingabeFehler("Das Angebot gibt es nicht");
     if (alt.status !== "festgeschrieben") throw new EingabeFehler("Nur ein festgeschriebenes Angebot lässt sich ersetzen");
+    await nichtAngenommen(tx, angebotId);
     const [neu] = await tx
       .insert(angebot)
       .values({ anfrageId: alt.anfrageId, habenKontaktId: alt.habenKontaktId, objektId: alt.objektId, km: alt.km, anfahrtRegel: alt.anfahrtRegel })
@@ -149,6 +162,10 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
       .orderBy(asc(angebotZeile.reihenfolge), asc(angebotZeile.id));
     if (zeilen.length > 0) await tx.insert(angebotZeile).values(zeilen.map(({ id: _id, ...z }) => ({ ...z, angebotId: neu.id })));
     await tx.update(angebot).set({ status: "ersetzt", ersetztDurch: neu.id }).where(eq(angebot.id, angebotId));
+    await tx
+      .update(versand)
+      .set({ beendet: "ersetzt" })
+      .where(and(eq(versand.angebotId, angebotId), isNull(versand.beendet)));
     return { angebotId: neu.id };
   });
 }

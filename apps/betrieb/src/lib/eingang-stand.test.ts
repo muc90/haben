@@ -16,8 +16,8 @@ describe("eingangStand", () => {
     expect(eingangStand(fakten({ status: "erledigt", auftrag: auftrag() }), jetzt).gruppe).toBe("archiv");
   });
 
-  it("2: eingeplanter, erledigter und stornierter Auftrag gehören nicht in den Eingang", () => {
-    for (const status of ["eingeplant", "erledigt", "storniert"] as const) {
+  it("2: eingeplanter und erledigter Auftrag gehören nicht in den Eingang", () => {
+    for (const status of ["eingeplant", "erledigt"] as const) {
       expect(eingangStand(fakten({ auftrag: auftrag({ status }) }), jetzt).gruppe).toBe("aus");
     }
   });
@@ -60,7 +60,7 @@ describe("eingangStand", () => {
       gruppe: "zutun",
       status: { wort: "Festgeschrieben", ton: "ok" },
       detail: "am 04.12. · 490 €",
-      schritt: { art: "seite", text: "Angebot öffnen", ziel: "angebot" },
+      schritt: { art: "seite", text: "Angebot senden", ziel: "versand" },
     });
     expect(eingangStand(fakten({ angebot: { ...angebot, bruttoCent: 49050 } }), jetzt).detail).toBe("am 04.12. · 490,50 €");
     expect(eingangStand(fakten({ angebot: { ...angebot, bruttoCent: null } }), jetzt).detail).toBe("am 04.12.");

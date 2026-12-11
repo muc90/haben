@@ -64,13 +64,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Seite der Anfrage", () => {
     expect(d?.link?.stand).toBe("gesperrt");
   });
 
+  it("Versand des Angebots: wann; gescheitert, solange seit dem Versand keine Angebotsmail ankam", async () => {
+    const sql = testDb.sql("eigentuemer");
+    const [a] = await sql`insert into innen.angebot (anfrage_id, status, haben_nummer) values (${ID}, 'festgeschrieben', 'AN-1') returning id`;
+    const [l] =
+      await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('h-versand', 'angebot', now() + interval '1 day', ${ID}) returning id`;
+    await sql`insert into kunde.versand (angebot_id, link_id, inhalt, pdf_datei, pdf_sha256, gueltig_bis) values (${a?.id}, ${l?.id}, '{}'::jsonb, 'a.pdf', 'x', '2027-01-31')`;
+    await sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler) values (${ID}, 'angebot', 'k@example.org', false, 'Verbindung abgelehnt')`;
+    // Ob die Mail ankam, sagen nur die Fakten des Eingangs (eine Quelle für Eingang, Kopf und Reiter Angebot)
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.angebot?.versand).toEqual({ id: expect.any(String), am: expect.any(Date), anlage: false });
+    expect(d?.eingang.versand?.gescheitert).toBe(true);
+    await sql`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${ID}, 'angebot', 'k@example.org', true)`;
+    expect((await detail.anfrageDetail(db, ID))?.eingang.versand?.gescheitert).toBe(false);
+  });
+
   it("Angebot zur Anfrage: keins, dann der Entwurf; nach dem Festschreiben das festgeschriebene", async () => {
     const sql = testDb.sql("eigentuemer");
     expect((await detail.anfrageDetail(db, ID))?.angebot).toBeNull();
     await sql`insert into innen.angebot (anfrage_id) values (${ID})`;
-    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "entwurf", nummer: null, summeCent: 0, warnung: null });
+    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({
+      status: "entwurf",
+      nummer: null,
+      summeCent: 0,
+      angenommenCent: null,
+      warnung: null,
+      versand: null,
+    });
     await sql`update innen.angebot set status = 'festgeschrieben', haben_nummer = 'AN-1' where anfrage_id = ${ID}`;
-    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "festgeschrieben", nummer: "AN-1", summeCent: 0, warnung: null });
+    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({
+      status: "festgeschrieben",
+      nummer: "AN-1",
+      summeCent: 0,
+      angenommenCent: null,
+      warnung: null,
+      versand: null,
+    });
   });
 
   it("null für eine unbekannte Anfrage oder eine ID, die keine UUID ist", async () => {

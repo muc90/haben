@@ -5,6 +5,7 @@ import { anfrage, foto, link, mailVersand, user } from "../db/schema.ts";
 import { env } from "../env.ts";
 import { fotosDaText, neueAnfrageText } from "../mail/texte.ts";
 import { type MailTransport, mailEingerichtet, mailSenden } from "../mail/versand.ts";
+import { schrittFehler } from "../lauf-fehler.ts";
 import { fotoLinkErneuernNurMitMail } from "./foto-link.ts";
 
 export type LaufErgebnis = { gemeldet: number; fotosGemeldet: number; nachgefasst: number };
@@ -37,7 +38,8 @@ async function mitSperre<T>(db: Db, schluessel: string, arbeit: (tx: Db) => Prom
   });
 }
 
-async function inhaberAdresse(db: Db): Promise<string | undefined> {
+/** Wohin Benachrichtigungen an den Inhaber gehen: BETRIEB_MAIL_INHABER, sonst die Adresse des (einzigen) Kontos */
+export async function inhaberAdresse(db: Db): Promise<string | undefined> {
   const e = env();
   if (e.teil !== "innen") return undefined;
   if (e.mailInhaber) return e.mailInhaber;
@@ -45,15 +47,13 @@ async function inhaberAdresse(db: Db): Promise<string | undefined> {
   return konto?.email;
 }
 
-function adresseInnen(id: string): string {
+/** Link auf die Anfrage im Innenteil, für Mails an den Inhaber */
+export function adresseInnen(id: string): string {
   return `${env().authUrl.replace(/\/+$/, "")}/anfragen/${id}`;
 }
 
 /** Fehler im Log nur mit Kennung und Art, nie mit Namen, Adressen oder Datenbank-Parametern */
-function fehlerLog(schritt: string, id: string, error: unknown): void {
-  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
-  console.error("Hintergrundlauf: Schritt fehlgeschlagen", { schritt, anfrageId: id, fehler: error instanceof Error ? error.name : typeof error, code });
-}
+const fehlerLog = (schritt: string, id: string, error: unknown) => schrittFehler("Hintergrundlauf", schritt, { anfrageId: id }, error);
 
 async function jeAnfrage(schritt: string, ids: string[], arbeit: (id: string) => Promise<boolean>): Promise<number> {
   let erledigt = 0;

@@ -235,7 +235,8 @@ function AngebotKarte(props: Props & { a: HabenAnsicht }) {
           </button>
         ) : null}
         {festgeschrieben ? (
-          <a className="btn btn-primary" href={`/dateien/angebote/${seite.angebotId}/pdf`} target="_blank" rel="noopener noreferrer">
+          // Kein Hauptknopf: Der nächste Schritt ist „Angebot senden“ in der Karte „Versenden“ darüber
+          <a className="btn" href={`/dateien/angebote/${seite.angebotId}/pdf`} target="_blank" rel="noopener noreferrer">
             PDF ansehen
           </a>
         ) : null}

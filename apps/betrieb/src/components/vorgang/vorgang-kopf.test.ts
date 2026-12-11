@@ -34,6 +34,28 @@ function kopf(a: AnfrageDetail) {
 
 const primaer = (html: string) => [...html.matchAll(/<(a|button)\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>(.*?)<\/\1>/g)].map((m) => m[2]);
 
+describe("Hauptknopf zum Reiter, der gerade offen ist", () => {
+  it("ist ein Knopf, der zum Bereich rollt und den Fokus dorthin setzt, kein Verweis auf dieselbe Seite", async () => {
+    const { HauptKnopf } = await import("./VorgangKopf.tsx");
+    const schritt = { art: "seite" as const, text: "Auftrag öffnen", textSeite: "Widerruf bearbeiten", ziel: "termine" as const };
+    let gerufen = 0;
+    const im = {
+      ...aktionen,
+      reiter: "termine",
+      onZumReiter: () => {
+        gerufen += 1;
+      },
+    };
+    const knopf = renderToStaticMarkup(createElement(HauptKnopf, { schritt, anfrage: { id: "a1", angebot: null }, aktionen: im }));
+    expect(knopf).toMatch(/^<button type="button" class="btn btn-primary"[^>]*>Widerruf bearbeiten<\/button>$/);
+    const anders = renderToStaticMarkup(
+      createElement(HauptKnopf, { schritt, anfrage: { id: "a1", angebot: null }, aktionen: { ...im, reiter: "uebersicht" } }),
+    );
+    expect(anders).toMatch(/^<a[^>]*href="\/anfragen\/a1\?reiter=termine"/);
+    expect(gerufen).toBe(0);
+  });
+});
+
 describe("VorgangKopf", () => {
   it("zeigt bei „Fotos da“ genau einen Hauptknopf mit dem Schritt aus eingangStand", () => {
     const a = mitEingang(FOTOS_DA);
@@ -59,7 +81,10 @@ describe("VorgangKopf", () => {
 
   it("behält bei fälliger Wiedervorlage den Hauptknopf der Arbeit, das Statuswort bleibt „Wiedervorlage“", () => {
     const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
-    const a = mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-10" }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } });
+    const a = mitEingang(
+      { angebot: entwurf, wiedervorlage: "2026-12-10" },
+      { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null, versand: null } },
+    );
     const html = kopf(a);
     expect(primaer(html)).toEqual(["Weiterrechnen"]);
     expect(html).toContain('<span class="status-text">Wiedervorlage</span>');
@@ -73,7 +98,7 @@ describe("VorgangKopf", () => {
 
   it("führt ein vorhandenes Angebot als Link, „Anrufen“ als tel:-Link", () => {
     const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
-    const mitAngebot = kopf(mitEingang({ angebot: entwurf }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } }));
+    const mitAngebot = kopf(mitEingang({ angebot: entwurf }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null, versand: null } }));
     expect(mitAngebot).toMatch(/<a href="\/anfragen\/a1\/angebot" class="btn btn-primary">Weiterrechnen<\/a>/);
     const anrufen = kopf(mitEingang({ gelesen: false, telefon: "0160 4471208" }));
     expect(anrufen).toMatch(/<a href="tel:01604471208" class="btn btn-primary">.*Anrufen<\/a>/);
@@ -98,7 +123,7 @@ describe("VorgangKopf", () => {
 
 describe("VorgangWeg", () => {
   it("zeigt acht Schritte, genau einer ist der aktuelle", () => {
-    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang(FOTOS_DA), "2026-12-10") }));
+    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang(FOTOS_DA), jetzt) }));
     // Benannter Rahmen; in den Tab-Weg kommt er erst, wenn die Leiste im Browser wirklich rollt (am Handy)
     expect(html).toMatch(/^<div class="vorgang-weg-rahmen" role="group" aria-label="Weg des Vorgangs"><ol class="vorgang-weg">/);
     expect(html.match(/<li\b/g)).toHaveLength(8);
@@ -107,7 +132,7 @@ describe("VorgangWeg", () => {
   });
 
   it("ohne aktuellen Schritt (abgesagt) trägt keiner aria-current", () => {
-    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang({ status: "abgesagt" }), "2026-12-10") }));
+    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang({ status: "abgesagt" }), jetzt) }));
     expect(html.match(/<li\b/g)).toHaveLength(8);
     expect(html).not.toContain("aria-current");
   });
@@ -121,7 +146,7 @@ describe("Reiter", () => {
 
   it("sind Links mit role=tab, nur der gewählte ist ausgewählt und im Tab-Weg", () => {
     expect(html).toMatch(/^<div class="vorgang-reiter" role="tablist" aria-label="Bereiche der Anfrage">/);
-    expect(html.match(/role="tab"/g)).toHaveLength(5);
+    expect(html.match(/role="tab"/g)).toHaveLength(7);
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
     expect(html).toMatch(/<a href="\?reiter=fotos" role="tab" id="reiter-fotos" aria-selected="true" aria-controls="reiter-inhalt" tabindex="0"[^>]*>Fotos/);
     expect(html).toMatch(/<a href="\?reiter=verlauf" role="tab" id="reiter-verlauf" aria-selected="false" tabindex="-1"[^>]*>Verlauf<\/a>/);

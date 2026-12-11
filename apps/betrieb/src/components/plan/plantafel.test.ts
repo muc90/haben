@@ -161,7 +161,7 @@ describe("Noch einzuplanen", () => {
     expect(html).toContain("ca. 2 Std.");
     expect(html).toContain("Wunsch: nächste Woche");
     expect(html).toContain("Sofort beginnen");
-    expect(html).toContain("Ausgefallen am Di 15.12. – Kunde bekommt neue Terminvorschläge");
+    expect(html).toContain("Ausgefallen am Di 15.12. – schicke dem Kunden neue Terminvorschläge");
     const leer = renderToStaticMarkup(
       createElement(NochEinzuplanen, {
         auftraege: [],

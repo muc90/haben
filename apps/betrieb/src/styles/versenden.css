@@ -1,0 +1,81 @@
+/* Karte „Versenden“ auf der Seite „Angebot in Haben“ (Entwurf phase-6-annahme.html, „Versenden“): ab 1100 px links breit die
+   Terminwahl, rechts fest „Das geht raus“ (beim Scrollen stehend), darunter einspaltig. Der Wochenausschnitt ist ein Raster mit
+   einer Spalte je Tag; zwei Wochen nebeneinander, sobald die Karte breit genug ist (Container-Abfrage). */
+
+.vs-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1100px) {
+  .vs-raster { grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; }
+  .vs-raus { position: sticky; top: calc(var(--nav-height) + 16px); }
+}
+.vs-wahl { display: flex; flex-direction: column; gap: 16px; min-width: 0; container-type: inline-size; }
+.vs-wahl h2, .vs-raus h2, .vs-stand h2 { margin: 0; }
+.vs-label { font-weight: 600; }
+.vs-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.vs-wunsch { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px; border-radius: 8px; background: var(--line-soft); }
+.vs-wunsch p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.vs-wunsch > .small { flex-basis: 100%; }
+.vs-kal-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.vs-blaettern { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.vs-gewaehlt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.vs-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.vs-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 4px 0 12px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); font-size: 14px; white-space: nowrap; }
+.vs-chip .btn-icon { width: 32px; min-height: 32px; color: var(--muted); }
+/* Grobe Zeiger (Finger): Tippziel des Kreuzes mindestens 44 px */
+@media (pointer: coarse) { .vs-chip .btn-icon { width: 44px; min-height: 44px; } }
+.vs-wahl .banner, .vs-raus .banner, .vs-stand .banner { margin: 0; }
+.vs-spaeter { display: flex; min-height: 44px; }
+.vs-raus .card { display: flex; flex-direction: column; gap: 16px; }
+.vs-fakten { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; }
+.vs-fakten dt { color: var(--muted); }
+.vs-fakten dd { margin: 0; overflow-wrap: anywhere; }
+/* „Dazu gewählt: …“ ohne eigenes dt: in der Spalte der Werte, unter dem Betrag */
+.vs-fakten dd.vs-option { grid-column: 2; }
+.vs-mailtext { margin: 0; padding: 12px 0; border-block: 1px solid var(--line-soft); white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; color: var(--ink-2); }
+.vs-knoepfe { justify-content: flex-end; }
+.vs-stand { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }
+
+/* Wochenausschnitt */
+.tw-wochen { display: grid; gap: 16px; }
+@container (min-width: 820px) { .tw-wochen { grid-template-columns: 1fr 1fr; gap: 24px; } }
+.tw-woche { display: grid; grid-template-columns: 52px repeat(var(--tage, 5), minmax(0, 1fr)); gap: 4px; align-items: stretch; }
+.tw-kopf { font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; padding-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-zeit { font-size: 12px; color: var(--muted); align-self: center; }
+.tw-zelle { position: relative; min-height: 48px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font: inherit; font-size: 12px; line-height: 1.2; text-align: center; padding: 4px; overflow: hidden; }
+.tw-frei { border: 1px solid var(--control-border); background: var(--surface); color: var(--ink); cursor: pointer; }
+.tw-frei.tw-wunsch { background: var(--wunsch-soft); }
+.tw-frei.tw-gew { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); font-size: 14px; font-weight: 700; }
+.tw-frei:disabled { cursor: default; opacity: 0.55; }
+.tw-frei:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .tw-frei:not(.tw-gew):not(:disabled):hover { border-color: var(--accent); } }
+/* Ort und Grund brechen um, statt abgeschnitten zu werden (am Handy zwei, drei Zeilen; die Zelle wächst mit) */
+.tw-zelle.tw-belegt { background: var(--line-soft); color: var(--ink-2); overflow-wrap: anywhere; hyphens: auto; }
+.tw-strich { color: var(--ink-2); font-size: 14px; }
+.tw-zu { background: transparent; color: var(--muted); border: 1px dashed var(--line-strong); }
+.tw-zelle.tw-zu { overflow-wrap: anywhere; hyphens: auto; }
+.tw-wunsch-zeichen { position: absolute; top: 2px; right: 4px; font-size: 11px; line-height: 1; color: var(--ink-2); }
+.tw-frei.tw-gew .tw-wunsch-zeichen { color: var(--accent-fg); }
+button.tw-zu { cursor: not-allowed; }
+button.tw-zu:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tw-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 8px 0 0; }
+.tw-punkt { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; border: 1px solid var(--control-border); background: var(--surface); }
+.tw-punkt-gew { background: var(--accent); border-color: var(--accent); }
+.tw-punkt-belegt { background: var(--line-soft); border-color: var(--line-soft); }
+.tw-punkt-wunsch { background: var(--wunsch-soft); width: auto; min-width: 12px; height: auto; font-size: 9px; line-height: 12px; text-align: center; color: var(--ink-2); }
+
+@media (max-width: 700px) {
+  .tw-woche { grid-template-columns: 40px repeat(var(--tage, 5), minmax(0, 1fr)); }
+  .tw-kopf { white-space: normal; line-height: 1.2; }
+  .tw-zelle { line-height: 1.15; }
+}
+@media (max-width: 899px) {
+  .vs-knoepfe .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+}
+
+/* Dialog „Kunde hat zugesagt“ (Entwurf: d-zusage): Gruppen untereinander, je mit Namen darüber */
+.zs-rumpf { gap: 16px; }
+.zs-rumpf .banner { margin: 0; }
+.zs-gruppe { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.zs-haken { display: flex; color: var(--ink); }
+.zs-termin { align-items: stretch; }
+.zs-termin .zs-mehr { align-self: flex-start; }
+@media (pointer: coarse) { .zs-haken, .zs-termin .zs-mehr { min-height: 44px; } }

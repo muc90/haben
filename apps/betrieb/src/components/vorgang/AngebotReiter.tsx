@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { formatDatum } from "../../lib/datum.ts";
 import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { euroText } from "../../lib/haben-angebot.ts";
-import { type AngebotPosition, angebotPositionen, summenHinweis } from "../../lib/vorgang-angebot.ts";
+import { type AngebotPosition, angebotBeimKunden, angebotPositionen, summeAnzeige, summenHinweis } from "../../lib/vorgang-angebot.ts";
 import type { AngebotFassung } from "../../server/anfragen/detail-vorgang.ts";
 import { angebotStandFn } from "../../server/functions/angebote.ts";
 import { Status } from "../StatusAnzeige.tsx";
+import { dokumenteDesVersands, versandStandText } from "./DokumenteReiter.tsx";
 import type { VerweisKomponente } from "../verweis.tsx";
 import type { VorgangAnfrage, VorgangSeite } from "./typen.ts";
 
@@ -17,6 +18,16 @@ const ANGEBOT_STATUS: Record<string, StatusAnzeige> = {
   ersetzt: { wort: "Ersetzt", ton: "neutral" },
 };
 const statusVon = (status: string): StatusAnzeige => ANGEBOT_STATUS[status] ?? { wort: status, ton: "neutral" };
+
+/** Stand beim Kunden als Punkt, Wort und Auskunft: noch nicht verschickt, verschickt am …, Mail kam nicht an, angenommen, storniert */
+function versandStatus(a: VorgangAnfrage): { status: StatusAnzeige; detail?: string } {
+  // Ob die Mail ankam, wissen nur die Fakten des Eingangs (eine Quelle für Eingang, Kopf und Reiter)
+  const beim = angebotBeimKunden(a.eingang);
+  if (beim && beim.art !== "verschickt") return beim;
+  const v = a.angebot?.versand;
+  if (!v) return { status: { wort: "Noch nicht verschickt", ton: "neutral" } };
+  return { status: { wort: `Verschickt am ${formatDatum(v.am)}`, ton: "info" } };
+}
 
 /** Die Fassung, die `angebot` im Detail meint: der Entwurf, sonst die jüngste (wie `angebotStand`) */
 const aktuelleFassung = (fassungen: AngebotFassung[]) => fassungen.find((f) => f.status === "entwurf") ?? fassungen[0];
@@ -103,8 +114,8 @@ function Positionen({ anfrageId, summeCent, status }: { anfrageId: string; summe
 }
 
 /**
- * Reiter „Angebot“ (Entwurf): das aktuelle Angebot mit Status, Positionen und Summe, Links in den Rechner und zum Angebot in Haben;
- * darunter die früheren Fassungen. Ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
+ * Reiter „Angebot“: das aktuelle Angebot mit Status, Positionen und Summe, festgeschrieben dazu der Stand des Versands, Links in den
+ * Rechner und zum Angebot in Haben; darunter die früheren Fassungen mit den Dateien ihres Versands. Ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
  */
 export function AngebotReiter(props: Props) {
   const { a, Verweis } = props;
@@ -121,9 +132,20 @@ export function AngebotReiter(props: Props) {
         </div>
         {/* Neu laden, wenn sich Stand oder Summe ändern: Dann gelten die geladenen Positionen nicht mehr */}
         <Positionen key={`${angebot.status}-${angebot.summeCent}`} anfrageId={a.id} summeCent={angebot.summeCent} status={angebot.status} />
+        {summeAnzeige(angebot).angenommen !== null ? (
+          <p>
+            <strong>Angenommen mit den gewählten Optionen: {euroText(summeAnzeige(angebot).angenommen as number)}</strong>
+          </p>
+        ) : null}
         {angebot.warnung ? (
           <div className="banner banner-warn" role="status">
             {angebot.warnung}
+          </div>
+        ) : null}
+        {angebot.status === "festgeschrieben" ? (
+          <div className="vorgang-verweise">
+            <Status {...versandStatus(a)} />
+            <Verweis to={`/anfragen/${a.id}/angebot/haben`}>{angebot.versand ? "Versand ansehen" : "Zum Versenden"}</Verweis>
           </div>
         ) : null}
         <div className="vorgang-verweise">
@@ -135,15 +157,31 @@ export function AngebotReiter(props: Props) {
         <section className="card" aria-labelledby="angebot-frueher-titel">
           <h2 id="angebot-frueher-titel">Frühere Fassungen</h2>
           <ul className="vorgang-fassungen">
-            {frueher.map((f) => (
-              <li key={f.id}>
-                <span>
-                  {[f.nummer, `vom ${formatDatum(f.erstelltAm)}`].filter(Boolean).join(" ")}
-                  <span className="muted"> · {euroText(f.summeCent)}</span>
-                </span>
-                <Status status={statusVon(f.status)} />
-              </li>
-            ))}
+            {frueher.map((f) => {
+              // Der Versand dieser Fassung: Stand beim Kunden und die Dateien, wie er sie bekam (auch der Nachweis einer Annahme)
+              const v = a.versaende.find((x) => x.angebotId === f.id);
+              return (
+                <li key={f.id}>
+                  <span>
+                    {[f.nummer, `vom ${formatDatum(f.erstelltAm)}`].filter(Boolean).join(" ")}
+                    <span className="muted"> · {euroText(f.summeCent)}</span>
+                    {v ? <span className="muted"> · {versandStandText(v)}</span> : null}
+                  </span>
+                  <Status status={statusVon(f.status)} />
+                  {v ? (
+                    <ul className="vorgang-fassung-dateien" aria-label={`Dokumente zu ${v.nummer}`}>
+                      {dokumenteDesVersands(v).map((d) => (
+                        <li key={d.href}>
+                          <a href={d.href} target="_blank" rel="noopener noreferrer">
+                            {d.text}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}

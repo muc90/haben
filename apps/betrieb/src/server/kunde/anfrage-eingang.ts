@@ -1,5 +1,6 @@
 import { pgSchema, text as textSpalte, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { einzeilig } from "../../lib/einzeilig.ts";
 import { KUNDEN_LEISTUNGEN, type KundenLeistung } from "../../lib/katalog.ts";
 import { begrenzer as neuerBegrenzer } from "../begrenzung.ts";
 import { readBodyLimited } from "../body-limit.ts";
@@ -38,13 +39,15 @@ const standardBegrenzer = neuerBegrenzer({ fenster: STUNDE, max: MAX_JE_STUNDE }
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((wert) => (typeof wert === "string" && wert.trim() === "" ? undefined : wert), schema.optional());
 const text = (max: number) => z.string().trim().max(max);
+/** Name, Ort und Telefon stehen als eine Zeile in der Mail an den Inhaber: Umbrüche und Richtungszeichen werden zu Leerzeichen */
+const zeile = (max: number) => text(max).transform(einzeilig);
 const schluessel = KUNDEN_LEISTUNGEN.map((l) => l.schluessel) as [KundenLeistung, ...KundenLeistung[]];
 
 export const formularEingabe = z.object({
-  name: text(100).min(1),
+  name: zeile(100).pipe(z.string().min(1)),
   email: z.string().trim().max(200).email(),
-  telefon: optional(text(40)),
-  ort: text(100).min(1),
+  telefon: optional(zeile(40)),
+  ort: zeile(100).pipe(z.string().min(1)),
   plz: optional(
     z
       .string()

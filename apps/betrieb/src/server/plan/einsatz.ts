@@ -6,6 +6,7 @@ import { EingabeFehler } from "../einstellungen/schema.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
 import { fassung, umfangVon } from "../../lib/plan/lang.ts";
 import { alsPlanung } from "../../lib/plan/planung.ts";
+import { auftragTerminSpiegeln } from "../versand/termin-spiegel.ts";
 import { auftragSperren, blockOrdnen, eintragSperren, type Tx } from "./sperre.ts";
 
 async function einsatzSperren(tx: Tx, eintragId: string) {
@@ -52,6 +53,7 @@ export async function ganzerTag(db: Db, eintragId: string, an: boolean): Promise
       await blockOrdnen(tx, e.datum, "vormittag", e.id);
       await blockOrdnen(tx, e.datum, "nachmittag");
     }
+    if (e.auftragId) await auftragTerminSpiegeln(tx, e.auftragId);
   });
 }
 

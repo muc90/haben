@@ -32,6 +32,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
   let db: Db;
   let fotoLink: typeof import("./foto-link.ts");
   let links: typeof import("../links.ts");
+  // Eine Verbindung der Rolle für die ganze Datei: testDb.sql öffnet bei jedem Aufruf eine neue
+  let sql: ReturnType<BetriebTestDb["sql"]>;
 
   const tokenAus = (adresse: string) => adresse.split("/k/f/")[1] ?? "";
   const kaputt = { sendMail: async () => Promise.reject(new Error("connect ECONNREFUSED 10.0.0.1:587")) };
@@ -40,6 +42,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     const { betriebTestDb } = await import("../db/test-db.ts");
     testDb = await betriebTestDb();
     db = drizzle(testDb.sql("innen"), { schema }) as unknown as Db;
+    sql = testDb.sql("eigentuemer");
   }, 60_000);
   afterAll(async () => {
     for (const name of Object.keys(process.env)) if (!(name in VORHER)) delete process.env[name];
@@ -50,7 +53,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     umgebung(true);
     fotoLink = await import("./foto-link.ts");
     links = await import("../links.ts");
-    const sql = testDb.sql("eigentuemer");
     await sql`delete from kunde.anfrage`;
     await sql`update innen.leistung_typ set aktiv = true`;
     await sql`insert into kunde.anfrage (id, kanal, name, email, ort, leistungen) values (${MIT_MAIL}, 'website', 'Maria Huber', 'maria@example.org', 'Hausham', ${["fenster", "solar"]})`;
@@ -63,7 +65,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     expect(r.mail).toEqual({ ok: false, grund: expect.stringContaining("ECONNREFUSED") });
     // Die Anfrage bleibt, der Link gilt
     expect(await links.linkLesen(db, tokenAus(r.adresse), "fotos")).not.toBeNull();
-    const [protokoll] = await testDb.sql("eigentuemer")`select art, an, ok from innen.mail_versand where anfrage_id = ${MIT_MAIL}`;
+    const [protokoll] = await sql`select art, an, ok from innen.mail_versand where anfrage_id = ${MIT_MAIL}`;
     expect(protokoll).toEqual({ art: "foto_link", an: "maria@example.org", ok: false });
   });
 
@@ -86,7 +88,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     expect(gesendet[0]?.text.trim().endsWith("Tectovia")).toBe(true);
   });
 
-  const zurueckdatieren = () => testDb.sql("eigentuemer")`update kunde.link set erstellt_am = now() - interval '1 minute' where anfrage_id = ${MIT_MAIL}`;
+  const zurueckdatieren = () => sql`update kunde.link set erstellt_am = now() - interval '1 minute' where anfrage_id = ${MIT_MAIL}`;
 
   it("zweimal kurz hintereinander: Der zweite wird abgelehnt, der erste Link gilt weiter", async () => {
     const erster = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
@@ -125,7 +127,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
 
   it("per Mail ohne E-Mail-Adresse: Meldung, kein Link", async () => {
     await expect(fotoLink.fotoLinkSenden(db, OHNE_MAIL, { perMail: true })).rejects.toThrow("keine E-Mail-Adresse");
-    const zeilen = await testDb.sql("eigentuemer")`select 1 from kunde.link where anfrage_id = ${OHNE_MAIL}`;
+    const zeilen = await sql`select 1 from kunde.link where anfrage_id = ${OHNE_MAIL}`;
     expect(zeilen).toHaveLength(0);
   });
 
@@ -134,7 +136,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
   });
 
   it("schreibt Anrede, Leistungen und nur die aktiven Fenstertypen in den Link", async () => {
-    await testDb.sql("eigentuemer")`update innen.leistung_typ set aktiv = false where schluessel in ('dach', 'vordach')`;
+    await sql`update innen.leistung_typ set aktiv = false where schluessel in ('dach', 'vordach')`;
     const r = await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false });
     const l = await links.linkLesen(db, tokenAus(r.adresse), "fotos");
     expect(l?.inhalt.anrede).toBe("Guten Tag Maria Huber");
@@ -143,6 +145,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Foto-Link der Anfrage", () => {
     expect(l?.inhalt.fenstertypen).not.toContain("dach");
     expect(l?.inhalt.quelle).toBe("inhaber");
     expect(l?.inhalt.fenstertypen).not.toContain("vordach");
+  });
+
+  describe("abgesagte Anfrage", () => {
+    const ABGESAGT = "Die Anfrage ist abgesagt. Öffne sie wieder, um einen Foto-Link zu senden.";
+    const linkZahl = async () => (await sql`select 1 from kunde.link where anfrage_id = ${MIT_MAIL}`).length;
+
+    it("kein Foto-Link, weder per Mail noch zum Kopieren; wieder geöffnet geht es", async () => {
+      await sql`update kunde.anfrage set status = 'abgesagt' where id = ${MIT_MAIL}`;
+      const gesendet: MailNachricht[] = [];
+      const transport = { sendMail: async (n: MailNachricht) => void gesendet.push(n) };
+      await expect(fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: true }, transport)).rejects.toThrow(ABGESAGT);
+      await expect(fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false })).rejects.toThrow(ABGESAGT);
+      expect(await linkZahl()).toBe(0);
+      expect(gesendet).toEqual([]);
+      await sql`update kunde.anfrage set status = 'offen' where id = ${MIT_MAIL}`;
+      expect((await fotoLink.fotoLinkSenden(db, MIT_MAIL, { perMail: false })).adresse).toContain("/k/f/");
+    });
+
+    it("der Lauf erneuert keinen Link einer abgesagten Anfrage, auch wenn seine Vorprüfung durchgeht", async () => {
+      await sql`update kunde.anfrage set status = 'abgesagt' where id = ${MIT_MAIL}`;
+      const gesendet: MailNachricht[] = [];
+      const r = await fotoLink.fotoLinkErneuernNurMitMail(db, MIT_MAIL, async () => true, { sendMail: async (n) => void gesendet.push(n) });
+      expect(r).toBeNull();
+      expect(await linkZahl()).toBe(0);
+      expect(gesendet).toEqual([]);
+    });
   });
 
   it("sperren: Der Link gilt nicht mehr", async () => {

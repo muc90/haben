@@ -21,6 +21,7 @@ function zug(g: Gewaehlt | null) {
     ziehEnde: vi.fn(),
     ablegen: vi.fn<(arbeit: () => Promise<unknown>) => void>(),
     teilen: vi.fn(),
+    fragen: vi.fn(),
   };
   const ev = { preventDefault: vi.fn(), dataTransfer: { dropEffect: "none" } } as unknown as DragEvent<HTMLElement>;
   return { z, ev, h: haelftenZiehen(z) };

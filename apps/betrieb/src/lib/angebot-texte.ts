@@ -5,6 +5,7 @@ export const VORGABE_EINLEITUNG = "Guten Tag,\n\nvielen Dank für Ihre Anfrage. 
 
 export const VORGABE_SCHLUSS = [
   "Grundlage des Festpreises sind die angegebenen Mengen und Maße. Weicht das tatsächliche Aufmaß um mehr als 10 % ab, passen wir den Preis entsprechend an.",
+  "Die genaue Aufstellung der Mengen und Maße finden Sie in der Anlage.",
   "Den Termin stimmen wir nach Wetterlage mit Ihnen ab.",
 ].join("\n\n");
 

@@ -1,10 +1,10 @@
 // Aufträge für die Plantafel: Anlegen aus einem Angebot (Testdaten-Skript, ab Phase 6 die Annahme), Anzeige-Daten (Kunde, Ort,
 // Leistungen, Aufteilung Aufbau/Putzen aus der Kalkulation) und „noch einzuplanen“ (ohne Einsatz oder mit fehlendem Teil).
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Regeln } from "../../lib/kalkulation.ts";
 import { objektKurz } from "../../lib/objekt-adresse.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angebot, kalkulation, leistung, objekt } from "../db/schema.ts";
+import { anfrage, angebot, annahme, kalkulation, leistung, objekt, versand } from "../db/schema.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import type { Adresse } from "./orte.ts";
@@ -39,20 +39,33 @@ export async function kalkulationMinuten(db: Lesend, angebotId: string): Promise
   return (await kalkulationMinutenFuer(db, [angebotId])).get(angebotId) ?? { gesamt: 0, aufbau: 0, leistungen: [] };
 }
 
-/** Legt den Auftrag zu einem Angebot an (Dauer aus der Kalkulation, ohne Abbau); gibt es ihn schon, dessen Id */
-export async function auftragAnlegen(db: Lesend, angebotId: string): Promise<string> {
+/**
+ * Legt den Auftrag zu einem Angebot an (Dauer aus der Kalkulation, ohne Abbau); gibt es ihn schon, dessen Id. `o` aus der Annahme:
+ * „Sofort beginnen“ (null bei Firmenkunden) und der früheste Tag der Arbeit; bei einem vorhandenen Auftrag füllen sie nur, was dort
+ * noch leer ist.
+ */
+export async function auftragAnlegen(db: Lesend, angebotId: string, o?: { sofortBeginnen: boolean | null; fruehestens: string | null }): Promise<string> {
   const [a] = await db.select().from(angebot).where(eq(angebot.id, angebotId));
   if (!a) throw new EingabeFehler("Das Angebot gibt es nicht");
   const { gesamt } = await kalkulationMinuten(db, angebotId);
   if (gesamt <= 0) throw new EingabeFehler("Das Angebot hat keine Minuten in der Kalkulation");
   const [neu] = await db
     .insert(auftrag)
-    .values({ angebotId, anfrageId: a.anfrageId, objektId: a.objektId, dauerMinuten: gesamt })
+    .values({ angebotId, anfrageId: a.anfrageId, objektId: a.objektId, dauerMinuten: gesamt, ...o })
     .onConflictDoNothing()
     .returning({ id: auftrag.id });
   if (neu) return neu.id;
   const [alt] = await db.select({ id: auftrag.id }).from(auftrag).where(eq(auftrag.angebotId, angebotId));
   if (!alt) throw new Error("Auftrag weder angelegt noch gefunden");
+  console.info("Auftrag zum Angebot gab es schon", { auftragId: alt.id });
+  if (o)
+    await db
+      .update(auftrag)
+      .set({
+        sofortBeginnen: sql`coalesce(${auftrag.sofortBeginnen}, ${o.sofortBeginnen})`,
+        fruehestens: sql`coalesce(${auftrag.fruehestens}, ${o.fruehestens}::date)`,
+      })
+      .where(eq(auftrag.id, alt.id));
   return alt.id;
 }
 
@@ -102,9 +115,11 @@ export type AuftragAnzeige = {
   wunschzeitraum: string | null;
   sofortBeginnen: boolean | null;
   fruehestens: string | null;
-  /** Tag, der ausfiel: „Kunde bekommt neue Terminvorschläge“ */
+  /** Tag, der ausfiel: Hinweis „schicke dem Kunden neue Terminvorschläge“ */
   ausgefallenAm: string | null;
   status: (typeof auftrag.$inferSelect)["status"];
+  /** Kam über einen angenommenen, laufenden Versand: Der Kunde sieht den Termin auf „Ihr Auftrag“ (die Tafel fragt beim Verschieben) */
+  kundenTermin?: boolean;
 };
 
 /** Anzeige-Daten der Aufträge (Einsatzort aus dem Objekt, sonst aus der Anfrage) */
@@ -112,16 +127,18 @@ export async function auftraegeAnzeigen(db: Lesend, ids: string[]): Promise<Map<
   const ergebnis = new Map<string, AuftragAnzeige>();
   if (!ids.length) return ergebnis;
   const zeilen = await db
-    .select({ a: auftrag, anfrage, objekt })
+    .select({ a: auftrag, anfrage, objekt, kundenTermin: sql<boolean>`${annahme.id} is not null and ${versand.beendet} is null` })
     .from(auftrag)
     .innerJoin(anfrage, eq(anfrage.id, auftrag.anfrageId))
     .leftJoin(objekt, eq(objekt.id, auftrag.objektId))
+    .leftJoin(versand, eq(versand.angebotId, auftrag.angebotId))
+    .leftJoin(annahme, eq(annahme.versandId, versand.id))
     .where(inArray(auftrag.id, ids));
   const minuten = await kalkulationMinutenFuer(
     db,
     zeilen.map((z) => z.a.angebotId),
   );
-  for (const { a, anfrage: f, objekt: o } of zeilen) {
+  for (const { a, anfrage: f, objekt: o, kundenTermin } of zeilen) {
     const k = minuten.get(a.angebotId) ?? { gesamt: 0, aufbau: 0, leistungen: [] };
     const adresse = o ? { strasse: o.strasse, plz: o.plz, ort: o.ort } : { strasse: f.strasse ?? "", plz: f.plz ?? "", ort: f.ort };
     ergebnis.set(a.id, {
@@ -138,6 +155,7 @@ export async function auftraegeAnzeigen(db: Lesend, ids: string[]): Promise<Map<
       fruehestens: a.fruehestens,
       ausgefallenAm: a.ausgefallenAm,
       status: a.status,
+      kundenTermin: kundenTermin === true,
     });
   }
   return ergebnis;

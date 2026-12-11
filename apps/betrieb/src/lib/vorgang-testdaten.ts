@@ -1,7 +1,7 @@
 // Nur für Tests (wird von keinem Code der App importiert, landet also nicht im Bündel): Fakten eines Vorgangs für Weg, Nachrichten und Verlauf
 import type { AnfrageDetail } from "../server/anfragen/detail.ts";
 
-import { tag } from "./eingang-faktenlagen.ts";
+import { fakten, tag } from "./eingang-faktenlagen.ts";
 
 export { tag };
 
@@ -32,25 +32,15 @@ export function vorgangFakten(teil: Partial<AnfrageDetail> = {}): AnfrageDetail 
     mails: [],
     notizen: [],
     wiedervorlageAm: null,
-    eingang: {
-      status: "offen",
-      gelesen: true,
-      erstelltAm: tag("2026-12-01"),
-      link: { stand: "kein", gueltigBis: null },
-      fotos: { alle: 0, inhaber: 0, zuletzt: null },
-      angebot: null,
-      auftrag: null,
-      besichtigung: null,
-      telefon: null,
-      email: "maria@example.org",
-      doppeltVon: null,
-      wiedervorlage: null,
-    },
+    eingang: fakten(),
     objekt: null,
     frueher: [],
     angebote: [],
+    versaende: [],
     angebot: null,
     besichtigung: null,
+    auftrag: null,
+    meldungenOhneAuftrag: [],
     ...teil,
   };
 }

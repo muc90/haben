@@ -11,7 +11,7 @@ import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { type DragEvent, Fragment, type PointerEvent } from "react";
 import { Icon } from "../Icon.tsx";
 import { ablage, blockVorbei } from "../../lib/plan/bedienung.ts";
-import { ablageListe, aufBlock, planbar, teilenStatt } from "./aktionen.ts";
+import { ablageListe, aufBlock, kundeFragen, planbar, teilenStatt } from "./aktionen.ts";
 import { Eintrag, type KartenBedienung, MittagKarte } from "./Eintrag.tsx";
 import { MenueKnopf } from "./Menue.tsx";
 import { tagPunkte } from "./menue-punkte.ts";
@@ -119,6 +119,7 @@ function freiKlick(B: Bedienung, tag: PlanTag, block: Block, start: number) {
   const lang = teilenStatt(B.stand, g);
   if (lang) return B.setDialog({ art: "teilen", a: lang, datum: tag.datum });
   const nach = ablage(ablageListe(B.stand, tag), B.stand.planung, start, g.art === "eintrag" ? g.e.id : "").nachEintragId;
+  if (kundeFragen(g, tag.datum, block)) return B.setDialog({ art: "informieren", g, datum: tag.datum, block, nach });
   void B.plan.ausfuehren(() => aufBlock(B.stand, g, tag.datum, block, nach));
 }
 

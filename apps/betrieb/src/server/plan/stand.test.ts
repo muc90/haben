@@ -12,12 +12,14 @@ import { planStand } from "./stand.ts";
 import { abwesenheitEintragen, besichtigungEintragen, blockiertEintragen, tagFaelltAus } from "./tag.ts";
 
 describe("Server Functions der Plantafel", () => {
-  it("jede Server Function läuft hinter inhaberMiddleware und fehlerMiddleware (Kunde ohne Zugriff)", () => {
+  it("jede Server Function läuft hinter inhaberMiddleware und fehlerMiddleware (Kunde ohne Zugriff), ändernde gleichen danach die Terminvorschläge ab", () => {
     const quelle = readFileSync(new URL("../functions/plan.ts", import.meta.url), "utf8");
     expect(quelle).toContain("const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware]");
+    expect(quelle).toContain("const AENDERND = [inhaberMiddleware, fehlerMiddleware, vorschlaegeMiddleware]");
+    expect(quelle).toContain("await vorschlaegeAbgleichen(db)");
     const funktionen = quelle.split("createServerFn(").slice(1);
     expect(funktionen).toHaveLength(18);
-    for (const f of funktionen) expect(f.slice(0, 80)).toMatch(/^\{ method: "(GET|POST)" \}\)\s*\.middleware\(MIDDLEWARE\)/);
+    for (const f of funktionen) expect(f.slice(0, 80)).toMatch(/^\{ method: "(GET" \}\)\s*\.middleware\(MIDDLEWARE|POST" \}\)\s*\.middleware\(AENDERND)\)/);
   });
 });
 

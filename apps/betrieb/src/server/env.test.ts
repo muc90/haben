@@ -75,6 +75,15 @@ describe("parseEnv", () => {
     expect(parseEnv(kunde)).toEqual({ teil: "kunde", databaseUrl: kunde.BETRIEB_DATABASE_URL, authUrl: kunde.BETRIEB_AUTH_URL, dateien: "/daten" });
   });
 
+  it("liest die Telefonnummer für die Kundenseiten und lehnt anderes als eine Nummer ab", () => {
+    expect(parseEnv({ ...kunde, BETRIEB_TELEFON: "08151 123456" })).toMatchObject({ teil: "kunde", telefon: "08151 123456" });
+    expect(parseEnv({ ...kunde, BETRIEB_TELEFON: "+49 (8151) 12-34/56" })).toMatchObject({ telefon: "+49 (8151) 12-34/56" });
+    expect(parseEnv(kunde)).toMatchObject({ telefon: undefined });
+    for (const falsch of ["javascript:alert(1)", "0815", "08151 123456 <b>", "1".repeat(31)]) {
+      expect(() => parseEnv({ ...kunde, BETRIEB_TELEFON: falsch })).toThrow(/BETRIEB_TELEFON ist ungültig/);
+    }
+  });
+
   it("liest Formular-Herkunft und Turnstile-Geheimnis nur im Kundenteil", () => {
     const formular = { BETRIEB_FORMULAR_HERKUNFT: "https://www.tectovia.de", BETRIEB_TURNSTILE_SECRET: "geheim" };
     expect(parseEnv({ ...kunde, ...formular })).toMatchObject({ teil: "kunde", formularHerkunft: "https://www.tectovia.de", turnstileSecret: "geheim" });

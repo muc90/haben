@@ -25,6 +25,22 @@ export const gespraechsnotiz = innen.table(
   ],
 );
 
+/** Arten der Mails im Protokoll; die Prüfung in der Datenbank nennt dieselben */
+export const MAIL_ARTEN = [
+  "foto_link",
+  "neue_anfrage",
+  "fotos_da",
+  "angebot",
+  "annahme_bestaetigung",
+  "zusage_bestaetigung",
+  "termin_neu",
+  "termin_vorschlaege",
+  "widerruf_eingang",
+  "storno",
+  "kunde_meldung",
+] as const;
+export type MailArt = (typeof MAIL_ARTEN)[number];
+
 /** Protokoll jedes Mailversuchs des Innenteils, auch der gescheiterten */
 export const mailVersand = innen.table(
   "mail_versand",
@@ -35,7 +51,13 @@ export const mailVersand = innen.table(
     an: text("an").notNull(),
     ok: boolean("ok").notNull(),
     fehler: text("fehler"),
+    /** „Genau einmal“-Marke der Mails an den Inhaber („annahme:<id>:angenommen“), nie mit Daten von Kunden */
+    kennung: text("kennung"),
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
+  (t) => [
+    index("mail_versand_anfrage_idx").on(t.anfrageId),
+    index("mail_versand_kennung_idx").on(t.kennung),
+    check("mail_versand_art", sql`${t.art} in (${sql.raw(MAIL_ARTEN.map((a) => `'${a}'`).join(", "))})`),
+  ],
 );

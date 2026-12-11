@@ -59,11 +59,21 @@ export const auftrag = innen.table(
     sofortBeginnen: boolean("sofort_beginnen"),
     fruehestens: date("fruehestens"),
     status: text("status").$type<"offen" | "eingeplant" | "erledigt" | "storniert">().notNull().default("offen"),
-    /** Tag, der ausfiel, während der Auftrag dort eingeplant war: Hinweis „Kunde bekommt neue Terminvorschläge“ (Versand Phase 6) */
+    /** Tag, der ausfiel, während der Auftrag dort eingeplant war: Hinweis „schicke dem Kunden neue Terminvorschläge“ (Versand Phase 6) */
     ausgefallenAm: date("ausgefallen_am"),
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+    storniertAm: timestamp("storniert_am", { withTimezone: true }),
+    stornoGrund: text("storno_grund").$type<"widerruf" | "absage_kunde" | "absage_inhaber">(),
+    /** Haben führt das Angebot nach dem Storno als „abgelehnt“; leer bei einem stornierten Auftrag: Der Lauf meldet es noch (versand/storno.ts) */
+    habenAbgelehntAm: timestamp("haben_abgelehnt_am", { withTimezone: true }),
+    /** Datei mit dem Nachweis der Annahme, relativ zu BETRIEB_DATEIEN */
+    nachweisDatei: text("nachweis_datei"),
   },
-  (t) => [check("auftrag_status", sql`${t.status} in ('offen', 'eingeplant', 'erledigt', 'storniert')`), check("auftrag_dauer", sql`${t.dauerMinuten} > 0`)],
+  (t) => [
+    check("auftrag_storno_grund", sql`${t.stornoGrund} in ('widerruf', 'absage_kunde', 'absage_inhaber')`),
+    check("auftrag_status", sql`${t.status} in ('offen', 'eingeplant', 'erledigt', 'storniert')`),
+    check("auftrag_dauer", sql`${t.dauerMinuten} > 0`),
+  ],
 );
 
 /** Eintrag auf der Plantafel; welche Felder je Art gelten, prüft `planeintrag_art_felder` */

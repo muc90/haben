@@ -2,6 +2,7 @@ import { type AnchorHTMLAttributes, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { type EingangFakten, eingangStand, standOhneWiedervorlage } from "../../lib/eingang-stand.ts";
+import { festgeschrieben, verschickt } from "../../lib/eingang-faktenlagen.ts";
 import { mitEingang, tag } from "../../lib/vorgang-testdaten.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import { EinfacherVerweis } from "../verweis.tsx";
@@ -110,7 +111,10 @@ describe("Übersicht", () => {
 
   it("hat bei fälliger Wiedervorlage und Angebotsentwurf genau einen Hauptknopf „Weiterrechnen“", () => {
     const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
-    const a = mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-08" }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } });
+    const a = mitEingang(
+      { angebot: entwurf, wiedervorlage: "2026-12-08" },
+      { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null, versand: null } },
+    );
     const html = kopfHtml(a) + uebersicht(a);
     expect([...html.matchAll(/<(a|button)\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>(.*?)<\/\1>/g)].map((m) => m[2])).toEqual(["Weiterrechnen"]);
   });
@@ -128,7 +132,7 @@ describe("Übersicht", () => {
   });
 
   it("führt vom kurzen Angebot in den Reiter Angebot", () => {
-    const angebot = { status: "entwurf", nummer: null, summeCent: 32100, warnung: null };
+    const angebot = { status: "entwurf", nummer: null, summeCent: 32100, warnung: null, versand: null };
     const html = uebersicht(
       mitEingang({ angebot: { status: "entwurf", geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null } }, { angebot }),
     );
@@ -220,11 +224,52 @@ describe("Reiter Angebot", () => {
       { id: "n2", status: "entwurf", nummer: null, summeCent: 34900, erstelltAm: tag("2026-12-08") },
       { id: "n1", status: "ersetzt", nummer: "AN-2026-0147", summeCent: 29800, erstelltAm: tag("2026-12-04") },
     ];
-    const html = reiter(mitEingang({}, { angebot: { status: "entwurf", nummer: null, summeCent: 34900, warnung: null }, angebote }));
+    const html = reiter(mitEingang({}, { angebot: { status: "entwurf", nummer: null, summeCent: 34900, warnung: null, versand: null }, angebote }));
     expect(html).toContain("Frühere Fassungen");
     expect(html).toMatch(/AN-2026-0147.*298,00/);
     expect(html).not.toMatch(/Frühere Fassungen.*349,00/s);
     expect(html).toMatch(/<a href="\/anfragen\/a1\/angebot"[^>]*>Im Rechner öffnen<\/a>/);
     expect(html).toMatch(/<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>In Haben ansehen<\/a>/);
+  });
+
+  it("frühere Fassungen nennen den Stand ihres Versands und verlinken Angebot und Nachweis, wie der Kunde sie bekam", () => {
+    const angebote = [
+      { id: "n2", status: "entwurf", nummer: null, summeCent: 34900, erstelltAm: tag("2026-12-08") },
+      { id: "n1", status: "ersetzt", nummer: "AN-2026-0147", summeCent: 29800, erstelltAm: tag("2026-12-04") },
+    ];
+    const versaende = [
+      {
+        angebotId: "n1",
+        versandId: "v1",
+        nummer: "AN-2026-0147",
+        verschicktAm: tag("2026-12-04"),
+        anlage: false,
+        ersetzt: true,
+        annahme: { id: "x1", am: tag("2026-12-05"), weg: "telefon" as const, nachweis: true },
+        storno: { am: tag("2026-12-07"), grund: "absage_kunde" as const },
+      },
+    ];
+    const html = reiter(mitEingang({}, { angebot: { status: "entwurf", nummer: null, summeCent: 34900, warnung: null, versand: null }, angebote, versaende }));
+    expect(html).toContain("storniert am 07.12.2026, ersetzt");
+    expect(html).toMatch(/<a href="\/dateien\/versand\/v1\/pdf"[^>]*>Angebot, wie verschickt \(PDF\)<\/a>/);
+    expect(html).toMatch(/<a href="\/dateien\/annahme\/x1\/nachweis"[^>]*>Nachweis der Annahme \(PDF\)<\/a>/);
+  });
+
+  it("festgeschrieben: eine Zeile zum Versand mit Stand und Link zur Seite, kein Hauptknopf", () => {
+    const fest = { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, warnung: null };
+    const offen = reiter(mitEingang({}, { angebot: { ...fest, versand: null } }));
+    expect(offen).toMatch(/Noch nicht verschickt.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Zum Versenden<\/a>/s);
+    const raus = reiter(mitEingang({}, { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), anlage: false } } }));
+    expect(raus).toMatch(/Verschickt am 10\.12\.2026.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Versand ansehen<\/a>/s);
+    expect(raus).not.toContain("btn-primary");
+    const gescheitert = reiter(
+      mitEingang(
+        { angebot: festgeschrieben, versand: verschickt({ gescheitert: true }) },
+        { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), anlage: false } } },
+      ),
+    );
+    expect(gescheitert).toMatch(/status-danger[^"]*"><span class="status-label"><span class="status-text">Versand gescheitert<\/span>/);
+    expect(gescheitert).not.toContain("Verschickt am");
+    expect(reiter(mitEingang({}, { angebot: { ...fest, status: "entwurf", versand: null } }))).not.toContain("verschickt");
   });
 });
