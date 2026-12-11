@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { STATUS_TEXT } from "../../lib/anfrage-seite.ts";
 import { formatDatum } from "../../lib/datum.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
 import { objektKurz } from "../../lib/objekt-adresse.ts";
+import type { VerweisKomponente } from "../verweis.tsx";
 import { Kontakt } from "../anfragen/Kontakt.tsx";
 import { KundeHinweis } from "../anfragen/KundeHinweis.tsx";
 import { Notiz } from "../anfragen/Notiz.tsx";
@@ -39,7 +39,7 @@ function Objekt({ a, seite }: Pick<ReiterInhaltProps, "a" | "seite">) {
 }
 
 /** Andere Anfragen desselben Kunden in Haben; ohne Kunden in Haben lässt sich das nicht sagen */
-function Frueher({ a }: { a: VorgangAnfrage }) {
+function Frueher({ a, Verweis }: { a: VorgangAnfrage; Verweis: VerweisKomponente }) {
   return (
     <section className="anfrage-teil" aria-labelledby="frueher-titel">
       <h2 id="frueher-titel">Früher beim Kunden</h2>
@@ -49,10 +49,8 @@ function Frueher({ a }: { a: VorgangAnfrage }) {
         <ul className="vorgang-frueher">
           {a.frueher.map((f) => (
             <li key={f.anfrageId}>
-              <Link to="/anfragen/$id" params={{ id: f.anfrageId }}>
-                {formatDatum(f.am)}
-              </Link>
-              <span className="muted"> · {[leistungenKurz(f.leistungen), STATUS_TEXT[f.status]].filter(Boolean).join(" · ")}</span>
+              <Verweis to={`/anfragen/${f.anfrageId}`}>{`${formatDatum(f.am)} · ${leistungenKurz(f.leistungen)}`}</Verweis>
+              {STATUS_TEXT[f.status] ? <span className="muted"> · {STATUS_TEXT[f.status]}</span> : null}
             </li>
           ))}
         </ul>
@@ -73,7 +71,7 @@ export function KundeUndObjekt(props: ReiterInhaltProps) {
         <KundeHinweis anfrageId={a.id} busy={busy} run={run} onGeaendert={seite.kundeGeaendert} />
       </Kontakt>
       <Objekt a={a} seite={seite} />
-      <Frueher a={a} />
+      <Frueher a={a} Verweis={props.SeitenVerweis} />
       <Notiz notiz={a.notiz} busy={busy} onSpeichern={seite.notizSpeichern} />
     </aside>
   );

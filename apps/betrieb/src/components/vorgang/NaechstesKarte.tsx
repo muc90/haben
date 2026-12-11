@@ -28,7 +28,7 @@ function ohneSchritt(stand: EingangStand, a: Fakten): Naechstes {
   if (wort === "Besichtigung")
     return { titel: "Zur Besichtigung", text: `Die Besichtigung ist eingeplant: ${stand.detail}. Danach kalkulierst du das Angebot.` };
   if (wort === "Neu")
-    return { titel: "Antworten", text: "Die Anfrage hat keine Telefonnummer. Schreib dem Kunden eine E-Mail oder schick ihm einen Foto-Link." };
+    return { titel: "Antworten", text: "Die Anfrage hat keine Telefonnummer. Schreib dem Kunden eine E-Mail oder sende ihm einen Foto-Link." };
   return { titel: NICHTS, text: "Der Auftrag steht auf der Plantafel." };
 }
 
@@ -59,10 +59,10 @@ export function naechstesAus(stand: EingangStand, a: Fakten): Naechstes {
       return { titel: "Angebot kalkulieren", text: `${stand.detail} und die Angaben des Kunden sind da.`, neben: { text: "Fotos ansehen", reiter: "fotos" } };
     case "foto-link":
       if (a.eingang.link.stand === "abgelaufen") {
-        return { titel: "Foto-Link neu schicken", text: "Der Foto-Link ist abgelaufen, ohne dass der Kunde abgeschickt hat. Schick ihm einen neuen." };
+        return { titel: "Foto-Link neu senden", text: "Der Foto-Link ist abgelaufen, ohne dass der Kunde abgeschickt hat. Sende ihm einen neuen." };
       }
       return {
-        titel: "Foto-Link schicken",
+        titel: "Foto-Link senden",
         text: "Mit dem Foto-Link schickt dir der Kunde Fotos und Angaben selbst. Reicht das nicht, plane eine Besichtigung.",
       };
     case "besichtigung":

@@ -4,7 +4,8 @@ import { leistungenLang } from "../../lib/katalog.ts";
 import { Angaben } from "../anfragen/Angaben.tsx";
 import { AngebotKarte } from "../anfragen/AngebotKarte.tsx";
 import { BesichtigungKarte } from "../anfragen/BesichtigungKarte.tsx";
-import { type AnsichtFoto, Bildansicht, fotoUrl } from "../anfragen/Bildansicht.tsx";
+import { Bildansicht, fotoUrl } from "../anfragen/Bildansicht.tsx";
+import { ansichtFotos } from "../anfragen/FotoGalerie.tsx";
 import { FotoLinkKarte } from "../anfragen/FotoLinkKarte.tsx";
 import { KundeUndObjekt } from "./KundeUndObjekt.tsx";
 import { NaechstesKarte } from "./NaechstesKarte.tsx";
@@ -41,7 +42,7 @@ function WasDerKundeWill({ a }: { a: VorgangAnfrage }) {
 function FotosKurz(props: ReiterInhaltProps) {
   const { a, seite, busy, Verweis } = props;
   const [offen, setOffen] = useState<number | null>(null);
-  const alle: AnsichtFoto[] = a.fotoSchritte.flatMap((g) => g.fotos.map((f) => ({ id: f.id, titel: g.titel, vonDir: f.quelle === "inhaber" })));
+  const alle = ansichtFotos(a.fotoSchritte);
   const vorschau = alle.slice(0, VORSCHAUEN);
   return (
     <section className="card vorgang-karte" aria-labelledby="fotos-kurz-titel">

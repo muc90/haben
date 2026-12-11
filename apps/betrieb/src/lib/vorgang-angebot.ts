@@ -67,3 +67,15 @@ export function angebotPositionen(stand: PositionenStand): AngebotPosition[] {
   const nummern = positionsNummern(mitAnfahrt);
   return mitAnfahrt.map(({ subtotalAfter: _s, heading: _h, ...z }, i) => ({ nr: nummern[i] ?? String(i + 1), ...z }));
 }
+
+export const ABWEICHENDE_SUMME = "Die Positionen stammen aus der Kalkulation in Betrieb; verbindlich ist die Summe aus Haben.";
+
+/**
+ * Ab dem Festschreiben gilt die Summe aus Haben, die Zeilen rechnet Betrieb nach. Ergeben die Zeilen (ohne optionale) etwas anderes,
+ * sagt ein leiser Satz unter der Tabelle, was gilt; sonst null.
+ */
+export function summenHinweis(positionen: readonly AngebotPosition[], summeCent: number, status: string): string | null {
+  if (status !== "festgeschrieben") return null;
+  const zeilen = positionen.filter((p) => !p.optional).reduce((s, p) => s + p.betragCent, 0);
+  return zeilen === summeCent ? null : ABWEICHENDE_SUMME;
+}

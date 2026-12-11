@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REITER, reiterAus, reiterNachTaste } from "./reiter.ts";
+import { REITER, reiterAus, reiterNachTaste, tastenNavigation } from "./reiter.ts";
 
 describe("reiterAus", () => {
   it("nimmt die bekannten Reiter an", () => {
@@ -29,5 +29,20 @@ describe("reiterNachTaste", () => {
     expect(reiterNachTaste("angebot", "Enter")).toBeNull();
     expect(reiterNachTaste("angebot", "ArrowDown")).toBeNull();
     expect(reiterNachTaste("angebot", "Tab")).toBeNull();
+  });
+});
+
+describe("tastenNavigation", () => {
+  it("wechselt mit den Pfeiltasten und ersetzt den Eintrag im Verlauf, ohne nach oben zu springen", () => {
+    expect(tastenNavigation("uebersicht", "ArrowRight")).toEqual({
+      ziel: "fotos",
+      optionen: { to: ".", search: { reiter: "fotos" }, replace: true, resetScroll: false },
+    });
+    expect(tastenNavigation("fotos", "ArrowLeft")?.optionen).toEqual({ to: ".", search: {}, replace: true, resetScroll: false });
+    expect(tastenNavigation("angebot", "End")?.optionen.replace).toBe(true);
+  });
+
+  it("andere Tasten navigieren nicht", () => {
+    expect(tastenNavigation("angebot", "Enter")).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { formatDatum } from "../../lib/datum.ts";
 import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { euroText } from "../../lib/haben-angebot.ts";
-import { type AngebotPosition, angebotPositionen } from "../../lib/vorgang-angebot.ts";
+import { type AngebotPosition, angebotPositionen, summenHinweis } from "../../lib/vorgang-angebot.ts";
 import type { AngebotFassung } from "../../server/anfragen/detail-vorgang.ts";
 import { angebotStandFn } from "../../server/functions/angebote.ts";
 import { Status } from "../StatusAnzeige.tsx";
@@ -45,7 +45,7 @@ function OhneAngebot({ a, seite, busy }: Props) {
 }
 
 /** Positionen nach dem Stand in Betrieb; lädt nach dem Anzeigen, die Summe kommt aus dem Detail (ab dem Festschreiben die aus Haben) */
-function Positionen({ anfrageId, summeCent }: { anfrageId: string; summeCent: number }) {
+function Positionen({ anfrageId, summeCent, status }: { anfrageId: string; summeCent: number; status: string }) {
   const [positionen, setPositionen] = useState<AngebotPosition[] | "fehler" | null>(null);
   useEffect(() => {
     let aktuell = true;
@@ -59,42 +59,46 @@ function Positionen({ anfrageId, summeCent }: { anfrageId: string; summeCent: nu
 
   if (positionen === null) return <p className="small muted">Positionen werden geladen …</p>;
   if (positionen === "fehler") return <p className="small muted">Die Positionen lassen sich gerade nicht laden. Lade die Seite neu.</p>;
+  const hinweis = summenHinweis(positionen, summeCent, status);
   return (
-    <table className="vorgang-positionen">
-      <thead>
-        <tr>
-          <th scope="col">Pos.</th>
-          <th scope="col">Leistung</th>
-          <th scope="col" className="num">
-            Betrag
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {positionen.map((p) => (
-          <tr key={p.nr} className={p.optional ? "optional" : undefined}>
-            <td className="num">{p.nr}</td>
-            <td>
-              {p.gruppe ? <span className="vorgang-positionen-gruppe">{p.gruppe}</span> : null}
-              {p.text}
-              {p.detail || p.optional ? (
-                <span className="small muted vorgang-positionen-detail">
-                  {[p.optional && "optional, nicht in der Summe", p.detail].filter(Boolean).join(" · ")}
-                </span>
-              ) : null}
-            </td>
-            <td className="num">{euroText(p.betragCent)}</td>
+    <>
+      <table className="vorgang-positionen">
+        <thead>
+          <tr>
+            <th scope="col">Pos.</th>
+            <th scope="col">Leistung</th>
+            <th scope="col" className="num">
+              Betrag
+            </th>
           </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr>
-          <td />
-          <td>Summe inkl. USt</td>
-          <td className="num">{euroText(summeCent)}</td>
-        </tr>
-      </tfoot>
-    </table>
+        </thead>
+        <tbody>
+          {positionen.map((p) => (
+            <tr key={p.nr} className={p.optional ? "optional" : undefined}>
+              <td className="num">{p.nr}</td>
+              <td>
+                {p.gruppe ? <span className="vorgang-positionen-gruppe">{p.gruppe}</span> : null}
+                {p.text}
+                {p.detail || p.optional ? (
+                  <span className="small muted vorgang-positionen-detail">
+                    {[p.optional && "optional, nicht in der Summe", p.detail].filter(Boolean).join(" · ")}
+                  </span>
+                ) : null}
+              </td>
+              <td className="num">{euroText(p.betragCent)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td />
+            <td>Summe inkl. USt</td>
+            <td className="num">{euroText(summeCent)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      {hinweis ? <p className="small muted">{hinweis}</p> : null}
+    </>
   );
 }
 
@@ -116,7 +120,7 @@ export function AngebotReiter(props: Props) {
           <Status status={statusVon(angebot.status)} />
         </div>
         {/* Neu laden, wenn sich Stand oder Summe ändern: Dann gelten die geladenen Positionen nicht mehr */}
-        <Positionen key={`${angebot.status}-${angebot.summeCent}`} anfrageId={a.id} summeCent={angebot.summeCent} />
+        <Positionen key={`${angebot.status}-${angebot.summeCent}`} anfrageId={a.id} summeCent={angebot.summeCent} status={angebot.status} />
         {angebot.warnung ? (
           <div className="banner banner-warn" role="status">
             {angebot.warnung}

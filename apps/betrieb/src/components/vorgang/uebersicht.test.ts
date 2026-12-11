@@ -12,15 +12,9 @@ import type { VorgangSeite } from "./typen.ts";
 import { Uebersicht } from "./Uebersicht.tsx";
 import { type HauptAktionen, VorgangKopf } from "./VorgangKopf.tsx";
 
-// Ohne Server Functions und Router: die Karten rufen sie erst nach dem Zeichnen oder bei einer Bedienung
+// Ohne Server Functions: die Karten rufen sie erst nach dem Zeichnen oder bei einer Bedienung; Links kommen als einfache <a>
 vi.mock("../../server/functions/anfragen.ts", () => ({}));
 vi.mock("../../server/functions/angebote.ts", () => ({}));
-vi.mock("@tanstack/react-router", async () => {
-  const { createElement: h } = await import("react");
-  const Link = ({ to, params, search: _s, children, ...rest }: { to: string; params?: { id: string }; search?: unknown; children?: unknown }) =>
-    h("a", { href: to.replace("$id", params?.id ?? ""), ...rest }, children as never);
-  return { Link };
-});
 
 const jetzt = new Date("2026-12-10T09:00:00Z");
 const nichts = () => {};
@@ -43,7 +37,17 @@ type Vorgang = AnfrageDetail & { mailEingerichtet: boolean };
 const vorgang = (a: AnfrageDetail): Vorgang => ({ ...a, mailEingerichtet: true });
 
 const uebersicht = (a: AnfrageDetail) =>
-  renderToStaticMarkup(createElement(Uebersicht, { a: vorgang(a), stand: eingangStand(a.eingang, jetzt), seite, busy: false, run, Verweis: ReiterVerweis }));
+  renderToStaticMarkup(
+    createElement(Uebersicht, {
+      a: vorgang(a),
+      stand: eingangStand(a.eingang, jetzt),
+      seite,
+      busy: false,
+      run,
+      Verweis: ReiterVerweis,
+      SeitenVerweis: EinfacherVerweis,
+    }),
+  );
 
 /** 80 Fotos des Kunden im Schritt „Fenster“ */
 const achtzigFotos = (): Pick<AnfrageDetail, "fotoSchritte" | "fotoAnzahl"> => ({
@@ -94,6 +98,19 @@ describe("Übersicht", () => {
     const kopf = renderToStaticMarkup(createElement(VorgangKopf, { anfrage: a, stand: eingangStand(a.eingang, jetzt), aktionen, mehr: null }));
     const html = kopf + uebersicht(a);
     expect(html.match(/class="[^"]*\bbtn-primary\b/g)).toHaveLength(1);
+  });
+
+  it("hat bei „abgesagt“ auf der ganzen Seite keinen Hauptknopf", () => {
+    const a = mitEingang({ status: "abgesagt" });
+    const aktionen: HauptAktionen = { Verweis: EinfacherVerweis, busy: false, onKalkulieren: nichts, onFotoLink: nichts, onZusammenfuehren: nichts };
+    const kopf = renderToStaticMarkup(createElement(VorgangKopf, { anfrage: a, stand: eingangStand(a.eingang, jetzt), aktionen, mehr: null }));
+    expect(kopf + uebersicht(a)).not.toContain("btn-primary");
+  });
+
+  it("nennt frühere Anfragen des Kunden mit Datum und Leistungen im Link", () => {
+    const frueher = [{ anfrageId: "f1", am: tag("2026-04-02"), leistungen: ["fenster"], status: "erledigt" }];
+    const html = uebersicht(mitEingang({}, { habenKontaktId: "k1", frueher }));
+    expect(html).toMatch(/<a href="\/anfragen\/f1">02\.04\.2026 · Fenster<\/a><span class="muted"> · Erledigt<\/span>/);
   });
 
   it("führt vom kurzen Angebot in den Reiter Angebot", () => {

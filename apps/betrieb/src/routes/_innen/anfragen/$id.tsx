@@ -216,11 +216,20 @@ function AnfrageSeite() {
         aktiv={reiter}
         fotoAnzahl={a.fotoAnzahl}
         Verweis={ReiterLink}
-        // Pfeiltasten ersetzen den Eintrag im Verlauf, „Zurück“ springt nicht durch jeden Tastendruck; ein Klick legt einen an
-        onTaste={(ziel) => void navigate({ to: ".", search: ziel === "uebersicht" ? {} : { reiter: ziel }, replace: true, resetScroll: false })}
+        // Pfeiltasten ersetzen den Eintrag im Verlauf (tastenNavigation); ein Klick legt einen an
+        onTaste={(n) => void navigate(n.optionen)}
       />
       <div id={REITER_INHALT_ID} role="tabpanel" aria-labelledby={`reiter-${reiter}`}>
-        <ReiterInhalt reiter={reiter} a={a} stand={stand} seite={seite} busy={aktion.busy} run={aktion.run} Verweis={ReiterLink} />
+        <ReiterInhalt
+          reiter={reiter}
+          a={a}
+          stand={stand}
+          seite={seite}
+          busy={aktion.busy}
+          run={aktion.run}
+          Verweis={ReiterLink}
+          SeitenVerweis={RouterVerweis}
+        />
       </div>
       <ZusammenfuehrenDialog
         quelle={zusammen ? { id: a.id, name: a.name, kanaele: [a.kanal], eingangAm: a.erstelltAm } : null}

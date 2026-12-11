@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { KANAL_TEXT } from "../../lib/anfrage.ts";
 import { formatDatumZeit } from "../../lib/datum.ts";
 import type { EingangStand, NaechsterSchritt } from "../../lib/eingang-stand.ts";
@@ -71,6 +71,28 @@ export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: P
 }
 
 /**
+ * Der Kopf klebt beim Rollen oben (`.page-head`); was darunter kleben soll („Als Nächstes“), braucht seine Höhe. Sie steht als
+ * `--vorgang-kopf-hoehe` an `<main>` und folgt dem Kopf, wenn ein langer Name umbricht oder das Fenster schmaler wird.
+ */
+function useKopfHoehe() {
+  const kopf = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const k = kopf.current;
+    const main = k?.parentElement;
+    if (!k || !main || typeof ResizeObserver === "undefined") return;
+    const setzen = () => main.style.setProperty("--vorgang-kopf-hoehe", `${k.offsetHeight}px`);
+    const beobachter = new ResizeObserver(setzen);
+    beobachter.observe(k);
+    setzen();
+    return () => {
+      beobachter.disconnect();
+      main.style.removeProperty("--vorgang-kopf-hoehe");
+    };
+  }, []);
+  return kopf;
+}
+
+/**
  * Kopf der Anfrage (Entwurf „Anfrage als Vorgang“): Zurück zum Eingang, Name mit Status (Punkt und Wort aus `eingangStand`),
  * darunter Ort, Leistungen, Kanal und Eingang; rechts „Mehr …“ und der Hauptknopf. Am Handy steht der Hauptknopf in der
  * ActionBar und `.actions` ist ausgeblendet (anfragen.css); „Mehr …“ bleibt im Kopf.
@@ -79,8 +101,9 @@ export function VorgangKopf(props: { anfrage: KopfAnfrage; stand: EingangStand; 
   const { anfrage: a, stand, aktionen } = props;
   const { Verweis } = aktionen;
   const schritt = hauptSchritt(stand);
+  const kopf = useKopfHoehe();
   return (
-    <header className="page-head vorgang-kopf">
+    <header ref={kopf} className="page-head vorgang-kopf">
       <div className="kopf-titel">
         <Verweis to="/eingang" className="zurueck">
           ‹ Eingang

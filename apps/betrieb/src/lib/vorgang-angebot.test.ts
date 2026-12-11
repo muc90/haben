@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PositionenStand, angebotPositionen } from "./vorgang-angebot.ts";
+import { ABWEICHENDE_SUMME, type AngebotPosition, type PositionenStand, angebotPositionen, summenHinweis } from "./vorgang-angebot.ts";
 
 const kalk = (teil: Partial<PositionenStand["kalkulationen"][number]> & { id: string }): PositionenStand["kalkulationen"][number] => ({
   leistungId: `l-${teil.id}`,
@@ -81,5 +81,23 @@ describe("angebotPositionen", () => {
       anfahrt: { km: 0, betragCent: 0 },
     };
     expect(angebotPositionen(stand)).toEqual([]);
+  });
+});
+
+describe("summenHinweis", () => {
+  const pos = (betragCent: number, optional = false): AngebotPosition => ({ nr: "1", gruppe: null, text: "x", detail: null, betragCent, optional });
+  const zeilen = [pos(13200), pos(3500, true)];
+
+  it("schweigt, wenn die Zeilen ohne optionale die Summe aus Haben ergeben", () => {
+    expect(summenHinweis(zeilen, 13200, "festgeschrieben")).toBeNull();
+  });
+
+  it("sagt bei einem festgeschriebenen Angebot mit anderer Summe, was gilt", () => {
+    expect(summenHinweis(zeilen, 13900, "festgeschrieben")).toBe(ABWEICHENDE_SUMME);
+    expect(ABWEICHENDE_SUMME).toBe("Die Positionen stammen aus der Kalkulation in Betrieb; verbindlich ist die Summe aus Haben.");
+  });
+
+  it("schweigt beim Entwurf: dessen Summe rechnet Betrieb selbst", () => {
+    expect(summenHinweis(zeilen, 13900, "entwurf")).toBeNull();
   });
 });

@@ -77,8 +77,8 @@ describe("VorgangKopf", () => {
 describe("VorgangWeg", () => {
   it("zeigt acht Schritte, genau einer ist der aktuelle", () => {
     const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang(FOTOS_DA), "2026-12-10") }));
-    // Am Handy rollt die Leiste: der Rahmen ist per Tastatur erreichbar und benannt
-    expect(html).toMatch(/^<div class="vorgang-weg-rahmen" role="group" aria-label="Weg des Vorgangs" tabindex="0"><ol class="vorgang-weg">/);
+    // Benannter Rahmen; in den Tab-Weg kommt er erst, wenn die Leiste im Browser wirklich rollt (am Handy)
+    expect(html).toMatch(/^<div class="vorgang-weg-rahmen" role="group" aria-label="Weg des Vorgangs"><ol class="vorgang-weg">/);
     expect(html.match(/<li\b/g)).toHaveLength(8);
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
     expect(html).toMatch(/<li class="weg-jetzt" aria-current="step"><b>Angebot<\/b>/);

@@ -1,6 +1,7 @@
 /** Was die Reiter einer Anfrage von der Seite bekommen: die Anfrage und die Aktionen, die die Seite ausführt und meldet */
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import type { NeuerLink } from "../anfragen/FotoLinkKarte.tsx";
+import type { VerweisKomponente } from "../verweis.tsx";
 import type { ReiterVerweis } from "./Reiter.tsx";
 
 /** Die Anfrage, wie der Loader der Seite sie liefert */
@@ -24,4 +25,6 @@ export type ReiterInhaltProps = {
   run: (arbeit: () => Promise<unknown>) => Promise<boolean>;
   /** Link auf einen anderen Reiter derselben Anfrage */
   Verweis: ReiterVerweis;
+  /** Link auf eine andere Seite (im Test ein einfaches `<a>`) */
+  SeitenVerweis: VerweisKomponente;
 };

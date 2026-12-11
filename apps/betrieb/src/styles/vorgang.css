@@ -8,8 +8,11 @@
 .kopf-zeile { overflow-wrap: anywhere; }
 .vorgang-kopf > .vorgang-mehr { align-self: flex-end; }
 
-/* Die Seite wird höchstens 1680 px breit (Entwurf `.seite`); die ActionBar reicht am Handy weiter bis an den Rand */
-.main:has(> .vorgang-kopf) > :not(.action-bar) { width: 100%; max-width: 1680px; margin-inline: auto; }
+/* Die Seite wird höchstens 1680 px breit (Entwurf `.seite`). Kopf und ActionBar reichen mit ihrer Fläche bis an den Rand (negativer
+   Rand aus innen.css); der Kopf rückt seinen Inhalt dafür um die Hälfte dessen ein, was über 1680 px hinausgeht, und fluchtet so mit
+   Weg, Reitern und Inhalt (100 % im Innenabstand ist die Breite von main). */
+.main:has(> .vorgang-kopf) > :not(.action-bar, .page-head) { width: 100%; max-width: 1680px; margin-inline: auto; }
+.page-head.vorgang-kopf { padding-inline: calc(var(--main-pad-x) + max(0px, (100% - 1680px) / 2)); }
 
 /* Weg: eine Linie je Schritt; erledigt mit Haken in der Akzentfarbe gedämpft, der aktuelle in der Akzentfarbe, was kommt grau */
 .vorgang-weg { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -65,7 +68,8 @@
   .vorgang-raster { grid-template-columns: clamp(280px, 24vw, 360px) minmax(0, 1fr) clamp(280px, 24vw, 360px); }
   .vorgang-links { grid-column: 1; grid-row: 1; }
   .vorgang-mitte { grid-column: 2; grid-row: 1; }
-  .vorgang-rechts { grid-column: 3; grid-row: 1; position: sticky; top: 24px; }
+  /* Der Kopf klebt selbst oben (innen.css); die Karte klebt darunter. Seine Höhe setzt VorgangKopf in --vorgang-kopf-hoehe */
+  .vorgang-rechts { grid-column: 3; grid-row: 1; position: sticky; top: calc(var(--nav-height) + var(--vorgang-kopf-hoehe, 0px) + 16px); }
 }
 
 /* Als Nächstes: getönte Karte mit einer Überschrift, ohne farbigen Rand an einer Seite */
