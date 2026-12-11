@@ -4,6 +4,7 @@ import type { MailNachricht } from "../mail/versand.ts";
 import { MO } from "../plan/plan-testumgebung.ts";
 import { auftragKarte } from "./auftrag-karte.ts";
 import { versandLauf } from "./lauf.ts";
+import { annahmeAnzeige } from "./seite-annahme.ts";
 import { auftragStornieren, stornosNachmelden } from "./storno.ts";
 import { JETZT, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
 
@@ -46,6 +47,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Storno und der Lauf", { timeout
     expect(p.anKunde().filter((m) => m.subject.startsWith("Bestätigung Ihres Auftrags"))).toEqual([]);
     expect(p.anInhaber().filter((m) => m.subject.includes("hängt"))).toEqual([]);
     expect((await u.sql`select bestaetigt_am from kunde.annahme where id = ${t.annahmeId}`)[0]?.bestaetigt_am).not.toBeNull();
+    // Die Karte „Annahme“ sagt nicht „übergeben“: Die Bestätigung ging nie hinaus
+    const versandId = (await u.sql`select versand_id from kunde.annahme where id = ${t.annahmeId}`)[0]?.versand_id as string;
+    expect((await annahmeAnzeige(u.db, versandId))?.bestaetigung).toMatchObject({ stand: "entfallen", an: null });
   });
 
   it("Haben bekam „angenommen“ nie, dann Storno: Haben erfährt nur „abgelehnt“; die Marke der Annahme steht ohne Aufruf", async () => {

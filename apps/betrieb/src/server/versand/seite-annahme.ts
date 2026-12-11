@@ -16,9 +16,10 @@ import { annahmeStand, bestaetigungArt } from "./lauf-stand.ts";
  * - `unterwegs`: der Lauf ist noch dran (vor dem Auftrag, oder nach einem Fehlschlag wartet er; `fehler` sagt warum)
  * - `ohne_adresse`: keine E-Mail-Adresse, der Inhaber übergibt sie selbst
  * - `aufgegeben`: 24 Stunden nach dem Hinweis „hängt“ versucht der Lauf es nicht mehr
+ * - `entfallen`: der Auftrag wurde storniert, bevor eine Bestätigung per Mail hinausging (der Lauf setzt dann nur die Marke)
  */
 export type BestaetigungAnzeige = {
-  stand: "zugestellt" | "unterwegs" | "ohne_adresse" | "aufgegeben";
+  stand: "zugestellt" | "unterwegs" | "ohne_adresse" | "aufgegeben" | "entfallen";
   am: Date | null;
   an: string | null;
   fehler: string | null;
@@ -95,6 +96,7 @@ export async function annahmeAnzeige(db: Db, versandId: string): Promise<Annahme
 /** Wo die Bestätigung steht; `mail`: die erfolgreiche im Protokoll, falls es eine gibt */
 export function bestaetigungAnzeige(s: Awaited<ReturnType<typeof annahmeStand>>, mail: { an: string; am: Date } | null): BestaetigungAnzeige {
   const a = s.annahme;
+  if (s.beendet === "storniert" && !s.bestaetigung.ok) return { stand: "entfallen", am: null, an: null, fehler: null };
   if (a.bestaetigtAm) return { stand: "zugestellt", am: mail?.am ?? a.bestaetigtAm, an: mail?.an ?? null, fehler: null };
   const fehler = s.bestaetigung.letzterGrund;
   if (!a.verarbeitetAm) return { stand: "unterwegs", am: null, an: null, fehler: null };

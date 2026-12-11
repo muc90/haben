@@ -92,7 +92,7 @@ export function TermineReiter(props: { a: VorgangAnfrage; busy: boolean; heute: 
         onConfirm={() => bleibt && erledigt(bleibt)}
         onClose={() => setBleibt(null)}
       >
-        <p>Der Auftrag bleibt bestehen. Dem Kunden wird nichts geschickt; kläre es mit ihm selbst.</p>
+        <p>Der Auftrag bleibt bestehen. Außer der Eingangsbestätigung, falls sie noch aussteht, bekommt der Kunde nichts; kläre es mit ihm selbst.</p>
       </ConfirmDialog>
       <StornoDialog offen={dialog === "storno"} k={k} onStornieren={stornieren} onClose={() => setDialog(null)} />
       <VorschlaegeDialog offen={dialog === "vorschlaege"} k={k} heute={props.heute} schicken={schicken} onClose={() => setDialog(null)} />

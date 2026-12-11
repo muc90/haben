@@ -131,6 +131,14 @@ describe("Karte „Annahme“", () => {
     expect(h).toContain("Haben noch nicht informiert");
   });
 
+  it("Bestätigung entfallen (Auftrag storniert, bevor sie hinausging): kein „übergeben am“, keine Knöpfe", () => {
+    const h = karte(annahme({}, { stand: "entfallen", am: null, an: null }));
+    expect(h).toContain("Nicht verschickt, der Auftrag wurde storniert.");
+    expect(h).not.toContain("übergeben am");
+    expect(h).not.toContain("Bestätigung noch nicht zugestellt");
+    expect(h).not.toMatch(/<button/);
+  });
+
   it("ohne Adresse: „Bestätigung noch nicht zugestellt“, drucken und „Übergeben“ als Hauptaktion, kein erneutes Senden", () => {
     const h = karte(annahme({}, { stand: "ohne_adresse", am: null, an: null }));
     expect(h).toContain("Bestätigung noch nicht zugestellt");

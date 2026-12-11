@@ -250,11 +250,33 @@ describe("Ihr Auftrag", () => {
     expect(html).not.toContain(">Bescheid geben, dass der Termin nicht passt<");
   });
 
-  it("Widerruf vom Inhaber erledigt: der Satz bleibt, kein zweiter Widerruf angeboten, „passt nicht“ geht wieder", () => {
+  it("Widerruf vom Inhaber erledigt, Auftrag besteht: Eingang ohne Versprechen, ein neuer Widerruf in der Frist geht, „passt nicht“ geht wieder", () => {
     const html = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: false } });
-    expect(html).toContain("Ihr Widerruf ist eingegangen am 5. Januar 2027 um 19:04 Uhr.");
-    expect(html).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(html).toContain("Ihr Widerruf vom 5. Januar 2027 ist eingegangen.");
+    expect(html).not.toContain("Ihr Widerruf ist eingegangen am");
+    expect(html).not.toContain('<p class="klein">Der Eingang wird Ihnen bestätigt.</p>');
+    expect(html).toContain("Sie können diesen Vertrag bis zum 18. Januar 2027 ohne Angabe von Gründen widerrufen.");
+    expect(html).toMatch(leiserKnopf("Vertrag widerrufen"));
+    // Der Dialog ist da, damit der Knopf etwas öffnet
+    expect(html).toContain("Hiermit widerrufe ich");
     expect(html).toContain(">Bescheid geben, dass der Termin nicht passt<");
+  });
+
+  it("Widerruf erledigt, Frist vorbei: der leise Link „Trotzdem Widerruf erklären“ statt des Knopfs", () => {
+    const html = auftrag({ heute: "2027-01-19", auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: false } });
+    expect(html).toContain("Ihr Widerruf vom 5. Januar 2027 ist eingegangen.");
+    expect(html).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(html).toMatch(/<button type="button" class="textlink"[^>]*>Trotzdem Widerruf erklären<\/button>/);
+    expect(html).toContain("Hiermit widerrufe ich");
+  });
+
+  it("Widerruf offen: der Satz mit Uhrzeit und der Bestätigung, kein Knopf und kein Dialog", () => {
+    const html = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: true } });
+    expect(html).toContain("Ihr Widerruf ist eingegangen am 5. Januar 2027 um 19:04 Uhr.");
+    expect(html).toContain('<p class="klein">Der Eingang wird Ihnen bestätigt.</p>');
+    expect(html).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(html).not.toContain("Trotzdem Widerruf erklären");
+    expect(html).not.toContain("Hiermit widerrufe ich");
   });
 
   it("neu gewählter Termin, noch nicht bestätigt: groß, mit dem Hinweis auf die Mail", () => {

@@ -58,6 +58,7 @@ function FrischSatz({ a, f, z }: { a: AnnahmeAnzeige; f: ZusageErgebnis; z: Bloc
 
 function bestaetigungText(a: AnnahmeAnzeige): string {
   const b = a.bestaetigung;
+  if (b.stand === "entfallen") return "Nicht verschickt, der Auftrag wurde storniert.";
   if (b.stand === "zugestellt")
     return b.an ? `verschickt am ${formatDatumZeit(b.am ?? a.angenommenAm)} an ${b.an}` : `übergeben am ${formatDatumZeit(b.am ?? a.angenommenAm)}`;
   if (b.stand === "unterwegs" && !a.verarbeitet) return "folgt, sobald der Auftrag angelegt ist";
