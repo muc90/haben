@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MO } from "../plan/plan-testumgebung.ts";
-import { auftragKarte, meldungErledigt } from "./auftrag-karte.ts";
+import { auftragKarte, meldungenOhneAuftrag, meldungErledigt } from "./auftrag-karte.ts";
 import { versandLauf } from "./lauf.ts";
 import { auftragStornieren } from "./storno.ts";
 import { JETZT, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
@@ -37,6 +37,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Karte „Auftrag“ und „Erle
     const s = await auftragKarte(u.db, t.anfrageId, JETZT);
     expect(s).toMatchObject({ status: "storniert", stornoGrund: "absage_kunde", habenGemeldet: true, termin: null, meldungen: [] });
     expect(s?.stornoMail).toMatchObject({ ok: true, an: "maria@example.org" });
+  });
+
+  it("noch ohne Auftrag (der Lauf hängt): keine Karte, aber die offenen Meldungen des Kunden zum Erledigen", async () => {
+    const t = await testAnnahme(u);
+    const [m] =
+      await u.sql`insert into kunde.meldung (versand_id, art, name, erstellt_am) values (${t.versandId}, 'widerruf', 'Maria Huber', ${JETZT}) returning id`;
+    expect(await auftragKarte(u.db, t.anfrageId, JETZT)).toBeNull();
+    expect(await meldungenOhneAuftrag(u.db, t.anfrageId)).toEqual([
+      { id: m?.id, art: "widerruf", erstelltAm: JETZT, name: "Maria Huber", text: null, bearbeitetAm: null },
+    ]);
+    await meldungErledigt(u.db, { anfrageId: t.anfrageId, meldungId: m?.id });
+    expect(await meldungenOhneAuftrag(u.db, t.anfrageId)).toEqual([]);
+    // Mit Auftrag stehen sie auf der Karte, nicht hier
+    await u.sql`insert into kunde.meldung (versand_id, art) values (${t.versandId}, 'termin_passt_nicht')`;
+    await versandLauf(u.db, JETZT, leer);
+    expect(await meldungenOhneAuftrag(u.db, t.anfrageId)).toEqual([]);
   });
 
   it("„Erledigt“ nur für eine Meldung dieser Anfrage", async () => {

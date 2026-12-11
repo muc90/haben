@@ -109,9 +109,13 @@ function imVersand(k: "festgeschrieben" | "abgelaufen" | "versand_gescheitert" |
       return { titel: "Angebot erneut senden", text: `Die Mail mit dem Angebot kam ${stand.detail} nicht an. Prüfe die Adresse und sende es erneut.` };
     case "bestaetigung_offen": {
       const b = versand?.annahme;
-      const text = !b?.verarbeitet
-        ? "Der Kunde hat angenommen, aber der Auftrag ist noch nicht angelegt. Sieh auf der Seite „Angebot in Haben“ nach, was fehlt."
-        : b.bestaetigung === "ohne_adresse"
+      if (!b?.verarbeitet)
+        return {
+          titel: "Annahme prüfen",
+          text: "Der Kunde hat angenommen, aber der Auftrag ist noch nicht angelegt. Sieh auf der Seite „Angebot in Haben“ nach, woran es liegt, und versuche es dort noch einmal.",
+        };
+      const text =
+        b.bestaetigung === "ohne_adresse"
           ? "Der Kunde hat angenommen und hat keine E-Mail-Adresse. Drucke die Bestätigung aus und übergib sie ihm."
           : "Die Bestätigung der Annahme kam beim Kunden nicht an. Sende sie erneut oder übergib sie ausgedruckt.";
       return { titel: "Bestätigung zustellen", text };

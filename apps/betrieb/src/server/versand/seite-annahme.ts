@@ -1,15 +1,19 @@
 // Stand einer Annahme für die Seite „Angebot in Haben“: wer wann auf welchem Weg zugesagt hat, Termin, ob Haben Bescheid weiß und wo
 // die Bestätigung steht. Welche Knöpfe die Karte dazu zeigt („Bestätigung drucken“, „Übergeben“, „Bestätigung erneut senden“),
 // folgt aus `bestaetigung.stand`.
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Termin } from "../../lib/annahme.ts";
 import { heute } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
-import { auftrag, planeintrag } from "../db/schema-plan.ts";
+import { auftrag } from "../db/schema-plan.ts";
+import type { Tx } from "../plan/sperre.ts";
 import { annahme, versand } from "../db/schema-versand.ts";
 import { bestaetigungLage } from "./lauf-regeln.ts";
-import { annahmeStand, bestaetigungArt } from "./lauf-stand.ts";
+import { WARTET_AUF_LAUF_MS } from "../../lib/eingang-auftrag.ts";
+import { kalkulationMinuten } from "../plan/auftraege.ts";
+import { type Annahme, annahmeStand, bestaetigungArt } from "./lauf-stand.ts";
+import { auftragTermin } from "./termin-spiegel.ts";
 
 /**
  * - `zugestellt`: per Mail angekommen (`an`, `am`) oder vom Inhaber übergeben (`an` null)
@@ -40,19 +44,28 @@ export type AnnahmeAnzeige = {
   /** Nach dem Ablauf des Angebots zum alten Preis angenommen (Zusage von Hand mit Zustimmung des Inhabers) */
   nachAblauf: boolean;
   verarbeitet: boolean;
+  /**
+   * Der Auftrag ist zwei Minuten nach der Annahme noch nicht angelegt (wie „Bestätigung offen · Auftrag nicht angelegt“ im Eingang);
+   * `grund`: was fehlt, soweit Betrieb es aus den Daten sieht, sonst null. Null, solange der Lauf gleich dran ist oder der Auftrag steht.
+   */
+  haengt: { grund: string | null } | null;
   habenGemeldet: boolean;
   bestaetigung: BestaetigungAnzeige;
 };
 
+export const OHNE_ARBEITSZEIT = "In der Kalkulation fehlt die Arbeitszeit; ohne sie legt Betrieb keinen Auftrag an.";
+
+/** Hängt die Annahme (kein Auftrag zwei Minuten danach, Uhr der Datenbank)? Mit dem Grund, den die Daten verraten */
+async function haengtLage(db: Db, a: Annahme, angebotId: string, jetzt: Date): Promise<AnnahmeAnzeige["haengt"]> {
+  if (a.verarbeitetAm || jetzt.getTime() - a.angenommenAm.getTime() <= WARTET_AUF_LAUF_MS) return null;
+  const { gesamt } = await kalkulationMinuten(db, angebotId);
+  return { grund: gesamt <= 0 ? OHNE_ARBEITSZEIT : null };
+}
+
+/** Der Einsatz, den der Kunde sieht und der Eingang nennt: der nächste ab heute, sind alle vorbei, der letzte (`auftragTermin`) */
 async function einsatz(db: Db, angebotId: string): Promise<Termin | null> {
-  const [e] = await db
-    .select({ datum: planeintrag.datum, block: planeintrag.block })
-    .from(planeintrag)
-    .innerJoin(auftrag, eq(auftrag.id, planeintrag.auftragId))
-    .where(and(eq(auftrag.angebotId, angebotId), eq(planeintrag.art, "einsatz")))
-    .orderBy(asc(planeintrag.datum))
-    .limit(1);
-  return e ? { datum: e.datum, block: e.block ?? "vormittag" } : null;
+  const [o] = await db.select({ id: auftrag.id }).from(auftrag).where(eq(auftrag.angebotId, angebotId));
+  return o ? auftragTermin(db as unknown as Tx, o.id) : null;
 }
 
 /** Die letzte erfolgreiche Bestätigung im Protokoll (an wen, wann); null: übergeben oder nie per Mail */
@@ -93,6 +106,7 @@ export async function annahmeAnzeige(db: Db, versandId: string): Promise<Annahme
     belegt: a.terminBelegt === true && plan === null,
     nachAblauf: heute(a.angenommenAm) > z.gueltigBis,
     verarbeitet: a.verarbeitetAm !== null,
+    haengt: await haengtLage(db, a, z.angebotId, s.jetzt),
     habenGemeldet: a.habenGemeldetAm !== null,
     bestaetigung: bestaetigungAnzeige(s, mail, storno?.am ?? null),
   };

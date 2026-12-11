@@ -1,5 +1,6 @@
 // Bausteine der Regeln des Eingangs (eingang-stand.ts, eingang-anfrage.ts, eingang-auftrag.ts): Auskunft zusammensetzen, Schritt auf
 // eine Seite, Termine und Dauern als kurzer Text, Mitternacht in Berlin.
+import { terminText as terminMitZeiten } from "./annahme-anzeige.ts";
 import type { EingangStand, EingangTermin, NaechsterSchritt } from "./eingang-stand.ts";
 import { wochentag } from "./plan/datum.ts";
 
@@ -19,8 +20,8 @@ export const fotosText = (n: number) => `${n} ${n === 1 ? "Foto" : "Fotos"}`;
 /** „Mo 14.12.“ für einen Kalendertag „2026-12-14“ */
 export const tagKurz = (tag: string) => `${WOCHENTAGE[wochentag(tag)]} ${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
 
-/** „Mi 16.12., vormittags“: ein Termin der Plantafel oder ein gewählter Block */
-export const terminText = (t: EingangTermin) => `${tagKurz(t.datum)}, ${t.block === "vormittag" ? "vormittags" : "nachmittags"}`;
+/** „Mi 16.12., vormittags“: ein Termin der Plantafel oder ein gewählter Block (eine Schreibweise mit annahme-anzeige.ts) */
+export const terminText = (t: EingangTermin) => terminMitZeiten(t, undefined);
 
 /** „3 Std.“, „2 Std. 30“, „45 Min.“ wie die Auskunft im Entwurf */
 export function dauerKurz(minuten: number): string {

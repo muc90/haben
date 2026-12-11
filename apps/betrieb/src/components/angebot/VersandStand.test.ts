@@ -136,4 +136,10 @@ describe("VersandStand", () => {
     expect(h).not.toContain("Kunde hat zugesagt");
     expect(h).toContain("Eine Zusage von Hand geht gerade nicht: Die Kalkulation hat keine Arbeitszeit.");
   });
+
+  it("storniert: dasselbe rote „Storniert“ wie im Eingang und auf der Karte „Auftrag“", () => {
+    expect(html(versand({ stand: "storniert" }))).toMatch(
+      /<span class="status status-danger"><span class="status-label"><span class="status-text">Storniert<\/span>/,
+    );
+  });
 });

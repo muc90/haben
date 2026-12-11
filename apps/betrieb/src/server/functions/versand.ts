@@ -9,7 +9,7 @@ import { meldungErledigt } from "../versand/auftrag-karte.ts";
 import { neueVorschlaege, neueVorschlaegeEingabe } from "../versand/neue-vorschlaege.ts";
 import { versandSeite } from "../versand/seite.ts";
 import { auftragStornieren, stornoEingabe } from "../versand/storno.ts";
-import { bestaetigungErneutSenden, bestaetigungZugestellt } from "../versand/bestaetigung-hand.ts";
+import { annahmeErneutVerarbeiten, bestaetigungErneutSenden, bestaetigungZugestellt } from "../versand/bestaetigung-hand.ts";
 import { angebotVersenden, versandEingabe } from "../versand/versenden.ts";
 import { terminAusschnitt } from "../versand/vorschlaege.ts";
 import { zusageEingabe, zusageEintragen } from "../versand/zusage.ts";
@@ -57,6 +57,15 @@ export const bestaetigungErneutFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(id)
   .handler(async ({ data }) => bestaetigungErneutSenden(db, data));
+
+/**
+ * „Jetzt noch einmal versuchen“ (ID des Angebots; welche Annahme dazugehört, liest der Server): legt den Auftrag zu einer hängenden
+ * Annahme sofort an und macht mit Haben und Bestätigung weiter; gescheitert: `ok: false` mit Grund
+ */
+export const annahmeVerarbeitenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => annahmeErneutVerarbeiten(db, data));
 
 /** „Auftrag stornieren“ mit Grund: Tafel, Versand und Meldungen in einer Transaktion, danach Haben und die Mail an den Kunden */
 export const auftragStornierenFn = createServerFn({ method: "POST" })

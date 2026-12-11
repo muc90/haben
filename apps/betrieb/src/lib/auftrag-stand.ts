@@ -1,7 +1,7 @@
 // Stand eines Auftrags aus einem angenommenen Angebot, für die Karte „Auftrag“ im Reiter Termine der Anfrage und für die Prüfung auf dem
-// Server (versand/neue-vorschlaege.ts): Statuswort, ob neue Terminvorschläge gehen, welcher Storno-Grund vorgewählt ist, und was ein
-// Storno auslöst. Rein, läuft auch im Browser.
-import type { StatusAnzeige } from "./eingang-stand.ts";
+// Server (versand/neue-vorschlaege.ts): Statuswort (aus dem Stand des Eingangs), ob neue Terminvorschläge gehen, welcher Storno-Grund
+// vorgewählt ist, und was ein Storno auslöst. Rein, läuft auch im Browser.
+import type { EingangStand, StatusAnzeige } from "./eingang-stand.ts";
 import type { MeldungArt, Termin } from "./annahme.ts";
 
 export type StornoGrund = "widerruf" | "absage_kunde" | "absage_inhaber";
@@ -44,18 +44,12 @@ export function neueVorschlaegeMoeglich(l: AuftragLage): boolean {
 /** Der Grund, den der Storno-Dialog vorwählt: der Widerruf, wenn einer offen ist */
 export const stornoVorwahl = (l: Pick<AuftragLage, "meldungen">): StornoGrund => (offeneMeldung(l, "widerruf") ? "widerruf" : "absage_kunde");
 
-/** Statuswort der Karte: zuerst, was den Inhaber braucht (Widerruf, Wunsch des Kunden, Ausfall), dann der Stand des Termins */
-export function auftragStatus(l: AuftragLage): StatusAnzeige {
-  if (l.status === "storniert") return { wort: "Storniert", ton: "danger" };
-  if (l.status === "erledigt") return { wort: "Erledigt", ton: "ok" };
-  if (offeneMeldung(l, "widerruf")) return { wort: "Widerrufen, noch nicht storniert", ton: "danger", stufe: "urgent" };
-  if (offeneMeldung(l, "termin_passt_nicht")) return { wort: "Termin passt nicht", ton: "warn", stufe: "notice" };
-  if (offeneMeldung(l, "neue_termine")) return { wort: "Keiner der Termine passt", ton: "warn", stufe: "notice" };
-  if (l.termin) return { wort: "Eingeplant", ton: "ok" };
-  if (l.ausgefallenAm) return { wort: "Termin ausgefallen", ton: "warn", stufe: "notice" };
-  if (l.gewaehlt) return { wort: "Termin gewählt", ton: "info" };
-  if (l.vorschlaege.length > 0) return { wort: "Vorschläge verschickt", ton: "info" };
-  return { wort: "Noch einzuplanen", ton: "neutral" };
+/**
+ * Statuswort der Karte: dasselbe wie im Kopf der Seite und im Eingang (`standOhneWiedervorlage`, nach seiner Kennung), damit es nur
+ * eine Wahrheit gibt. Nur ein erledigter Auftrag, für den der Eingang kein Wort hat, heißt auf der Karte „Erledigt“.
+ */
+export function kartenStatus(stand: Pick<EingangStand, "kennung" | "status">): StatusAnzeige {
+  return stand.kennung === "auftrag_erledigt" ? { wort: "Erledigt", ton: "ok" } : stand.status;
 }
 
 const MAIL_FOLGE: Record<StornoGrund, (name: string) => string> = {

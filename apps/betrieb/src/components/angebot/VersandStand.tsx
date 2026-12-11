@@ -19,7 +19,7 @@ const STAND: Record<Stand, StatusAnzeige> = {
   abgelaufen: { wort: "Abgelaufen", ton: "warn", stufe: "notice" },
   angenommen: { wort: "Angenommen", ton: "ok" },
   ersetzt: { wort: "Ersetzt", ton: "neutral" },
-  storniert: { wort: "Storniert", ton: "neutral" },
+  storniert: { wort: "Storniert", ton: "danger" },
 };
 
 const MAIL_FEHLT: StatusAnzeige = { wort: "Mail nicht angekommen", ton: "warn", stufe: "urgent" };

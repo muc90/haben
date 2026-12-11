@@ -2,8 +2,9 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
-import { einplanen } from "../plan/eintraege.ts";
+import { einplanen, zurueck } from "../plan/eintraege.ts";
 import { MO, testAuftrag } from "../plan/plan-testumgebung.ts";
+import { annahmeAnzeige } from "./seite-annahme.ts";
 import { annahmeVerarbeiten } from "./verarbeiten.ts";
 import { DATEIEN, JETZT, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
 
@@ -217,6 +218,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("annahmeVerarbeiten", () => {
     await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
     expect(p.anKunde()[0]?.text).toContain("ist leider doch schon vergeben");
     expect((await u.sql`select termin_belegt from kunde.annahme where id = ${t.annahmeId}`)[0]?.termin_belegt).toBe(true);
+  });
+
+  it("Termin belegt, dann plant der Inhaber den Auftrag ein und nimmt ihn wieder von der Tafel: „Termin belegt“ kommt nicht zurück", async () => {
+    const t = await testAnnahme(u, { termin: VORMITTAG });
+    await einplanen(u.db, { auftragId: await testAuftrag(u, "Andere Kundin", 230), datum: MO, block: "vormittag" });
+    await annahmeVerarbeiten(u.db, t.annahmeId, postfach().transport, JETZT);
+    const belegt = async () => (await u.sql`select termin_belegt from kunde.annahme where id = ${t.annahmeId}`)[0]?.termin_belegt;
+    expect(await belegt()).toBe(true);
+    const [a] = await auftraege(t.angebotId);
+    const { eintragId } = await einplanen(u.db, { auftragId: a?.id, datum: MO, block: "nachmittag" });
+    expect(await belegt()).toBe(false);
+    await zurueck(u.db, eintragId);
+    expect(await einsaetze(t.angebotId)).toHaveLength(0);
+    expect((await annahmeAnzeige(u.db, t.versandId))?.belegt).toBe(false);
+  });
+
+  it("Karte „Annahme“: von mehreren Einsätzen der nächste ab heute (wie im Eingang), nicht der früheste", async () => {
+    const t = await testAnnahme(u, { termin: VORMITTAG });
+    await annahmeVerarbeiten(u.db, t.annahmeId, postfach().transport, JETZT);
+    const [a] = await auftraege(t.angebotId);
+    // Ein zweiter Teil weit in der Zukunft; der erste (MO, Januar 2027) liegt vom echten Heute aus vor ihm, ein dritter ist vorbei
+    await u.sql`insert into innen.planeintrag (art, auftrag_id, datum, block, reihenfolge, teil, dauer_minuten) values ('einsatz', ${a?.id}, '2099-03-02', 'nachmittag', 1, '2/3', 60)`;
+    await u.sql`insert into innen.planeintrag (art, auftrag_id, datum, block, reihenfolge, teil, dauer_minuten) values ('einsatz', ${a?.id}, '2026-01-05', 'vormittag', 1, '3/3', 60)`;
+    expect((await annahmeAnzeige(u.db, t.versandId))?.termin).toEqual(VORMITTAG);
+    await u.sql`delete from innen.planeintrag where auftrag_id = ${a?.id} and datum = ${MO}`;
+    expect((await annahmeAnzeige(u.db, t.versandId))?.termin).toEqual({ datum: "2099-03-02", block: "nachmittag" });
   });
 
   it("termin_belegt: false, wenn der Einsatz steht; null ohne gewählten Termin", async () => {

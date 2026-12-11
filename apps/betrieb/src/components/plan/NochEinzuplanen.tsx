@@ -70,7 +70,7 @@ export function AuftragKarte(props: { a: Auftrag; abbau: number; bedienung: Kart
         {a.wunschzeitraum ? <WunschZeile text={a.wunschzeitraum} heute={props.heute} /> : null}
         {a.sofortBeginnen ? <span className="k-wunsch">Sofort beginnen</span> : null}
         {!a.sofortBeginnen && a.fruehestens ? <span className="k-wunsch">ab {tagKurz(a.fruehestens)}</span> : null}
-        {a.ausgefallenAm ? <span className="k-notiz">Ausgefallen am {tagKurz(a.ausgefallenAm)} – Kunde bekommt neue Terminvorschläge</span> : null}
+        {a.ausgefallenAm ? <span className="k-notiz">Ausgefallen am {tagKurz(a.ausgefallenAm)} – schicke dem Kunden neue Terminvorschläge</span> : null}
         {zuLang ? <span className="k-notiz">Länger als ein Tag</span> : null}
       </button>
       {(zuLang && B && !a.teil) || (props.zumWunsch && wunschZeitraum(a.wunschzeitraum, props.heute)) ? (

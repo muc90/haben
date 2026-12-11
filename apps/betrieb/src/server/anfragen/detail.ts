@@ -20,7 +20,7 @@ import {
 } from "./detail-vorgang.ts";
 import { type AngebotVersand, versaendeDerAnfrage } from "./detail-versaende.ts";
 import { type LinkStand, eingangFakten, linkStandAus } from "./eingang.ts";
-import { type AuftragKarteDaten, auftragKarte } from "../versand/auftrag-karte.ts";
+import { type AuftragKarteDaten, type AuftragMeldung, auftragKarte, meldungenOhneAuftrag } from "../versand/auftrag-karte.ts";
 import { type Notiz, notizenVon } from "./notizen.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,6 +98,8 @@ export type AnfrageDetail = {
   besichtigung: BesichtigungTermin | null;
   /** Der Auftrag aus einem angenommenen Angebot (Reiter Termine und Dokumente); null ohne Annahme */
   auftrag: AuftragKarteDaten | null;
+  /** Angenommen, der Auftrag noch nicht angelegt: offene Meldungen des Kunden für den Reiter Termine (mit Auftrag stehen sie auf der Karte) */
+  meldungenOhneAuftrag: AuftragMeldung[];
 };
 
 type Schritte = ReturnType<typeof schritteFuer>;
@@ -227,6 +229,7 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
     angebot: ang ? await angebotKurz(db, ang) : null,
     besichtigung: await besichtigungTermin(db, id),
     auftrag: await auftragKarte(db, id, jetzt),
+    meldungenOhneAuftrag: await meldungenOhneAuftrag(db, id),
   };
 }
 

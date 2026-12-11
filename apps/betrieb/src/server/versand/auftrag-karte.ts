@@ -87,17 +87,21 @@ async function stornoMailVon(db: Db, anfrageId: string, versandId: string) {
   return m ?? null;
 }
 
-/**
- * Die Karte zum Auftrag des aktuellen Angebots (das jüngste nicht ersetzte, wie im Eingang), wenn er aus einer Annahme kam; null ohne.
- * Ein stornierter Auftrag eines ersetzten Angebots gehört zur Geschichte der Anfrage, nicht auf die Karte.
- */
-export async function auftragKarte(db: Db, anfrageId: string, jetzt: Date = new Date()): Promise<AuftragKarteDaten | null> {
-  const aktuell = db
+/** Das aktuelle Angebot der Anfrage (das jüngste nicht ersetzte, wie im Eingang), als Teilabfrage */
+const aktuellesAngebot = (db: Db, anfrageId: string) =>
+  db
     .select({ id: angebot.id })
     .from(angebot)
     .where(and(eq(angebot.anfrageId, anfrageId), ne(angebot.status, "ersetzt")))
     .orderBy(desc(angebot.erstelltAm))
     .limit(1);
+
+/**
+ * Die Karte zum Auftrag des aktuellen Angebots, wenn er aus einer Annahme kam; null ohne. Ein stornierter Auftrag eines ersetzten
+ * Angebots gehört zur Geschichte der Anfrage, nicht auf die Karte.
+ */
+export async function auftragKarte(db: Db, anfrageId: string, jetzt: Date = new Date()): Promise<AuftragKarteDaten | null> {
+  const aktuell = aktuellesAngebot(db, anfrageId);
   const [k] = await db
     .select({ auftrag, versand, a: annahme })
     .from(auftrag)
@@ -143,6 +147,25 @@ export async function auftragKarte(db: Db, anfrageId: string, jetzt: Date = new 
     vorschlaegeAb: ab,
     habenFehler: o.status === "storniert" && o.habenAbgelehntAm === null ? stornoHabenFehler(o.id) : null,
   };
+}
+
+/**
+ * Angenommen, aber der Auftrag ist noch nicht angelegt (der Lauf hängt): Ohne Karte stehen die offenen Meldungen des Kunden (etwa ein
+ * Widerruf) im Reiter Termine allein, mit „Erledigt“. Mit Auftrag oder ohne Annahme leer.
+ */
+export async function meldungenOhneAuftrag(db: Db, anfrageId: string): Promise<AuftragMeldung[]> {
+  const [v] = await db
+    .select({ id: versand.id, auftragId: auftrag.id })
+    .from(versand)
+    .innerJoin(annahme, eq(annahme.versandId, versand.id))
+    .leftJoin(auftrag, eq(auftrag.angebotId, versand.angebotId))
+    .where(eq(versand.angebotId, sql`(${aktuellesAngebot(db, anfrageId)})`));
+  if (!v || v.auftragId) return [];
+  return db
+    .select({ id: meldung.id, art: meldung.art, erstelltAm: meldung.erstelltAm, name: meldung.name, text: meldung.text, bearbeitetAm: meldung.bearbeitetAm })
+    .from(meldung)
+    .where(and(eq(meldung.versandId, v.id), isNull(meldung.bearbeitetAm)))
+    .orderBy(asc(meldung.erstelltAm));
 }
 
 /**

@@ -4,10 +4,11 @@ import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Termin } from "../../lib/annahme.ts";
 import type { StornoGrund } from "../../lib/auftrag-stand.ts";
+import type { EingangStand } from "../../lib/eingang-stand.ts";
 import { type Meldung, useAktion } from "../../lib/use-aktion.ts";
 import type { MailErgebnis } from "../../server/mail/versand.ts";
 import { auftragStornierenFn, meldungErledigtFn, neueVorschlaegeFn } from "../../server/functions/versand.ts";
-import { AuftragKarte } from "../anfragen/AuftragKarte.tsx";
+import { AuftragKarte, MeldungZeilen } from "../anfragen/AuftragKarte.tsx";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { StornoDialog } from "../anfragen/StornoDialog.tsx";
 import { VorschlaegeDialog } from "../anfragen/VorschlaegeDialog.tsx";
@@ -35,29 +36,46 @@ export function vorschlaegeMeldung(mail: MailErgebnis | null): Meldung {
     : { ton: "danger", text: `Vorschläge eingetragen, die E-Mail kam nicht an: ${mail.grund}` };
 }
 
-/** Ohne Karte: noch kein Auftrag, oder einer, der nicht aus einer Annahme kam (von Hand angelegt) */
-export function OhneAuftrag({ a }: { a: VorgangAnfrage }) {
+function ohneAuftragText(a: VorgangAnfrage): string {
+  if (a.eingang.auftrag) return "Dieser Auftrag kam nicht über ein verschicktes Angebot. Seinen Termin legst du auf der Plantafel fest.";
+  if (a.eingang.versand?.annahme) return "Der Auftrag ist noch nicht angelegt.";
+  return "Noch kein Auftrag. Er entsteht, sobald der Kunde das Angebot annimmt oder du seine Zusage einträgst.";
+}
+
+/**
+ * Ohne Karte: noch kein Auftrag, oder einer, der nicht aus einer Annahme kam (von Hand angelegt). Hat der Kunde angenommen und der
+ * Auftrag fehlt noch (der Lauf hängt), stehen seine Meldungen hier mit „Erledigt“; warum der Auftrag fehlt, sagt „Angebot in Haben“.
+ */
+export function OhneAuftrag({ a, busy, onErledigt }: { a: VorgangAnfrage; busy: boolean; onErledigt: (meldungId: string) => void }) {
   return (
     <section className="card vorgang-lesebreite" aria-labelledby="termine-leer-titel">
       <h2 id="termine-leer-titel">Auftrag</h2>
-      <p className="vorgang-leer">
-        {a.eingang.auftrag
-          ? "Dieser Auftrag kam nicht über ein verschicktes Angebot. Seinen Termin legst du auf der Plantafel fest."
-          : "Noch kein Auftrag. Er entsteht, sobald der Kunde das Angebot annimmt oder du seine Zusage einträgst."}
-      </p>
+      <p className="vorgang-leer">{ohneAuftragText(a)}</p>
+      <MeldungZeilen meldungen={a.meldungenOhneAuftrag} busy={busy} onErledigt={onErledigt} />
     </section>
   );
 }
 
-/** `heute`: Tag in Berlin aus der Zeit des Servers */
-export function TermineReiter(props: { a: VorgangAnfrage; busy: boolean; heute: string }) {
+/** `heute`: Tag in Berlin aus der Zeit des Servers; `stand`: der Stand der Arbeit der Seite (Statuswort der Karte) */
+export function TermineReiter(props: { a: VorgangAnfrage; stand: EingangStand; busy: boolean; heute: string }) {
   const k = props.a.auftrag;
   const router = useRouter();
   const aktion = useAktion();
   const [dialog, setDialog] = useState<"storno" | "vorschlaege" | null>(null);
   const [bleibt, setBleibt] = useState<string | null>(null);
-  if (!k) return <OhneAuftrag a={props.a} />;
   const anfrageId = props.a.id;
+  const erledigt = (meldungId: string) =>
+    void aktion.run(async () => {
+      await meldungErledigtFn({ data: { anfrageId, meldungId } });
+      await router.invalidate();
+    }, "Meldung erledigt.");
+  if (!k)
+    return (
+      <div className="vorgang-spalte vorgang-lesebreite">
+        <MeldungBanner meldung={aktion.meldung} />
+        <OhneAuftrag a={props.a} busy={props.busy || aktion.busy} onErledigt={erledigt} />
+      </div>
+    );
   const stornieren = (grund: StornoGrund) =>
     void aktion.run(async () => {
       const r = await auftragStornierenFn({ data: { auftragId: k.id, grund } });
@@ -69,16 +87,12 @@ export function TermineReiter(props: { a: VorgangAnfrage; busy: boolean; heute: 
     await router.invalidate();
     aktion.setMeldung(vorschlaegeMeldung(r.mail));
   };
-  const erledigt = (meldungId: string) =>
-    void aktion.run(async () => {
-      await meldungErledigtFn({ data: { anfrageId, meldungId } });
-      await router.invalidate();
-    }, "Meldung erledigt.");
   return (
     <div className="vorgang-spalte vorgang-lesebreite">
       <MeldungBanner meldung={aktion.meldung} />
       <AuftragKarte
         k={k}
+        stand={props.stand}
         busy={props.busy || aktion.busy}
         onStornieren={() => setDialog("storno")}
         onVorschlaege={() => setDialog("vorschlaege")}

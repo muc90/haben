@@ -13,7 +13,7 @@ import type { MailErgebnis, MailTransport } from "../mail/versand.ts";
 import { annahmeBestaetigen, auftragLinkNeu, kontextLaden, mitAuftragLink, nachweisHolen } from "./bestaetigung.ts";
 import { annahmeStand } from "./lauf-stand.ts";
 import { bestaetigungAnzeige } from "./seite-annahme.ts";
-import { schritt } from "./verarbeiten.ts";
+import { auftragJetztAnlegen, schritt } from "./verarbeiten.ts";
 
 export const NOCH_OHNE_AUFTRAG = "Der Auftrag zu dieser Annahme ist noch nicht angelegt.";
 export const KEINE_ANNAHME = "Zu diesem Angebot gibt es keine Annahme.";
@@ -69,6 +69,16 @@ export async function bestaetigungZugestellt(db: Db, angebotId: string): Promise
     return true;
   });
   if (!ok) throw new EingabeFehler(GESPERRT);
+}
+
+/** „Jetzt noch einmal versuchen“, wenn der Auftrag zu einer Annahme nicht angelegt werden konnte (ID des Angebots) */
+export async function annahmeErneutVerarbeiten(
+  db: Db,
+  angebotId: string,
+  transport?: MailTransport,
+  jetzt: Date = new Date(),
+): Promise<{ ok: true } | { ok: false; grund: string }> {
+  return auftragJetztAnlegen(db, await annahmeZumAngebot(db, angebotId), transport, jetzt);
 }
 
 /** „Bestätigung erneut senden“: ein Versuch jetzt, unabhängig davon, ob der Lauf aufgegeben hat; gibt das Ergebnis der Mail zurück */

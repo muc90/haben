@@ -103,6 +103,7 @@ const annahme = (teil: Partial<AnnahmeAnzeige> = {}, b: Partial<AnnahmeAnzeige["
   angenommenAm: new Date("2027-01-04T09:00:00Z"),
   termin: { datum: "2027-01-19", block: "vormittag" },
   verarbeitet: true,
+  haengt: null,
   habenGemeldet: true,
   gewaehlt: { datum: "2027-01-19", block: "vormittag" },
   belegt: false,
@@ -110,6 +111,7 @@ const annahme = (teil: Partial<AnnahmeAnzeige> = {}, b: Partial<AnnahmeAnzeige["
   ...teil,
   bestaetigung: { stand: "zugestellt", am: new Date("2027-01-04T09:01:00Z"), an: "maria@example.org", fehler: null, ...b },
 });
+const knoepfe = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]?.replace(/<[^>]+>/g, ""));
 const karte = (a: AnnahmeAnzeige, frisch: { auftragId: string | null; bestaetigung: "verschickt" | "offen"; belegt: boolean } | null = null) =>
   renderToStaticMarkup(createElement(AnnahmeKarte, { a, angebotId: "a1", zeiten: ZEITEN, onGeaendert: async () => {}, frisch }));
 
@@ -170,6 +172,24 @@ describe("Karte „Annahme“", () => {
     );
     const folgt = karte(annahme({ verarbeitet: false }), { auftragId: null, bestaetigung: "offen", belegt: false });
     expect(folgt).toContain("Die Zusage ist eingetragen; der Auftrag wird gleich angelegt.");
+  });
+
+  it("Auftrag nach zwei Minuten nicht angelegt: klarer Satz mit Grund, „Jetzt noch einmal versuchen“ als einzige Hauptaktion", () => {
+    const h = karte(
+      annahme(
+        { weg: "online", verarbeitet: false, haengt: { grund: "In der Kalkulation fehlt die Arbeitszeit; ohne sie legt Betrieb keinen Auftrag an." } },
+        { stand: "unterwegs", am: null, an: null },
+      ),
+    );
+    expect(h).toContain("Der Auftrag konnte noch nicht angelegt werden. In der Kalkulation fehlt die Arbeitszeit; ohne sie legt Betrieb keinen Auftrag an.");
+    expect(knoepfe(h)).toEqual(["Jetzt noch einmal versuchen"]);
+    expect(h).toMatch(/btn btn-primary[^>]*>Jetzt noch einmal versuchen<\/button>/);
+    expect(h).not.toContain("folgt, sobald der Auftrag angelegt ist");
+    const ohneGrund = karte(annahme({ verarbeitet: false, haengt: { grund: null } }, { stand: "unterwegs", am: null, an: null }));
+    expect(ohneGrund).toContain("Der Auftrag konnte noch nicht angelegt werden. Betrieb versucht es weiter.");
+    const eben = karte(annahme({ verarbeitet: false, haengt: null }, { stand: "unterwegs", am: null, an: null }));
+    expect(eben).toContain("folgt, sobald der Auftrag angelegt ist");
+    expect(knoepfe(eben)).toEqual([]);
   });
 
   it("übergeben: „übergeben am …“", () => {

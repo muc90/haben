@@ -252,7 +252,7 @@ export const FAKTENLAGEN: Faktenlage[] = [
     fakten: fakten({ angebot: festgeschrieben, versand: verschickt({ annahme: angenommen({ verarbeitet: false, am: tag("2026-12-09") }) }) }),
     schritt: "seite:versand",
     weg: "annahme",
-    text: "Bestätigung zustellen",
+    text: "Annahme prüfen",
   },
   {
     name: "eben angenommen, der Lauf legt den Auftrag gleich an",
@@ -299,6 +299,6 @@ export const FAKTENLAGEN: Faktenlage[] = [
     fakten: fakten({ angebot: festgeschrieben, versand: verschickt({ annahme: angenommen({ verarbeitet: false }) }) }),
     schritt: "seite:versand",
     weg: "annahme",
-    text: "Bestätigung zustellen",
+    text: "Annahme prüfen",
   },
 ];

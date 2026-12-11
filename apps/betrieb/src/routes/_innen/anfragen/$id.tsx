@@ -311,7 +311,7 @@ function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
     case "angebot":
       return <AngebotReiter a={props.a} seite={props.seite} busy={props.busy} Verweis={RouterVerweis} />;
     case "termine":
-      return <TermineReiter a={props.a} busy={props.busy} heute={props.heute} />;
+      return <TermineReiter a={props.a} stand={props.arbeit} busy={props.busy} heute={props.heute} />;
     case "dokumente":
       return <DokumenteReiter a={props.a} />;
     case "nachrichten":

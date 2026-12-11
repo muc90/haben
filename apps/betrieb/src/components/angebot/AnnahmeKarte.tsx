@@ -1,13 +1,14 @@
 // Karte „Annahme“ auf der Seite „Angebot in Haben“, sobald der Kunde angenommen hat (online oder von Hand eingetragen): wer, wann, auf
 // welchem Weg, Termin oder „Termin folgt“, ob Haben Bescheid weiß und wo die Bestätigung steht. Kam sie nicht per Mail an (keine
 // Adresse, oder der Lauf hat aufgegeben): „Bestätigung drucken“, „Übergeben“ und, wenn es eine Adresse gibt, „Bestätigung erneut senden“.
+// Ist der Auftrag zwei Minuten nach der Annahme nicht angelegt: warum (soweit bekannt) und „Jetzt noch einmal versuchen“.
 import { useEffect, useId, useRef } from "react";
 import type { BlockZeiten } from "../../lib/annahme.ts";
 import { terminText } from "../../lib/annahme-anzeige.ts";
 import { formatDatumZeit } from "../../lib/datum.ts";
 import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
-import { bestaetigungErneutFn, bestaetigungZugestelltFn } from "../../server/functions/versand.ts";
+import { annahmeVerarbeitenFn, bestaetigungErneutFn, bestaetigungZugestelltFn } from "../../server/functions/versand.ts";
 import type { AnnahmeAnzeige } from "../../server/versand/seite-annahme.ts";
 import type { ZusageErgebnis } from "../../server/versand/zusage.ts";
 import { MeldungBanner } from "../MeldungBanner.tsx";
@@ -59,6 +60,7 @@ function FrischSatz({ a, f, z }: { a: AnnahmeAnzeige; f: ZusageErgebnis; z: Bloc
 function bestaetigungText(a: AnnahmeAnzeige): string {
   const b = a.bestaetigung;
   if (b.stand === "entfallen") return "Nicht verschickt, der Auftrag wurde storniert.";
+  if (a.haengt) return "folgt, wenn der Auftrag angelegt ist";
   if (b.stand === "zugestellt")
     return b.an ? `verschickt am ${formatDatumZeit(b.am ?? a.angenommenAm)} an ${b.an}` : `übergeben am ${formatDatumZeit(b.am ?? a.angenommenAm)}`;
   if (b.stand === "unterwegs" && !a.verarbeitet) return "folgt, sobald der Auftrag angelegt ist";
@@ -72,6 +74,23 @@ function fehltText(a: AnnahmeAnzeige): string {
     return "Bestätigung noch nicht zugestellt. Der Kunde hat keine E-Mail-Adresse: Drucke die Bestätigung aus, übergib sie und trage dann „Übergeben“ ein.";
   const grund = a.bestaetigung.fehler ? ` Zuletzt: ${a.bestaetigung.fehler}.` : "";
   return `Bestätigung noch nicht zugestellt. Betrieb hat es 24 Stunden lang versucht und aufgehört.${grund} Sende sie erneut, oder drucke sie aus und übergib sie.`;
+}
+
+/** Der Auftrag ist zwei Minuten nach der Annahme nicht angelegt: was los ist und ein Knopf für einen Versuch jetzt */
+function Haengt({ a, busy, onVersuchen }: { a: AnnahmeAnzeige; busy: boolean; onVersuchen: () => void }) {
+  if (!a.haengt) return null;
+  return (
+    <>
+      <p className="banner banner-warn" role="status">
+        Der Auftrag konnte noch nicht angelegt werden. {a.haengt.grund ?? "Betrieb versucht es weiter."}
+      </p>
+      <div className="actions vs-knoepfe">
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={onVersuchen}>
+          {busy ? "Wird versucht …" : "Jetzt noch einmal versuchen"}
+        </button>
+      </div>
+    </>
+  );
 }
 
 export function AnnahmeKarte(p: Props) {
@@ -94,6 +113,12 @@ export function AnnahmeKarte(p: Props) {
       const r = await bestaetigungErneutFn({ data: p.angebotId });
       await p.onGeaendert();
       setMeldung(r.ok ? { ton: "ok", text: "Die Bestätigung ist verschickt." } : { ton: "danger", text: `Die Bestätigung kam wieder nicht an: ${r.grund}` });
+    });
+  const versuchen = () =>
+    void run(async () => {
+      const r = await annahmeVerarbeitenFn({ data: p.angebotId });
+      await p.onGeaendert();
+      setMeldung(r.ok ? { ton: "ok", text: "Der Auftrag ist angelegt." } : { ton: "danger", text: `Es ging wieder nicht: ${r.grund}` });
     });
   const nachweis = `/dateien/annahme/${a.id}/nachweis`;
   return (
@@ -132,6 +157,7 @@ export function AnnahmeKarte(p: Props) {
           </>
         ) : null}
       </dl>
+      <Haengt a={a} busy={busy} onVersuchen={versuchen} />
       {fehlt ? (
         <p className={`banner ${a.bestaetigung.stand === "aufgegeben" ? "banner-danger" : "banner-warn"}`} role="status">
           {fehltText(a)}

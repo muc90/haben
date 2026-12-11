@@ -10,7 +10,11 @@ import { auftrag, planeintrag } from "../db/schema-plan.ts";
 import { annahme, terminvorschlag, versand } from "../db/schema-versand.ts";
 import type { Tx } from "../plan/sperre.ts";
 
-/** Setzt den Termin des Versands: mit Termin „geplant“ an Tag und Block, ohne „offen“ (der Kunde liest „Termin folgt“) */
+/**
+ * Setzt den Termin des Versands: mit Termin „geplant“ an Tag und Block, ohne „offen“ (der Kunde liest „Termin folgt“). Steht ein Termin,
+ * ist ein belegter Block aus Schritt 1 erledigt (`termin_belegt` false): Nimmt der Inhaber den Einsatz später wieder von der Tafel, kommt
+ * „Termin belegt“ für den alten Termin nicht zurück.
+ */
 export async function versandTerminSetzen(tx: Tx, versandId: string, termin: Termin | null): Promise<void> {
   await tx
     .update(versand)
@@ -20,6 +24,11 @@ export async function versandTerminSetzen(tx: Tx, versandId: string, termin: Ter
         : { terminStand: "offen", terminDatum: null, terminBlock: null },
     )
     .where(eq(versand.id, versandId));
+  if (termin)
+    await tx
+      .update(annahme)
+      .set({ terminBelegt: false })
+      .where(and(eq(annahme.versandId, versandId), eq(annahme.terminBelegt, true)));
 }
 
 /**

@@ -2,7 +2,8 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
-import { bestaetigungErneutSenden, bestaetigungZugestellt, nachweisAntwort, nachweisFuerAnnahme } from "./bestaetigung-hand.ts";
+import { annahmeErneutVerarbeiten, bestaetigungErneutSenden, bestaetigungZugestellt, nachweisAntwort, nachweisFuerAnnahme } from "./bestaetigung-hand.ts";
+import { annahmeAnzeige } from "./seite-annahme.ts";
 import { auftragStornieren } from "./storno.ts";
 import { annahmeVerarbeiten } from "./verarbeiten.ts";
 import { DATEIEN, JETZT, testAngebot, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
@@ -138,6 +139,38 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bestätigung von Hand", () => {
     await expect(bestaetigungErneutSenden(u.db, t.angebotId, p.transport)).rejects.toThrow("Der Auftrag ist storniert.");
     expect(p.mails).toHaveLength(0);
     expect(await marke(t.annahmeId)).toBeNull();
+  });
+
+  it("Auftrag hängt: die Karte nennt den Grund; „Jetzt noch einmal versuchen“ meldet den Fehler, mit Zeiten legt es den Auftrag an", async () => {
+    const t = await testAnnahme(u);
+    const minuten = (n: number) =>
+      u.sql`update innen.kalkulation set ergebnis = jsonb_set(ergebnis, '{minuten}', ${String(n)}::jsonb) where angebot_id = ${t.angebotId}`;
+    await minuten(0);
+    await annahmeVerarbeiten(u.db, t.annahmeId, postfach().transport, JETZT);
+    // Die Karte rechnet mit der Uhr der Datenbank: Die Annahme ist drei Minuten alt
+    await u.sql`update kunde.annahme set angenommen_am = now() - interval '3 minutes' where id = ${t.annahmeId}`;
+    expect((await annahmeAnzeige(u.db, t.versandId))?.haengt).toEqual({
+      grund: "In der Kalkulation fehlt die Arbeitszeit; ohne sie legt Betrieb keinen Auftrag an.",
+    });
+    const p = postfach();
+    expect(await annahmeErneutVerarbeiten(u.db, t.angebotId, p.transport, JETZT)).toEqual({
+      ok: false,
+      grund: "Das Angebot hat keine Minuten in der Kalkulation",
+    });
+    await minuten(180);
+    // Sofort, ohne auf den Abstand des Laufs nach dem Fehlschlag zu warten
+    expect(await annahmeErneutVerarbeiten(u.db, t.angebotId, p.transport, JETZT)).toEqual({ ok: true });
+    expect(await u.sql`select 1 from innen.auftrag where angebot_id = ${t.angebotId}`).toHaveLength(1);
+    expect(p.anKunde()).toHaveLength(1);
+    expect((await annahmeAnzeige(u.db, t.versandId))?.haengt).toBeNull();
+  });
+
+  it("Auftrag hängt ohne bekannten Grund: allgemeiner Satz; eben erst angenommen: hängt nicht", async () => {
+    const t = await testAnnahme(u);
+    expect((await annahmeAnzeige(u.db, t.versandId))?.haengt).toBeNull();
+    await u.sql`update kunde.annahme set angenommen_am = now() - interval '3 minutes' where id = ${t.annahmeId}`;
+    expect((await annahmeAnzeige(u.db, t.versandId))?.haengt).toEqual({ grund: null });
+    await expect(annahmeErneutVerarbeiten(u.db, crypto.randomUUID(), postfach().transport, JETZT)).rejects.toThrow("Zu diesem Angebot gibt es keine Annahme.");
   });
 
   it("Erneut senden ohne Adresse: abgelehnt", async () => {

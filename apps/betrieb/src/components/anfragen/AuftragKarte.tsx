@@ -1,17 +1,20 @@
-// Karte „Auftrag“ im Reiter Termine einer Anfrage (Entwurf phase-6-annahme.html, „i-auftrag“): Stand als Punkt und Wort, Meldungen des
+// Karte „Auftrag“ im Reiter Termine einer Anfrage (Entwurf phase-6-annahme.html, „i-auftrag“): Stand als Punkt und Wort (das des Eingangs), Meldungen des
 // Kunden mit „Erledigt“, ein offener Widerruf mit „stornieren“ und leise „Erledigt, Auftrag bleibt“, Termin, Vorschläge und Angaben der Annahme, nach dem Storno Grund,
 // Haben und die Mail an den Kunden. Keine Hauptaktion: Die eine steht im Kopf der Seite; „Auftrag stornieren …“ ist rot und fragt nach.
 import { useId } from "react";
 import type { MeldungArt } from "../../lib/annahme.ts";
 import { euro, tagMonat, terminText, zeitpunktText } from "../../lib/annahme-anzeige.ts";
-import { type AuftragLage, auftragStatus, neueVorschlaegeMoeglich, offeneMeldung, STORNO_GRUND_TEXT } from "../../lib/auftrag-stand.ts";
+import { type AuftragLage, kartenStatus, neueVorschlaegeMoeglich, offeneMeldung, STORNO_GRUND_TEXT } from "../../lib/auftrag-stand.ts";
 import { deutscherTag, formatDatum, formatDatumZeit, formatTagMonat } from "../../lib/datum.ts";
+import type { EingangStand } from "../../lib/eingang-stand.ts";
 import { montagVon } from "../../lib/plan/woche.ts";
 import type { AuftragKarteDaten, AuftragMeldung } from "../../server/versand/auftrag-karte.ts";
 import { Status } from "../StatusAnzeige.tsx";
 
 export type AuftragKarteProps = {
   k: AuftragKarteDaten;
+  /** Der Stand der Arbeit der Seite (`standOhneWiedervorlage`): Statuswort und Ton der Karte kommen daher, wie im Kopf und im Eingang */
+  stand: EingangStand;
   busy: boolean;
   onStornieren: () => void;
   onVorschlaege: () => void;
@@ -77,9 +80,9 @@ function WiderrufErledigt({ k }: { k: AuftragKarteDaten }) {
   return w ? <p className="small muted">Widerruf vom {formatDatum(w.erstelltAm)} erledigt, Auftrag besteht weiter.</p> : null;
 }
 
-/** Offene Meldungen des Kunden, je mit „Erledigt“ */
-function Meldungen({ k, p }: { k: AuftragKarteDaten; p: AuftragKarteProps }) {
-  return offen(k).map((m) => (
+/** Offene Meldungen des Kunden, je mit „Erledigt“; auch im Reiter Termine, solange der Auftrag noch nicht angelegt ist */
+export function MeldungZeilen(p: { meldungen: AuftragMeldung[]; busy: boolean; onErledigt: (meldungId: string) => void }) {
+  return p.meldungen.map((m) => (
     <div key={m.id} className="auftrag-meldung">
       <div className="auftrag-meldung-kopf">
         <span>
@@ -94,6 +97,8 @@ function Meldungen({ k, p }: { k: AuftragKarteDaten; p: AuftragKarteProps }) {
     </div>
   ));
 }
+
+const Meldungen = ({ k, p }: { k: AuftragKarteDaten; p: AuftragKarteProps }) => <MeldungZeilen meldungen={offen(k)} busy={p.busy} onErledigt={p.onErledigt} />;
 
 /** Nach dem Storno: Haben und die Mail an den Kunden, was davon noch beim Inhaber liegt */
 function NachStorno({ k }: { k: AuftragKarteDaten }) {
@@ -206,7 +211,7 @@ export function AuftragKarte(p: AuftragKarteProps) {
     <section className="card vorgang-auftrag" aria-labelledby={titelId}>
       <div className="vorgang-karte-kopf">
         <h2 id={titelId}>Auftrag</h2>
-        <Status status={auftragStatus(lage)} detail={detail} />
+        <Status status={kartenStatus(p.stand)} detail={detail} />
       </div>
       {k.status === "storniert" ? <NachStorno k={k} /> : null}
       {widerruf && laeuft ? <Widerruf k={k} m={widerruf} p={p} /> : <Meldungen k={k} p={p} />}

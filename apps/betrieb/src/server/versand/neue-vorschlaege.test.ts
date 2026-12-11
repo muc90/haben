@@ -63,7 +63,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("neueVorschlaege", { timeout: 30
     const anderer = await testAuftrag(u, "Andere Kundin", 230);
     await einplanen(u.db, { auftragId: anderer, datum: DI, block: "vormittag" });
     await expect(neueVorschlaege(u.db, { auftragId: t.auftragId, termine: [{ datum: DI, block: "vormittag" }] }, postfach().transport, JETZT)).rejects.toThrow(
-      "Di 12.1. vorm. ist nicht frei",
+      "Di 12.01., vormittags ist nicht frei",
     );
     expect(await einsaetze(t.auftragId)).toEqual([{ datum: MO, block: "vormittag" }]);
     expect(await vorschlaegeVon(u, t.versandId)).toEqual([]);

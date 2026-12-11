@@ -58,8 +58,8 @@ describe("fristHinweis", () => {
 
 describe("terminText", () => {
   it("kurz mit Wochentag und Block", () => {
-    expect(terminText(t("2026-12-15"))).toBe("Di 15.12. vorm.");
-    expect(terminText(t("2027-01-06", "nachmittag"))).toBe("Mi 6.1. nachm.");
+    expect(terminText(t("2026-12-15"))).toBe("Di 15.12., vormittags");
+    expect(terminText(t("2027-01-06", "nachmittag"))).toBe("Mi 06.01., nachmittags");
   });
 });
 

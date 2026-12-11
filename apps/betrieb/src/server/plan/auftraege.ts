@@ -115,7 +115,7 @@ export type AuftragAnzeige = {
   wunschzeitraum: string | null;
   sofortBeginnen: boolean | null;
   fruehestens: string | null;
-  /** Tag, der ausfiel: „Kunde bekommt neue Terminvorschläge“ */
+  /** Tag, der ausfiel: Hinweis „schicke dem Kunden neue Terminvorschläge“ */
   ausgefallenAm: string | null;
   status: (typeof auftrag.$inferSelect)["status"];
   /** Kam über einen angenommenen, laufenden Versand: Der Kunde sieht den Termin auf „Ihr Auftrag“ (die Tafel fragt beim Verschieben) */

@@ -12,6 +12,7 @@ import { annahme, buchung, terminvorschlag, versand } from "../db/schema-versand
 import { habenClient } from "../haben/client.ts";
 import { HabenApiError } from "../haben/fehler.ts";
 import { inhaberAdresse } from "../anfragen/hintergrund.ts";
+import { EingabeFehler } from "../einstellungen/schema.ts";
 import { schrittFehler } from "../lauf-fehler.ts";
 import { type MailTransport, mailEingerichtet } from "../mail/versand.ts";
 import { auftragAnlegen, auftragOffen } from "../plan/auftraege.ts";
@@ -170,6 +171,33 @@ async function schrittHaben(u: Umgebung): Promise<boolean | null> {
     fehlerLog("haben", u.id, error);
     return true;
   }
+}
+
+/**
+ * „Jetzt noch einmal versuchen“ auf der Karte „Annahme“: Schritt 1 sofort, ohne den Abstand nach einem Fehlschlag. Gelingt er, macht
+ * `annahmeVerarbeiten` mit den übrigen Schritten weiter. Ein Fehler kommt als Grund zurück (eine Meldung für den Inhaber, sonst ein
+ * allgemeiner Satz; der Fehler selbst steht im Protokoll); der Lauf wartet danach wie nach einem eigenen Fehlschlag.
+ */
+export async function auftragJetztAnlegen(
+  db: Db,
+  annahmeId: string,
+  transport?: MailTransport,
+  jetzt: Date = new Date(),
+): Promise<{ ok: true } | { ok: false; grund: string }> {
+  try {
+    const r = await schritt(db, annahmeId, async (tx, a) => {
+      if (!a.verarbeitetAm) await auftragAusAnnahme(tx, a, jetzt);
+      return true;
+    });
+    if (!r) return { ok: false, grund: "Die Annahme wird gerade verarbeitet. Lade die Seite gleich neu." };
+  } catch (error) {
+    versuchMerken("auftrag", annahmeId, jetzt);
+    fehlerLog("auftrag", annahmeId, error);
+    return { ok: false, grund: error instanceof EingabeFehler ? error.message : "Ein technischer Fehler; er steht im Protokoll des Servers." };
+  }
+  versuchVergessen("auftrag", annahmeId);
+  await annahmeVerarbeiten(db, annahmeId, transport, jetzt);
+  return { ok: true };
 }
 
 /**

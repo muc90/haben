@@ -213,7 +213,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("angebotVersenden", () => {
     );
     const auftragId = await testAuftrag(u, "Berger", 120);
     await einplanen(u.db, { auftragId, datum: MO, block: "vormittag" });
-    await expect(angebotVersenden(u.db, eingabe(angebotId), t, JETZT)).rejects.toThrow("Mo 11.1. vorm. ist nicht mehr frei. Wähle einen anderen Termin.");
+    await expect(angebotVersenden(u.db, eingabe(angebotId), t, JETZT)).rejects.toThrow(
+      "Mo 11.01., vormittags ist nicht mehr frei. Wähle einen anderen Termin.",
+    );
     expect(await versand(angebotId)).toBeUndefined();
     await expect(angebotVersenden(u.db, eingabe(angebotId, { termine: [], termineSpaeter: true }), t, JETZT)).resolves.toEqual({ ok: true });
     expect(await versand(angebotId)).toMatchObject({ termine_spaeter: true });

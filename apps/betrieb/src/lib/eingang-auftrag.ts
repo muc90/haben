@@ -84,12 +84,14 @@ export function kundeStand(f: EingangFakten, jetzt: Date): Teil | null {
   }
   const offen = bestaetigungOffen(f, jetzt);
   if (!offen) return null;
+  // Ohne Auftrag gibt es noch nichts zu bestätigen: Der Inhaber sieht auf „Angebot in Haben“ nach, warum, und versucht es dort erneut
+  const schritt = f.versand?.annahme?.verarbeitet === false ? "Annahme prüfen" : "Bestätigung zustellen";
   return {
     kennung: "bestaetigung_offen",
     gruppe: "zutun",
     status: { wort: "Bestätigung offen", ton: "warn", stufe: "notice" },
     detail: offen,
-    schritt: seite("Bestätigung zustellen", "versand"),
+    schritt: seite(schritt, "versand"),
   };
 }
 

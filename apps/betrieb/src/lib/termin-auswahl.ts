@@ -1,8 +1,9 @@
 // Terminvorschläge beim Versand eines Angebots: höchstens drei, in der Reihenfolge des Wählens nummeriert, und wie viele davon bei
 // Privatkunden in die Widerrufsfrist fallen. Rein, ohne Server-Importe (läuft im Browser).
 import { fruehesterTermin, type Kundenart, type Termin } from "./annahme.ts";
+import { terminText as terminMitZeiten } from "./annahme-anzeige.ts";
 import { plusTage, wochentag } from "./plan/datum.ts";
-import { montagVon, tagKurz } from "./plan/woche.ts";
+import { montagVon } from "./plan/woche.ts";
 
 export const MAX_VORSCHLAEGE = 3;
 
@@ -21,8 +22,8 @@ export function vorschlagNummer(auswahl: Termin[], t: Termin): number | null {
   return i < 0 ? null : i + 1;
 }
 
-/** „Di 15.12. vorm.“ */
-export const terminText = (t: Termin): string => `${tagKurz(t.datum)} ${t.block === "vormittag" ? "vorm." : "nachm."}`;
+/** „Di 15.12., vormittags“: dieselbe Schreibweise wie Eingang und Karten (annahme-anzeige.ts), ohne Uhrzeiten */
+export const terminText = (t: Termin): string => terminMitZeiten(t, undefined);
 
 /** „25.12.“ */
 const tagMonat = (datum: string) => `${Number(datum.slice(8, 10))}.${Number(datum.slice(5, 7))}.`;

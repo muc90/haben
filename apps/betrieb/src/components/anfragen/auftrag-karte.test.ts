@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { auftrag } from "../../lib/eingang-faktenlagen.ts";
+import { auftrag, FAKTENLAGEN, type Faktenlage } from "../../lib/eingang-faktenlagen.ts";
+import { type EingangStand, eingangStand, standOhneWiedervorlage } from "../../lib/eingang-stand.ts";
 import type { AuftragKarteDaten } from "../../server/versand/auftrag-karte.ts";
 import { AuftragKarte } from "./AuftragKarte.tsx";
 import { StornoInhalt } from "./StornoDialog.tsx";
@@ -43,10 +44,28 @@ const daten = (teil: Partial<AuftragKarteDaten> = {}): AuftragKarteDaten => ({
   ...teil,
 });
 const nichts = () => {};
-const karte = (k: AuftragKarteDaten) =>
+/** Der Stand, den Kopf und Eingang für eine eingeplante Annahme zeigen; die Tests setzen ihn passend zur Karte */
+const EINGEPLANT: EingangStand = {
+  kennung: "eingeplant",
+  rang: 9,
+  gruppe: "aus",
+  kundeWartet: false,
+  status: { wort: "Eingeplant", ton: "ok" },
+  detail: "",
+  schritt: null,
+  zuletzt: new Date("2027-01-04T10:00:00Z"),
+  beginn: null,
+};
+const stand = (wort: string, ton: EingangStand["status"]["ton"], kennung: EingangStand["kennung"]): EingangStand => ({
+  ...EINGEPLANT,
+  kennung,
+  status: { wort, ton },
+});
+const karte = (k: AuftragKarteDaten, s: EingangStand = EINGEPLANT) =>
   renderToStaticMarkup(
-    createElement(AuftragKarte, { k, busy: false, onStornieren: nichts, onVorschlaege: nichts, onErledigt: nichts, onWiderrufBleibt: nichts }),
+    createElement(AuftragKarte, { k, stand: s, busy: false, onStornieren: nichts, onVorschlaege: nichts, onErledigt: nichts, onWiderrufBleibt: nichts }),
   ).replace(/\u00a0/g, " ");
+const statusWort = (html: string) => html.match(/<span class="status-text">(.*?)<\/span>/)?.[1] ?? "";
 const knoepfe = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]?.replace(/<[^>]+>/g, ""));
 const meldung = (art: AuftragKarteDaten["meldungen"][number]["art"], teil: Partial<AuftragKarteDaten["meldungen"][number]> = {}) => ({
   id: `m-${art}`,
@@ -58,10 +77,60 @@ const meldung = (art: AuftragKarteDaten["meldungen"][number]["art"], teil: Parti
   ...teil,
 });
 
+describe("AuftragKarte zeigt denselben Stand wie Kopf und Eingang", () => {
+  const jetzt = new Date("2026-12-10T09:00:00Z");
+  /** Die Karte zu den Fakten einer Lage: Stand des Auftrags, Termin, Ausfall, offene Vorschläge, Meldungen */
+  const zurLage = (l: Faktenlage): AuftragKarteDaten => {
+    const o = l.fakten.auftrag as NonNullable<Faktenlage["fakten"]["auftrag"]>;
+    return daten({
+      status: o.status,
+      termin: o.termin,
+      ausgefallenAm: o.ausgefallenAm,
+      storniertAm: o.storno?.am ?? null,
+      stornoGrund: o.storno?.grund ?? null,
+      vorschlaege: Array.from({ length: l.fakten.versand?.termineOffen ?? 0 }, (_, i) => ({ datum: `2026-12-${14 + i}`, block: "vormittag" as const })),
+      meldungen: l.fakten.meldungen.map((m) => meldung(m.art, { erstelltAm: m.am })),
+    });
+  };
+
+  it("für jede Faktenlage mit Auftrag nennt die Karte das Wort des Eingangs", () => {
+    const mitAuftrag = FAKTENLAGEN.filter((l) => l.fakten.auftrag !== null);
+    expect(mitAuftrag.length).toBeGreaterThan(10);
+    for (const l of mitAuftrag) {
+      const html = karte(zurLage(l), standOhneWiedervorlage(l.fakten, jetzt));
+      expect(statusWort(html), l.name).toBe(eingangStand(l.fakten, jetzt).status.wort);
+    }
+  });
+
+  it("die drei Fälle der Prüfung: Ausfall mit neuen Vorschlägen, alle Vorschläge vorbei, gewählter Termin belegt", async () => {
+    const { auftragAusAnnahme, fakten } = await import("../../lib/eingang-faktenlagen.ts");
+    const lagen = [
+      fakten(auftragAusAnnahme({ auftrag: { ausgefallenAm: "2026-12-09" }, versand: { termineOffen: 2 } })),
+      fakten(auftragAusAnnahme({ versand: { termineOffen: 0 } })),
+      fakten(auftragAusAnnahme({ annahme: { belegt: { datum: "2026-12-16", block: "vormittag" } } })),
+    ];
+    const karten = [
+      daten({ status: "offen", termin: null, ausgefallenAm: "2026-12-09", vorschlaege: [MO, { datum: "2027-01-12", block: "nachmittag" }] }),
+      daten({ status: "offen", termin: null, vorschlaege: [{ datum: "2026-12-01", block: "vormittag" }] }),
+      daten({ status: "offen", termin: null }),
+    ];
+    const woerter = lagen.map((f, i) => statusWort(karte(karten[i] as AuftragKarteDaten, standOhneWiedervorlage(f, jetzt))));
+    expect(woerter).toEqual(["Vorschläge verschickt", "Angenommen", "Termin belegt"]);
+    expect(woerter).toEqual(lagen.map((f) => eingangStand(f, jetzt).status.wort));
+  });
+
+  it("erledigter Auftrag: der Eingang zeigt kein Wort, die Karte „Erledigt“", () => {
+    expect(statusWort(karte(daten({ status: "erledigt" }), stand("", "neutral", "auftrag_erledigt")))).toBe("Erledigt");
+  });
+});
+
 describe("AuftragKarte", () => {
-  it("Widerruf offen: Status „Widerrufen, noch nicht storniert“, stornieren und leise „Erledigt, Auftrag bleibt“, kein grüner Knopf", () => {
-    const html = karte(daten({ meldungen: [meldung("termin_passt_nicht", { text: "Lieber nachmittags" }), meldung("widerruf")] }));
-    expect(html).toContain("Widerrufen, noch nicht storniert");
+  it("Widerruf offen: Status „Widerruf“ wie im Eingang, stornieren und leise „Erledigt, Auftrag bleibt“, kein grüner Knopf", () => {
+    const html = karte(
+      daten({ meldungen: [meldung("termin_passt_nicht", { text: "Lieber nachmittags" }), meldung("widerruf")] }),
+      stand("Widerruf", "warn", "widerruf"),
+    );
+    expect(statusWort(html)).toBe("Widerruf");
     expect(html).toContain("Widerruf eingegangen am 5. Januar 2027 um 19:04 Uhr");
     expect(knoepfe(html)).toEqual(["Widerruf bestätigen und stornieren …", "Erledigt, Auftrag bleibt …"]);
     expect(html).not.toContain("btn-primary");
@@ -115,7 +184,10 @@ describe("AuftragKarte", () => {
   });
 
   it("neue Vorschläge offen: sie stehen da, ebenso ein gewählter Termin", () => {
-    const html = karte(daten({ status: "offen", termin: null, vorschlaege: [MO, { datum: "2027-01-12", block: "nachmittag" }] }));
+    const html = karte(
+      daten({ status: "offen", termin: null, vorschlaege: [MO, { datum: "2027-01-12", block: "nachmittag" }] }),
+      stand("Vorschläge verschickt", "info", "vorschlaege_verschickt"),
+    );
     expect(html).toContain("Vorschläge verschickt");
     expect(html).toContain("Mo 11.01., 8–12 Uhr");
     expect(html).toContain("Di 12.01., 13–17 Uhr");
@@ -153,6 +225,24 @@ describe("AuftragKarte nach dem Widerruf und bei Haben", () => {
     expect(html).toContain("Zum Storno ging keine Mail an den Kunden. Sag ihm selbst, dass der Auftrag storniert ist.");
   });
 
+  it("Reiter Termine, angenommen, der Auftrag noch nicht angelegt: das steht da, und die Meldungen des Kunden mit „Erledigt“", async () => {
+    const { OhneAuftrag } = await import("../vorgang/TermineReiter.tsx");
+    const { vorgangFakten } = await import("../../lib/vorgang-testdaten.ts");
+    const { angenommen, festgeschrieben, verschickt } = await import("../../lib/eingang-faktenlagen.ts");
+    const f = vorgangFakten({ meldungenOhneAuftrag: [meldung("widerruf"), meldung("termin_passt_nicht", { text: "lieber später" })] });
+    const a = {
+      ...f,
+      eingang: { ...f.eingang, angebot: festgeschrieben, versand: verschickt({ annahme: angenommen({ verarbeitet: false }) }) },
+      mailEingerichtet: true,
+    };
+    const html = renderToStaticMarkup(createElement(OhneAuftrag, { a, busy: false, onErledigt: nichts }));
+    expect(html).toContain("Der Auftrag ist noch nicht angelegt.");
+    expect(html).not.toContain("Er entsteht, sobald");
+    expect(html).toContain("Widerruf");
+    expect(html).toContain("lieber später");
+    expect(knoepfe(html)).toEqual(["Erledigt", "Erledigt"]);
+  });
+
   it("Reiter Termine bei einem Auftrag ohne Annahme (von Hand): eigener Satz", async () => {
     const { OhneAuftrag } = await import("../vorgang/TermineReiter.tsx");
     const { vorgangFakten } = await import("../../lib/vorgang-testdaten.ts");
@@ -162,7 +252,7 @@ describe("AuftragKarte nach dem Widerruf und bei Haben", () => {
       eingang: { ...f.eingang, auftrag: auftrag({ dauerMinuten: 60, sofortBeginnen: null }) },
       mailEingerichtet: true,
     };
-    const html = renderToStaticMarkup(createElement(OhneAuftrag, { a }));
+    const html = renderToStaticMarkup(createElement(OhneAuftrag, { a, busy: false, onErledigt: nichts }));
     expect(html).toContain("Dieser Auftrag kam nicht über ein verschicktes Angebot. Seinen Termin legst du auf der Plantafel fest.");
   });
 });

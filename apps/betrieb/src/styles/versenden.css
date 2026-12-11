@@ -44,17 +44,20 @@
 .tw-frei:disabled { cursor: default; opacity: 0.55; }
 .tw-frei:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .tw-frei:not(.tw-gew):not(:disabled):hover { border-color: var(--accent); } }
-.tw-zelle.tw-belegt { display: block; background: var(--line-soft); color: var(--muted); white-space: nowrap; text-overflow: ellipsis; line-height: 44px; }
+/* Ort und Grund brechen um, statt abgeschnitten zu werden (am Handy zwei, drei Zeilen; die Zelle wächst mit) */
+.tw-zelle.tw-belegt { background: var(--line-soft); color: var(--ink-2); overflow-wrap: anywhere; hyphens: auto; }
+.tw-strich { color: var(--ink-2); font-size: 14px; }
 .tw-zu { background: transparent; color: var(--muted); border: 1px dashed var(--line-strong); }
-/* Der Grund eines gesperrten Tages in einer Zeile, zu lang mit Auslassung; ganz steht er im title */
-.tw-zelle.tw-zu { display: block; white-space: nowrap; text-overflow: ellipsis; line-height: 38px; }
+.tw-zelle.tw-zu { overflow-wrap: anywhere; hyphens: auto; }
+.tw-wunsch-zeichen { position: absolute; top: 2px; right: 4px; font-size: 11px; line-height: 1; color: var(--ink-2); }
+.tw-frei.tw-gew .tw-wunsch-zeichen { color: var(--accent-fg); }
 button.tw-zu { cursor: not-allowed; }
 button.tw-zu:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tw-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 8px 0 0; }
 .tw-punkt { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; border: 1px solid var(--control-border); background: var(--surface); }
 .tw-punkt-gew { background: var(--accent); border-color: var(--accent); }
 .tw-punkt-belegt { background: var(--line-soft); border-color: var(--line-soft); }
-.tw-punkt-wunsch { background: var(--wunsch-soft); }
+.tw-punkt-wunsch { background: var(--wunsch-soft); width: auto; min-width: 12px; height: auto; font-size: 9px; line-height: 12px; text-align: center; color: var(--ink-2); }
 
 @media (max-width: 700px) {
   .tw-woche { grid-template-columns: 40px repeat(var(--tage, 5), minmax(0, 1fr)); }

@@ -65,18 +65,18 @@ describe("eingangStand ab dem Versand", () => {
     });
   });
 
-  it("Bestätigung offen: ohne Adresse, aufgegeben oder der Auftrag hängt; Schritt „Bestätigung zustellen“ auf „Angebot in Haben“", () => {
+  it("Bestätigung offen: ohne Adresse oder aufgegeben „Bestätigung zustellen“, hängt der Auftrag „Annahme prüfen“, beide auf „Angebot in Haben“", () => {
     const s = (annahme: Parameters<typeof angenommen>[0]) => eingangStand(fakten(auftragAusAnnahme({ annahme })), jetzt);
-    const erwartet = (detail: string) => ({
+    const erwartet = (detail: string, text = "Bestätigung zustellen") => ({
       gruppe: "zutun",
       status: { wort: "Bestätigung offen", ton: "warn" },
       detail,
-      schritt: { art: "seite", text: "Bestätigung zustellen", ziel: "versand" },
+      schritt: { art: "seite", text, ziel: "versand" },
     });
     expect(s({ bestaetigung: "ohne_adresse" })).toMatchObject(erwartet("keine E-Mail-Adresse"));
     expect(s({ bestaetigung: "aufgegeben" })).toMatchObject(erwartet("Mail kam nicht an"));
     const haengt = fakten({ angebot: festgeschrieben, versand: verschickt({ annahme: angenommen({ verarbeitet: false }) }) });
-    expect(eingangStand(haengt, jetzt)).toMatchObject(erwartet("Auftrag nicht angelegt"));
+    expect(eingangStand(haengt, jetzt)).toMatchObject(erwartet("Auftrag nicht angelegt", "Annahme prüfen"));
   });
 
   it("eben angenommen: wartet auf den Lauf, „Angenommen“ ohne Schritt; nach zwei Minuten hängt er", () => {

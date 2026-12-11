@@ -1,5 +1,6 @@
 // Wochenausschnitt der Karte „Versenden“: zwei Wochen, je Tag vormittags und nachmittags. Frei ist ein Knopf (vorgeschlagen mit
-// seiner Nummer), belegt zeigt den Ort des anderen Einsatzes, ein gesperrter Tag seinen Grund; „passt zum Wunsch“ ist getönt.
+// seiner Nummer), belegt zeigt den Ort des anderen Einsatzes, ein gesperrter Tag seinen Grund in beiden Zellen; „passt zum Wunsch“ ist
+// getönt und trägt ein Zeichen. Jede Zelle hat für Screenreader einen vollständigen Namen (Tag, Block, was ist).
 import type { CSSProperties } from "react";
 import type { Termin } from "../../lib/annahme.ts";
 import type { Block } from "../../lib/plan/typen.ts";
@@ -20,6 +21,8 @@ type Props = {
 };
 
 const BLOCK_KURZ: Record<Block, string> = { vormittag: "vorm.", nachmittag: "nachm." };
+/** „Passt zum Wunsch“ nicht nur über die Tönung (Farbe allein reicht nicht): ein Zeichen in der Ecke und in der Legende */
+const WUNSCH_ZEICHEN = "★";
 
 /** Tage je Woche (Montag als Schlüssel), in der Reihenfolge des Ausschnitts */
 function wochen(tage: AusschnittTag[]): AusschnittTag[][] {
@@ -43,28 +46,31 @@ function Zelle({ tag, block, p }: { tag: AusschnittTag; block: Block; p: Props }
         <span className="visually-hidden">{`${terminText({ datum: tag.datum, block })}, ${p.ab.grund}`}</span>
       </button>
     );
+  const name = terminText({ datum: tag.datum, block });
+  // Sichtbar kurz, für Screenreader ganz: Tag, Block, was ist; der Text bricht um, statt abgeschnitten zu werden
   if (tag.gesperrt)
     return (
       <span className="tw-zelle tw-zu" title={tag.gesperrt}>
-        {block === "vormittag" ? tag.gesperrt : ""}
+        <span aria-hidden="true">{tag.gesperrt}</span>
+        <span className="visually-hidden">{`${name}, gesperrt: ${tag.gesperrt}`}</span>
       </span>
     );
   if (!b.frei)
-    return b.ort ? (
-      <span className="tw-zelle tw-belegt" title={`belegt: ${b.ort}`}>
-        {b.ort}
-      </span>
-    ) : (
-      <span className="tw-zelle tw-belegt">
-        <span aria-hidden="true">–</span>
-        <span className="visually-hidden">{`${terminText({ datum: tag.datum, block })}, nicht frei`}</span>
+    return (
+      <span className="tw-zelle tw-belegt" title={b.ort ? `belegt: ${b.ort}` : undefined}>
+        {b.ort ? (
+          <span aria-hidden="true">{b.ort}</span>
+        ) : (
+          <span className="tw-strich" aria-hidden="true">
+            –
+          </span>
+        )}
+        <span className="visually-hidden">{b.ort ? `${name}, belegt, ${b.ort}` : `${name}, belegt`}</span>
       </span>
     );
   const t = { datum: tag.datum, block };
   const nr = p.gesperrt ? null : vorschlagNummer(p.auswahl, t);
-  const name = [terminText(t), nr ? `Vorschlag ${nr}` : "frei", b.wunsch && "passt zum Wunsch", b.ort && `am selben Tag in ${b.ort}`]
-    .filter(Boolean)
-    .join(", ");
+  const knopfName = [name, nr ? `Vorschlag ${nr}` : "frei", b.wunsch && "passt zum Wunsch", b.ort && `am selben Tag in ${b.ort}`].filter(Boolean).join(", ");
   return (
     <button
       type="button"
@@ -74,12 +80,17 @@ function Zelle({ tag, block, p }: { tag: AusschnittTag; block: Block; p: Props }
       title={b.ort ? `frei, am selben Tag in ${b.ort}` : undefined}
       onClick={() => p.onWahl(t)}
     >
+      {b.wunsch ? (
+        <span className="tw-wunsch-zeichen" aria-hidden="true">
+          {WUNSCH_ZEICHEN}
+        </span>
+      ) : null}
       {nr ? (
         <span className="tw-nr" aria-hidden="true">
           {nr}
         </span>
       ) : null}
-      <span className="visually-hidden">{name}</span>
+      <span className="visually-hidden">{knopfName}</span>
     </button>
   );
 }
@@ -127,7 +138,9 @@ export function TerminWahl(p: Props) {
           belegt, mit Ort des Einsatzes
         </span>
         <span>
-          <span className="tw-punkt tw-punkt-wunsch" aria-hidden="true" />
+          <span className="tw-punkt tw-punkt-wunsch" aria-hidden="true">
+            {WUNSCH_ZEICHEN}
+          </span>
           passt zum Wunsch
         </span>
       </p>
