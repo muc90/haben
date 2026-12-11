@@ -1,6 +1,7 @@
 // Nachrichten eines Vorgangs: was der Kunde schickte, was der Betrieb ihm mailte und was der Inhaber im Gespräch festhielt.
 // Reine Funktion über die Fakten der Seite; der Server sammelt, die Seite zeigt nur an.
 import type { AnfrageDetail } from "../server/anfragen/detail.ts";
+import { fotosText } from "./fotoseite.ts";
 
 export type Nachricht = {
   id: string;
@@ -20,7 +21,6 @@ const MAIL_AN_KUNDE = new Set(["foto_link"]);
 
 /** Kanal einer Gesprächsnotiz: „Telefon“, „Persönlich“, „Notiz“ */
 export const notizKanal = (art: string) => NOTIZ_KANAL[art] ?? "Notiz";
-const fotosText = (n: number) => `${n} ${n === 1 ? "Foto" : "Fotos"}`;
 
 /** Mails aus mail_versand, Eingänge des Kunden (Anfrage, Fotos abgeschickt) und Gesprächsnotizen, neueste zuerst */
 export function nachrichtenListe(f: AnfrageDetail): Nachricht[] {
@@ -34,8 +34,8 @@ export function nachrichtenListe(f: AnfrageDetail): Nachricht[] {
     fehler: null,
   });
   const liste: Nachricht[] = [vomKunden("anfrage", f.nachricht ?? "Anfrage ohne Nachricht", ANFRAGE_WEG[f.kanal] ?? f.kanal, f.erstelltAm)];
-  if (f.link?.erledigtAm) {
-    const vomKundenAnzahl = f.eingang.fotos.alle - f.eingang.fotos.inhaber;
+  const vomKundenAnzahl = f.eingang.fotos.alle - f.eingang.fotos.inhaber;
+  if (f.link?.erledigtAm && vomKundenAnzahl > 0) {
     liste.push(vomKunden("fotos", `${fotosText(vomKundenAnzahl)} abgeschickt`, null, f.link.erledigtAm));
   }
   for (const m of f.mails.filter((x) => MAIL_AN_KUNDE.has(x.art))) {

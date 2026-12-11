@@ -1,30 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type EingangFakten, eingangStand } from "./eingang-stand.ts";
+import { FAKTENLAGEN, type SchrittKennung, auftrag, fakten, tag } from "./eingang-faktenlagen.ts";
+import { type EingangStand, eingangStand } from "./eingang-stand.ts";
 
 const jetzt = new Date("2026-12-10T09:00:00Z");
-const tag = (t: string) => new Date(`${t}T10:00:00Z`);
-
-const fakten = (teil: Partial<EingangFakten> = {}): EingangFakten => ({
-  status: "offen",
-  gelesen: true,
-  erstelltAm: tag("2026-12-01"),
-  link: { stand: "kein", gueltigBis: null },
-  fotos: { alle: 0, inhaber: 0, zuletzt: null },
-  angebot: null,
-  auftrag: null,
-  besichtigung: null,
-  telefon: null,
-  doppeltVon: null,
-  ...teil,
-});
-const auftrag = (teil: Partial<NonNullable<EingangFakten["auftrag"]>> = {}) => ({
-  status: "offen" as const,
-  dauerMinuten: 180,
-  sofortBeginnen: true,
-  fruehestens: null,
-  erstelltAm: tag("2026-12-09"),
-  ...teil,
-});
 
 describe("eingangStand", () => {
   it("1: abgesagt und erledigt kommen ins Archiv, mit dem Datum des letzten Ereignisses", () => {
@@ -201,5 +179,10 @@ describe("eingangStand", () => {
   it("Auskunft ist nie „undefined“", () => {
     expect(eingangStand(fakten({ gelesen: false }), jetzt).detail).toBe("");
     expect(eingangStand(fakten({ link: { stand: "offen", gueltigBis: null } }), jetzt).detail).not.toContain("undefined");
+  });
+
+  it("nennt für jede Faktenlage den erwarteten nächsten Schritt", () => {
+    const kennung = (s: EingangStand["schritt"]): SchrittKennung => (s === null ? null : s.art === "seite" ? `seite:${s.ziel}` : s.art);
+    for (const l of FAKTENLAGEN) expect(kennung(eingangStand(l.fakten, jetzt).schritt), l.name).toBe(l.schritt);
   });
 });

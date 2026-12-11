@@ -1,5 +1,6 @@
 // Verlauf eines Vorgangs: alles, was geschah, mit Zeitpunkt, neueste zuerst. Reine Funktion über die Fakten der Seite.
 import type { AnfrageDetail } from "../server/anfragen/detail.ts";
+import { fotosText } from "./fotoseite.ts";
 import { centZuEuro } from "./geld.ts";
 import { notizKanal } from "./vorgang-nachrichten.ts";
 
@@ -11,10 +12,8 @@ export function vorgangVerlauf(f: AnfrageDetail): VerlaufEintrag[] {
 
   if (f.link) {
     dazu(f.link.erstelltAm, "Foto-Link erstellt");
-    if (f.link.erledigtAm) {
-      const n = f.eingang.fotos.alle - f.eingang.fotos.inhaber;
-      liste.push({ am: f.link.erledigtAm, text: `Kunde hat ${n} ${n === 1 ? "Foto" : "Fotos"} abgeschickt`, vomKunden: true });
-    }
+    const n = f.eingang.fotos.alle - f.eingang.fotos.inhaber;
+    if (f.link.erledigtAm && n > 0) liste.push({ am: f.link.erledigtAm, text: `Kunde hat ${fotosText(n)} abgeschickt`, vomKunden: true });
   }
   for (const m of f.mails.filter((x) => x.art === "foto_link")) {
     dazu(m.erstelltAm, m.ok ? `Foto-Link per E-Mail an ${m.an} geschickt` : `Foto-Link an ${m.an} nicht gesendet`);

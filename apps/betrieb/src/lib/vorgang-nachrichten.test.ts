@@ -95,4 +95,19 @@ describe("nachrichtenListe", () => {
   it("ohne Text der Anfrage steht ein Ersatz da", () => {
     expect(nachrichtenListe(vorgangFakten())[0]?.text).toBe("Anfrage ohne Nachricht");
   });
+
+  it("ohne Fotos des Kunden (alle vom Inhaber) gibt es keinen Eintrag „0 Fotos abgeschickt“", () => {
+    const f = vorgangFakten({
+      link: {
+        stand: "erledigt",
+        erstelltAm: tag("2026-12-02"),
+        gueltigBis: tag("2026-12-20"),
+        zuletztBenutztAm: null,
+        erledigtAm: tag("2026-12-03"),
+        gesperrtAm: null,
+      },
+      eingang: { ...vorgangFakten().eingang, fotos: { alle: 2, inhaber: 2, zuletzt: tag("2026-12-03") } },
+    });
+    expect(nachrichtenListe(f).map((n) => n.id)).toEqual(["anfrage"]);
+  });
 });

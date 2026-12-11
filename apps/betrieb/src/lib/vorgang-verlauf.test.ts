@@ -76,4 +76,19 @@ describe("vorgangVerlauf", () => {
     const zeiten = v.map((e) => e.am.getTime());
     expect(zeiten).toEqual([...zeiten].sort((a, b) => b - a));
   });
+
+  it("ohne Fotos des Kunden steht kein „Kunde hat 0 Fotos abgeschickt“ im Verlauf", () => {
+    const f = vorgangFakten({
+      link: {
+        stand: "erledigt",
+        erstelltAm: tag("2026-12-02"),
+        gueltigBis: tag("2026-12-20"),
+        zuletztBenutztAm: null,
+        erledigtAm: tag("2026-12-03"),
+        gesperrtAm: null,
+      },
+      eingang: { ...vorgangFakten().eingang, fotos: { alle: 2, inhaber: 2, zuletzt: tag("2026-12-03") } },
+    });
+    expect(vorgangVerlauf(f).map((e) => e.text)).toEqual(["Foto-Link erstellt", "Anfrage eingegangen"]);
+  });
 });

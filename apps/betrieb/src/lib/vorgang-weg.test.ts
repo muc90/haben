@@ -1,21 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { FAKTENLAGEN, auftrag as auftragLage, entwurf, festgeschrieben, tag } from "./eingang-faktenlagen.ts";
 import { type EingangFakten, eingangStand } from "./eingang-stand.ts";
-import { tag, vorgangFakten } from "./vorgang-testdaten.ts";
+import { vorgangFakten } from "./vorgang-testdaten.ts";
 import { type WegSchritt, vorgangWeg } from "./vorgang-weg.ts";
 
 const heute = "2026-12-10";
 const jetzt = new Date("2026-12-10T09:00:00Z");
 const SCHLUESSEL = ["anfrage", "fotos", "angebot", "annahme", "termin", "einsatz", "rechnung", "bezahlt"];
 
-const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
-const festgeschrieben = { status: "festgeschrieben" as const, geaendertAm: tag("2026-12-09"), festgeschriebenAm: tag("2026-12-10"), bruttoCent: 32100 };
-const auftrag = (status: "offen" | "eingeplant" | "erledigt" | "storniert" = "offen") => ({
-  status,
-  dauerMinuten: 180,
-  sofortBeginnen: true,
-  fruehestens: null,
-  erstelltAm: tag("2026-12-11"),
-});
+const auftrag = (status: "offen" | "eingeplant" | "erledigt" | "storniert" = "offen") => auftragLage({ status, erstelltAm: tag("2026-12-11") });
 
 /** Seite und Fakten des Eingangs zusammen, damit sie nicht auseinanderlaufen */
 const lage = (e: Partial<EingangFakten>) => {
@@ -68,7 +61,7 @@ describe("vorgangWeg", () => {
       heute,
     );
     expect(stand(w).slice(0, 5)).toEqual(["fertig", "fertig", "fertig", "jetzt", "offen"]);
-    expect(schritt(w, "angebot")?.detail).toBe("321,00 €, 10.12.");
+    expect(schritt(w, "angebot")?.detail).toBe("321,00 €, 04.12.");
     expect(schritt(w, "annahme")?.detail).toBe("");
   });
 
@@ -103,40 +96,29 @@ describe("vorgangWeg", () => {
     expect(jetztSchritt(vorgangWeg(lage({ status: "erledigt", auftrag: auftrag("erledigt"), angebot: festgeschrieben }), heute))).toEqual([]);
   });
 
-  // Gleichlauf: der Schritt „jetzt“ ist der, zu dem der Eingang führt (Faktenlagen wie in eingang-stand.test.ts)
+  // Gleichlauf: für jede Faktenlage des Eingangs (eingang-faktenlagen.ts) steht der Schritt „jetzt“ fest
   describe("Gleichlauf mit dem Eingang", () => {
-    const ZIEL: Record<string, string> = { "foto-link": "fotos", angebot: "angebot", besichtigung: "fotos", plantafel: "termin" };
-    const FESTGESCHRIEBEN_ZIEL = "annahme";
-    const lagen: [string, Partial<EingangFakten>][] = [
-      ["offener Auftrag", { auftrag: auftrag() }],
-      ["Entwurf", { angebot: entwurf }],
-      ["Besichtigung nötig", { status: "besichtigung" }],
-      ["Fotos da (Link erledigt)", { link: { stand: "erledigt", gueltigBis: null }, fotos: { alle: 4, inhaber: 0, zuletzt: null } }],
-      ["Fotos da (Inhaber)", { fotos: { alle: 4, inhaber: 1, zuletzt: null } }],
-      ["Link abgelaufen", { link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") } }],
-      ["ohne Link", {}],
-      ["Link gesperrt", { link: { stand: "gesperrt", gueltigBis: null } }],
-      ["festgeschrieben", { angebot: festgeschrieben }],
-    ];
-    for (const [name, e] of lagen) {
-      it(name, () => {
-        const f = lage(e);
-        const s = eingangStand(f.eingang, jetzt).schritt;
-        expect(s?.art).toBe("seite");
-        const ziel = s?.art === "seite" ? s.ziel : "";
-        const erwartet = e.angebot?.status === "festgeschrieben" && !e.auftrag ? FESTGESCHRIEBEN_ZIEL : ZIEL[ziel];
-        expect(jetztSchritt(vorgangWeg(f, heute))).toEqual([erwartet]);
+    for (const l of FAKTENLAGEN) {
+      it(`${l.name}: ${l.weg ?? "kein Schritt"}`, () => {
+        expect(jetztSchritt(vorgangWeg(lage(l.fakten), heute))).toEqual(l.weg ? [l.weg] : []);
       });
     }
 
-    it("ohne Schritt im Eingang (offener Link, Termin steht, ungelesen) bleibt genau ein „jetzt“", () => {
-      for (const e of [
-        { link: { stand: "offen" as const, gueltigBis: tag("2026-12-20") } },
-        { status: "besichtigung" as const, besichtigung: { datum: "2026-12-14", block: "vormittag" as const } },
-        { gelesen: false },
-      ]) {
-        expect(jetztSchritt(vorgangWeg(lage(e), heute))).toHaveLength(1);
+    it("führt der Eingang auf eine Seite, ist es der Schritt, den die Tabelle dafür vorsieht", () => {
+      const ZIEL: Record<string, string> = { "foto-link": "fotos", angebot: "angebot", besichtigung: "fotos", plantafel: "termin" };
+      for (const l of FAKTENLAGEN) {
+        const s = eingangStand(l.fakten, jetzt).schritt;
+        if (s?.art !== "seite" || l.fakten.angebot?.status === "festgeschrieben") continue;
+        expect(l.weg, l.name).toBe(ZIEL[s.ziel]);
       }
     });
+  });
+
+  it("Link abgelaufen oder gesperrt heißt nicht „Link verschickt“", () => {
+    const fotos = (stand: "abgelaufen" | "gesperrt" | "offen") =>
+      schritt(vorgangWeg(lage({ link: { stand, gueltigBis: tag("2026-12-05") } }), heute), "fotos")?.detail;
+    expect(fotos("abgelaufen")).toBe("Link abgelaufen");
+    expect(fotos("gesperrt")).toBe("Link gesperrt");
+    expect(fotos("offen")).toBe("Link verschickt");
   });
 });

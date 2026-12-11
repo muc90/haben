@@ -1,7 +1,9 @@
-// Fakten eines Vorgangs für die Tests von Weg, Nachrichten und Verlauf; nur in Tests benutzt
+// Nur für Tests (wird von keinem Code der App importiert, landet also nicht im Bündel): Fakten eines Vorgangs für Weg, Nachrichten und Verlauf
 import type { AnfrageDetail } from "../server/anfragen/detail.ts";
 
-export const tag = (t: string) => new Date(`${t}T10:00:00Z`);
+import { tag } from "./eingang-faktenlagen.ts";
+
+export { tag };
 
 /** Eine neue Anfrage vom 1. Dezember, gelesen, ohne Link, Fotos, Angebot und Auftrag; `teil` überschreibt */
 export function vorgangFakten(teil: Partial<AnfrageDetail> = {}): AnfrageDetail {

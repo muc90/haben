@@ -4,6 +4,7 @@ import type { AnfrageDetail } from "../server/anfragen/detail.ts";
 import { eingangStand } from "./eingang-stand.ts";
 import { formatTagMonat } from "./datum.ts";
 import { centZuEuro } from "./geld.ts";
+import { fotosText } from "./fotoseite.ts";
 
 export type WegSchluessel = "anfrage" | "fotos" | "angebot" | "annahme" | "termin" | "einsatz" | "rechnung" | "bezahlt";
 export type WegSchritt = { schluessel: WegSchluessel; titel: string; stand: "fertig" | "jetzt" | "offen"; detail: string };
@@ -22,8 +23,7 @@ const stelle = (k: WegSchluessel) => SCHRITTE.findIndex((s) => s.schluessel === 
 /** Wohin die Seite im Eingang führt (`schritt.ziel`) und welcher Schritt des Wegs das ist */
 const ZIEL: Record<string, WegSchluessel> = { anfrage: "anfrage", "foto-link": "fotos", besichtigung: "fotos", angebot: "angebot", plantafel: "termin" };
 
-const fotosText = (n: number) => `${n} ${n === 1 ? "Foto" : "Fotos"}`;
-const tagMonat = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
+const LINK_TEXT = { offen: "Link verschickt", abgelaufen: "Link abgelaufen", gesperrt: "Link gesperrt" } as const;
 
 /** Sind die Fotos geklärt: Der Kunde hat abgeschickt, der Inhaber hat welche, oder die Besichtigung steht */
 function fotosFertig(f: AnfrageDetail): boolean {
@@ -57,8 +57,8 @@ function aktuell(f: AnfrageDetail, heute: string): WegSchluessel | null {
 function fotosDetail(f: AnfrageDetail, jetzt: boolean): string {
   const e = f.eingang;
   if (e.fotos.alle > 0 && fotosFertig(f)) return `${fotosText(e.fotos.alle)}${e.fotos.zuletzt ? `, ${formatTagMonat(e.fotos.zuletzt)}` : ""}`;
-  if (e.besichtigung && fotosFertig(f)) return `Besichtigung am ${tagMonat(e.besichtigung.datum)}`;
-  return jetzt && e.link.stand !== "kein" ? "Link verschickt" : "";
+  if (e.besichtigung && fotosFertig(f)) return `Besichtigung am ${formatTagMonat(e.besichtigung.datum)}`;
+  return jetzt && e.link.stand in LINK_TEXT ? LINK_TEXT[e.link.stand as keyof typeof LINK_TEXT] : "";
 }
 
 function angebotDetail(f: AnfrageDetail, fertig: boolean, jetzt: boolean): string {
