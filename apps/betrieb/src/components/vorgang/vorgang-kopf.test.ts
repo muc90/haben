@@ -114,7 +114,17 @@ describe("Reiter", () => {
 describe("MehrMenue", () => {
   const menue = (status: string) =>
     renderToStaticMarkup(
-      createElement(MehrMenue, { status, name: "Maria Huber", busy: false, zusammenfuehrbar: true, onSetzen: nichts, onZusammenfuehren: nichts }),
+      createElement(MehrMenue, {
+        status,
+        name: "Maria Huber",
+        busy: false,
+        zusammenfuehrbar: true,
+        wiedervorlage: null,
+        onSetzen: nichts,
+        onZusammenfuehren: nichts,
+        onNotiz: nichts,
+        onWiedervorlage: nichts,
+      }),
     );
 
   it("ist ein Menüknopf „Mehr …“", () => {

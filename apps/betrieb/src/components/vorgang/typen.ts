@@ -16,6 +16,12 @@ export type VorgangSeite = {
   hinweiseSpeichern: (objektId: string, text: string) => Promise<boolean>;
   kundeGeaendert: () => Promise<unknown>;
   angebotKalkulieren: () => void;
+  /** Öffnet den Dialog „Telefonnotiz hinzufügen“ */
+  notizOeffnen: () => void;
+  /** Nach der Rückfrage im Reiter Nachrichten */
+  notizLoeschen: (id: string) => void;
+  /** „Erledigt“ an der Wiedervorlage: entfernt sie */
+  wiedervorlageErledigt: () => void;
 };
 
 export type ReiterInhaltProps = {

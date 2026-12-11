@@ -43,9 +43,12 @@ function ersterOffener(f: AnfrageDetail): WegSchluessel | null {
   return "fotos";
 }
 
-/** Der Schritt „jetzt“: wohin der Eingang führt, sonst der erste offene; null, wenn nichts mehr zu tun ist oder abgesagt wurde */
+/**
+ * Der Schritt „jetzt“: wohin der Eingang führt, sonst der erste offene; null, wenn nichts mehr zu tun ist oder abgesagt wurde. Eine
+ * fällige Wiedervorlage führt im Eingang auf die Anfrage selbst; der Weg übergeht sie und zeigt, wo die Arbeit steht.
+ */
 function aktuell(f: AnfrageDetail, heute: string): WegSchluessel | null {
-  const stand = eingangStand(f.eingang, new Date(`${heute}T12:00:00Z`));
+  const stand = eingangStand({ ...f.eingang, wiedervorlage: null }, new Date(`${heute}T12:00:00Z`));
   if (stand.gruppe === "archiv") return null;
   const schritt = stand.schritt;
   if (schritt?.art !== "seite") return ersterOffener(f);

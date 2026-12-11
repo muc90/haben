@@ -43,6 +43,7 @@ export function vorgangFakten(teil: Partial<AnfrageDetail> = {}): AnfrageDetail 
       besichtigung: null,
       telefon: null,
       doppeltVon: null,
+      wiedervorlage: null,
     },
     objekt: null,
     frueher: [],

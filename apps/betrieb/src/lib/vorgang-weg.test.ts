@@ -107,11 +107,21 @@ describe("vorgangWeg", () => {
     it("führt der Eingang auf eine Seite, ist es der Schritt, den die Tabelle dafür vorsieht", () => {
       const ZIEL: Record<string, string> = { "foto-link": "fotos", angebot: "angebot", besichtigung: "fotos", plantafel: "termin" };
       for (const l of FAKTENLAGEN) {
-        const s = eingangStand(l.fakten, jetzt).schritt;
+        // Der Weg übergeht die Wiedervorlage (eingang-faktenlagen.ts)
+        const s = eingangStand({ ...l.fakten, wiedervorlage: null }, jetzt).schritt;
         if (s?.art !== "seite" || l.fakten.angebot?.status === "festgeschrieben") continue;
         expect(l.weg, l.name).toBe(ZIEL[s.ziel]);
       }
     });
+  });
+
+  it("eine fällige Wiedervorlage verschiebt den Schritt „jetzt“ nicht", () => {
+    const w = vorgangWeg(
+      lage({ link: { stand: "erledigt", gueltigBis: null }, fotos: { alle: 2, inhaber: 0, zuletzt: tag("2026-12-03") }, wiedervorlage: "2026-12-09" }),
+      heute,
+    );
+    expect(jetztSchritt(w)).toEqual(["angebot"]);
+    expect(schritt(w, "angebot")?.detail).toBe("kalkulieren");
   });
 
   it("Link abgelaufen oder gesperrt heißt nicht „Link verschickt“", () => {

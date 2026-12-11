@@ -105,6 +105,39 @@
 .vorgang-fassungen li { display: flex; flex-wrap: wrap; align-items: first baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .vorgang-fassungen li:first-child { padding-top: 0; border-top: 0; }
 
+/* Wiedervorlage in „Als Nächstes“: Tag links, „Erledigt“ rechts */
+.vorgang-wiedervorlage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.vorgang-naechstes .actions { margin-top: 4px; }
+
+/* Reiter Nachrichten (Entwurf `.liste`): Kanal als Marke vor dem Text, rechts Zeit und bei eigenen Notizen „Löschen“ */
+.vorgang-nachrichten { margin: 16px 0 0; padding: 0; list-style: none; }
+.vorgang-nachrichten li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.vorgang-nachrichten li:first-child { padding-top: 0; border-top: 0; }
+.vorgang-nachricht-text { min-width: 0; overflow-wrap: anywhere; }
+.vorgang-kanal { display: inline-block; margin-right: 8px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+.vorgang-neben { font-size: 13px; color: var(--muted); }
+.vorgang-nachricht-fehler { display: block; margin-top: 4px; font-size: 13px; }
+.vorgang-nachricht-rechts { display: flex; align-items: center; gap: 4px; }
+/* „Löschen“ behält seine Zielgröße, macht die Zeile aber nicht höher als die ohne Knopf */
+.vorgang-nachricht-rechts .btn { margin-block: -8px; }
+.vorgang-zeit { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vorgang-liste-leer { margin-top: 16px; }
+@media (max-width: 520px) {
+  .vorgang-nachrichten li { grid-template-columns: minmax(0, 1fr); }
+  .vorgang-nachricht-rechts { justify-content: space-between; }
+}
+
+/* Reiter Verlauf (Entwurf `.verlauf`): Linie links, ein Punkt je Eintrag; was vom Kunden kam, mit Punkt in der Akzentfarbe */
+.vorgang-verlauf { display: grid; gap: 16px; margin: 16px 0 0; padding: 0 0 0 20px; border-left: 2px solid var(--line); list-style: none; overflow-wrap: anywhere; }
+.vorgang-verlauf li { position: relative; }
+.vorgang-verlauf li::before { content: ""; position: absolute; left: -28px; top: 4px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--surface); }
+.vorgang-verlauf li.kunde::before { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Dialoge mit Eingabe: das Formular trägt Körper und Knöpfe des Dialogs, ohne selbst eine Box zu sein */
+.vorgang-dialog-form { display: contents; }
+.vorgang-dialog-links { margin-right: auto; }
+@media (max-width: 640px) { .vorgang-dialog-links { margin-right: 0; } }
+
 /* Links als Ziel am Finger mindestens 44 px hoch */
 @media (pointer: coarse) {
   :is(.vorgang-karte-kopf, .vorgang-verweise, .vorgang-frueher, .anfrage-angebot-karte) a, .vorgang-naechstes-neben { display: inline-flex; align-items: center; min-height: 44px; }

@@ -1,6 +1,8 @@
 // Nur für Tests (wird von keinem Code der App importiert, landet also nicht im Bündel): alle Faktenlagen des Eingangs, an denen
 // eingang-stand.test.ts den nächsten Schritt prüft und vorgang-weg.test.ts den Schritt „jetzt“ des Wegs. Eine neue Regel im Eingang
 // gehört hier als neue Zeile hinein; beide Tests laufen dann über sie.
+// Wiedervorlage: Im Eingang geht eine fällige Wiedervorlage vor (Schritt „Anfrage öffnen“); der Weg übergeht sie und zeigt den
+// Schritt, bei dem die Anfrage wirklich steht. Darum nennen diese Zeilen für `weg` den Schritt der Fakten ohne Wiedervorlage.
 import type { EingangFakten } from "./eingang-stand.ts";
 import type { WegSchluessel } from "./vorgang-weg.ts";
 
@@ -17,6 +19,7 @@ export const fakten = (teil: Partial<EingangFakten> = {}): EingangFakten => ({
   besichtigung: null,
   telefon: null,
   doppeltVon: null,
+  wiedervorlage: null,
   ...teil,
 });
 
@@ -82,4 +85,25 @@ export const FAKTENLAGEN: Faktenlage[] = [
   { name: "Link abgelaufen", fakten: fakten({ link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") } }), schritt: "seite:foto-link", weg: "fotos" },
   { name: "ohne Link", fakten: fakten(), schritt: "seite:foto-link", weg: "fotos" },
   { name: "Link gesperrt", fakten: fakten({ link: { stand: "gesperrt", gueltigBis: null } }), schritt: "seite:foto-link", weg: "fotos" },
+  // Heute ist in beiden Tests der 10.12.2026
+  { name: "Wiedervorlage heute, ohne Link", fakten: fakten({ wiedervorlage: "2026-12-10" }), schritt: "seite:anfrage", weg: "fotos" },
+  {
+    name: "Wiedervorlage fällig beim Angebotsentwurf",
+    fakten: fakten({ angebot: entwurf, wiedervorlage: "2026-12-08" }),
+    schritt: "seite:anfrage",
+    weg: "angebot",
+  },
+  {
+    name: "Wiedervorlage fällig beim festgeschriebenen Angebot",
+    fakten: fakten({ angebot: festgeschrieben, wiedervorlage: "2026-12-10" }),
+    schritt: "seite:anfrage",
+    weg: "annahme",
+  },
+  {
+    name: "Wiedervorlage morgen, Link offen",
+    fakten: fakten({ link: { stand: "offen", gueltigBis: tag("2026-12-20") }, wiedervorlage: "2026-12-11" }),
+    schritt: null,
+    weg: "fotos",
+  },
+  { name: "abgesagt mit fälliger Wiedervorlage", fakten: fakten({ status: "abgesagt", wiedervorlage: "2026-12-09" }), schritt: null, weg: null },
 ];

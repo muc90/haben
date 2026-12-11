@@ -181,6 +181,51 @@ describe("eingangStand", () => {
     expect(eingangStand(fakten({ link: { stand: "offen", gueltigBis: null } }), jetzt).detail).not.toContain("undefined");
   });
 
+  describe("Wiedervorlage", () => {
+    const linkOffen = { link: { stand: "offen" as const, gueltigBis: tag("2026-12-20") } };
+
+    it("heute fällig: zu tun, Status „Wiedervorlage“, Schritt „Anfrage öffnen“", () => {
+      expect(eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-10" }), jetzt)).toMatchObject({
+        gruppe: "zutun",
+        kundeWartet: false,
+        status: { wort: "Wiedervorlage", ton: "warn" },
+        detail: "fällig seit 10.12.",
+        schritt: { art: "seite", text: "Anfrage öffnen", ziel: "anfrage" },
+      });
+    });
+
+    it("um 23:30 Uhr UTC des Vortags (00:30 Uhr in Berlin) schon fällig", () => {
+      const s = eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), new Date("2026-12-10T23:30:00Z"));
+      expect(s).toMatchObject({ gruppe: "zutun", status: { wort: "Wiedervorlage" }, detail: "fällig seit 11.12." });
+      // eine Stunde vorher ist in Berlin noch der 10.
+      expect(eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), new Date("2026-12-10T22:30:00Z")).status.wort).toBe("Foto-Link offen");
+    });
+
+    it("gestern: weiter fällig", () => {
+      expect(eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-09" }), jetzt)).toMatchObject({
+        gruppe: "zutun",
+        status: { wort: "Wiedervorlage" },
+        detail: "fällig seit 09.12.",
+      });
+    });
+
+    it("morgen: Stand unverändert, die Auskunft nennt das Datum", () => {
+      const ohne = eingangStand(fakten(linkOffen), jetzt);
+      const mit = eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), jetzt);
+      expect(mit).toMatchObject({ gruppe: ohne.gruppe, status: ohne.status, schritt: ohne.schritt });
+      expect(mit.detail).toBe("gilt bis 20.12. · Wiedervorlage am 11.12.");
+      expect(eingangStand(fakten({ wiedervorlage: "2026-12-11", gelesen: false }), jetzt).detail).toBe("Wiedervorlage am 11.12.");
+    });
+
+    it("abgesagt und erledigt bleiben im Archiv, auch mit fälliger Wiedervorlage", () => {
+      for (const status of ["abgesagt", "erledigt"] as const) {
+        const s = eingangStand(fakten({ status, wiedervorlage: "2026-12-09" }), jetzt);
+        expect(s.gruppe).toBe("archiv");
+        expect(s.detail).toBe("am 01.12.");
+      }
+    });
+  });
+
   it("nennt für jede Faktenlage den erwarteten nächsten Schritt", () => {
     const kennung = (s: EingangStand["schritt"]): SchrittKennung => (s === null ? null : s.art === "seite" ? `seite:${s.ziel}` : s.art);
     for (const l of FAKTENLAGEN) expect(kennung(eingangStand(l.fakten, jetzt).schritt), l.name).toBe(l.schritt);

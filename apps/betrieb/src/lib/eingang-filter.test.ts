@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EingangZeile } from "../server/anfragen/eingang.ts";
-import type { EingangStand } from "./eingang-stand.ts";
+import { type EingangStand, eingangStand } from "./eingang-stand.ts";
+import { fakten } from "./eingang-faktenlagen.ts";
 import { gruppieren, passtZurSuche, zaehlerText } from "./eingang-filter.ts";
 
 const stand = (gruppe: EingangStand["gruppe"], kundeWartet = false): EingangStand => ({
@@ -95,5 +96,18 @@ describe("gruppieren", () => {
     expect(ids(g.zutun.alsNaechstes)).toEqual(["b"]);
     expect(ids(g.wartet)).toEqual(["c"]);
     expect(ids(g.angenommen)).toEqual(["d"]);
+  });
+
+  it("„Zu tun“ zählt fällige Wiedervorlagen mit, künftige nicht", () => {
+    const jetzt = new Date("2026-12-10T09:00:00Z");
+    const linkOffen = { link: { stand: "offen" as const, gueltigBis: new Date("2026-12-20T10:00:00Z") } };
+    const zeilen = [
+      zeile({ id: "faellig", stand: eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-10" }), jetzt) }),
+      zeile({ id: "ueberfaellig", stand: eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-01" }), jetzt) }),
+      zeile({ id: "spaeter", stand: eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), jetzt) }),
+    ];
+    const g = gruppieren(zeilen);
+    expect(g.zutun.alsNaechstes.map((z) => z.id)).toEqual(["faellig", "ueberfaellig"]);
+    expect(g.wartet.map((z) => z.id)).toEqual(["spaeter"]);
   });
 });

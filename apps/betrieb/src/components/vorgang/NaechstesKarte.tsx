@@ -44,6 +44,11 @@ export function naechstesAus(stand: EingangStand, a: Fakten): Naechstes {
   if (s.art === "zusammenfuehren") return { titel: "Zusammenführen", text: `Diese Anfrage ${stand.detail}. Führe beide zusammen, damit nichts doppelt läuft.` };
   const angebot = a.eingang.angebot;
   switch (s.ziel) {
+    case "anfrage":
+      return {
+        titel: "Wiedervorlage",
+        text: `Du wolltest dich am ${formatTagMonat(a.eingang.wiedervorlage ?? "")} wieder um diese Anfrage kümmern. Ist das getan, klick auf „Erledigt“.`,
+      };
     case "angebot":
       if (angebot?.status === "festgeschrieben") {
         const am = formatTagMonat(angebot.festgeschriebenAm ?? angebot.geaendertAm);
@@ -76,11 +81,27 @@ export function naechstesAus(stand: EingangStand, a: Fakten): Naechstes {
 
 /**
  * Karte „Als Nächstes“ (Entwurf `.naechstes`): getönte Fläche, eine Überschrift „Als Nächstes: …“, der Satz zum Stand und höchstens
- * eine Nebenaktion als einfacher Link, nie ein zweiter Hauptknopf. Am Desktop steht sie rechts und bleibt beim Rollen stehen.
+ * eine Nebenaktion als einfacher Link, nie ein zweiter Hauptknopf. Eine gesetzte Wiedervorlage steht darunter mit dem einfachen Knopf
+ * „Erledigt“; ist sie fällig, ist sie selbst der Schritt. Am Desktop steht sie rechts und bleibt beim Rollen stehen.
  */
-export function NaechstesKarte(props: { a: Fakten; stand: EingangStand; Verweis: ReiterVerweis }) {
+export function NaechstesKarte(props: {
+  a: Fakten;
+  stand: EingangStand;
+  Verweis: ReiterVerweis;
+  busy?: boolean;
+  /** „Erledigt“ an einer gesetzten Wiedervorlage: Sie wird entfernt */
+  onWiedervorlageErledigt?: () => void;
+}) {
   const { titel, text, neben } = naechstesAus(props.stand, props.a);
   const { Verweis } = props;
+  // Im Archiv zählt eine Wiedervorlage nicht mehr (eingangStand)
+  const am = props.stand.gruppe === "archiv" ? null : props.a.eingang.wiedervorlage;
+  const faellig = props.stand.schritt?.art === "seite" && props.stand.schritt.ziel === "anfrage";
+  const erledigt = props.onWiedervorlageErledigt ? (
+    <button type="button" className="btn" disabled={props.busy} onClick={props.onWiedervorlageErledigt}>
+      Erledigt
+    </button>
+  ) : null;
   return (
     <section className="card vorgang-naechstes" aria-labelledby="naechstes-titel">
       <h2 id="naechstes-titel">{`Als Nächstes: ${titel}`}</h2>
@@ -89,6 +110,13 @@ export function NaechstesKarte(props: { a: Fakten; stand: EingangStand; Verweis:
         <Verweis reiter={neben.reiter} className="vorgang-naechstes-neben">
           {neben.text}
         </Verweis>
+      ) : null}
+      {am && faellig ? <div className="actions">{erledigt}</div> : null}
+      {am && !faellig ? (
+        <div className="vorgang-wiedervorlage">
+          <span>{`Wiedervorlage am ${formatTagMonat(am)}`}</span>
+          {erledigt}
+        </div>
       ) : null}
     </section>
   );

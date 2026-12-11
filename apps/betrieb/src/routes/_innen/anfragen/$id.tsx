@@ -8,16 +8,21 @@ import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { RouterVerweis } from "../../../components/verweis.tsx";
 import { AngebotReiter } from "../../../components/vorgang/AngebotReiter.tsx";
+import { type Gespraech, GespraechDialoge, useGespraech } from "../../../components/vorgang/Gespraech.tsx";
 import { MehrMenue, zusammenfuehrbar } from "../../../components/vorgang/MehrMenue.tsx";
+import { NachrichtenReiter } from "../../../components/vorgang/NachrichtenReiter.tsx";
 import { REITER_INHALT_ID, Reiter, type ReiterVerweis } from "../../../components/vorgang/Reiter.tsx";
 import { type ReiterId, reiterAus } from "../../../components/vorgang/reiter.ts";
 import type { ReiterInhaltProps, VorgangSeite } from "../../../components/vorgang/typen.ts";
 import { Uebersicht } from "../../../components/vorgang/Uebersicht.tsx";
+import { VerlaufReiter } from "../../../components/vorgang/VerlaufReiter.tsx";
 import { type HauptAktionen, HauptKnopf, VorgangKopf, hauptSchritt } from "../../../components/vorgang/VorgangKopf.tsx";
 import { VorgangWeg } from "../../../components/vorgang/VorgangWeg.tsx";
 import { eingangStand } from "../../../lib/eingang-stand.ts";
 import { heute } from "../../../lib/plan/datum.ts";
 import { type Meldung, useAktion } from "../../../lib/use-aktion.ts";
+import { nachrichtenListe } from "../../../lib/vorgang-nachrichten.ts";
+import { vorgangVerlauf } from "../../../lib/vorgang-verlauf.ts";
 import { vorgangWeg } from "../../../lib/vorgang-weg.ts";
 import type { StatusWahl } from "../../../server/anfragen/detail.ts";
 import { angebotEntwurfHolenFn, objektHinweiseSetzenFn } from "../../../server/functions/angebote.ts";
@@ -85,8 +90,9 @@ const ReiterLink: ReiterVerweis = ({ reiter, ...rest }) => (
   />
 );
 
-/** Was nur die Seite selbst braucht: Status, Zusammenführen und die Meldungen zu eigenen Fotos */
+/** Was nur die Seite selbst braucht: Status, Zusammenführen, die Meldungen zu eigenen Fotos und die Dialoge zu Notiz und Wiedervorlage */
 type WeitereAktionen = {
+  gespraech: Gespraech;
   statusSetzen: (status: StatusWahl) => void;
   zusammenfuehren: (ziel: { id: string; name: string }) => void;
   hochgeladen: (e: UploadErgebnis) => void;
@@ -100,6 +106,7 @@ function useSeitenAktionen(a: Anfrage, aktion: Aktion): VorgangSeite & WeitereAk
   const { run } = aktion;
   const melden = (m: Meldung) => aktion.setMeldung(m);
   const [neu, setNeu] = useState<NeuerLink | null>(null);
+  const gespraech = useGespraech(a.id, aktion);
 
   const linkSenden = (perMail: boolean) =>
     void run(async () => {
@@ -112,6 +119,8 @@ function useSeitenAktionen(a: Anfrage, aktion: Aktion): VorgangSeite & WeitereAk
     });
 
   return {
+    ...gespraech.seite,
+    gespraech,
     neu,
     linkSenden,
     sperren: () =>
@@ -205,8 +214,11 @@ function AnfrageSeite() {
             name={a.name}
             busy={aktion.busy}
             zusammenfuehrbar={zusammenfuehrbar(a.eingang)}
+            wiedervorlage={a.wiedervorlageAm}
             onSetzen={seite.statusSetzen}
             onZusammenfuehren={() => setZusammen({ vorschlagId: null })}
+            onNotiz={seite.notizOeffnen}
+            onWiedervorlage={() => seite.gespraech.setOffen("wiedervorlage")}
           />
         }
       />
@@ -238,6 +250,7 @@ function AnfrageSeite() {
         onBestaetigen={seite.zusammenfuehren}
         onClose={() => setZusammen(null)}
       />
+      <GespraechDialoge g={seite.gespraech} wiedervorlage={a.wiedervorlageAm} jetzt={jetzt} />
       {schritt ? (
         <ActionBar>
           <HauptKnopf schritt={schritt} anfrage={a} aktionen={aktionen} />
@@ -250,7 +263,6 @@ function AnfrageSeite() {
 type Seite = ReturnType<typeof useSeitenAktionen>;
 type InhaltProps = Omit<ReiterInhaltProps, "seite"> & { seite: Seite; stand: ReturnType<typeof eingangStand> };
 
-/** Nachrichten und Verlauf bekommen ihren Inhalt mit Task 5 des Plans */
 function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
   switch (props.reiter) {
     case "uebersicht":
@@ -259,12 +271,17 @@ function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
       return <FotoReiter {...props} />;
     case "angebot":
       return <AngebotReiter a={props.a} seite={props.seite} busy={props.busy} Verweis={RouterVerweis} />;
-    default:
+    case "nachrichten":
       return (
-        <div className="card">
-          <p className="vorgang-leer">Kommt mit dem nächsten Schritt.</p>
-        </div>
+        <NachrichtenReiter
+          nachrichten={nachrichtenListe(props.a)}
+          busy={props.busy}
+          onNotiz={props.seite.notizOeffnen}
+          onLoeschen={props.seite.notizLoeschen}
+        />
       );
+    case "verlauf":
+      return <VerlaufReiter eintraege={vorgangVerlauf(props.a)} />;
   }
 }
 

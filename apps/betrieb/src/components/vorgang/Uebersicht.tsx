@@ -106,7 +106,13 @@ export function Uebersicht(props: ReiterInhaltProps & { stand: EingangStand }) {
     <div className="vorgang-uebersicht">
       <div className="vorgang-raster">
         <div className="vorgang-rechts">
-          <NaechstesKarte a={props.a} stand={props.stand} Verweis={props.Verweis} />
+          <NaechstesKarte
+            a={props.a}
+            stand={props.stand}
+            Verweis={props.Verweis}
+            busy={props.busy}
+            onWiedervorlageErledigt={props.seite.wiedervorlageErledigt}
+          />
         </div>
         <Mitte {...props} />
         <KundeUndObjekt {...props} />

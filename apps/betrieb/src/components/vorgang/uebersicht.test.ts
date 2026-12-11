@@ -26,6 +26,9 @@ const seite: VorgangSeite = {
   hinweiseSpeichern: async () => true,
   kundeGeaendert: async () => {},
   angebotKalkulieren: nichts,
+  notizOeffnen: nichts,
+  notizLoeschen: nichts,
+  wiedervorlageErledigt: nichts,
 };
 const run = async () => true;
 const ReiterVerweis = ({ reiter, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { reiter: ReiterId }) =>
