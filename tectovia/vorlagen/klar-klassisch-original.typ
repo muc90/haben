@@ -1,0 +1,538 @@
+// Eingebautes Layout „Klar“ aus Haben (Fassung: Klassisch), als Grundlage für ein eigenes Layout
+// Rechnung nach DIN 5008 Form B. Alle Texte und Beträge kommen fertig
+// formatiert als JSON über sys.inputs.data; hier wird nichts berechnet.
+
+#let d = json(bytes(sys.inputs.data))
+// Aus entwurf.typ
+// Gemeinsame Teile für Entwürfe (Issue #342). Die Texte kommen fertig formatiert aus den Daten.
+
+// Großes „ENTWURF“ quer über jede Seite. Als Vordergrund der Seite liegt es über Inhalt, Hintergrund und Briefpapier,
+// keine Gestaltung kann es verdecken. Grau mit 15 % Deckung hält den Inhalt lesbar; auffälliger wäre Rot,
+// etwa rgb(200, 30, 30, 45).
+#let entwurf-vermerk(wort) = if wort != none {
+  place(center + horizon, rotate(-45deg, text(font: "IBM Plex Sans SmBld", size: 110pt, fill: rgb(0, 0, 0, 38), wort)))
+}
+
+// GiroCode unter der Zahlungsaufforderung. Im Entwurf steht an seiner Stelle ein gestrichelter Platzhalter gleicher
+// Größe: Umbruch und Abstände wie im endgültigen PDF, aber nichts, womit jemand einen Entwurf bezahlt.
+#let girocode-feld(d, muted) = {
+  let qr = d.at("qr", default: none)
+  let platzhalter = d.at("qrPlaceholder", default: none)
+  if qr == none and platzhalter == none { return none }
+  box(width: 24mm, {
+    if qr != none {
+      image(bytes(qr), format: "svg", width: 24mm, alt: "GiroCode")
+    } else {
+      rect(
+        width: 24mm,
+        height: 24mm,
+        inset: 2mm,
+        stroke: (paint: muted, thickness: 0.5pt, dash: "dashed"),
+        align(center + horizon, text(size: 6.5pt, fill: muted, platzhalter)),
+      )
+    }
+    v(1mm)
+    align(center, text(size: 6.5pt, fill: muted)[GiroCode])
+  })
+}
+// Aus footer-format.typ
+// Ein Wort, das nicht in die Spalte passt, bricht zuerst nach @, Punkt, / und - um (Teile); Typst bricht sonst nicht innerhalb
+// eines Worts, es liefe in die Nachbarspalte. Nur ein Teil, der allein nicht passt, bekommt hinter jedem Zeichen eine
+// Umbruchstelle (U+200B). Wörter, die passen, bleiben unverändert, damit Kopieren und Suchen im PDF sie finden.
+#let trenner = ("@", ".", "/", "-")
+
+// Breite von Zeichen in ihren tatsächlichen Schnitten, auch wenn nur ein Teil des Worts ausgezeichnet ist
+#let schnitt-breite(zeichen, laeufe, run-style) = {
+  let stuecke = ()
+  for (z, run) in zeichen.zip(laeufe) {
+    if stuecke.len() > 0 and stuecke.at(-1).run == run { stuecke.at(-1).text += z } else { stuecke.push((run: run, text: z)) }
+  }
+  if stuecke.len() == 0 { 0pt } else { measure(stuecke.map(s => run-style(s.run, text(s.text))).join()).width }
+}
+
+// Die Zeichen eines Worts in Teile, die jeweils mit einem Trenner enden (der letzte Teil endet mit dem Wort)
+#let wortteile(zeichen) = {
+  let teile = ((),)
+  for z in zeichen {
+    teile.at(-1).push(z)
+    if z in trenner { teile.push(()) }
+  }
+  teile.filter(teil => teil.len() > 0)
+}
+
+// Je Zeichen des Worts: Umbruchstelle dahinter?
+#let wortmarken(zeichen, laeufe, breite, run-style) = {
+  let von(i) = calc.min(i, laeufe.len())
+  if zeichen.len() == 0 or schnitt-breite(zeichen, laeufe, run-style) <= breite { return zeichen.map(_ => false) }
+  let teile = wortteile(zeichen)
+  let anfang = 0
+  let marken = ()
+  for (i, teil) in teile.enumerate() {
+    let passt = schnitt-breite(teil, laeufe.slice(von(anfang), von(anfang + teil.len())), run-style) <= breite
+    // Passt ein Teil, genügt die Stelle hinter seinem Trenner; der letzte Teil endet am Wortende
+    marken += teil.enumerate().map(((j, _)) => if passt { i < teile.len() - 1 and j == teil.len() - 1 } else { true })
+    anfang += teil.len()
+  }
+  marken
+}
+
+#let footer-wrap(runs, breite, run-style) = {
+  let je-zeichen = runs.map(run => run.text.clusters().map(_ => run)).flatten()
+  let marken = ()
+  let wortanfang = 0
+  for wort in runs.map(run => run.text).join("").split(" ") {
+    let zeichen = wort.clusters()
+    let laeufe = je-zeichen.slice(calc.min(wortanfang, je-zeichen.len()), calc.min(wortanfang + zeichen.len(), je-zeichen.len()))
+    marken += wortmarken(zeichen, laeufe, breite, run-style)
+    marken.push(false)
+    wortanfang += zeichen.len() + 1
+  }
+  let stelle = 0
+  for run in runs {
+    let zeichen = run.text.clusters()
+    let start = stelle
+    run-style(run, text(zeichen.enumerate().map(((i, z)) => if marken.at(start + i, default: false) { z + "\u{200B}" } else { z }).join("")))
+    stelle += zeichen.len()
+  }
+}
+
+// Ein Fußtext ohne Auszeichnungen (die Zeilen aus d.footer, die Registerangaben), mit denselben Umbruchstellen
+#let umbrechbar(inhalt, breite) = footer-wrap(((text: inhalt, bold: false, italic: false, underline: false),), breite, (run, body) => body)
+
+#let footer-layout-col(zeilen, breite, run-style) = context {
+  let normal(runs) = footer-wrap(runs, breite, run-style)
+  let labels = zeilen.filter(zeile => "label" in zeile)
+  if labels.len() == 0 {
+    zeilen.map(zeile => normal(zeile.runs)).join(linebreak())
+  } else {
+    let abstand = (0.5em).to-absolute()
+    let label-breite = calc.min(
+      (breite - abstand) / 2,
+      calc.max(..labels.map(zeile => measure(zeile.label.map(run => run-style(run, text(run.text))).join()).width)),
+    )
+    let wert-breite = breite - label-breite - abstand
+    let zellen = zeilen.map(zeile => if "label" in zeile {
+      (footer-wrap(zeile.label, label-breite, run-style), footer-wrap(zeile.runs, wert-breite, run-style))
+    } else {
+      (grid.cell(colspan: 2, if zeile.runs.all(run => run.text == "") { box(height: 0.7em) } else { normal(zeile.runs) }),)
+    }).flatten()
+    grid(columns: (label-breite, wert-breite), column-gutter: abstand, row-gutter: 0.45em, align: top + left, ..zellen)
+  }
+}
+// Aus text-bloecke.typ
+// Absätze und Listen aus parseTextBlocks (packages/core, #1977). abschnitte setzt die Auszeichnungen eines Texts (formatted
+// der Vorlage); ein Text ohne Liste setzt genau wie abschnitte allein. Eine Liste ist ein Raster: das Zeichen rechtsbündig in
+// der Breite des längsten (9. und 10. untereinander), daneben der Text mit hängendem Einzug. Zwischen Absatz und Liste
+// der Abstand zweier Zeilen, so stehen beide im selben Zeilenraster.
+#let textbloecke(bloecke, abschnitte) = {
+  for (i, teil) in bloecke.enumerate() {
+    if teil.kind == "list" {
+      // Am Rand des Texts der Abstand der Vorlage wie bei einem Absatz, zwischen zwei Blöcken der Zeilenabstand
+      let rand(innen) = if innen { par.leading } else { auto }
+      context block(above: rand(i > 0), below: rand(i + 1 < bloecke.len()), grid(
+        columns: (auto, 1fr),
+        column-gutter: 0.5em,
+        row-gutter: par.leading,
+        align: (right, left),
+        ..teil.items.map(punkt => (punkt.marker, abschnitte(punkt.runs))).flatten(),
+      ))
+    } else {
+      abschnitte(teil.runs)
+      // Typst verwirft den letzten Umbruch eines Absatzes; so bleibt eine Leerzeile vor der Liste stehen
+      if i + 1 < bloecke.len() { linebreak() }
+    }
+  }
+}
+// Aus angebot-zeile.typ
+// Angebot (#358): Optionale und alternative Positionen zählen nicht zur Angebotssumme. Ihre Zellen stehen in der Farbe der
+// Beschriftungen und kursiv, eine Alternative eingerückt unter ihrer Hauptposition, unter dem Betrag der Hinweis. Ohne
+// `kind` (jede Rechnung, jede reguläre Position) bleibt die Zeile, wie sie ist.
+// zeile: Zellen der Position; beschreibung: Index der Zelle mit der Bezeichnung; betrag: Index der Zelle mit dem Betrag,
+// none ohne Preise (Lieferschein)
+#let angebots-zeile(l, zeile, farbe, hinweis, beschreibung: 1, betrag: auto) = {
+  let art = l.at("kind", default: none)
+  if art == none { return zeile }
+  let letzte = if betrag == auto { zeile.len() - 1 } else { betrag }
+  zeile.enumerate().map(((i, zelle)) => {
+    let gedaempft = text(fill: farbe, emph(zelle))
+    if i == beschreibung and art == "alternative" { pad(left: 3mm, gedaempft) }
+    else if i == letzte and hinweis != none { stack(spacing: 1mm, gedaempft, text(size: 0.8em, fill: farbe, hinweis)) }
+    else { gedaempft }
+  })
+}
+// Aus barrierefreiheit.typ
+// Barrierefreiheit der Belege (#2399): Typst schreibt ein getaggtes PDF; Briefpapier, Falzmarken und Entwurfsvermerk
+// stehen im Hinter- oder Vordergrund der Seite und sind damit schon Artefakte, die Screenreader überspringen. Titel und
+// Logo setzen alle eingebauten Vorlagen hierüber, damit ein Screenreader den Titel als Überschrift findet und das Logo
+// benennt.
+
+// Sichtbarer Titel als Überschrift der Stufe 1 (Tag H1), nicht im Inhaltsverzeichnis und darum auch nicht unter den
+// Lesezeichen des PDFs. Die Show-Regel nimmt Größe und Schnitt zurück, die Typst einer Überschrift gibt, und setzt die
+// Abstände eines Absatzes: So steht der Titel genau da, wo er als Absatz stand. Typst rechnet die Abstände eines Absatzes
+// in der Schrift, die all sein Text gemeinsam hat; steht der Titel allein, ist das seine groesse, sonst bleibt sie auto.
+#let titel-h1(groesse: auto, inhalt) = context {
+  let schnitt = text.weight
+  let umgebung = text.size
+  show heading: it => {
+    set text(size: if groesse == auto { umgebung } else { groesse }, weight: schnitt)
+    block(above: par.spacing, below: par.spacing, it.body)
+  }
+  heading(level: 1, outlined: false, inhalt)
+}
+
+// Logo mit dem Namen der Firma als Alternativtext, so hoch wie hoehe, aber höchstens so breit wie breite
+#let logo-bild(datei, name, hoehe, breite) = context {
+  let hoch = image(datei, height: hoehe, alt: name)
+  if measure(hoch).width > breite { image(datei, width: breite, alt: name) } else { hoch }
+}
+// Pflichtangaben einer GmbH oder UG (§ 35a GmbHG); ohne sie bleibt der Fuß wie bisher. Hier ab Werk als Zeile unter den
+// Spalten, mit look.legalPosition „spalte“ als eigene Spalte daneben, je Angabe eine Zeile
+#let legal = d.at("legal", default: none)
+
+// Grautöne für Text, Beschriftungen und Linien, aus der Akzentfarbe abgeleitet (accentPalette in packages/core)
+#let ink = rgb(d.palette.ink)
+#let muted = rgb(d.palette.muted)
+#let rule = rgb(d.palette.rule)
+// Akzentfarbe aus den Einstellungen (Überschriften, Linien), immer gesetzt
+#let accent = rgb(d.accent)
+// Logo und Marken aus dem Briefkopf-Profil, Maße in mm (templateInputs in pdf.ts)
+#let look = d.at("look", default: (logoHeight: 18, logoWidth: 60, logoLeft: false, foldMarks: true, backgroundPages: "erste"))
+// Schrift aus dem Profil, Vorgabe IBM Plex Sans
+#let font = d.at("font", default: (regular: "IBM Plex Sans", medium: "IBM Plex Sans Medm", semibold: "IBM Plex Sans SmBld"))
+
+// Familien aus LETTERHEAD_FONTS (packages/core); das Gewicht wählt den Schnitt
+#let medium(body) = text(font: font.medium, weight: 500, body)
+#let semibold(body) = text(font: font.semibold, weight: 600, body)
+
+// Auszeichnungen aus parseTextFormatting (packages/core)
+#let run-style(run, inhalt) = {
+  let body = inhalt
+  if run.bold { body = semibold(body) }
+  if run.italic { body = emph(body) }
+  if run.underline { body = underline(body) }
+  body
+}
+// Spaltenbreite im Fuß; Umbruchstellen für zu breite Wörter: footer-format.typ
+#let legal-spalte = legal != none and d.at("look", default: (:)).at("legalPosition", default: "layout") == "spalte"
+#let fuss-spalten-zahl = d.footer.len() + if legal-spalte { 1 } else { 0 }
+#let foot-breite = (165mm - 6mm * calc.max(fuss-spalten-zahl - 1, 0)) / calc.max(fuss-spalten-zahl, 1)
+#let formatted(runs) = {
+  for run in runs { run-style(run, text(run.text)) }
+}
+#set document(title: d.docTitle, author: d.author)
+#set text(font: font.regular, size: 9.5pt, fill: ink, lang: "de", region: "de", number-type: "lining", number-width: "tabular")
+#set par(leading: 0.55em, spacing: 0.9em)
+
+#let footer-col(lines, breite: foot-breite) = {
+  set text(size: 7pt, fill: muted)
+  set par(leading: 0.45em)
+  context lines.map(zeile => umbrechbar(zeile, breite)).join(linebreak())
+}
+
+// Eigene Spalten: je Zeile die ausgezeichneten Abschnitte
+#let footer-col-formatted(lines) = {
+  set text(size: 7pt, fill: muted)
+  set par(leading: 0.45em)
+  context lines.map(runs => footer-wrap(runs, foot-breite, run-style)).join(linebreak())
+}
+
+// Pflichtangaben als eine Zeile: Jede Angabe, die in die Breite passt, hält zusammen; umbrochen wird dann nur an einem
+// Trenner, und der bleibt am Ende der Zeile
+#let legal-text(breite) = {
+  set text(size: 7pt, fill: muted)
+  set par(leading: 0.45em)
+  context legal.split(" · ").map(teil => if measure(text(teil)).width <= breite { teil.replace(" ", "\u{00A0}") } else { umbrechbar(teil, breite) }).join("\u{00A0}· ")
+}
+
+// Pflichtangaben als Zeile über die ganze Breite unter den Spalten, durch eine feine Linie abgesetzt. Umbrochen wird erst,
+// wenn sie nicht in die Breite passt (legal-text).
+#let legal-foot = if legal == none or legal-spalte { none } else {
+  set block(spacing: 0pt)
+  v(2.4mm)
+  line(length: 100%, stroke: 0.25pt + rule)
+  v(1.8mm)
+  legal-text(165mm)
+}
+
+// Leer, wenn das Briefpapier selbst den Fuß trägt
+#let foot-spalten = if d.footer.len() == 0 { none } else {
+  set block(spacing: 0pt)
+  line(length: 100%, stroke: 0.4pt + rule)
+  v(3mm)
+  grid(
+    columns: range(fuss-spalten-zahl).map(_ => 1fr),
+    column-gutter: 6mm,
+    // look.footerAlign kam nach Version 1 in den Vertrag (#2046); „unten“ stellt die letzten Zeilen auf eine Linie
+    align: if look.at("footerAlign", default: "oben") == "unten" { bottom } else { top },
+    ..if d.at("footerRows", default: none) != none { d.footerRows.map(zeilen => {
+      set text(size: 7pt, fill: muted)
+      set par(leading: 0.45em)
+      footer-layout-col(zeilen, foot-breite, run-style)
+    }) } else if d.at("footerFormatted", default: none) != none { d.footerFormatted.map(footer-col-formatted) } else { d.footer.map(footer-col) },
+    ..if legal-spalte { (footer-col(legal.split(" · ")),) },
+  )
+  if legal-foot != none { legal-foot }
+}
+
+#set page(
+  paper: "a4",
+  margin: (top: 20mm, bottom: 34mm, left: 25mm, right: 20mm),
+  // Entwurf: Vermerk über jeder Seite (entwurf.typ)
+  foreground: entwurf-vermerk(d.at("draft", default: none)),
+  // Fest statt 30 % des Rands: Wächst der Rand um die Pflichtangaben, bekommt der Fuß den ganzen Zuwachs
+  footer-descent: 10.2mm,
+  background: context {
+    // Briefpapier hinter allem; PNG oder JPEG auf die ganze Seite
+    let bild = d.at("background", default: none)
+    if bild != none and (look.backgroundPages == "alle" or counter(page).get().first() == 1) {
+      place(top + left, image(bild, width: 100%, height: 100%, fit: "cover"))
+    }
+    if look.foldMarks {
+      // Falz- und Lochmarken (Form B)
+      place(top + left, dx: 4mm, dy: 105mm, line(length: 4mm, stroke: 0.4pt + rule))
+      place(top + left, dx: 4mm, dy: 148.5mm, line(length: 6mm, stroke: 0.4pt + rule))
+      place(top + left, dx: 4mm, dy: 210mm, line(length: 4mm, stroke: 0.4pt + rule))
+    }
+  },
+  footer: context {
+    foot-spalten
+    let total = counter(page).final().first()
+    if total > 1 {
+      v(2.5mm)
+      let labels = d.at("labels", default: (page: ("Seite", "von", "")))
+      align(right, text(size: 7pt, fill: muted)[#labels.page.at(0) #counter(page).display() #labels.page.at(1) #total#labels.page.at(2)])
+    }
+  },
+)
+
+// Der Fuß hängt oben im unteren Rand und wächst nach unten: Mit festem Rand liefe er über das Blatt, wenn die Zeile mit den
+// Pflichtangaben oder eigene Spalten umbrechen. Darum wächst der Rand mit (Satzspiegel 210 − 25 − 20 = 165 mm).
+#let satzbreite = 165mm
+#let hoehe(inhalt) = measure(block(width: satzbreite, inhalt)).height
+#show: doc => context {
+  let pflicht = if legal-foot == none { 0mm } else { hoehe(legal-foot) }
+  // 5 mm für die Seitenzahl, 10,2 mm wie footer-descent, 3 mm Abstand zur Blattkante
+  let rand = calc.max((34mm + pflicht).to-absolute(), hoehe(foot-spalten) + 5mm + 10.2mm + 3mm)
+  set page(margin: (top: 20mm, bottom: rand, left: 25mm, right: 20mm))
+  doc
+}
+
+// Logo oben im Briefkopf, Seite und größte Maße aus dem Profil
+#if d.at("logo", default: none) != none {
+  // look.logoPosition kam nach logoLeft in den Vertrag; „mitte“ steht mittig auf dem Blatt, nicht im Satzspiegel
+  let stelle = look.at("logoPosition", default: if look.logoLeft { "links" } else { "rechts" })
+  let mitte = 105mm - (25mm + (210mm - 25mm - 20mm) / 2)
+  place(top + if stelle == "links" { left } else if stelle == "mitte" { center } else { right }, dx: if stelle == "mitte" { mitte } else { 0mm }, logo-bild(d.logo, d.author, look.logoHeight * 1mm, look.logoWidth * 1mm))
+}
+
+// Anschriftfeld 45 mm von oben, 85 × 45 mm ab 20 mm von links (DIN 5008 Form B); der Text steht wie Betreff und Tabelle
+// auf der Fluchtlinie 25 mm, im Fenster bleibt links 5 mm Luft
+#place(top + left, dx: 0mm, dy: 45mm - 20mm, box(width: 80mm, height: 45mm, {
+  set block(spacing: 0pt)
+  box(height: 17.7mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
+  set par(leading: 0.5em)
+  d.recipient.join(linebreak())
+}))
+
+// Informationsblock: ab 125 mm von links, 58 mm von oben wie in den übrigen Layouts (DIN 5008 nennt 50 mm), rechtsbündig
+// mit Tabelle und Fuß (bis 190 mm). Passt er nicht bis vor den Betreff, stehen die Bezüge (Auftrag, Lieferschein,
+// Leitweg-ID …) zweispaltig vor dem Betreff
+#let info-grid(zeilen) = grid(
+  columns: (auto, 1fr),
+  column-gutter: 4mm,
+  row-gutter: 2.2mm,
+  ..zeilen.map(m => (text(fill: muted, m.label), align(right, m.value))).flatten()
+)
+#let ist-referenz(m) = m.at("group", default: none) == "referenz"
+#let info-passt() = measure(box(width: 65mm, { set text(size: 8.5pt); info-grid(d.meta) })).height <= 98.46mm - 58mm - 6mm
+#context {
+  let zeilen = if info-passt() { d.meta } else { d.meta.filter(m => not ist-referenz(m)) }
+  place(top + left, dx: 125mm - 25mm, dy: 58mm - 20mm, box(width: 65mm, { set text(size: 8.5pt); info-grid(zeilen) }))
+}
+
+// Betreffzeile bei 98,46 mm von oben; davor die Bezüge, wenn der Infoblock zu lang wäre
+#v(98.46mm - 20mm)
+#context if not info-passt() {
+  let rest = d.meta.filter(ist-referenz)
+  if rest.len() > 0 {
+    set text(size: 8.5pt)
+    let haelfte = calc.ceil(rest.len() / 2)
+    grid(columns: (1fr, 1fr), column-gutter: 10mm, info-grid(rest.slice(0, haelfte)), info-grid(rest.slice(haelfte)))
+    v(5mm)
+  }
+}
+
+#titel-h1(groesse: 16pt, semibold(d.title))
+#if d.reference != none {
+  v(-1mm)
+  text(fill: muted, d.reference)
+}
+
+#v(5mm)
+
+// Einleitung (Kopftext) über den Positionen
+#let intro = d.at("intro", default: none)
+#if intro != none {
+  textbloecke(d.introBlocks, formatted)
+  v(4mm)
+}
+
+#let head(body) = medium(text(size: 8pt, fill: accent, body))
+// Lieferschein: nur Position, Beschreibung und Menge
+#let noPrices = d.at("noPrices", default: false)
+#let cols = d.at("labels", default: (columns: (pos: "Pos.", itemNumber: "Art.-Nr.", description: "Beschreibung", quantity: "Menge", unitPrice: "Einzelpreis", vat: "USt", net: "Netto"))).columns
+// Spalte „Art.-Nr.“ hinter der Position, nur wenn eine Position eine Artikelnummer hat (BT-155)
+#let itemNumbers = d.at("itemNumbers", default: false)
+#let withItem(cells, item) = if itemNumbers { (cells.at(0), item) + cells.slice(1) } else { cells }
+// Spalte USt entfällt nur bei einem einzigen Steuersatz (showsVatColumn in packages/core)
+#let hideVat = d.at("hideVatColumn", default: false)
+#table(
+  columns: withItem(if noPrices { (auto, 1fr, auto) } else if hideVat { (auto, 1fr, auto, auto, auto) } else { (auto, 1fr, auto, auto, auto, auto) }, auto),
+  align: withItem(if noPrices { (left, left, right) } else if hideVat { (left, left, right, right, right) } else { (left, left, right, right, right, right) }, left),
+  stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { (bottom: 0.4pt + rule) },
+  inset: (x: 1.6mm, y: 2.2mm),
+  table.header(
+    ..withItem(if noPrices {
+      (head(cols.pos), head(cols.description), head(cols.quantity))
+    } else if hideVat {
+      (head(cols.pos), head(cols.description), head(cols.quantity), head(cols.unitPrice), head(cols.net))
+    } else {
+      (head(cols.pos), head(cols.description), head(cols.quantity), head(cols.unitPrice), head(cols.vat), head(cols.net))
+    }, head(cols.at("itemNumber", default: "Art.-Nr."))),
+  ),
+  ..d.lines.map(l => {
+    // Bezeichnung, darunter die mehrzeilige Beschreibung der Position
+    let detail = l.at("detail", default: none)
+    // Kennzeichen optionaler und alternativer Positionen im Angebot, Positionsrabatt unter dem Text
+    let tag = l.at("kindLabel", default: none)
+    let discount = l.at("discount", default: none)
+    let desc = if detail == none and tag == none and discount == none { l.description } else {
+      let parts = ()
+      if tag != none { parts.push(medium(text(size: 8pt, fill: muted, tag))) }
+      parts.push(if detail == none and tag == none { l.description } else { medium(l.description) })
+      if detail != none { parts.push(text(size: 8.5pt, fill: muted, textbloecke(l.detailBlocks, formatted))) }
+      if discount != none { parts.push(text(size: 8.5pt, fill: muted, discount)) }
+      stack(spacing: 1.4mm, ..parts)
+    }
+    let zeile = angebots-zeile(l, withItem(if noPrices { (l.pos, desc, l.quantity) } else if hideVat { (l.pos, desc, l.quantity, l.unitPrice, l.net) } else { (l.pos, desc, l.quantity, l.unitPrice, l.rate, l.net) }, l.at("itemNumber", default: "")), muted, d.labels.at("notInTotal", default: none), beschreibung: if itemNumbers { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
+    // Überschrift als eigene Zeile über die ganze Breite, Zwischensumme als eigene Zeile unter der Beschreibung mit dem
+    // Betrag in der letzten Spalte (#2084); ohne die Felder bleibt eine Position eine Zeile
+    let n = zeile.len()
+    let ueberschrift = l.at("heading", default: none)
+    let zwischen = l.at("subtotal", default: none)
+    // Mehr Luft darüber und keine Linie darunter: Die Überschrift beginnt ihre Gruppe (#2259)
+    (if ueberschrift != none { (table.cell(colspan: n, stroke: (bottom: none), pad(top: 3mm, medium(ueberschrift))),) } else { () }) + zeile + (
+      if zwischen != none { ("", table.cell(colspan: n - 2, medium(zwischen.label)), medium(zwischen.value)) } else { () }
+    )
+  }).flatten()
+)
+
+#v(3mm)
+
+#if d.totals != none { context {
+  // Mindestens 80 mm, sonst so breit wie die längste Zeile: Breite Schriften und große Beträge brächen sonst um.
+  // Beide Spalten richten sich nach ihrer breitesten Zeile; 3 mm Abstand dazwischen, 1,6 mm Innenabstand je Zellenseite
+  let zeilen = (..d.totals.rows, d.totals.gross)
+  let breitest(werte) = calc.max(0pt, ..werte.map(wert => measure(text(wert)).width))
+  let inhalt = breitest(zeilen.map(zeile => zeile.label)) + breitest(zeilen.map(zeile => zeile.value)) + 4 * 1.6mm + 3mm
+  let breite = calc.min(165mm.to-absolute(), calc.max(80mm.to-absolute(), inhalt.to-absolute()))
+  align(right, block(width: breite, {
+  set block(spacing: 0pt)
+  if d.totals.rows.len() > 0 {
+    grid(
+      columns: (1fr, auto),
+      align: (left, right),
+      row-gutter: 2.2mm,
+      inset: (x: 1.6mm),
+      ..d.totals.rows.map(r => (text(fill: muted, r.label), r.value)).flatten()
+    )
+    v(2.2mm)
+  }
+  line(length: 100%, stroke: 0.6pt + accent)
+  v(2.2mm)
+  grid(
+    columns: (1fr, auto),
+    align: (left, right),
+    inset: (x: 1.6mm),
+    semibold(d.totals.gross.label),
+    semibold(d.totals.gross.value),
+  )
+  // Bruttopreise: Netto und Umsatzsteuer je Satz, die im Gesamtbetrag enthalten sind
+  let included = d.totals.at("included", default: none)
+  if included != none and included.rows.len() > 0 {
+    v(2.2mm)
+    set text(size: 8.5pt)
+    grid(
+      columns: (1fr, auto),
+      align: (left, right),
+      row-gutter: 1.8mm,
+      inset: (x: 1.6mm),
+      grid.cell(colspan: 2, text(fill: muted, included.label + ":")),
+      ..included.rows.map(r => (text(fill: muted, r.label), text(fill: muted, r.value))).flatten()
+    )
+  }
+  // Fremdwährung: Umsatzsteuer in Euro mit dem Kurs
+  let euro-tax = d.totals.at("euroTax", default: none)
+  if euro-tax != none and euro-tax.rows.len() > 0 {
+    v(2.2mm)
+    set text(size: 8.5pt)
+    grid(
+      columns: (1fr, auto),
+      align: (left, right),
+      row-gutter: 1.8mm,
+      inset: (x: 1.6mm),
+      grid.cell(colspan: 2, text(fill: muted, euro-tax.label + ":")),
+      ..euro-tax.rows.map(r => (text(fill: muted, r.label), text(fill: muted, r.value))).flatten()
+    )
+  }
+}))
+} }
+
+#v(8mm)
+
+// Zahlungsplan im Angebot und auf Wunsch in der Auftragsbestätigung
+#let plan = d.at("plan", default: none)
+#if plan != none {
+  block(breakable: false, {
+    semibold(plan.title)
+    v(1mm)
+    table(
+      columns: (auto, 1fr, auto, auto),
+      align: (left, left, right, right),
+      stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { (bottom: 0.4pt + rule) },
+      inset: (x: 1.6mm, y: 1.8mm),
+      table.header(head(plan.columns.label), head(plan.columns.due), head(plan.columns.share), head(plan.columns.amount)),
+      ..plan.rows.map(r => (r.label, r.due, r.share, r.amount)).flatten()
+    )
+  })
+  v(4mm)
+}
+
+#if d.taxNote != none {
+  block(breakable: false, semibold(d.taxNote))
+  v(2mm)
+}
+// GiroCode: Banking-App scannen statt abtippen
+#let girocode = girocode-feld(d, muted)
+#if girocode != none {
+  block(breakable: false, grid(columns: (1fr, 24mm), column-gutter: 8mm, align: (left + top, right + top), d.payment, girocode))
+} else if d.payment != none {
+  block(breakable: false, d.payment)
+}
+#let signature = d.at("signature", default: none)
+#if signature != none {
+  // Empfangsbestätigung auf dem Lieferschein
+  block(breakable: false, {
+    signature.text
+    v(14mm)
+    block(width: 80mm, {
+      line(length: 100%, stroke: 0.5pt + muted)
+      v(1.5mm)
+      text(size: 8pt, fill: muted, signature.label)
+    })
+  })
+}
+#if d.note != none {
+  v(2mm)
+  textbloecke(d.noteBlocks, formatted)
+}
