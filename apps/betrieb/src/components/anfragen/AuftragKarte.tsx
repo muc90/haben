@@ -57,7 +57,7 @@ function Widerruf({ k, m, p }: { k: AuftragKarteDaten; m: AuftragMeldung; p: Auf
         {termin}
       </span>
       <div className="actions">
-        <button type="button" className="btn btn-sm btn-danger" disabled={p.busy} onClick={p.onStornieren}>
+        <button type="button" className="btn btn-sm btn-danger" disabled={p.busy} onClick={p.onStornieren} data-schritt-ziel="widerruf">
           Widerruf bestätigen und stornieren …
         </button>
         <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onWiderrufBleibt(m.id)}>
@@ -237,7 +237,7 @@ export function AuftragKarte(p: AuftragKarteProps) {
             Auftrag stornieren …
           </button>
           {neueVorschlaegeMoeglich(lage) ? (
-            <button type="button" className="btn" disabled={p.busy} onClick={p.onVorschlaege}>
+            <button type="button" className="btn" disabled={p.busy} onClick={p.onVorschlaege} data-schritt-ziel="vorschlaege">
               Neue Terminvorschläge schicken …
             </button>
           ) : null}

@@ -122,6 +122,11 @@ describe("Annahmeseite", () => {
     expect(html).toContain("Mit „Sofort beginnen“ dürfen die Termine auch vor dem 19.01. liegen.");
   });
 
+  it("der Betrieb spricht als „ich“: „Wann soll ich kommen?“", () => {
+    expect(seite(stand())).toContain("Wann soll ich kommen?");
+    expect(seite(stand())).not.toContain("Wann sollen wir kommen?");
+  });
+
   it("spricht den Kunden mit Sie an", () => {
     expect(seite(stand())).not.toMatch(/\b(du|dich|dir|dein\w*)\b/i);
   });
@@ -233,7 +238,8 @@ describe("Ihr Auftrag", () => {
 
   it("„früher beginnen“ nur für Privatkunden ohne „Sofort beginnen“, mit dem ersten Tag nach der Frist", () => {
     const html = auftrag();
-    expect(html).toContain("Wegen Ihres Widerrufsrechts beginnen wir frühestens am 19. Januar 2027.");
+    expect(html).toContain("Wegen Ihres Widerrufsrechts beginne ich frühestens am 19. Januar 2027.");
+    expect(html).toContain("Wenn Sie es wünschen, komme ich auch davor.");
     expect(html).toMatch(leiserKnopf(FRUEHER_BEGINNEN_KNOPF));
     expect(html).toContain(SOFORT_TEXT);
     expect(auftrag({ a: { sofortBeginnen: true } })).not.toContain(FRUEHER_BEGINNEN_KNOPF);

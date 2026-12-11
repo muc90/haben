@@ -145,7 +145,8 @@ function AusfallFelder({ datum, stand }: { datum: string; stand: PlanStand }) {
     <>
       <p className="klein">{tagKurz(datum)}</p>
       <p className="muted klein">
-        Einsätze an dem Tag gehen zurück in „Noch einzuplanen“; die Kunden bekommen neue Terminvorschläge. Besichtigungen und Blockiertes bleiben stehen.
+        Einsätze an dem Tag gehen zurück in „Noch einzuplanen“; schicke den Kunden danach neue Terminvorschläge (Seite der Anfrage, Reiter Termine).
+        Besichtigungen und Blockiertes bleiben stehen.
       </p>
       {n ? (
         <p className="k-notiz" role="status">

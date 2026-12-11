@@ -5,6 +5,8 @@
   --ink-2: #2c3e4b; --leise: #4a5d6a; --foehn-tief: #c88d45; --warn: #8a3f05; --warn-soft: #fbebdd; --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   max-width: 40rem; padding: 2rem 1.25rem 3rem; font-size: 1rem; line-height: 1.6; hyphens: auto; accent-color: var(--lake); caret-color: var(--lake);
 }
+/* Für die Abfrage unten nach der Breite in rem (bei großer Schrift ist dieselbe Seite „schmal“); am Rahmen, damit sie auch den Rand trifft */
+.kunde:has(> .kunde-inhalt.annahme) { container: annahme / inline-size; }
 .annahme h1 { font-size: 2rem; line-height: 1.12; margin: 0 0 0.75rem; }
 .annahme h2 { font: 700 1.2rem/1.25 var(--font-titel); letter-spacing: -0.01em; margin: 0 0 0.5rem; }
 .annahme .lead { font-size: 1.125rem; color: var(--ink-2); }
@@ -198,12 +200,18 @@
 }
 .annahme dialog.lesen[open] { display: flex; flex-direction: column; }
 .annahme dialog.lesen::backdrop { background: rgba(19, 34, 46, 0.55); }
-.annahme .lesen-kopf { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
-.annahme .lesen-kopf h2 { margin: 0; min-width: 0; }
+/* Titel und „Schließen“ nebeneinander; reicht der Platz nicht (große Schrift), rückt der Knopf unter den Titel, statt ihn zu überdecken */
+.annahme .lesen-kopf {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line);
+}
+.annahme .lesen-kopf h2 { margin: 0; min-width: 0; flex: 1 1 10rem; overflow-wrap: break-word; }
+.annahme .lesen-kopf .btn, .annahme .dialog-kopf .btn { flex: none; white-space: nowrap; margin-left: auto; }
 .annahme .lesen-text { overflow: auto; overscroll-behavior: contain; padding: 1rem 1.25rem; white-space: pre-line; }
 .annahme .lesen-fuss { display: none; padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .annahme .rechts-entwurf {
-  font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 1rem; background: var(--warn-soft); color: var(--warn); white-space: nowrap;
+  /* Bricht bei großer Schrift um, statt über den Rand oder unter das Ende eines Dialogs zu laufen */
+  display: inline-block; max-width: 100%; font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 1rem; background: var(--warn-soft);
+  color: var(--warn); overflow-wrap: break-word;
 }
 
 /* Ihr Auftrag */
@@ -241,8 +249,10 @@
 }
 .annahme dialog.kunde-dialog[open] { display: flex; flex-direction: column; }
 .annahme dialog.kunde-dialog::backdrop { background: rgba(19, 34, 46, 0.55); }
-.annahme .dialog-kopf { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line); }
-.annahme .dialog-kopf h2 { margin: 0; min-width: 0; }
+.annahme .dialog-kopf {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line);
+}
+.annahme .dialog-kopf h2 { margin: 0; min-width: 0; flex: 1 1 10rem; overflow-wrap: break-word; }
 .annahme .dialog-form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .annahme .dialog-inhalt { overflow: auto; overscroll-behavior: contain; padding: 1rem 1.25rem; }
 .annahme .dialog-inhalt > p:first-child { margin-top: 0; }
@@ -300,3 +310,18 @@
   .auftrag-raster .auftrag-termin { margin-bottom: 0; }
 }
 .kunde-inhalt.annahme.auskunft { max-width: 40rem; }
+
+/*
+ * Schmal im Verhältnis zur Schrift (Handy mit 150 oder 200 % Schrift; die Abfrage rechnet in rem): weniger Innenabstand, Kästchen über
+ * dem Text, damit Wörter wie „Zahlungspflichtig“ und der Wortlaut von „Sofort beginnen“ ganz in eine Zeile passen
+ */
+@container annahme (max-width: 18rem) {
+  .kunde-inhalt.annahme { padding-inline: 0.6rem; }
+  .annahme .schein { padding-inline: 0.6rem; --rand: 0.6rem; }
+  .annahme .abschluss .btn, .annahme .rechtslinks .textlink { font-size: 0.95rem; }
+  .annahme .lesen-kopf h2, .annahme .dialog-kopf h2 { font-size: 1rem; }
+  .annahme .karte { padding-inline: 0.75rem; }
+  .annahme .wahl:not(.chip) { flex-direction: column; gap: 0.35rem; padding-inline: 0.6rem; }
+  .annahme .btn { padding-inline: 0.5rem; }
+  .annahme .haken-zeile { gap: 0 0.5rem; }
+}

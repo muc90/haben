@@ -47,13 +47,13 @@ function Seitenkopf(props: Seite & { alleWeg: boolean }) {
 
 type Zustand = ReturnType<typeof useAnnahme>;
 
-/** „Wann sollen wir kommen?“: Termine (oder der Hinweis, dass keiner mehr frei ist), Fehler, bei Privatkunden der Haken */
+/** „Wann soll ich kommen?“: Termine (oder der Hinweis, dass keiner mehr frei ist), Fehler, bei Privatkunden der Haken */
 function WannAbschnitt(props: { a: Zustand; stand: AngebotSeitenStand; id: string }) {
   const { a, stand } = props;
   const { inhalt, art } = stand;
   return (
     <section ref={a.refs.wann} className="abschnitt" aria-labelledby={props.id}>
-      <h3 id={props.id}>Wann sollen wir kommen?</h3>
+      <h3 id={props.id}>Wann soll ich kommen?</h3>
       {a.vergeben ? (
         <div className="hinweis warn" role="alert">
           {a.vergeben}

@@ -13,6 +13,7 @@ import { type Gespraech, GespraechDialoge, useGespraech } from "../../../compone
 import { MehrMenue, zusammenfuehrbar } from "../../../components/vorgang/MehrMenue.tsx";
 import { NachrichtenReiter } from "../../../components/vorgang/NachrichtenReiter.tsx";
 import { REITER_INHALT_ID, Reiter, type ReiterVerweis } from "../../../components/vorgang/Reiter.tsx";
+import { fokusZiel, schrittZielVon } from "../../../components/vorgang/schritt-ziel.ts";
 import { type ReiterId, reiterAus } from "../../../components/vorgang/reiter.ts";
 import type { ReiterInhaltProps, VorgangSeite } from "../../../components/vorgang/typen.ts";
 import { TermineReiter } from "../../../components/vorgang/TermineReiter.tsx";
@@ -20,7 +21,7 @@ import { Uebersicht } from "../../../components/vorgang/Uebersicht.tsx";
 import { VerlaufReiter } from "../../../components/vorgang/VerlaufReiter.tsx";
 import { type HauptAktionen, HauptKnopf, VorgangKopf } from "../../../components/vorgang/VorgangKopf.tsx";
 import { VorgangWeg } from "../../../components/vorgang/VorgangWeg.tsx";
-import { type EingangStand, eingangStand, standOhneWiedervorlage } from "../../../lib/eingang-stand.ts";
+import { type EingangStand, eingangStand, type StandKennung, standOhneWiedervorlage } from "../../../lib/eingang-stand.ts";
 import { heute } from "../../../lib/plan/datum.ts";
 import { type Meldung, useAktion } from "../../../lib/use-aktion.ts";
 import { nachrichtenListe } from "../../../lib/vorgang-nachrichten.ts";
@@ -201,19 +202,17 @@ function useMitgebrachteMeldung(id: string, aktion: Aktion) {
 }
 
 /**
- * Der Hauptknopf zielt auf den Reiter, der schon offen ist: zum Inhalt rollen und den Fokus auf die erste Aktion dort setzen (etwa
- * „Widerruf bestätigen und stornieren …“), sonst auf den Bereich selbst
+ * Der Hauptknopf zielt auf den Reiter, der schon offen ist: zum Inhalt rollen und den Fokus auf das Bedienelement des Schritts setzen
+ * (schritt-ziel.ts), sonst auf die Überschrift
  */
-function zumReiterInhalt() {
+function zumReiterInhalt(kennung: StandKennung) {
   const bereich = document.getElementById(REITER_INHALT_ID);
   if (!bereich) return;
   bereich.scrollIntoView({ block: "start" });
-  const aktion = bereich.querySelector<HTMLElement>("button:not(:disabled), a[href]");
-  if (aktion) aktion.focus({ preventScroll: true });
-  else {
-    bereich.tabIndex = -1;
-    bereich.focus({ preventScroll: true });
-  }
+  const ziel = fokusZiel(bereich, schrittZielVon(kennung));
+  if (!(ziel instanceof HTMLElement)) return;
+  if (ziel.tagName === "H2") ziel.tabIndex = -1;
+  ziel.focus({ preventScroll: true });
 }
 
 /** Erst beim Anzeigen als gelesen markieren, nicht im Loader: Den ruft der Router schon beim Überfahren im Eingang auf */
@@ -253,7 +252,7 @@ function AnfrageSeite() {
     },
     onZusammenfuehren: (vorschlagId) => setZusammen({ vorschlagId }),
     reiter,
-    onZumReiter: zumReiterInhalt,
+    onZumReiter: () => zumReiterInhalt(arbeit.kennung),
   };
 
   return (

@@ -48,8 +48,8 @@ function Frueher(props: { z: AuftragZustand; annahme: AnnahmeKunde }) {
   return (
     <div className="hinweis">
       <p>
-        <strong>Lieber früher?</strong> Wegen Ihres Widerrufsrechts beginnen wir frühestens am {datumLang(fruehesterTermin(tagVon(annahme.angenommenAm)))}. Wenn
-        Sie es wünschen, kommen wir auch davor.
+        <strong>Lieber früher?</strong> Wegen Ihres Widerrufsrechts beginne ich frühestens am {datumLang(fruehesterTermin(tagVon(annahme.angenommenAm)))}. Wenn
+        Sie es wünschen, komme ich auch davor.
       </p>
       <p>
         <button type="button" className="btn btn-leise btn-klein" onClick={() => z.oeffnen("frueher")}>
