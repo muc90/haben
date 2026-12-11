@@ -11,6 +11,8 @@ export type BesichtigungTermin = {
   datum: string;
   /** „Mi 16.12., ca. 9:00–9:30“; ohne errechnete Zeit „Mi 16.12., Vormittag“ */
   text: string;
+  /** Wann der Termin auf die Plantafel gesetzt wurde (für den Verlauf) */
+  eingeplantAm: Date;
 };
 
 /**
@@ -20,7 +22,7 @@ export type BesichtigungTermin = {
  */
 export async function besichtigungTermin(db: Db, anfrageId: string): Promise<BesichtigungTermin | null> {
   const [e] = await db
-    .select({ id: planeintrag.id, datum: planeintrag.datum, block: planeintrag.block })
+    .select({ id: planeintrag.id, datum: planeintrag.datum, block: planeintrag.block, erstelltAm: planeintrag.erstelltAm })
     .from(planeintrag)
     .where(and(eq(planeintrag.anfrageId, anfrageId), eq(planeintrag.art, "besichtigung")))
     .orderBy(asc(planeintrag.datum))
@@ -30,9 +32,9 @@ export async function besichtigungTermin(db: Db, anfrageId: string): Promise<Bes
   const block = e.block === "nachmittag" ? "Nachmittag" : "Vormittag";
   try {
     const s = (await tagAusSpeicher(db, e.datum)).segmente.find((x) => x.eintragId === e.id);
-    if (s) return { datum: e.datum, text: `${tag}, ${caZeit(s.start, s.ende)}` };
+    if (s) return { datum: e.datum, text: `${tag}, ${caZeit(s.start, s.ende)}`, eingeplantAm: e.erstelltAm };
   } catch {
     // Ohne Zeit zeigen wir den Block
   }
-  return { datum: e.datum, text: `${tag}, ${block}` };
+  return { datum: e.datum, text: `${tag}, ${block}`, eingeplantAm: e.erstelltAm };
 }

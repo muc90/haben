@@ -105,7 +105,8 @@ export function FotoLinkKarte(props: {
   const { link, email, mails, mailEingerichtet } = props.anfrage;
   const [perMail, setPerMail] = useState(email !== null);
   const [frage, setFrage] = useState<"neu" | "sperren" | null>(null);
-  const letzte = mails[0];
+  // Die Karte kennt nur die Mails mit dem Foto-Link; die Benachrichtigungen an den Inhaber gehören nicht hierher
+  const letzte = mails.find((m) => m.art === "foto_link");
   const aktionen: { text: string; onClick: () => void }[] = link
     ? [
         { text: email ? "neu senden" : "neu erstellen", onClick: () => setFrage("neu") },

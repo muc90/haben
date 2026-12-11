@@ -24,6 +24,8 @@ export type EingangZeile = {
 };
 export type EingangDaten = { offen: EingangZeile[]; archiv: EingangZeile[] };
 
+export type AnfrageZeileDb = typeof anfrage.$inferSelect;
+
 /**
  * Stand des Foto-Links. Erledigt geht vor: Hat der Kunde abgeschickt, liegen die Fotos vor, auch wenn der Inhaber den Link danach
  * gesperrt hat oder er inzwischen abgelaufen ist. Gesperrt und abgelaufen gelten nur für Links, die nicht erledigt sind.
@@ -34,8 +36,6 @@ export function linkStandAus(l: { gueltigBis: Date; erledigtAm: Date | null; ges
   if (l.gesperrtAm) return "gesperrt";
   return l.gueltigBis.getTime() <= jetzt.getTime() ? "abgelaufen" : "offen";
 }
-
-type AnfrageZeileDb = typeof anfrage.$inferSelect;
 
 /**
  * Doppelte: dieselbe Nummer bei einer anderen sichtbaren offenen Anfrage; zeigt auf die jüngste ältere. Nur für Anfragen, die sich
@@ -69,10 +69,12 @@ function fotosSummieren(fotos: { anfrageId: string; quelle: string; anzahl: numb
   return fotosJe;
 }
 
-/** Je Tabelle eine Abfrage für alle Anfragen, dann Fakten je Anfrage zusammensetzen und den Stand ableiten */
-async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Promise<EingangZeile[]> {
-  if (anfragen.length === 0) return [];
-  const ids = anfragen.map((a) => a.id);
+/**
+ * Fakten für den Stand einer Anfrage; die Liste und die Seite der Anfrage rechnen damit gleich. Je Tabelle eine Abfrage über
+ * `kontext` (die Anfragen, gegen die Doppelte gesucht werden; Vorgabe: `anfragen`), dann Fakten je Anfrage zusammensetzen.
+ */
+async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
+  const ids = kontext.map((a) => a.id);
   const heute = jetztHier(jetzt).heute;
   const [links, fotos, angebote, auftraege, besichtigungen] = await Promise.all([
     db
@@ -126,12 +128,12 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
     (a.status === "offen" || a.status === "besichtigung") && !hatAngebot.has(a.id) && !hatAuftrag.has(a.id) && !hatBesichtigung.has(a.id);
   // Wie die Gruppen in eingang-stand.ts: offen oder Besichtigung, ohne Auftrag, der schon eingeplant, erledigt oder storniert ist
   const sichtbar = (a: AnfrageZeileDb) => (a.status === "offen" || a.status === "besichtigung") && (auftragJe.get(a.id)?.status ?? "offen") === "offen";
-  const doppeltVon = doppelteFinder(anfragen, sichtbar, zusammenfuehrbar);
+  const doppeltVon = doppelteFinder(kontext, sichtbar, zusammenfuehrbar);
 
-  return anfragen.map((a) => {
+  const faktenVon = (a: AnfrageZeileDb): EingangFakten => {
     const g = angebotJe.get(a.id);
     const t = auftragJe.get(a.id);
-    const fakten: EingangFakten = {
+    return {
       status: a.status as EingangFakten["status"],
       gelesen: a.gelesenAm !== null,
       erstelltAm: a.erstelltAm,
@@ -147,20 +149,32 @@ async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Pro
       telefon: a.telefon,
       doppeltVon: doppeltVon(a),
     };
-    return {
-      id: a.id,
-      name: a.name,
-      ort: a.ort,
-      leistungen: a.leistungen,
-      kanaele: [a.kanal, ...a.weitereKanaele],
-      eingangAm: a.erstelltAm,
-      telefon: a.telefon,
-      email: a.email,
-      gelesen: a.gelesenAm !== null,
-      zusammenfuehrbar: zusammenfuehrbar(a),
-      stand: eingangStand(fakten, jetzt),
-    };
-  });
+  };
+  return { faktenVon, zusammenfuehrbar };
+}
+
+/** Fakten einer Anfrage für ihre Seite; `kontext` sind die Anfragen mit derselben Nummer (auch die eigene), für „gehört wohl zu“ */
+export async function eingangFakten(db: Db, a: AnfrageZeileDb, kontext: AnfrageZeileDb[], jetzt: Date): Promise<EingangFakten> {
+  return (await faktenBauen(db, kontext.some((k) => k.id === a.id) ? kontext : [...kontext, a], jetzt)).faktenVon(a);
+}
+
+/** Je Tabelle eine Abfrage für alle Anfragen, dann den Stand ableiten */
+async function zeilenBauen(db: Db, anfragen: AnfrageZeileDb[], jetzt: Date): Promise<EingangZeile[]> {
+  if (anfragen.length === 0) return [];
+  const { faktenVon, zusammenfuehrbar } = await faktenBauen(db, anfragen, jetzt);
+  return anfragen.map((a) => ({
+    id: a.id,
+    name: a.name,
+    ort: a.ort,
+    leistungen: a.leistungen,
+    kanaele: [a.kanal, ...a.weitereKanaele],
+    eingangAm: a.erstelltAm,
+    telefon: a.telefon,
+    email: a.email,
+    gelesen: a.gelesenAm !== null,
+    zusammenfuehrbar: zusammenfuehrbar(a),
+    stand: eingangStand(faktenVon(a), jetzt),
+  }));
 }
 
 const zeit = (z: EingangZeile) => z.stand.zuletzt.getTime();
