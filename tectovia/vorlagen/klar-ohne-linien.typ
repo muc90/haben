@@ -1,6 +1,6 @@
 // Tectovia: eingebautes Layout „Klar“ (Fassung Klassisch, Kerndaten mit Linie), wie Tectovia es nutzt, mit diesen Änderungen:
-// keine Linien in der Positionstabelle, Kopf und Gesamtbetrag grau, Zeilen etwas enger, „Summe <Gruppe>“ rechtsbündig vor dem
-// Betrag, Summen und Schlusstexte bleiben zusammen auf einer Seite, im Angebot ohne „Dieses Angebot gilt bis …“.
+// keine Linien in der Positionstabelle, Kopf und Gesamtbetrag grau, Zeilen etwas enger, Gruppenüberschrift mit Nummer in der
+// Spalte Pos., Unterpositionen eingerückt und nicht fett, „Summe <Gruppe>“ halbfett links in der Beschreibung, Summen und Schlusstexte bleiben zusammen auf einer Seite, im Angebot ohne „Dieses Angebot gilt bis …“.
 // Alle Stellen sind mit „Tectovia:“ markiert.
 // Grundlage: Download aus Haben (klar-klassisch-original.typ), Feldvertrag v1.
 // Eingebautes Layout „Klar“ aus Haben (Fassung: Klassisch), als Grundlage für ein eigenes Layout
@@ -415,14 +415,17 @@
     // Kennzeichen optionaler und alternativer Positionen im Angebot, Positionsrabatt unter dem Text
     let tag = l.at("kindLabel", default: none)
     let discount = l.at("discount", default: none)
+    // Tectovia: Unterpositionen (Nummer wie „2.1“) stehen eingerückt und in normaler Schrift unter ihrer Gruppe
+    let unter = regex("\\.\\d") in str(l.pos)
     let desc = if detail == none and tag == none and discount == none { l.description } else {
       let parts = ()
       if tag != none { parts.push(medium(text(size: 8pt, fill: muted, tag))) }
-      parts.push(if detail == none and tag == none { l.description } else { medium(l.description) })
+      parts.push(if (detail == none and tag == none) or unter { l.description } else { medium(l.description) })
       if detail != none { parts.push(text(size: 8.5pt, fill: muted, textbloecke(l.detailBlocks, formatted))) }
       if discount != none { parts.push(text(size: 8.5pt, fill: muted, discount)) }
       stack(spacing: 1.4mm, ..parts)
     }
+    let desc = if unter { pad(left: 4mm, desc) } else { desc }
     let zeile = angebots-zeile(l, withItem(if noPrices { (l.pos, desc, l.quantity) } else if hideVat { (l.pos, desc, l.quantity, l.unitPrice, l.net) } else { (l.pos, desc, l.quantity, l.unitPrice, l.rate, l.net) }, l.at("itemNumber", default: "")), muted, d.labels.at("notInTotal", default: none), beschreibung: if itemNumbers { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
     // Überschrift als eigene Zeile über die ganze Breite, Zwischensumme als eigene Zeile unter der Beschreibung mit dem
     // Betrag in der letzten Spalte (#2084); ohne die Felder bleibt eine Position eine Zeile
@@ -430,12 +433,19 @@
     let ueberschrift = l.at("heading", default: none)
     let zwischen = l.at("subtotal", default: none)
     // Mehr Luft darüber und keine Linie darunter: Die Überschrift beginnt ihre Gruppe (#2259)
-    (if ueberschrift != none { (table.cell(colspan: n, stroke: (bottom: none), pad(top: 3mm, medium(ueberschrift))),) } else { () }) + zeile + (
-      // Tectovia: „Summe <Gruppe>“ statt „Zwischensumme“, rechtsbündig direkt vor dem Betrag
+    // Tectovia: Die Überschrift „2. Steinreinigung“ steht wie eine Hauptposition: Nummer in der Spalte Pos., Titel in der
+    // Beschreibung. Ohne Nummer am Anfang bleibt sie eine Zeile über die ganze Breite.
+    let kopfzeile(h) = {
+      let m = h.match(regex("^(\d+)\.\s*(.+)$"))
+      if m == none { (table.cell(colspan: n, pad(top: 3mm, medium(h))),) }
+      else { (pad(top: 3mm, m.captures.at(0)), table.cell(colspan: n - 1, pad(top: 3mm, medium(m.captures.at(1))))) }
+    }
+    (if ueberschrift != none { kopfzeile(ueberschrift) } else { () }) + zeile + (
+      // Tectovia: „Summe <Gruppe>“ statt „Zwischensumme“, links in der Beschreibung, die ganze Zeile halbfett
       if zwischen != none {
         let kopf = d.lines.slice(0, i + 1).rev().find(x => x.at("heading", default: none) != none)
         let label = if kopf != none { "Summe " + kopf.heading.replace(regex("^\d+\.\s*"), "") } else { zwischen.label }
-        ("", table.cell(colspan: n - 2, align: right, medium(label)), medium(zwischen.value))
+        ("", table.cell(colspan: n - 2, semibold(label)), semibold(zwischen.value))
       } else { () }
     )
   }).flatten()

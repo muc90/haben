@@ -201,14 +201,15 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
 .ab-kurz-menge { display: none; color: var(--muted); font-size: 12px; }
 .ab-pos-leer .ab-pos-titel { color: var(--ink-2); }
 .ab-pos-unter .ab-pos-titel, .ab-pos-unter button.ab-pos-titel, .ab-pos-unter .ab-pos-titel .ab-feld { font-weight: 400; }
+/* Unterpositionen etwas eingerückt (wie im PDF 4 mm), damit die Gruppe unter ihrem Kopf steht */
+.ab-tabelle tr.ab-pos-unter td.ab-pos-beschr { padding-left: 21px; }
 /* Gruppe (Hauptleistung mit Unterleistungen): Kopf ohne Linie darunter, er gehört zu den Zeilen; Zwischensumme leise, Betrag betont */
 .ab-tabelle tr.ab-gruppe-kopf td { padding-bottom: 0; border-bottom: 0; }
 /* Unterpositionen eng untereinander, ohne Abstandszeile; die Gruppe liest sich als ein Block */
 .ab-tabelle tr.ab-pos-unter td { padding-top: 3px; padding-bottom: 3px; }
 .ab-tabelle tr.ab-gruppe-kopf + tr.ab-pos-unter td { padding-top: 6px; }
-.ab-tabelle tr.ab-gruppe-summe td { padding-top: 8px; padding-bottom: 6px; color: var(--ink-2); font-size: 12.5px; }
-.ab-tabelle tr.ab-gruppe-summe td.ab-c-ges { color: var(--ink); font-weight: 600; }
-.ab-tabelle tr.ab-gruppe-summe .ab-zs-wort { position: absolute; top: 8px; right: calc(100% + 4px); color: var(--ink-2); font-weight: 400; white-space: nowrap; }
+/* Summe der Gruppe wie im PDF: „Summe Steinreinigung“ links in der Beschreibung, die ganze Zeile halbfett */
+.ab-tabelle tr.ab-gruppe-summe td { padding-top: 8px; padding-bottom: 6px; color: var(--ink); font-weight: 600; }
 
 /* Geschlossene Leistung: Zeiger, zarte Tönung beim Darüberfahren */
 .ab-tabelle tr.zu-oeffnen { cursor: pointer; }

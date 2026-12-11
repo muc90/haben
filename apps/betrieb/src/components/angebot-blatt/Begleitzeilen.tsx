@@ -1,7 +1,7 @@
 /**
  * Zeilen im Blatt, die zu einer Leistung gehören, aber kein eigener Eintrag sind (kein Griff, kein ×): die Materialzeile, Kopf und
  * Zwischensumme einer Gruppe (Hauptleistung mit Unterleistungen), so wie Haben sie druckt: „2. Steinreinigung“ über den Zeilen 2.1, 2.2 …,
- * danach „Zwischensumme“ mit dem Betrag der Gruppe. Dieselben Zellen wie eine Position, damit die Spalten auch schmal (ohne Menge,
+ * danach „Summe Steinreinigung“ mit dem Betrag der Gruppe. Dieselben Zellen wie eine Position, damit die Spalten auch schmal (ohne Menge,
  * Einheit, Preis) stimmen.
  */
 import { mengeText } from "../../lib/angebot-blatt.ts";
@@ -13,7 +13,7 @@ import { KurzMenge, Zahlen } from "./PositionZahlen.tsx";
 /** Nummer im Blatt: oben „3.“, in einer Gruppe „2.1“ wie in Haben; ohne Nummer leer */
 export const nummerText = (nr: string | undefined) => (!nr ? "" : nr.includes(".") ? nr : `${nr}.`);
 
-/** Unterposition einer Gruppe („2.1“): normal statt fett, nur der Gruppenkopf ist fett */
+/** Unterposition einer Gruppe („2.1“): eingerückt und normal statt fett, nur der Gruppenkopf ist fett */
 export const istUnterNr = (nr: string | undefined) => !!nr && /\.\d/.test(nr);
 
 /**
@@ -52,15 +52,15 @@ export const GruppenKopf = ({ titel, nr }: { titel: string; nr: string }) => (
 );
 
 /**
- * Summe einer Gruppe: „Summe Steinreinigung“ statt „Zwischensumme“, damit klar ist, dass sie nur für die Gruppe gilt; das Wort steht
- * direkt links vor dem Betrag (Wunsch des Inhabers), auch auf schmalem Blatt
+ * Summe einer Gruppe: „Summe Steinreinigung“ statt „Zwischensumme“, damit klar ist, dass sie nur für die Gruppe gilt; wie im PDF links in
+ * der Beschreibung, die ganze Zeile halbfett (Wunsch des Inhabers)
  */
 export const summeText = (titel: string | undefined) => (titel ? `Summe ${titel}` : "Zwischensumme");
 export const Zwischensumme = ({ cent, titel }: { cent: number; titel?: string }) => (
   <tr className="ab-gruppe-summe">
     <td className="ab-pos-nr" />
-    <td className="ab-pos-beschr" />
-    <Zahlen menge="" einheit="" preisCent={null} gesamtCent={cent} weg={<span className="ab-zs-wort">{summeText(titel)}</span>} />
+    <td className="ab-pos-beschr">{summeText(titel)}</td>
+    <Zahlen menge="" einheit="" preisCent={null} gesamtCent={cent} />
   </tr>
 );
 
