@@ -17,10 +17,10 @@
 - Geändert werden nur `apps/betrieb/**` und `tectovia/**`. Haben bleibt unverändert (der Endpunkt `POST /angebote/{id}/antwort` existiert seit Phase 1).
 - **Nach dem Plan „Anfrage als Vorgang“** (`2026-12-10-anfrage-ansicht.md`): Die Karten dieses Plans liegen in dessen Reitern (Versand und Annahme unter „Angebot“, Auftrag und Vorschläge unter „Termine“, PDFs unter „Dokumente“, Meldungen der Kunden unter „Nachrichten“ und in „Als Nächstes“); „Angebot geöffnet am …“ kommt aus `link.zuletzt_benutzt_am` des Angebots-Links.
 - **Abhängig von Plan 2 des Angebotsblatts** (Leistungen in den Einstellungen, Unterleistungen 4.1/4.2, gegliederte Nummern): Dieser Plan startet auf dem Stand nach Plan 2. Die `nr` einer Zeile im Schnappschuss ist immer die Positionsnummer aus Haben (`choices`), die angezeigte Nummer („4.1“) kommt als eigener Text aus Haben.
-- **Migration zuletzt erzeugen:** Vor `db:generate` prüfen, ob `drizzle/meta/_journal.json` auf dem Zielbranch inzwischen `0024` hat; wenn ja, erst rebasen, dann erzeugen. Eine bestehende Migration nie ändern, `drizzle/meta/` nie von Hand schreiben.
-- **Niemals `docker compose down -v`.** Die Dev-DB `betrieb` hat echte Daten des Inhabers. Tests laufen gegen den gemeinsamen Test-Postgres mit eigenem Datenbanknamen (`checks`-Skill), E2E auf `E2E_PORT=4100`.
+- **Migration zuletzt erzeugen:** Vor `db:generate` prüfen, ob das Journal (`drizzle/meta/_journal.json`) auf dem Zielbranch neuer ist als beim Anlegen des Branches; wenn ja, erst rebasen, dann erzeugen. Eine bestehende Migration nie ändern, `drizzle/meta/` nie von Hand schreiben.
+- **Niemals `docker compose down -v`.** Die Dev-DB `betrieb` hat echte Daten des Inhabers. Tests laufen gegen den gemeinsamen Test-Postgres mit eigenem Datenbanknamen (`checks`-Skill).
 - Geld in ganzen Cent, Datum als `date` (`YYYY-MM-DD`, Europe/Berlin), Block `vormittag|nachmittag`.
-- Neue Tabellen in `src/server/db/schema-versand.ts` (aus `schema.ts` re-exportiert, in `drizzle.config.ts` eingetragen); `schema.ts` hat 380 Zeilen.
+- Neue Tabellen in `src/server/db/schema-versand.ts` (aus `schema.ts` re-exportiert, in `drizzle.config.ts` eingetragen): `schema.ts` bleibt unter 400 Zeilen, darum eine eigene Datei.
 - Rolle `betrieb_kunde`: nur die in Task 1 genannten Rechte, je Tabelle ein Test in `rechte.test.ts`. Der Kundenteil liest nie `innen`.
 - Server Functions im Innenteil nur mit `inhaberMiddleware` + `fehlerMiddleware`, Zod an der Grenze, deutsche Meldungen (`EingabeFehler`). Kundenteil: Antworten wie `src/server/kunde/foto-antwort.ts` (Ergebnis-Typ, Begrenzung je IP, `kundenFehlerAntwort`).
 - Jede Kundenseite steht im vorhandenen Rahmen `src/components/KundeRahmen.tsx` (ein Kopf, ein Fuß mit Impressum und Datenschutz für alle Seiten); der Fuß sitzt immer am unteren Rand, auch bei kurzem Inhalt (Rahmen als Spalte mit `min-height:100dvh`, Inhalt füllt). Kein eigener Fuß je Seite.
@@ -82,7 +82,7 @@ Ein klickbarer Entwurf wie `phase-3-fotoseite.html` (eine Datei, ohne Server) mi
 ### Task 1: Datenmodell, Rechte, Rechtstexte, Kundenart
 
 **Files:**
-- Create: `src/server/db/schema-versand.ts`, `drizzle/0024_*.sql` (erzeugt) und `drizzle/0025_rechte_versand.sql` (von Hand, `--custom`), `src/server/einstellungen/rechtstexte.ts` + Test, `src/components/einstellungen/RechtstexteKarte.tsx`
+- Create: `src/server/db/schema-versand.ts`, `drizzle/0029_*.sql` (erzeugt) und `drizzle/0030_rechte_versand.sql` (von Hand, `--custom`), `src/server/einstellungen/rechtstexte.ts` + Test, `src/components/einstellungen/RechtstexteKarte.tsx`
 - Modify: `src/server/db/schema.ts` (Re-Export, `angebot.kundenart`, Check `mail_versand_art`), `src/server/db/schema-plan.ts` (`auftrag`), `drizzle.config.ts`, `src/server/db/rechte.test.ts`, `src/server/links.ts`, `src/server/functions/einstellungen.ts`, Einstellungsbereiche wie bei „Planung“
 
 **Interfaces (Produces):**
@@ -92,7 +92,7 @@ Ein klickbarer Entwurf wie `phase-3-fotoseite.html` (eine Datei, ohne Server) mi
   - `buchung`: pk `(datum, block)`, `versand_id uuid not null unique` (FK cascade), `erstellt_am`. Diese Tabelle ist die technische Sperre „eine Buchung pro Termin“.
   - `annahme`: `id uuid pk`, `versand_id uuid not null unique` (FK cascade), `weg text check (online|telefon|email|persoenlich)`, `name text not null`, `unterschrift text null` (PNG als Data-URL, Check `char_length <= 300000`), `ip text null`, `sofort_beginnen bool null` (null bei Firmenkunde), `optionen jsonb not null default '[]'` (Haben-Positionsnummern), `datum date null`, `block text null`, `angenommen_am timestamptz not null default now()`, `verarbeitet_am timestamptz null`, `haben_gemeldet_am timestamptz null`, `bestaetigt_am timestamptz null`.
   - `meldung`: `id uuid pk`, `versand_id` (FK cascade), `art text check (termin_passt_nicht|neue_termine|widerruf|sofort_beginnen)`, `name text null`, `text text null check (char_length <= 2000)`, `ip text null`, `erstellt_am`, `bearbeitet_am timestamptz null`, `quittiert_am timestamptz null` (Eingangsbestätigung verschickt).
-- Rechte `betrieb_kunde` (Migration 0025): `SELECT` auf `versand`, `terminvorschlag`, `buchung`, `annahme`, `meldung`; `INSERT` auf `buchung`; `INSERT` auf `annahme` nur für die Spalten `id, versand_id, weg, name, unterschrift, ip, sofort_beginnen, optionen, datum, block`; `INSERT` auf `meldung` nur für `id, versand_id, art, name, text, ip`. Kein `UPDATE`, kein `DELETE`.
+- Rechte `betrieb_kunde` (Migration 0030): `SELECT` auf `versand`, `terminvorschlag`, `buchung`, `annahme`, `meldung`; `INSERT` auf `buchung`; `INSERT` auf `annahme` nur für die Spalten `id, versand_id, weg, name, unterschrift, ip, sofort_beginnen, optionen, datum, block`; `INSERT` auf `meldung` nur für `id, versand_id, art, name, text, ip`. Kein `UPDATE`, kein `DELETE`.
 - Schema `innen`:
   - `angebot.kundenart text not null default 'privat' check (privat|firma)`.
   - `auftrag` neu: `storniert_am timestamptz null`, `storno_grund text null check (widerruf|absage_kunde|absage_inhaber)`, `nachweis_datei text null`.
@@ -103,7 +103,7 @@ Ein klickbarer Entwurf wie `phase-3-fotoseite.html` (eine Datei, ohne Server) mi
 
 - [ ] **Step 1:** Tests in `rechte.test.ts` schreiben: `betrieb_kunde` darf `annahme` mit den genannten Spalten einfügen, aber nicht mit `verarbeitet_am`; darf `versand` nicht ändern; darf `terminvorschlag` nicht löschen; hat keinen Zugriff auf `innen.rechtstext`; zweite `buchung` für denselben `(datum, block)` scheitert mit 23505; zweite `annahme` für denselben Versand scheitert mit 23505.
 - [ ] **Step 2:** Tests laufen lassen, erwartet: rot (Tabellen fehlen).
-- [ ] **Step 3:** Schema schreiben, `db:generate`, Rechte-Migration mit `bunx drizzle-kit generate --custom --name=rechte_versand`.
+- [ ] **Step 3:** Schema schreiben, `db:generate`, Rechte-Migration mit `bunx drizzle-kit generate --custom --name=rechte_versand` (`0030_rechte_versand.sql`).
 - [ ] **Step 4:** Tests grün; Migration in der Dev-DB einspielen (`MIGRATE` wie im Plantafel-Plan).
 - [ ] **Step 5:** Test für `rechtstexteSpeichern` (speichert, `geprueft` bleibt ohne Angabe false, Text über 50 000 Zeichen wird abgelehnt), dann Funktion, Server Functions `rechtstexteFn` / `rechtstexteSpeichernFn` und die Karte „Rechtstexte“ unter Einstellungen (drei Textfelder, Haken „Vom Anwalt geprüft“).
 - [ ] **Step 6:** Commit `feat(betrieb): Datenmodell für Versand und Annahme, Rechtstexte`.

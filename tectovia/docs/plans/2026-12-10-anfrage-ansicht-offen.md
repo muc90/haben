@@ -1,10 +1,10 @@
 # Anfrage als Vorgang: Abweichungen und offene Punkte
 
-Grundlage: `docs/entwuerfe/anfrage-ansicht.html` und `2026-12-10-anfrage-ansicht.md`. Die Seite einer Anfrage ist die Akte des Vorgangs: Kopf mit einem Hauptknopf, Weg in acht Schritten, Reiter Übersicht, Fotos, Angebot, Nachrichten, Verlauf, dazu Telefonnotizen, Wiedervorlage und Hinweise zum Objekt.
+Was an der Seite einer Anfrage vom Entwurf (`docs/entwuerfe/anfrage-ansicht.html`, Plan `2026-12-10-anfrage-ansicht.md`) abweicht oder offen bleibt.
 
 ## Abweichungen vom Entwurf
 - Die Kopf-Knöpfe „Angebot kalkulieren“ und „Angebot ansehen“ stehen nur im Kopf, wenn das der nächste Schritt ist. Sonst liegen sie im Reiter Angebot.
-- Der Hauptknopf kommt aus `eingangStand`, wie im Eingang: Bei „Foto-Link offen“, einer eingeplanten Besichtigung oder wenn der Kunde dran ist, gibt es keinen.
+- Der Hauptknopf kommt aus `eingangStand`, wie im Eingang: Bei „Foto-Link offen“, einer eingeplanten Besichtigung oder wenn der Kunde dran ist, gibt es keinen. Ohne E-Mail-Adresse heißt er „Foto-Link erstellen“ statt „senden“.
 - „Als Nächstes“ nutzt die Sätze aus `eingangStand` statt der Demo-Texte; als Nebenaktion gibt es höchstens einen Link auf einen Reiter.
 - Der Weg ist in Betrieb-Farben gebaut (Betrieb hat kein Grün): erledigt gedämpft in der Akzentfarbe mit Haken und „(erledigt)“ für Screenreader, aktuell in der Akzentfarbe.
 - Reiter umbrechen statt zu rollen. Termine, Dokumente und Nachkalkulation fehlen, bis es ihre Daten gibt (Phase 6 und 7).
@@ -13,14 +13,12 @@ Grundlage: `docs/entwuerfe/anfrage-ansicht.html` und `2026-12-10-anfrage-ansicht
 - Der Kontakt hat keine Zeile „In Haben“; darunter stehen Treffer, Vormerkung oder Fehler (`KundeHinweis`).
 - Die Verlaufstexte kommen aus `vorgangVerlauf` („Telefon: …“ statt „Telefonnotiz hinzugefügt“).
 - Der Reiter Nachrichten ist nie leer, weil die Anfrage selbst als erste Nachricht steht; „Noch keine Nachrichten.“ ist gebaut, aber nur in Tests zu sehen.
-- Bei fälliger Wiedervorlage zeigt „Als Nächstes“ nur sie; der eigentliche Schritt (z. B. Foto-Link senden) erscheint wieder nach „Erledigt“, und der Kopf hat dann keinen Hauptknopf.
+- Fällige Wiedervorlage: Auf der Seite kommt der Hauptknopf aus dem Stand der Arbeit ohne Wiedervorlage (`standOhneWiedervorlage`), etwa „Weiterrechnen“; das Statuswort im Kopf bleibt „Wiedervorlage“, und „Als Nächstes“ nennt sie oben („Wiedervorlage: heute fällig“) mit „Erledigt“. Im Eingang bleibt der Schritt „Anfrage öffnen“.
 - Eine fällige Wiedervorlage holt auch Anfragen mit eingeplantem Auftrag nach „Zu tun“. Gewollt: Der Inhaber hat den Tag bewusst gesetzt. Kosten bei Irrtum: eine Bedingung in `regel()`.
 - Die Summe im Reiter Angebot kommt aus Haben, die Positionen rechnet Betrieb neu. Weichen beide ab, steht ein Hinweis darunter.
-- Tag und Uhrzeit der Seite kommen mit den Daten vom Server (`jetzt`), damit Server, Browser und Eingang dieselbe Fälligkeit sehen.
-- Wortwahl: Für den Foto-Link steht überall „senden“; „schicken“ bleibt für anderes (Angebot, Antworten des Kunden).
 
 ## Aufgaben für den Inhaber
-- Foto-Link bei einer abgesagten Anfrage: Heute lässt er sich noch senden. Soll das gesperrt sein?
+- Foto-Link bei einer abgesagten Anfrage: Heute lässt er sich noch senden. Soll das gesperrt sein? (offen aus der Schlussprüfung)
 - Mit „Zusammenführen“ gibt es weiter kein Rückgängig; die Quelle wird gelöscht.
 - Die Wiedervorlage fragt nicht nach, wenn sie bei einer abgesagten Anfrage steht; sie wirkt dort nicht und bleibt im Archiv.
 
@@ -30,8 +28,8 @@ Grundlage: `docs/entwuerfe/anfrage-ansicht.html` und `2026-12-10-anfrage-ansicht
 - `notizLoeschen` löscht nur nach ID; die Oberfläche darf einen Erfolg nicht als „Notiz existierte“ deuten. Die Längenprüfung zählt UTF-16-Einheiten.
 - Die Pfeiltasten in der Reiterleiste ersetzen den Verlaufseintrag; ein Klick legt weiter einen an.
 - Die Menüeinträge von „Mehr …“ haben keinen eigenen Test; ihre Dialoge schon. Ein Klick außerhalb schließt die Dialoge ohnehin nicht, Esc ist während des Speicherns gesperrt.
-- Die Meldung nach dem Zusammenführen kann beim Wechsel auf die Ziel-Anfrage verloren gehen.
+- Im Menü „Mehr …“ läuft die Tab-Taste durch die Einträge, statt das Menü zu verlassen, wie es das Menü-Muster vorsieht. Das Menü ist das des Rechners (`src/components/rechner/Menue.tsx`); die Änderung dort ist ein eigenes Thema.
 - Der Weg am Handy lässt sich per Tastatur rollen (Fokus auf dem Rahmen); ein eigener Test dazu fehlt.
 
 ## Tests
-- Die Vitest-Suite von `apps/betrieb` scheitert zufällig, wenn die Dateien in einem Container parallel laufen (17 bis 27 Postgres-Tests). Mit `--no-file-parallelism` ist alles grün. Das gab es schon vor diesem Zweig; Ursache: `testDb.sql()` öffnet bei jedem Aufruf einen neuen Pool. Ein gemeinsamer Client je Datei, wie in `eingang.test.ts`, räumt das auf.
+- Die Vitest-Suite von `apps/betrieb` scheitert zufällig, wenn die Dateien in einem Container parallel laufen. Mit `--no-file-parallelism` ist alles grün. Ursache: `testDb.sql()` öffnet bei jedem Aufruf einen neuen Pool. Ein gemeinsamer Client je Datei, wie in `eingang.test.ts`, räumt das auf.

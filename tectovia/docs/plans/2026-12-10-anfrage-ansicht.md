@@ -27,7 +27,7 @@
 - **Migration zuletzt erzeugen** (Journal auf dem Zielbranch prüfen, sonst erst rebasen); bestehende Migrationen nie ändern, `drizzle/meta/` nie von Hand schreiben. Niemals `docker compose down -v`.
 - `kunde.anfrage`: Die Rolle `betrieb_kunde` hat dort nur ein INSERT auf Spalten (Migration 0019). Neue Spalten bekommt sie nicht; Test in `rechte.test.ts`.
 - Innenteil wie Haben (`DESIGN.md`): Status als Punkt und Wort, Karten mit 20 px Innenabstand, Hauptaktion als letzter Knopf, keine Toasts, „du“. Prüfen bei 390, 1180 und 1568 px, hell und dunkel. Tippziele am Handy mindestens 44 px.
-- Kein Bauteil der Seite über 400 Zeilen, keine Funktion über ~80 Zeilen, keine Klassen. `$id.tsx` hat heute 205 Zeilen; die Reiter liegen in eigenen Dateien.
+- Kein Bauteil der Seite über 400 Zeilen, keine Funktion über ~80 Zeilen, keine Klassen. Die Reiter liegen in eigenen Dateien.
 - `apps/betrieb` hat keine Playwright-Tests: geprüft wird mit Vitest (reine Funktionen, Postgres-Tests neben dem Modul, Komponenten mit `renderToStaticMarkup` wie `src/components/rahmen.test.ts`) und einmal von Hand im Browser.
 - Vor jedem Commit: betroffene Tests, `bun run lint`, `bun run typecheck`. Commits enden mit `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`. Nichts pushen.
 
@@ -113,8 +113,8 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 **Interfaces (Produces):**
 - `export const REITER = ["uebersicht", "fotos", "angebot", "nachrichten", "verlauf"] as const; export type ReiterId = (typeof REITER)[number]; export function reiterAus(wert: unknown): ReiterId` (unbekannt → `"uebersicht"`). Phase 6 und 7 hängen `termine`, `dokumente`, `nachkalkulation` an.
 - Route: `validateSearch` liefert `{ reiter?: ReiterId }`; die Reiter sind Links (`role="tab"`, Pfeiltasten wechseln, `aria-selected`), der Inhalt ein `role="tabpanel"`.
-- `VorgangKopf`: Zurück-Link, Name, Status (Punkt und Wort aus `eingangStand`), Unterzeile (Ort, Leistungen, Kanal, Eingang), rechts „Mehr …“ und **genau ein** Hauptknopf (der Schritt aus `eingangStand`; bei „abgesagt“ keiner). Am Handy steht der Hauptknopf in der vorhandenen `ActionBar`.
-- `MehrMenue` (Base UI Menu wie in `StatusAktionen`): „Telefonnotiz hinzufügen“, „Wiedervorlage setzen …“, „Besichtigung nötig“ / „Wieder öffnen“, „Zusammenführen …“, abgesetzt „Anfrage absagen …“ mit Rückfrage.
+- `VorgangKopf`: Zurück-Link, Name, Status (Punkt und Wort aus `eingangStand`), Unterzeile (Ort, Leistungen, Kanal, Eingang), rechts „Mehr …“ und **höchstens ein** Hauptknopf (der Schritt aus `eingangStand`; bei „abgesagt“ keiner). Am Handy steht der Hauptknopf in der vorhandenen `ActionBar`.
+- `MehrMenue` (Base UI Menu wie in `StatusAktionen`): „Telefonnotiz hinzufügen“, „Wiedervorlage setzen …“, „Besichtigung nötig“ / „Wieder öffnen“, „Mit anderer Anfrage zusammenführen …“, abgesetzt „Anfrage absagen …“ mit Rückfrage.
 - `VorgangWeg`: `<ol>` mit acht Einträgen aus `vorgangWeg`, der aktuelle mit `aria-current="step"`; am Handy waagrecht rollbar, der aktuelle Schritt im Bild.
 
 - [x] **Step 1:** Bildschirmfotos „vorher“ (siehe Global Constraints).
@@ -153,7 +153,7 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 
 **Interfaces:**
 - Consumes: `nachrichtenListe`, `vorgangVerlauf` (Task 2), `notizAnlegenFn`, `notizLoeschenFn`, `wiedervorlageSetzenFn` (Task 1).
-- Produces: `EingangFakten.wiedervorlage: string | null`. In `regel()`, nach „abgesagt“ und „erledigt“ und vor allem anderen: Ist die Wiedervorlage heute oder früher (Europe/Berlin) → Gruppe `zutun`, Status „Wiedervorlage“ (`warn`), Detail „fällig seit …“, Schritt „Anfrage öffnen“. Liegt sie in der Zukunft, bleibt der Stand unverändert, und das Detail endet mit „· Wiedervorlage am …“.
+- Produces: `EingangFakten.wiedervorlage: string | null`. In `regel()`, nach „abgesagt“ und „erledigt“ und vor allem anderen: Ist die Wiedervorlage heute oder früher (Europe/Berlin) → Gruppe `zutun`, Status „Wiedervorlage“ (`warn`), Detail „heute fällig“ oder „fällig seit …“, Schritt „Anfrage öffnen“. Liegt sie in der Zukunft, bleibt der Stand unverändert, und das Detail endet mit „· Wiedervorlage am …“.
 - Reiter Nachrichten: Liste neueste zuerst; je Eintrag Kanal als Marke („E-Mail an Kunde“, „Vom Kunden“, „Telefon“), Text, Nebenzeile, Zeit; gescheiterte Mails mit dem Grund in `danger`; Knopf „Telefonnotiz hinzufügen“ (Dialog mit Art und Text); eigene Notizen lassen sich löschen (Rückfrage).
 - Reiter Verlauf: Zeitleiste, Einträge des Kunden hervorgehoben.
 - „Wiedervorlage setzen …“ im Menü: Dialog mit Datum (Vorschläge „morgen“, „in 3 Tagen“, „in einer Woche“) und „Entfernen“; `NaechstesKarte` zeigt eine gesetzte Wiedervorlage mit „Erledigt“.
@@ -174,6 +174,6 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 - [x] **Step 1:** Doku nachziehen: kurz, für Menschen.
 - [x] **Step 2:** `…-offen.md`: Abweichungen vom Entwurf, Zurückgestelltes, Aufgaben für den Inhaber.
 - [x] **Step 3:** Ganze Vitest-Suite von `apps/betrieb` einmal, `lint`, `typecheck`, `build` für beide Teile; übersprungene Tests nennen.
-- [ ] **Step 4:** Bildschirmfotos „nachher“ zu denen aus Task 3 (Skill `pr-screenshots`).
+- [x] **Step 4:** Bildschirmfotos „nachher“ zu denen aus Task 3 (Skill `pr-screenshots`).
 - [ ] **Step 5:** Unabhängige Prüfungen durch getrennte Subagenten, parallel: `tdd-review`, `doku-pruefen`, und `design-pruefen` für die neue Oberfläche.
-- [ ] **Step 6:** Commit `docs(betrieb): Anfrage als Vorgang abgeschlossen`. Dem Inhaber melden: Ergebnis, offene Punkte, Frage nach dem Merge.
+- [x] **Step 6:** Commit `docs(betrieb): Anfrage als Vorgang abgeschlossen`. Dem Inhaber melden: Ergebnis, offene Punkte, Frage nach dem Merge.
