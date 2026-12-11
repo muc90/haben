@@ -76,7 +76,7 @@ async function eintragen(tx: Tx, a: Annahme, t: Termin, jetzt: Date): Promise<Au
     .from(terminvorschlag)
     .where(and(eq(terminvorschlag.versandId, a.versandId), eq(terminvorschlag.datum, t.datum), eq(terminvorschlag.block, t.block)));
   if (!vorgeschlagen) return "nein";
-  // Die eigene Buchung belegt den Block für freieTermine: erst weg, bei Bedarf danach wieder hinein (dieselbe Transaktion)
+  // Die eigene Buchung belegt den Block für freieTermine: Sie fällt vor dem Prüfen weg und kommt nicht wieder (der Spiegel zeigt den Termin)
   await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
   const ok = await terminEintragen(tx, { auftragId: k.auftragId, angebotId: k.angebotId, annahmeId: a.id, abHeute: false }, t, jetzt);
   if (!ok) {

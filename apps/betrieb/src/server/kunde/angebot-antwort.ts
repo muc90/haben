@@ -6,6 +6,7 @@
  * unerwarteter Fehler ergibt 500 mit Fehler-ID (kundenFehlerAntwort); der Token steht nie im Log.
  */
 import { z } from "zod";
+import { NICHT_EINZEILIG } from "../../lib/einzeilig.ts";
 import { heute as heuteVon } from "../../lib/plan/datum.ts";
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { readBodyLimited } from "../body-limit.ts";
@@ -83,12 +84,12 @@ export function angebotStandFuerSeite(seitenAnfrage: Request, token: string, a: 
   return angebotStandAntwort(token, { ...a, ip: clientIpVon(seitenAnfrage) });
 }
 
-/** Ein Name ohne Steuerzeichen: Ein Zeilenumbruch schleuste sonst eigene Zeilen in die Mail an den Inhaber */
+/** Ein Name in einer Zeile: Ein Zeilenumbruch oder Richtungszeichen schleuste sonst eigene Zeilen in die Mail an den Inhaber */
 const name = (max: number) =>
   z
     .string()
     .max(max)
-    .regex(/^[^\p{Cc}]*$/u);
+    .refine((n) => !NICHT_EINZEILIG.test(n));
 
 const termin = z.object({ datum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), block: z.enum(["vormittag", "nachmittag"]) }).strict();
 const annahmeSchema = z

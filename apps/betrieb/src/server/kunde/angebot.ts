@@ -190,8 +190,11 @@ function annahmeAbgelehnt(error: unknown): string | null {
   return null;
 }
 
-/** Der Versand wurde zwischen Lesen und Annahme neu verschickt; nur innerhalb von `annehmen`, damit die Transaktion zurückrollt */
-class NeuVerschickt extends Error {}
+/**
+ * Der Versand wurde zwischen Lesen und Annahme neu verschickt: geworfen in der Transaktion von `annehmen` (sie rollt zurück) und dort am
+ * selben Objekt erkannt
+ */
+const NEU_VERSCHICKT = new Error("Versand inzwischen neu verschickt");
 
 /**
  * Nimmt das Angebot an: in einer Transaktion erst die Buchung des Termins, dann die Annahme. Wer den Block zuerst einträgt, hat
@@ -225,13 +228,13 @@ export async function annehmen(
       // Hat der Inhaber eben erneut gesendet (neuer Link, neues PDF), gilt die Annahme dem alten Angebot nicht mehr: Der Trigger wartete
       // auf sein Commit, diese Abfrage sieht es (READ COMMITTED)
       const [jetzt] = await tx.select({ linkId: versand.linkId }).from(versand).where(eq(versand.id, versandId));
-      if (jetzt?.linkId !== v.wert.linkId) throw new NeuVerschickt();
+      if (jetzt?.linkId !== v.wert.linkId) throw NEU_VERSCHICKT;
       return new Date(neu.angenommen_am);
     });
     return { ok: true, wert: { angenommenAm } };
   } catch (error) {
     // Der Inhaber hat den Versand eben storniert oder ersetzt (die Annahme wartete auf seine Sperre): nichts gespeichert
-    const beendet = error instanceof NeuVerschickt ? "ersetzt" : versandBeendet(error);
+    const beendet = error === NEU_VERSCHICKT ? "ersetzt" : versandBeendet(error);
     if (beendet) return fehler(409, STAND_MELDUNG[beendet]);
     // Der Tag der Datenbank ist schon der nächste (kurz nach Mitternacht): abgelaufen
     if (annahmeAbgelehnt(error) === "abgelaufen") return fehler(409, STAND_MELDUNG.abgelaufen);

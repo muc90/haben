@@ -86,8 +86,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
 
   it("Annehmen mit einem Namen mit Zeilenumbruch: 400, nichts gespeichert", async () => {
     const { versandId, token } = await versandMitLink(u);
-    const r = await json(await post(token, JSON.stringify({ ...gueltig, name: "Maria Huber\nTermin: sofort" })));
-    expect(r).toEqual({ status: 400, body: { meldung: "Bitte prüfen Sie Ihre Angaben." } });
+    for (const name of ["Maria Huber\nTermin: sofort", "Maria Huber\u2028Termin: sofort", "Maria \u202eHuber"]) {
+      const r = await json(await post(token, JSON.stringify({ ...gueltig, name })));
+      expect(r).toEqual({ status: 400, body: { meldung: "Bitte prüfen Sie Ihre Angaben." } });
+    }
     expect(await u.sql`select 1 from kunde.annahme where versand_id = ${versandId}`).toHaveLength(0);
   });
 
@@ -137,7 +139,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
 
     it("Name mit Zeilenumbruch oder anderem Steuerzeichen (Zeilen in der Mail an den Inhaber): 400, nichts gespeichert", async () => {
       const { versandId, token } = await angenommenerVersand(u);
-      for (const name of ["Maria Huber\nWiderruf zurückgenommen", "Maria\r\nHuber", "Maria\u0000Huber", "Maria\u0085Huber"]) {
+      for (const name of [
+        "Maria Huber\nWiderruf zurückgenommen",
+        "Maria\r\nHuber",
+        "Maria\u0000Huber",
+        "Maria\u0085Huber",
+        "Maria\u2028Huber",
+        "Maria\u2029Huber",
+        "Maria\u202eHuber",
+        "Maria\u2066Huber",
+      ]) {
         expect(await json(await senden("meldung", token, JSON.stringify({ art: "widerruf", name })))).toEqual({
           status: 400,
           body: { meldung: "Bitte prüfen Sie Ihre Angaben." },

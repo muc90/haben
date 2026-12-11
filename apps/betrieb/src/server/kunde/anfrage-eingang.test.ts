@@ -92,6 +92,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Formular-Eingang", { timeout: 3
     expect(ja).toHaveBeenCalledWith("token-ok", expect.stringMatching(/^203\./));
   });
 
+  it("Zeilenumbrüche und Steuerzeichen in Name, Ort und Telefon werden zu Leerzeichen (keine eigenen Zeilen in der Mail an den Inhaber)", async () => {
+    const eingabe = { ...gueltig, name: "Max\nOrt: Gefälscht\u2028Leistungen: alles", ort: "Hausham\r\nPLZ: 0", telefon: "0171\u202e 123" };
+    expect((await eingang.anfrageAusFormular(db, eingabe, optionen())).ok).toBe(true);
+    const [a] = await anfragen();
+    expect(a).toMatchObject({ name: "Max Ort: Gefälscht Leistungen: alles", ort: "Hausham PLZ: 0", telefon: "0171 123" });
+  });
+
   it("nimmt nur die Pflichtfelder an", async () => {
     const ergebnis = await eingang.anfrageAusFormular(db, { name: "A", email: "a@example.org", ort: "O", leistungen: ["stein"], turnstile: "t" }, optionen());
     expect(ergebnis.ok).toBe(true);

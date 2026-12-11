@@ -36,11 +36,24 @@ function ihdr(breite: number, hoehe: number, bittiefe: number, farbtyp: number):
 
 const alsDataUrl = (teile: Buffer[]) => `data:image/png;base64,${Buffer.concat([SIGNATUR, ...teile]).toString("base64")}`;
 
+/** Ein Strich quer über die ersten Zeilen (feste Pseudo-Zufallswerte): so viel Inhalt wie eine kurze Unterschrift */
+function strich(roh: Buffer, zeile: number, zeilen: number): void {
+  let x = 12345;
+  for (let i = 0; i < Math.min(zeilen, 3) * zeile; i += 1) {
+    if (i % zeile === 0) continue;
+    x = (x * 1103515245 + 12345) & 0x7fffffff;
+    roh[i] = x >> 16;
+  }
+}
+
+/** Ein Abschnitt zum Einfügen hinter IHDR: Typ (vier Buchstaben) und Inhalt */
+export type PngAbschnitt = { typ: string; daten: Buffer };
+
 /**
- * Ein lesbares PNG (leer, durchsichtig), standardmäßig 600 × 200 Pixel RGBA mit 8 Bit wie aus signature_pad. Ein Kommentar füllt es auf
- * über 500 Zeichen auf (so kurz ist keine echte Unterschrift).
+ * Ein lesbares PNG mit einem kurzen Strich, standardmäßig 600 × 200 Pixel RGBA mit 8 Bit und nur IHDR, IDAT und IEND, wie Chrome es
+ * für signature_pad schreibt (über 500 Zeichen). `extra`: weitere Abschnitte hinter IHDR (für die Erlaubnisliste).
  */
-export function pngDataUrl(o: { breite?: number; hoehe?: number; bittiefe?: number; farbtyp?: number } = {}): string {
+export function pngDataUrl(o: { breite?: number; hoehe?: number; bittiefe?: number; farbtyp?: number; extra?: PngAbschnitt[] } = {}): string {
   const breite = o.breite ?? 600;
   const hoehe = o.hoehe ?? 200;
   const bittiefe = o.bittiefe ?? 8;
@@ -48,8 +61,18 @@ export function pngDataUrl(o: { breite?: number; hoehe?: number; bittiefe?: numb
   const kanaele = farbtyp === 6 ? 4 : farbtyp === 2 ? 3 : farbtyp === 4 ? 2 : 1;
   const zeile = 1 + Math.ceil((breite * kanaele * bittiefe) / 8);
   const roh = Buffer.alloc(zeile * hoehe);
-  const fuell = abschnitt("tEXt", Buffer.from(`Comment\0${"Unterschrift ".repeat(40)}`, "latin1"));
-  return alsDataUrl([ihdr(breite, hoehe, bittiefe, farbtyp), fuell, abschnitt("IDAT", deflateSync(roh, { level: 9 })), abschnitt("IEND", Buffer.alloc(0))]);
+  strich(roh, zeile, hoehe);
+  const extra = (o.extra ?? []).map((a) => abschnitt(a.typ, a.daten));
+  return alsDataUrl([ihdr(breite, hoehe, bittiefe, farbtyp), ...extra, abschnitt("IDAT", deflateSync(roh, { level: 9 })), abschnitt("IEND", Buffer.alloc(0))]);
+}
+
+/**
+ * iCCP-Bombe: ein kleines, gültiges RGBA-Bild mit einem Farbprofil aus zlib-gepackten Nullen (rund 215 MB entpackt), als Data-URL unter
+ * 300 000 Zeichen. Typst entpackte das Profil beim Bau des Nachweises.
+ */
+export function pngIccpBombe(): string {
+  const nullen = deflateSync(Buffer.alloc(205 * 1024 * 1024), { level: 9 });
+  return pngDataUrl({ extra: [{ typ: "iCCP", daten: Buffer.concat([Buffer.from("x\0\0", "latin1"), nullen]) }] });
 }
 
 let bombe: string | undefined;

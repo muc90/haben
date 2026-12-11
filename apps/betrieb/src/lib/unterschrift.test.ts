@@ -1,5 +1,7 @@
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { pngBombe, pngDataUrl } from "./png-testdaten.ts";
+import { readFileSync } from "node:fs";
+import { pngBombe, pngDataUrl, pngIccpBombe } from "./png-testdaten.ts";
 import { pngKopfPasst, unterschriftGueltig } from "./unterschrift.ts";
 
 const PNG = "data:image/png;base64,";
@@ -50,5 +52,42 @@ describe("unterschriftGueltig", () => {
     expect(pngKopfPasst(bytes(pngDataUrl()))).toBe(true);
     expect(pngKopfPasst(bytes(pngDataUrl({ breite: 4000 })))).toBe(false);
     expect(pngKopfPasst(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe(false);
+  });
+
+  it("eine echte Unterschrift aus signature_pad in Chrome (IHDR, IDAT, IEND, 760 × 348) geht durch", () => {
+    const echt = readFileSync(new URL("./testdaten/unterschrift-chrome.txt", import.meta.url), "utf8").trim();
+    expect(unterschriftGueltig(echt)).toBe(true);
+  });
+
+  it("nur eine Erlaubnisliste von Abschnitten: iCCP-Bombe, Text- und APNG-Abschnitte abgelehnt", () => {
+    const bombe = pngIccpBombe();
+    expect(bombe.length).toBeLessThan(300_000);
+    expect(unterschriftGueltig(bombe)).toBe(false);
+    for (const typ of ["zTXt", "iTXt", "tEXt", "acTL", "fcTL", "fdAT", "eXIf", "abcD"]) {
+      expect(unterschriftGueltig(pngDataUrl({ extra: [{ typ, daten: Buffer.from("Comment\0x", "latin1") }] })), typ).toBe(false);
+    }
+  });
+
+  it("kleine Angaben zur Farbe und Auflösung gehen (sRGB, gAMA, cHRM, pHYs, ein kleines Farbprofil)", () => {
+    const iccp = Buffer.concat([Buffer.from("sRGB\0\0", "latin1"), deflateSync(Buffer.alloc(3000, 7))]);
+    const extra = [
+      { typ: "sRGB", daten: Buffer.from([0]) },
+      { typ: "gAMA", daten: Buffer.alloc(4) },
+      { typ: "cHRM", daten: Buffer.alloc(32) },
+      { typ: "pHYs", daten: Buffer.alloc(9) },
+      { typ: "iCCP", daten: iccp },
+    ];
+    expect(unterschriftGueltig(pngDataUrl({ extra }))).toBe(true);
+  });
+
+  it("kaputte Abschnitte: falsche Länge, ohne IDAT, Daten hinter IEND", () => {
+    const bytes = (url: string) => Buffer.from(url.slice(PNG.length), "base64");
+    const echt = bytes(pngDataUrl());
+    const falsch = Buffer.from(echt);
+    falsch.writeUInt32BE(0x7fffffff, 33);
+    expect(pngKopfPasst(new Uint8Array(falsch))).toBe(false);
+    const ohneIdat = Buffer.concat([echt.subarray(0, 33), echt.subarray(echt.length - 12)]);
+    expect(pngKopfPasst(new Uint8Array(ohneIdat))).toBe(false);
+    expect(pngKopfPasst(new Uint8Array(Buffer.concat([echt, Buffer.from("mehr")])))).toBe(false);
   });
 });
