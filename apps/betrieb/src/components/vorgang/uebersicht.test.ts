@@ -1,0 +1,168 @@
+import { type AnchorHTMLAttributes, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { type EingangFakten, eingangStand } from "../../lib/eingang-stand.ts";
+import { mitEingang, tag } from "../../lib/vorgang-testdaten.ts";
+import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
+import { EinfacherVerweis } from "../verweis.tsx";
+import { AngebotReiter } from "./AngebotReiter.tsx";
+import { NaechstesKarte } from "./NaechstesKarte.tsx";
+import type { ReiterId } from "./reiter.ts";
+import type { VorgangSeite } from "./typen.ts";
+import { Uebersicht } from "./Uebersicht.tsx";
+import { type HauptAktionen, VorgangKopf } from "./VorgangKopf.tsx";
+
+// Ohne Server Functions und Router: die Karten rufen sie erst nach dem Zeichnen oder bei einer Bedienung
+vi.mock("../../server/functions/anfragen.ts", () => ({}));
+vi.mock("../../server/functions/angebote.ts", () => ({}));
+vi.mock("@tanstack/react-router", async () => {
+  const { createElement: h } = await import("react");
+  const Link = ({ to, params, search: _s, children, ...rest }: { to: string; params?: { id: string }; search?: unknown; children?: unknown }) =>
+    h("a", { href: to.replace("$id", params?.id ?? ""), ...rest }, children as never);
+  return { Link };
+});
+
+const jetzt = new Date("2026-12-10T09:00:00Z");
+const nichts = () => {};
+const seite: VorgangSeite = {
+  neu: null,
+  linkSenden: nichts,
+  sperren: nichts,
+  notizSpeichern: async () => true,
+  hinweiseSpeichern: async () => true,
+  kundeGeaendert: async () => {},
+  angebotKalkulieren: nichts,
+};
+const run = async () => true;
+const ReiterVerweis = ({ reiter, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { reiter: ReiterId }) =>
+  createElement("a", { href: `?reiter=${reiter}`, ...rest });
+
+const FOTOS_DA: Partial<EingangFakten> = { link: { stand: "erledigt", gueltigBis: null }, fotos: { alle: 5, inhaber: 0, zuletzt: tag("2026-12-03") } };
+
+type Vorgang = AnfrageDetail & { mailEingerichtet: boolean };
+const vorgang = (a: AnfrageDetail): Vorgang => ({ ...a, mailEingerichtet: true });
+
+const uebersicht = (a: AnfrageDetail) =>
+  renderToStaticMarkup(createElement(Uebersicht, { a: vorgang(a), stand: eingangStand(a.eingang, jetzt), seite, busy: false, run, Verweis: ReiterVerweis }));
+
+/** 80 Fotos des Kunden im Schritt „Fenster“ */
+const achtzigFotos = (): Pick<AnfrageDetail, "fotoSchritte" | "fotoAnzahl"> => ({
+  fotoAnzahl: 80,
+  fotoSchritte: [
+    {
+      schluessel: "fenster",
+      titel: "Fenster",
+      fotos: Array.from({ length: 80 }, (_, i) => ({ id: `f${i}`, quelle: "kunde" as const, breite: 800, hoehe: 600 })),
+    },
+  ],
+});
+
+describe("Übersicht", () => {
+  it("rendert ohne Telefon, E-Mail und Nachricht ohne leere Zeilen", () => {
+    const html = uebersicht(mitEingang({}, { telefon: null, email: null, nachricht: null, wunschzeitraum: null }));
+    expect(html).toContain("keine Telefonnummer");
+    expect(html).toContain("keine E-Mail-Adresse");
+    expect(html).not.toMatch(/<dd[^>]*><\/dd>/);
+    expect(html).not.toMatch(/<dt[^>]*>Wunschzeitraum<\/dt>/);
+  });
+
+  it("zeigt von 80 Fotos fünf Vorschauen und „Alle 80 ansehen“", () => {
+    const html = uebersicht(mitEingang({ ...FOTOS_DA, fotos: { alle: 80, inhaber: 0, zuletzt: tag("2026-12-03") } }, achtzigFotos()));
+    expect(html.match(/<img\b/g)).toHaveLength(5);
+    expect(html).toMatch(/<a href="\?reiter=fotos"[^>]*>Alle 80 ansehen<\/a>/);
+  });
+
+  it("nennt ohne Objekt den Ort der Anfrage, die Hinweise des Kunden und „Das Objekt legst du beim Angebot fest.“", () => {
+    const html = uebersicht(mitEingang({}, { strasse: "Seestraße 12", plz: "83734", hinweise: "Hund im Garten" }));
+    expect(html).toContain("Seestraße 12, 83734 Hausham");
+    expect(html).toContain("Hund im Garten");
+    expect(html).toContain("Das Objekt legst du beim Angebot fest.");
+    expect(html).not.toContain("Hinweise (Zugang, Hund, Wasser, Parken)");
+  });
+
+  it("zeigt mit Objekt das Feld für die Hinweise statt des Satzes", () => {
+    const objekt = { id: "o1", bezeichnung: null, strasse: "Seestraße 12", plz: "83734", ort: "Hausham", hinweise: "Tor klemmt" };
+    const html = uebersicht(mitEingang({}, { objekt }));
+    expect(html).toContain("Hinweise (Zugang, Hund, Wasser, Parken)");
+    expect(html).toMatch(/<textarea[^>]*>Tor klemmt<\/textarea>/);
+    expect(html).not.toContain("Das Objekt legst du beim Angebot fest.");
+  });
+
+  it("hat mit dem Kopf zusammen genau einen Hauptknopf", () => {
+    const a = mitEingang(FOTOS_DA, { angebot: null });
+    const aktionen: HauptAktionen = { Verweis: EinfacherVerweis, busy: false, onKalkulieren: nichts, onFotoLink: nichts, onZusammenfuehren: nichts };
+    const kopf = renderToStaticMarkup(createElement(VorgangKopf, { anfrage: a, stand: eingangStand(a.eingang, jetzt), aktionen, mehr: null }));
+    const html = kopf + uebersicht(a);
+    expect(html.match(/class="[^"]*\bbtn-primary\b/g)).toHaveLength(1);
+  });
+
+  it("führt vom kurzen Angebot in den Reiter Angebot", () => {
+    const angebot = { status: "entwurf", nummer: null, summeCent: 32100, warnung: null };
+    const html = uebersicht(
+      mitEingang({ angebot: { status: "entwurf", geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null } }, { angebot }),
+    );
+    expect(html).toMatch(/<a href="\?reiter=angebot"[^>]*>Angebot ansehen<\/a>/);
+    expect(html).toContain("321,00");
+  });
+});
+
+describe("NaechstesKarte", () => {
+  const karte = (a: AnfrageDetail) => renderToStaticMarkup(createElement(NaechstesKarte, { a, stand: eingangStand(a.eingang, jetzt), Verweis: ReiterVerweis }));
+
+  it("nennt den Schritt aus eingangStand als eine Überschrift, ohne Hauptknopf", () => {
+    const html = karte(mitEingang(FOTOS_DA));
+    expect(html).toMatch(/<h2[^>]*>Als Nächstes: Angebot kalkulieren<\/h2>/);
+    expect(html).toContain("5 Fotos und die Angaben des Kunden sind da.");
+    expect(html).not.toContain("btn-primary");
+    expect(html.match(/<(a|button)\b/g) ?? []).toHaveLength(1);
+  });
+
+  it("hat bei „abgesagt“ nichts zu tun und keine Aktion", () => {
+    const html = karte(mitEingang({ status: "abgesagt" }));
+    expect(html).toMatch(/Als Nächstes: Nichts zu tun/);
+    expect(html).not.toMatch(/<(a|button)\b/);
+  });
+
+  it("schließt Sätze mit Datum ohne doppelten Punkt", () => {
+    expect(karte(mitEingang({ status: "abgesagt" }))).toMatch(/Abgesagt am \d\d\.\d\d\. Über/);
+    const offen = {
+      stand: "offen" as const,
+      erstelltAm: tag("2026-12-02"),
+      gueltigBis: tag("2026-12-16"),
+      zuletztBenutztAm: null,
+      erledigtAm: null,
+      gesperrtAm: null,
+    };
+    const html = karte(mitEingang({ link: { stand: "offen", gueltigBis: tag("2026-12-16") } }, { link: offen }));
+    expect(html).toContain("Als Nächstes: Auf die Fotos warten");
+    expect(html).toContain("Der Foto-Link gilt bis 16.12. Sobald");
+  });
+});
+
+describe("Reiter Angebot", () => {
+  const reiter = (a: AnfrageDetail) => renderToStaticMarkup(createElement(AngebotReiter, { a: vorgang(a), seite, busy: false, Verweis: EinfacherVerweis }));
+
+  it("bietet ohne Angebot „Angebot kalkulieren“ als einfachen Knopf", () => {
+    const html = reiter(mitEingang({}));
+    expect(html).toMatch(/<button type="button" class="btn">Angebot kalkulieren<\/button>/);
+  });
+
+  it("zeigt bei „abgesagt“ keinen Knopf „Angebot kalkulieren“", () => {
+    const html = reiter(mitEingang({ status: "abgesagt" }));
+    expect(html).not.toContain("Angebot kalkulieren");
+    expect(html).not.toMatch(/<button\b/);
+  });
+
+  it("listet frühere Fassungen ohne das aktuelle Angebot", () => {
+    const angebote = [
+      { id: "n2", status: "entwurf", nummer: null, summeCent: 34900, erstelltAm: tag("2026-12-08") },
+      { id: "n1", status: "ersetzt", nummer: "AN-2026-0147", summeCent: 29800, erstelltAm: tag("2026-12-04") },
+    ];
+    const html = reiter(mitEingang({}, { angebot: { status: "entwurf", nummer: null, summeCent: 34900, warnung: null }, angebote }));
+    expect(html).toContain("Frühere Fassungen");
+    expect(html).toMatch(/AN-2026-0147.*298,00/);
+    expect(html).not.toMatch(/Frühere Fassungen.*349,00/s);
+    expect(html).toMatch(/<a href="\/anfragen\/a1\/angebot"[^>]*>Im Rechner öffnen<\/a>/);
+    expect(html).toMatch(/<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>In Haben ansehen<\/a>/);
+  });
+});

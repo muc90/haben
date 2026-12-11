@@ -1,0 +1,69 @@
+/** Positionen des Angebots für den Reiter „Angebot“ der Anfrage: rein, ohne Server-Importe, läuft im Browser */
+import { positionsNummern } from "./angebot-gruppen.ts";
+import { type ZeilenStand, geordnet, hatMaterialZeile, materialZeileCent } from "./angebot-zeilen.ts";
+import { zeilenBetrag } from "./haben-angebot.ts";
+
+/** Was `angebotPositionen` aus dem Stand braucht; `angebotStand` liefert mehr */
+export type PositionenStand = ZeilenStand;
+
+export type AngebotPosition = {
+  /** Nummer wie in Haben: gegliedert „1.1“, sonst „1“ */
+  nr: string;
+  /** Überschrift der Gruppe über dieser Position (Hauptleistung), sonst null */
+  gruppe: string | null;
+  text: string;
+  /** Eigener Text unter der Position; null = keiner (der Text des Haben-Artikels steht erst in Haben) */
+  detail: string | null;
+  betragCent: number;
+  /** Zählt nicht zur Summe */
+  optional: boolean;
+};
+
+type Zeile = Omit<AngebotPosition, "nr"> & { subtotalAfter?: boolean; heading?: string };
+
+const titelMit = (bezeichnung: string, menge: string | null) => (menge ? `${bezeichnung}, ${menge}` : bezeichnung);
+const leerZuNull = (text: string | null) => (text?.trim() ? text.trim() : null);
+
+/**
+ * Dieselben Zeilen wie an Haben (`angebotZeilen`), nur ohne die Haben-Artikel: Titel aus dem Namen der Leistung und der Menge, Material
+ * als eigene Zeile, Unterleistungen gegliedert unter ihrer Hauptleistung, freie Zeilen, zuletzt die Anfahrt. So stimmen Nummern und
+ * Beträge mit dem Angebot in Haben überein; die Bezeichnung kann dort die des Artikels sein.
+ */
+export function angebotPositionen(stand: PositionenStand): AngebotPosition[] {
+  const zeilen = geordnet(stand).flatMap((e): Zeile[] => {
+    if (e.art === "zeile") {
+      const z = e.z;
+      return [
+        {
+          gruppe: null,
+          text: z.bezeichnung,
+          detail: leerZuNull(z.detail),
+          betragCent: zeilenBetrag(z.mengeZehntel * 100, z.preisCent),
+          optional: z.art === "optional",
+        },
+      ];
+    }
+    const k = e.k;
+    const kopf = e.gruppe === "kopf";
+    const material = materialZeileCent(k);
+    const geteilt = hatMaterialZeile(k);
+    const arbeit: Zeile = {
+      gruppe: kopf ? k.leistungName : null,
+      text: titelMit(kopf ? k.gruppenName : k.leistungName, k.menge),
+      detail: leerZuNull(k.text),
+      betragCent: geteilt ? k.wirksamCent - material : k.wirksamCent,
+      optional: false,
+      ...(kopf ? { heading: k.leistungName } : {}),
+    };
+    const teile = geteilt
+      ? [arbeit, { gruppe: null, text: `Material: ${k.materialArten.join(", ")}`, detail: null, betragCent: material, optional: false }]
+      : [arbeit];
+    return e.gruppe === "ende" ? teile.map((t, i) => (i === teile.length - 1 ? { ...t, subtotalAfter: true } : t)) : teile;
+  });
+  const mitAnfahrt: Zeile[] =
+    stand.anfahrt && stand.anfahrt.betragCent > 0
+      ? [...zeilen, { gruppe: null, text: "Anfahrt", detail: `${stand.anfahrt.km} km`, betragCent: stand.anfahrt.betragCent, optional: false }]
+      : zeilen;
+  const nummern = positionsNummern(mitAnfahrt);
+  return mitAnfahrt.map(({ subtotalAfter: _s, heading: _h, ...z }, i) => ({ nr: nummern[i] ?? String(i + 1), ...z }));
+}

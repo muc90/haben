@@ -8,17 +8,17 @@ export const REITER_INHALT_ID = "reiter-inhalt";
 
 /**
  * Reiterleiste (WAI-ARIA APG, Tabs mit automatischer Aktivierung). Die Reiter sind Links, damit der Reiter in der Adresse steht und
- * „Zurück“ ihn wechselt; nur der gewählte liegt im Tab-Weg, ←/→, Pos1 und Ende wechseln über einen Klick auf den Link.
+ * „Zurück“ ihn wechselt; nur der gewählte liegt im Tab-Weg. ←/→, Pos1 und Ende fokussieren den Reiter und wechseln über `onTaste`:
+ * Die Seite ersetzt dabei den Eintrag im Verlauf, damit „Zurück“ nicht jeden Tastendruck einzeln zurückgeht.
  */
-export function Reiter(props: { aktiv: ReiterId; fotoAnzahl: number; Verweis: ReiterVerweis }) {
+export function Reiter(props: { aktiv: ReiterId; fotoAnzahl: number; Verweis: ReiterVerweis; onTaste: (ziel: ReiterId) => void }) {
   const { aktiv, Verweis } = props;
   function taste(event: KeyboardEvent<HTMLDivElement>) {
     const ziel = reiterNachTaste(aktiv, event.key);
     if (!ziel) return;
     event.preventDefault();
-    const link = event.currentTarget.querySelector<HTMLAnchorElement>(`#reiter-${ziel}`);
-    link?.focus();
-    link?.click();
+    event.currentTarget.querySelector<HTMLAnchorElement>(`#reiter-${ziel}`)?.focus();
+    props.onTaste(ziel);
   }
   return (
     <div className="vorgang-reiter" role="tablist" aria-label="Bereiche der Anfrage" onKeyDown={taste}>

@@ -1,0 +1,148 @@
+import { useEffect, useState } from "react";
+import { formatDatum } from "../../lib/datum.ts";
+import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
+import { euroText } from "../../lib/haben-angebot.ts";
+import { type AngebotPosition, angebotPositionen } from "../../lib/vorgang-angebot.ts";
+import type { AngebotFassung } from "../../server/anfragen/detail-vorgang.ts";
+import { angebotStandFn } from "../../server/functions/angebote.ts";
+import { Status } from "../StatusAnzeige.tsx";
+import type { VerweisKomponente } from "../verweis.tsx";
+import type { VorgangAnfrage, VorgangSeite } from "./typen.ts";
+
+type Props = { a: VorgangAnfrage; seite: Pick<VorgangSeite, "angebotKalkulieren">; busy: boolean; Verweis: VerweisKomponente };
+
+const ANGEBOT_STATUS: Record<string, StatusAnzeige> = {
+  entwurf: { wort: "Entwurf", ton: "neutral", entwurf: true },
+  festgeschrieben: { wort: "Festgeschrieben", ton: "ok" },
+  ersetzt: { wort: "Ersetzt", ton: "neutral" },
+};
+const statusVon = (status: string): StatusAnzeige => ANGEBOT_STATUS[status] ?? { wort: status, ton: "neutral" };
+
+/** Die Fassung, die `angebot` im Detail meint: der Entwurf, sonst die jüngste (wie `angebotStand`) */
+const aktuelleFassung = (fassungen: AngebotFassung[]) => fassungen.find((f) => f.status === "entwurf") ?? fassungen[0];
+
+/** Abgesagt: kein neues Angebot; sonst „Angebot kalkulieren“ als einfacher Knopf, der Hauptknopf steht im Kopf */
+function OhneAngebot({ a, seite, busy }: Props) {
+  const abgesagt = a.status === "abgesagt";
+  const satz = abgesagt
+    ? "Kein Angebot. Die Anfrage ist abgesagt."
+    : a.fotoAnzahl > 0 || a.angaben.length > 0
+      ? "Noch kein Angebot. Die Angaben des Kunden werden in den Rechner übernommen."
+      : "Noch kein Angebot. Ohne Fotos rechnest du nach dem, was der Kunde schreibt, oder nach einer Besichtigung.";
+  return (
+    <section className="card vorgang-angebot" aria-labelledby="angebot-leer-titel">
+      <h2 id="angebot-leer-titel">Angebot</h2>
+      <p className="vorgang-leer">{satz}</p>
+      {abgesagt ? null : (
+        <div className="actions">
+          <button type="button" className="btn" disabled={busy} onClick={seite.angebotKalkulieren}>
+            Angebot kalkulieren
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Positionen nach dem Stand in Betrieb; lädt nach dem Anzeigen, die Summe kommt aus dem Detail (ab dem Festschreiben die aus Haben) */
+function Positionen({ anfrageId, summeCent }: { anfrageId: string; summeCent: number }) {
+  const [positionen, setPositionen] = useState<AngebotPosition[] | "fehler" | null>(null);
+  useEffect(() => {
+    let aktuell = true;
+    angebotStandFn({ data: anfrageId })
+      .then((stand) => aktuell && setPositionen(stand ? angebotPositionen(stand) : []))
+      .catch(() => aktuell && setPositionen("fehler"));
+    return () => {
+      aktuell = false;
+    };
+  }, [anfrageId]);
+
+  if (positionen === null) return <p className="small muted">Positionen werden geladen …</p>;
+  if (positionen === "fehler") return <p className="small muted">Die Positionen lassen sich gerade nicht laden. Lade die Seite neu.</p>;
+  return (
+    <table className="vorgang-positionen">
+      <thead>
+        <tr>
+          <th scope="col">Pos.</th>
+          <th scope="col">Leistung</th>
+          <th scope="col" className="num">
+            Betrag
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {positionen.map((p) => (
+          <tr key={p.nr} className={p.optional ? "optional" : undefined}>
+            <td className="num">{p.nr}</td>
+            <td>
+              {p.gruppe ? <span className="vorgang-positionen-gruppe">{p.gruppe}</span> : null}
+              {p.text}
+              {p.detail || p.optional ? (
+                <span className="small muted vorgang-positionen-detail">
+                  {[p.optional && "optional, nicht in der Summe", p.detail].filter(Boolean).join(" · ")}
+                </span>
+              ) : null}
+            </td>
+            <td className="num">{euroText(p.betragCent)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td />
+          <td>Summe inkl. USt</td>
+          <td className="num">{euroText(summeCent)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+/**
+ * Reiter „Angebot“ (Entwurf): das aktuelle Angebot mit Status, Positionen und Summe, Links in den Rechner und zum Angebot in Haben;
+ * darunter die früheren Fassungen. Ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
+ */
+export function AngebotReiter(props: Props) {
+  const { a, Verweis } = props;
+  const angebot = a.angebot;
+  if (!angebot) return <OhneAngebot {...props} />;
+  const aktuell = aktuelleFassung(a.angebote);
+  const frueher = a.angebote.filter((f) => f.id !== aktuell?.id);
+  return (
+    <div className="vorgang-spalte vorgang-angebot">
+      <section className="card" aria-labelledby="angebot-aktuell-titel">
+        <div className="vorgang-karte-kopf">
+          <h2 id="angebot-aktuell-titel">{angebot.nummer ?? "Angebot"}</h2>
+          <Status status={statusVon(angebot.status)} />
+        </div>
+        {/* Neu laden, wenn sich Stand oder Summe ändern: Dann gelten die geladenen Positionen nicht mehr */}
+        <Positionen key={`${angebot.status}-${angebot.summeCent}`} anfrageId={a.id} summeCent={angebot.summeCent} />
+        {angebot.warnung ? (
+          <div className="banner banner-warn" role="status">
+            {angebot.warnung}
+          </div>
+        ) : null}
+        <div className="vorgang-verweise">
+          <Verweis to={`/anfragen/${a.id}/angebot`}>{angebot.status === "entwurf" ? "Im Rechner öffnen" : "Kalkulation ansehen"}</Verweis>
+          <Verweis to={`/anfragen/${a.id}/angebot/haben`}>In Haben ansehen</Verweis>
+        </div>
+      </section>
+      {frueher.length > 0 ? (
+        <section className="card" aria-labelledby="angebot-frueher-titel">
+          <h2 id="angebot-frueher-titel">Frühere Fassungen</h2>
+          <ul className="vorgang-fassungen">
+            {frueher.map((f) => (
+              <li key={f.id}>
+                <span>
+                  {[f.nummer, `vom ${formatDatum(f.erstelltAm)}`].filter(Boolean).join(" ")}
+                  <span className="muted"> · {euroText(f.summeCent)}</span>
+                </span>
+                <Status status={statusVon(f.status)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

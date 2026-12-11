@@ -1,15 +1,8 @@
-/* Seite einer Anfrage (Entwurf „Anfrage“). Desktop: links eine Karte mit Angaben und Fotos, rechts eine Seitenspalte (.seitenfeld)
-   mit Trennlinien statt vieler Karten. Handy (≤ 860 px, wie die ActionBar): eine Spalte; beide Karten fallen weg (display: contents),
-   jeder Abschnitt wird eine eigene Karte in der Reihenfolge Kontakt, Angebot, Angaben, Fotos, Nachricht, Foto-Link, Notiz. */
+/* Abschnitte der Seite einer Anfrage (Kontakt, Angaben, Fotos, Foto-Link, Notiz, Angebot); wie sie in Spalten und Reitern stehen,
+   regelt vorgang.css. */
 
-.anfrage-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 24px; align-items: start; }
-.card.anfrage-haupt { gap: 0; }
-.anfrage-haupt > .anfrage-teil + .anfrage-teil { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .anfrage-teil { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .anfrage-teil h2 { font-size: 16px; }
-.card.seitenfeld { gap: 0; padding: 0; }
-.seitenfeld > .anfrage-teil { padding: 16px 20px; }
-.seitenfeld > .anfrage-teil + .anfrage-teil { border-top: 1px solid var(--line); }
 .vorformatiert { white-space: pre-line; overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .fehler-text { color: var(--danger-ink); }
@@ -42,7 +35,9 @@
 /* Notiz: Feld über die volle Breite, „Speichern“ erst nach einer Änderung */
 .notiz-form { display: flex; flex-direction: column; gap: 6px; }
 .notiz-form h2 { font-size: 14px; }
-.notiz-form textarea { width: 100%; min-height: 72px; }
+/* Notiz und Hinweise am Objekt stehen nicht in .feld: dieselbe Gestalt wie dort (Schrift der Seite statt der Vorgabe des Browsers) */
+:is(.notiz-form, .objekt-hinweise) textarea { width: 100%; min-height: 72px; padding: 8px 12px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; resize: vertical; }
+:is(.notiz-form, .objekt-hinweise) textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
 .notiz-form .actions { justify-content: flex-start; }
 
 /* Angaben: kompaktes Raster Typ → Menge */
@@ -53,17 +48,6 @@
 .angaben-raster .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 @media (max-width: 860px) {
-  .anfrage-detail { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
-  .card.anfrage-haupt, .card.seitenfeld { display: contents; }
-  .anfrage-detail .anfrage-teil { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-xs); }
-  .anfrage-haupt > .anfrage-teil + .anfrage-teil { margin-top: 0; }
-  .anfrage-kontakt { order: 1; }
-  .anfrage-angebot-karte { order: 2; }
-  .anfrage-angaben { order: 3; }
-  .anfrage-fotos { order: 4; }
-  .anfrage-nachricht { order: 5; }
-  .anfrage-link { order: 6; }
-  .anfrage-notiz { order: 7; }
   .kontakt-knoepfe { display: grid; }
   .angaben-raster { grid-template-columns: minmax(0, 1fr); }
 }
@@ -76,7 +60,7 @@
 @media (max-width: 860px) { .foto-raster { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .foto-kachel { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); overflow: hidden; cursor: zoom-in; }
 .foto-kachel img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.foto-kachel:hover img { opacity: 0.9; }
+@media (hover: hover) { .foto-kachel:hover img { opacity: 0.9; } }
 .foto-raster li { position: relative; }
 .foto-loeschen { position: absolute; top: 6px; right: 6px; min-height: 32px; padding: 0 10px; font-size: 13px; }
 @media (pointer: coarse) { .foto-loeschen { min-height: 44px; } }

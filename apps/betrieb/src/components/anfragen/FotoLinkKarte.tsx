@@ -30,6 +30,76 @@ function standText(l: LinkDetail | null): string {
   }
 }
 
+/** Satz über dem Foto-Link, solange keine Fotos da sind (Reiter „Fotos“) */
+function leerSatz(l: LinkDetail | null): string {
+  if (!l) return "Noch keine Fotos. Mit einem Foto-Link schickt dir der Kunde Fotos und Angaben selbst.";
+  const benutzt = l.zuletztBenutztAm ? `zuletzt geöffnet am ${formatDatum(l.zuletztBenutztAm)}` : "noch nicht geöffnet";
+  switch (l.stand) {
+    case "erledigt":
+      return `Noch keine Fotos. Der Kunde hat am ${formatDatum(l.erledigtAm ?? l.erstelltAm)} ohne Fotos abgeschickt.`;
+    case "gesperrt":
+      return `Noch keine Fotos. Der Foto-Link ist seit ${formatDatum(l.gesperrtAm ?? l.erstelltAm)} gesperrt.`;
+    case "abgelaufen":
+      return `Noch keine Fotos. Der Foto-Link vom ${formatDatum(l.erstelltAm)} ist am ${formatDatum(l.gueltigBis)} abgelaufen, ${benutzt}.`;
+    default:
+      return `Noch keine Fotos. Der Foto-Link ging am ${formatDatum(l.erstelltAm)} raus und gilt bis ${formatDatum(l.gueltigBis)}, ${benutzt}.`;
+  }
+}
+
+type LinkAktion = { text: string; onClick: () => void };
+type Ausloeser = { neu: () => void; senden: (perMail: boolean) => void; sperren: () => void };
+
+/**
+ * Aktionen zum Link. In der Zeile klein („neu senden · sperren“); ohne Fotos als Knöpfe, der wichtigste („Foto-Link noch einmal
+ * senden“) zuletzt und schlicht: Der Hauptknopf steht im Kopf.
+ */
+function linkAktionen(link: LinkDetail | null, email: boolean, alsKnoepfe: boolean, x: Ausloeser): LinkAktion[] {
+  if (link) {
+    const sperren = link.stand === "offen" ? [{ text: alsKnoepfe ? "Sperren" : "sperren", onClick: x.sperren }] : [];
+    if (!alsKnoepfe) return [{ text: email ? "neu senden" : "neu erstellen", onClick: x.neu }, ...sperren];
+    return [...sperren, { text: email ? "Foto-Link noch einmal senden" : "Foto-Link neu erstellen", onClick: x.neu }];
+  }
+  const erstellen = {
+    text: alsKnoepfe && email ? "Nur Link erstellen" : alsKnoepfe ? "Foto-Link erstellen" : "Link erstellen",
+    onClick: () => x.senden(false),
+  };
+  const perMail = { text: alsKnoepfe ? "Foto-Link senden" : "per E-Mail senden", onClick: () => x.senden(true) };
+  if (!email) return [erstellen];
+  return alsKnoepfe ? [erstellen, perMail] : [perMail, erstellen];
+}
+
+/** Stand des Links: ohne Fotos ein Satz mit Knöpfen darunter, sonst eine Zeile mit kleinen Aktionen */
+function LinkKopf(props: { link: LinkDetail | null; ohneFotos: boolean; aktionen: LinkAktion[]; busy: boolean }) {
+  if (props.ohneFotos) {
+    return (
+      <>
+        <h2>Fotos</h2>
+        <p className="vorgang-leer">{leerSatz(props.link)}</p>
+        <div className="actions">
+          {props.aktionen.map((a) => (
+            <button key={a.text} type="button" className="btn" disabled={props.busy} onClick={a.onClick}>
+              {a.text}
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  }
+  return (
+    <p className="small foto-link-zeile">
+      Foto-Link: <span className="muted">{standText(props.link)}</span>
+      {props.aktionen.map((a) => (
+        <span key={a.text}>
+          {" · "}
+          <button type="button" className="link-knopf" disabled={props.busy} onClick={a.onClick}>
+            {a.text}
+          </button>
+        </span>
+      ))}
+    </p>
+  );
+}
+
 const mailText = (m: MailZeile) => `${formatDatumZeit(m.erstelltAm)} an ${m.an}: ${m.ok ? "gesendet" : `nicht gesendet (${m.fehler ?? "unbekannt"})`}`;
 
 /** Der neue Link einmalig zum Kopieren, am Handy auch zum Teilen per WhatsApp (ohne Telefonnummer) */
@@ -91,7 +161,8 @@ function NeuerLinkFeld({ neu, name }: { neu: NeuerLink; name: string }) {
 }
 
 /**
- * Foto-Link als eine Zeile: „Foto-Link: gültig bis … · neu senden · sperren“. Ohne Link „per E-Mail senden“ bzw. „Link erstellen“;
+ * Foto-Link als eine Zeile: „Foto-Link: gültig bis … · neu senden · sperren“. Ohne Fotos (`ohneFotos`, Reiter „Fotos“) stattdessen
+ * ein Satz zum Link und die Aktionen als Knöpfe. Ohne Link „per E-Mail senden“ bzw. „Link erstellen“;
  * „neu senden“ fragt vorher (der alte Link endet dann), mit der Wahl „per E-Mail“. Der neue Link steht einmalig zum Kopieren darunter,
  * eine fehlgeschlagene letzte Mail ebenfalls. Das Ergebnis der Mail meldet die Seite.
  */
@@ -101,35 +172,19 @@ export function FotoLinkKarte(props: {
   busy: boolean;
   onSenden: (perMail: boolean) => void;
   onSperren: () => void;
+  ohneFotos?: boolean;
 }) {
   const { link, email, mails, mailEingerichtet } = props.anfrage;
   const [perMail, setPerMail] = useState(email !== null);
   const [frage, setFrage] = useState<"neu" | "sperren" | null>(null);
   // Die Karte kennt nur die Mails mit dem Foto-Link; die Benachrichtigungen an den Inhaber gehören nicht hierher
   const letzte = mails.find((m) => m.art === "foto_link");
-  const aktionen: { text: string; onClick: () => void }[] = link
-    ? [
-        { text: email ? "neu senden" : "neu erstellen", onClick: () => setFrage("neu") },
-        ...(link.stand === "offen" ? [{ text: "sperren", onClick: () => setFrage("sperren") }] : []),
-      ]
-    : [
-        ...(email ? [{ text: "per E-Mail senden", onClick: () => props.onSenden(true) }] : []),
-        { text: "Link erstellen", onClick: () => props.onSenden(false) },
-      ];
+  const ohneFotos = props.ohneFotos === true;
+  const aktionen = linkAktionen(link, email !== null, ohneFotos, { neu: () => setFrage("neu"), senden: props.onSenden, sperren: () => setFrage("sperren") });
 
   return (
     <section id="foto-link" className="anfrage-teil anfrage-link" aria-label="Foto-Link">
-      <p className="small foto-link-zeile">
-        Foto-Link: <span className="muted">{standText(link)}</span>
-        {aktionen.map((a) => (
-          <span key={a.text}>
-            {" · "}
-            <button type="button" className="link-knopf" disabled={props.busy} onClick={a.onClick}>
-              {a.text}
-            </button>
-          </span>
-        ))}
-      </p>
+      <LinkKopf link={link} ohneFotos={ohneFotos} aktionen={aktionen} busy={props.busy} />
       {props.neu ? <NeuerLinkFeld neu={props.neu} name={props.anfrage.name} /> : null}
       {letzte && !letzte.ok ? <p className="small fehler-text">Letzte Mail {mailText(letzte)}</p> : null}
       <ConfirmDialog

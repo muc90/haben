@@ -95,6 +95,8 @@ export function FotoGalerie(props: {
   onGeloescht: (fehler: string | null) => void;
   /** Nur ansehen (Rechner): ohne „Löschen“ an eigenen Fotos */
   nurAnsehen?: boolean;
+  /** Überschrift statt „Fotos“ mit Anzahl, etwa „Selbst hochladen“, solange keine da sind */
+  titel?: string;
 }) {
   const [offen, setOffen] = useState<number | null>(null);
   const [loeschen, setLoeschen] = useState<{ id: string; titel: string } | null>(null);
@@ -106,7 +108,11 @@ export function FotoGalerie(props: {
   return (
     <section className="anfrage-teil anfrage-fotos" aria-labelledby="fotos-titel">
       <h2 id="fotos-titel">
-        Fotos <span className="eingang-anzahl">{anzahl}</span>
+        {props.titel ?? (
+          <>
+            Fotos <span className="eingang-anzahl">{anzahl}</span>
+          </>
+        )}
       </h2>
       {sichtbar.length === 0 ? <p className="muted">Noch keine Fotos.</p> : null}
       {sichtbar.map((g) => {

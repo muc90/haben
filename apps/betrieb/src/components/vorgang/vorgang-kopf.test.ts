@@ -77,7 +77,8 @@ describe("VorgangKopf", () => {
 describe("VorgangWeg", () => {
   it("zeigt acht Schritte, genau einer ist der aktuelle", () => {
     const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang(FOTOS_DA), "2026-12-10") }));
-    expect(html).toMatch(/^<ol class="vorgang-weg" aria-label="Weg des Vorgangs">/);
+    // Am Handy rollt die Leiste: der Rahmen ist per Tastatur erreichbar und benannt
+    expect(html).toMatch(/^<div class="vorgang-weg-rahmen" role="group" aria-label="Weg des Vorgangs" tabindex="0"><ol class="vorgang-weg">/);
     expect(html.match(/<li\b/g)).toHaveLength(8);
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
     expect(html).toMatch(/<li class="weg-jetzt" aria-current="step"><b>Angebot<\/b>/);
@@ -94,7 +95,7 @@ const ReiterVerweis = ({ reiter, ...rest }: AnchorHTMLAttributes<HTMLAnchorEleme
   createElement("a", { href: `?reiter=${reiter}`, ...rest });
 
 describe("Reiter", () => {
-  const html = renderToStaticMarkup(createElement(Reiter, { aktiv: "fotos", fotoAnzahl: 5, Verweis: ReiterVerweis }));
+  const html = renderToStaticMarkup(createElement(Reiter, { aktiv: "fotos", fotoAnzahl: 5, Verweis: ReiterVerweis, onTaste: nichts }));
 
   it("sind Links mit role=tab, nur der gewählte ist ausgewählt und im Tab-Weg", () => {
     expect(html).toMatch(/^<div class="vorgang-reiter" role="tablist" aria-label="Bereiche der Anfrage">/);

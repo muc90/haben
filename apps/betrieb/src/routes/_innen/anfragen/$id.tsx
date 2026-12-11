@@ -1,21 +1,18 @@
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ActionBar } from "../../../components/ActionBar.tsx";
-import { AngebotKarte } from "../../../components/anfragen/AngebotKarte.tsx";
-import { BesichtigungKarte } from "../../../components/anfragen/BesichtigungKarte.tsx";
-import { Angaben } from "../../../components/anfragen/Angaben.tsx";
 import { FotoGalerie, type UploadErgebnis } from "../../../components/anfragen/FotoGalerie.tsx";
 import { FotoLinkKarte, type NeuerLink } from "../../../components/anfragen/FotoLinkKarte.tsx";
-import { Kontakt } from "../../../components/anfragen/Kontakt.tsx";
-import { KundeHinweis } from "../../../components/anfragen/KundeHinweis.tsx";
-import { Notiz } from "../../../components/anfragen/Notiz.tsx";
 import { ZusammenfuehrenDialog } from "../../../components/anfragen/ZusammenfuehrenDialog.tsx";
 import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { RouterVerweis } from "../../../components/verweis.tsx";
+import { AngebotReiter } from "../../../components/vorgang/AngebotReiter.tsx";
 import { MehrMenue, zusammenfuehrbar } from "../../../components/vorgang/MehrMenue.tsx";
 import { REITER_INHALT_ID, Reiter, type ReiterVerweis } from "../../../components/vorgang/Reiter.tsx";
 import { type ReiterId, reiterAus } from "../../../components/vorgang/reiter.ts";
+import type { ReiterInhaltProps, VorgangSeite } from "../../../components/vorgang/typen.ts";
+import { Uebersicht } from "../../../components/vorgang/Uebersicht.tsx";
 import { type HauptAktionen, HauptKnopf, VorgangKopf, hauptSchritt } from "../../../components/vorgang/VorgangKopf.tsx";
 import { VorgangWeg } from "../../../components/vorgang/VorgangWeg.tsx";
 import { eingangStand } from "../../../lib/eingang-stand.ts";
@@ -23,7 +20,7 @@ import { heute } from "../../../lib/plan/datum.ts";
 import { type Meldung, useAktion } from "../../../lib/use-aktion.ts";
 import { vorgangWeg } from "../../../lib/vorgang-weg.ts";
 import type { StatusWahl } from "../../../server/anfragen/detail.ts";
-import { angebotEntwurfHolenFn } from "../../../server/functions/angebote.ts";
+import { angebotEntwurfHolenFn, objektHinweiseSetzenFn } from "../../../server/functions/angebote.ts";
 import {
   alsGelesenFn,
   anfrageDetailFn,
@@ -88,8 +85,16 @@ const ReiterLink: ReiterVerweis = ({ reiter, ...rest }) => (
   />
 );
 
+/** Was nur die Seite selbst braucht: Status, Zusammenführen und die Meldungen zu eigenen Fotos */
+type WeitereAktionen = {
+  statusSetzen: (status: StatusWahl) => void;
+  zusammenfuehren: (ziel: { id: string; name: string }) => void;
+  hochgeladen: (e: UploadErgebnis) => void;
+  geloescht: (fehler: string | null) => void;
+};
+
 /** Was die Knöpfe der Seite auslösen; jede Aktion lädt die Anfrage danach neu und meldet das Ergebnis über der Seite */
-function useSeitenAktionen(a: Anfrage, aktion: Aktion) {
+function useSeitenAktionen(a: Anfrage, aktion: Aktion): VorgangSeite & WeitereAktionen {
   const router = useRouter();
   const navigate = useNavigate();
   const { run } = aktion;
@@ -125,6 +130,11 @@ function useSeitenAktionen(a: Anfrage, aktion: Aktion) {
         await notizSpeichernFn({ data: { id: a.id, text } });
         await router.invalidate();
       }, "Notiz gespeichert."),
+    hinweiseSpeichern: (objektId: string, hinweise: string) =>
+      run(async () => {
+        await objektHinweiseSetzenFn({ data: { objektId, hinweise } });
+        await router.invalidate();
+      }, "Hinweise zum Objekt gespeichert."),
     angebotKalkulieren: () =>
       void run(async () => {
         await angebotEntwurfHolenFn({ data: a.id });
@@ -149,8 +159,6 @@ function useSeitenAktionen(a: Anfrage, aktion: Aktion) {
     kundeGeaendert: () => router.invalidate(),
   };
 }
-
-type Seite = ReturnType<typeof useSeitenAktionen>;
 
 /**
  * Seite einer Anfrage als Vorgang (Entwurf „Anfrage als Vorgang“): Kopf mit Status und einem Hauptknopf aus `eingangStand`, „Mehr …“
@@ -204,9 +212,15 @@ function AnfrageSeite() {
       />
       <MeldungBanner meldung={aktion.meldung} />
       <VorgangWeg schritte={vorgangWeg(a, heute(jetzt))} />
-      <Reiter aktiv={reiter} fotoAnzahl={a.fotoAnzahl} Verweis={ReiterLink} />
+      <Reiter
+        aktiv={reiter}
+        fotoAnzahl={a.fotoAnzahl}
+        Verweis={ReiterLink}
+        // Pfeiltasten ersetzen den Eintrag im Verlauf, „Zurück“ springt nicht durch jeden Tastendruck; ein Klick legt einen an
+        onTaste={(ziel) => void navigate({ to: ".", search: ziel === "uebersicht" ? {} : { reiter: ziel }, replace: true, resetScroll: false })}
+      />
       <div id={REITER_INHALT_ID} role="tabpanel" aria-labelledby={`reiter-${reiter}`}>
-        <ReiterInhalt reiter={reiter} a={a} seite={seite} busy={aktion.busy} run={aktion.run} />
+        <ReiterInhalt reiter={reiter} a={a} stand={stand} seite={seite} busy={aktion.busy} run={aktion.run} Verweis={ReiterLink} />
       </div>
       <ZusammenfuehrenDialog
         quelle={zusammen ? { id: a.id, name: a.name, kanaele: [a.kanal], eingangAm: a.erstelltAm } : null}
@@ -224,23 +238,18 @@ function AnfrageSeite() {
   );
 }
 
-type InhaltProps = { a: Anfrage; seite: Seite; busy: boolean; run: Aktion["run"] };
+type Seite = ReturnType<typeof useSeitenAktionen>;
+type InhaltProps = Omit<ReiterInhaltProps, "seite"> & { seite: Seite; stand: ReturnType<typeof eingangStand> };
 
-/** Bis die Reiter ihren eigenen Inhalt haben (Task 4 und 5 des Plans), zeigen sie, was die Seite bisher an dieser Stelle zeigte */
+/** Nachrichten und Verlauf bekommen ihren Inhalt mit Task 5 des Plans */
 function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
-  const { a, seite, busy } = props;
   switch (props.reiter) {
     case "uebersicht":
-      return <UebersichtBisher {...props} />;
+      return <Uebersicht {...props} />;
     case "fotos":
-      return (
-        <div className="card vorgang-karte">
-          <FotoGalerieBisher {...props} />
-          <FotoLinkKarte anfrage={a} neu={seite.neu} busy={busy} onSenden={seite.linkSenden} onSperren={seite.sperren} />
-        </div>
-      );
+      return <FotoReiter {...props} />;
     case "angebot":
-      return <div className="card vorgang-karte">{a.angebot ? <AngebotKarte anfrageId={a.id} angebot={a.angebot} /> : <OhneAngebot {...props} />}</div>;
+      return <AngebotReiter a={props.a} seite={props.seite} busy={props.busy} Verweis={RouterVerweis} />;
     default:
       return (
         <div className="card">
@@ -250,78 +259,29 @@ function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
   }
 }
 
-/** Abgesagt: kein neues Angebot; sonst „Angebot kalkulieren“ als einfacher Knopf, der Hauptknopf steht im Kopf */
-function OhneAngebot({ a, seite, busy }: InhaltProps) {
-  return (
-    <section className="anfrage-teil" aria-labelledby="angebot-leer-titel">
-      <h2 id="angebot-leer-titel">Angebot</h2>
-      <p className="vorgang-leer">Noch kein Angebot.</p>
-      {a.status === "abgesagt" ? null : (
-        <div className="actions">
-          <button type="button" className="btn" disabled={busy} onClick={seite.angebotKalkulieren}>
-            Angebot kalkulieren
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function FotoGalerieBisher({ a, seite, busy }: InhaltProps) {
-  return (
-    <FotoGalerie
-      anfrageId={a.id}
-      gruppen={a.fotoSchritte}
-      hochladen={a.status === "besichtigung" || a.link === null}
-      gesperrt={busy}
-      onHochgeladen={seite.hochgeladen}
-      onGeloescht={seite.geloescht}
-    />
-  );
-}
-
 /**
- * Der bisherige Inhalt der Seite. Desktop: links eine Karte mit Angaben und Fotos, rechts eine Seitenspalte mit Trennlinien (Kontakt
- * mit passendem Haben-Kunden, Wunsch und Nachricht, Foto-Link als Zeile, Notiz, Angebot). Handy (≤ 860 px): eine Spalte.
+ * Alle Fotos nach Schritt, darunter der Foto-Link. Ohne Fotos zuerst ein Satz zum Link mit seinen Aktionen als Knöpfen, darunter (wenn
+ * erlaubt: Besichtigung oder noch kein Link) die Schritte zum Selbst-Hochladen.
  */
-function UebersichtBisher(props: InhaltProps) {
-  const { a, seite, busy, run } = props;
+function FotoReiter({ a, seite, busy }: InhaltProps) {
+  const ohneFotos = a.fotoAnzahl === 0;
+  const hochladen = a.status === "besichtigung" || a.link === null;
+  const link = <FotoLinkKarte anfrage={a} neu={seite.neu} busy={busy} onSenden={seite.linkSenden} onSperren={seite.sperren} ohneFotos={ohneFotos} />;
   return (
-    <div className="anfrage-detail">
-      <div className="card anfrage-haupt">
-        <Angaben angaben={a.angaben} hinweise={a.hinweise} />
-        <FotoGalerieBisher {...props} />
-      </div>
-      <aside className="card seitenfeld" aria-label="Kontakt und Notizen">
-        <Kontakt anfrage={a}>
-          <KundeHinweis anfrageId={a.id} busy={busy} run={run} onGeaendert={seite.kundeGeaendert} />
-        </Kontakt>
-        {a.wunschzeitraum || a.nachricht ? (
-          <section className="anfrage-teil anfrage-nachricht" aria-labelledby="nachricht-titel">
-            <h2 id="nachricht-titel" className="visually-hidden">
-              Wunschzeitraum und Nachricht
-            </h2>
-            <dl className="anfrage-fakten">
-              {a.wunschzeitraum ? (
-                <>
-                  <dt>Wunsch</dt>
-                  <dd>{a.wunschzeitraum}</dd>
-                </>
-              ) : null}
-              {a.nachricht ? (
-                <>
-                  <dt>Nachricht</dt>
-                  <dd className="vorformatiert">{a.nachricht}</dd>
-                </>
-              ) : null}
-            </dl>
-          </section>
-        ) : null}
-        <BesichtigungKarte anfrage={a} />
-        <FotoLinkKarte anfrage={a} neu={seite.neu} busy={busy} onSenden={seite.linkSenden} onSperren={seite.sperren} />
-        <Notiz notiz={a.notiz} busy={busy} onSpeichern={seite.notizSpeichern} />
-        {a.angebot ? <AngebotKarte anfrageId={a.id} angebot={a.angebot} /> : null}
-      </aside>
+    <div className="card vorgang-karte">
+      {ohneFotos ? link : null}
+      {ohneFotos && !hochladen ? null : (
+        <FotoGalerie
+          anfrageId={a.id}
+          gruppen={a.fotoSchritte}
+          hochladen={hochladen}
+          gesperrt={busy}
+          onHochgeladen={seite.hochgeladen}
+          onGeloescht={seite.geloescht}
+          titel={ohneFotos ? "Selbst hochladen" : undefined}
+        />
+      )}
+      {ohneFotos ? null : link}
     </div>
   );
 }
