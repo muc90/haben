@@ -359,8 +359,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
         values (${id}, ${angebot}, ${link}, '{}'::jsonb, 'a.pdf', 'abc', '2027-01-31')`;
     }
 
+    // Je Rolle eine Verbindungsgruppe für die ganze Gruppe: testDb.sql() öffnet bei jedem Aufruf eine neue (bis zu 2 Verbindungen, erst
+    // beim Schließen der Datenbank frei), und viele davon erschöpfen die Verbindungen des Testservers.
+    let kundeSql: ReturnType<BetriebTestDb["sql"]>;
+    let innenSql: ReturnType<BetriebTestDb["sql"]>;
+    let eigSql: ReturnType<BetriebTestDb["sql"]>;
+
     beforeAll(async () => {
-      const sql = testDb.sql("eigentuemer");
+      kundeSql = testDb.sql("kunde");
+      innenSql = testDb.sql("innen");
+      eigSql = testDb.sql("eigentuemer");
+      const sql = eigSql;
       await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen) values (${anfrageId}, 'website', 'V', 'O', ${["fenster"]})`;
       await sql`insert into innen.angebot (id, anfrage_id) values (${angebotId}, ${anfrageId})`;
       await sql`insert into kunde.link (id, token_hash, zweck, gueltig_bis, anfrage_id) values (${linkId}, 'hash-versand', 'angebot', now() + interval '1 day', ${anfrageId})`;
@@ -368,36 +377,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     });
 
     it("Kunde liest alle fünf Tabellen, Innen darf alles", async () => {
-      const kunde = testDb.sql("kunde");
+      const kunde = kundeSql;
       for (const tabelle of ["versand", "terminvorschlag", "buchung", "annahme", "meldung"]) {
-        expect(await fehler(testDb.sql("innen").unsafe(`select * from kunde.${tabelle}`))).toBe("");
+        expect(await fehler(innenSql.unsafe(`select * from kunde.${tabelle}`))).toBe("");
       }
       for (const tabelle of ["versand", "terminvorschlag", "buchung"]) expect(await fehler(kunde.unsafe(`select * from kunde.${tabelle}`))).toBe("");
       expect(await kunde`select id from kunde.versand`).toHaveLength(1);
     });
 
     it("Kunde darf versand nicht ändern, nicht löschen, nicht anlegen", async () => {
-      const kunde = testDb.sql("kunde");
+      const kunde = kundeSql;
       expect(await fehler(kunde`update kunde.versand set wunsch = 'beruecksichtigt'`)).toContain("permission denied");
       expect(await fehler(kunde`delete from kunde.versand`)).toContain("permission denied");
       expect(await fehler(versandAnlegen(kunde, zweiterVersand, angebotId, linkId))).toContain("permission denied");
     });
 
     it("Kunde darf terminvorschlag nicht löschen, ändern oder anlegen", async () => {
-      const kunde = testDb.sql("kunde");
-      await testDb.sql("innen")`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-12', 'vormittag')`;
+      const kunde = kundeSql;
+      await innenSql`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-12', 'vormittag')`;
       expect(await fehler(kunde`delete from kunde.terminvorschlag`)).toContain("permission denied");
       expect(await fehler(kunde`update kunde.terminvorschlag set block = 'nachmittag'`)).toContain("permission denied");
       expect(await fehler(kunde`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-13', 'vormittag')`)).toContain(
         "permission denied",
       );
-      expect(
-        await code(testDb.sql("innen")`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-12', 'vormittag')`),
-      ).toBe("23505");
+      expect(await code(innenSql`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, '2027-01-12', 'vormittag')`)).toBe("23505");
     });
 
     it("Kunde legt eine Annahme mit den erlaubten Spalten an, aber nicht mit verarbeitet_am; zweite Annahme für denselben Versand scheitert", async () => {
-      const kunde = testDb.sql("kunde");
+      const kunde = kundeSql;
       await kunde`insert into kunde.annahme (id, versand_id, weg, name, unterschrift, ip, sofort_beginnen, optionen, datum, block)
         values (${annahmeId}, ${versandId}, 'online', 'Max', 'data:image/png;base64,AAAA', '127.0.0.1', true, '[1]'::jsonb, '2027-01-12', 'vormittag')`;
       for (const spalte of ["verarbeitet_am", "haben_gemeldet_am", "bestaetigt_am", "angenommen_am"]) {
@@ -416,11 +423,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       ).toBe("23505");
       expect(await fehler(kunde`update kunde.annahme set verarbeitet_am = now()`)).toContain("permission denied");
       expect(await fehler(kunde`delete from kunde.annahme`)).toContain("permission denied");
-      expect(await testDb.sql("innen")`update kunde.annahme set verarbeitet_am = now() where id = ${annahmeId} returning id`).toHaveLength(1);
+      expect(await innenSql`update kunde.annahme set verarbeitet_am = now() where id = ${annahmeId} returning id`).toHaveLength(1);
     });
 
     it("Prüfungen der Annahme: Weg und Länge der Unterschrift", async () => {
-      const innen = testDb.sql("innen");
+      const innen = innenSql;
       expect(
         await fehler(innen`insert into kunde.annahme (id, versand_id, weg, name) values (${"00000000-0000-4000-8000-0000000000c9"}, ${versandId}, 'fax', 'x')`),
       ).toContain("annahme_weg");
@@ -433,8 +440,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     });
 
     it("Zweite Buchung für denselben Termin scheitert, auch von einem anderen Versand", async () => {
-      const kunde = testDb.sql("kunde");
-      const eigentuemer = testDb.sql("eigentuemer");
+      const kunde = kundeSql;
+      const eigentuemer = eigSql;
       const link2 = "00000000-0000-4000-8000-0000000000d3";
       const angebot2 = "00000000-0000-4000-8000-0000000000d2";
       await eigentuemer`insert into innen.angebot (id, anfrage_id, status) values (${angebot2}, ${anfrageId}, 'ersetzt')`;
@@ -448,7 +455,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     });
 
     it("Meldung: nur die Spalten des Kunden, Text höchstens 2000 Zeichen", async () => {
-      const kunde = testDb.sql("kunde");
+      const kunde = kundeSql;
       const id = "00000000-0000-4000-8000-0000000000e1";
       await kunde`insert into kunde.meldung (id, versand_id, art, name, text, ip) values (${id}, ${versandId}, 'widerruf', 'Max', 'Hallo', '127.0.0.1')`;
       expect(
@@ -458,7 +465,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       ).toContain("permission denied");
       expect(await fehler(kunde`update kunde.meldung set bearbeitet_am = now()`)).toContain("permission denied");
       expect(await fehler(kunde`delete from kunde.meldung`)).toContain("permission denied");
-      const innen = testDb.sql("innen");
+      const innen = innenSql;
       expect(await fehler(innen`insert into kunde.meldung (versand_id, art) values (${versandId}, 'quatsch')`)).toContain("meldung_art");
       expect(await fehler(innen`insert into kunde.meldung (versand_id, art, text) values (${versandId}, 'widerruf', ${"x".repeat(2001)})`)).toContain(
         "meldung_text",
@@ -466,15 +473,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     });
 
     it("Kunde hat keinen Zugriff auf innen.rechtstext, Innen schon; die Startzeile ist da", async () => {
-      expect(await fehler(testDb.sql("kunde")`select * from innen.rechtstext`)).toContain("permission denied");
-      const zeilen = await testDb.sql("innen")`select agb, widerruf, datenschutz, geprueft from innen.rechtstext where id = 1`;
+      expect(await fehler(kundeSql`select * from innen.rechtstext`)).toContain("permission denied");
+      const zeilen = await innenSql`select agb, widerruf, datenschutz, geprueft from innen.rechtstext where id = 1`;
       expect(zeilen).toHaveLength(1);
       expect(zeilen[0]?.geprueft).toBe(false);
       expect(String(zeilen[0]?.agb)).toContain("Platzhalter");
     });
 
     it("Angebot: Kundenart mit Vorgabe privat; Auftrag: Storno-Spalten mit Prüfung; Mail-Arten erweitert", async () => {
-      const innen = testDb.sql("innen");
+      const innen = innenSql;
       const [a] = await innen`select kundenart from innen.angebot where id = ${angebotId}`;
       expect(a?.kundenart).toBe("privat");
       expect(await fehler(innen`update innen.angebot set kundenart = 'amt' where id = ${angebotId}`)).toContain("angebot_kundenart");
@@ -499,7 +506,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     });
 
     it("Kunde liest von annahme und meldung nur die Spalten, die die Seiten brauchen", async () => {
-      const kunde = testDb.sql("kunde");
+      const kunde = kundeSql;
       const verboten = async (aufruf: PromiseLike<unknown>) => expect(await code(aufruf)).toBe("42501");
       await verboten(kunde`select unterschrift from kunde.annahme`);
       await verboten(kunde`select ip from kunde.annahme`);
@@ -516,11 +523,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       const m =
         await kunde`insert into kunde.meldung (id, versand_id, art) values (${"00000000-0000-4000-8000-0000000000f2"}, ${zweiterVersand}, 'widerruf') returning id`;
       expect(m).toHaveLength(1);
-      await testDb.sql("eigentuemer")`delete from kunde.annahme where id = ${"00000000-0000-4000-8000-0000000000f1"}`;
+      await eigSql`delete from kunde.annahme where id = ${"00000000-0000-4000-8000-0000000000f1"}`;
     });
 
     it("Anfrage mit Versand ohne Annahme: Löschen räumt Versand, Vorschläge, Buchung und Meldungen auf", async () => {
-      const eigentuemer = testDb.sql("eigentuemer");
+      const eigentuemer = eigSql;
       await eigentuemer`delete from kunde.annahme`;
       await eigentuemer`delete from kunde.anfrage where id = ${anfrageId}`;
       for (const tabelle of ["versand", "terminvorschlag", "buchung", "annahme", "meldung"]) {
@@ -529,7 +536,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
     });
 
     it("Versand mit Annahme: Löschen von Anfrage, Link oder Angebot scheitert mit 23503 und lässt alle Zeilen", async () => {
-      const eigentuemer = testDb.sql("eigentuemer");
+      const eigentuemer = eigSql;
       const anfrage = "00000000-0000-4000-8000-0000000000a1";
       const angebot = "00000000-0000-4000-8000-0000000000a2";
       const link = "00000000-0000-4000-8000-0000000000a3";
