@@ -220,7 +220,10 @@ describe("PositionenTabelle", () => {
       expect(nummern(h)).toEqual(["1.", "2.", "2.1", "2.2", "2.3", "", "3.", "4."]);
       expect(h).toMatch(/<tr class="ab-gruppe-kopf"><td class="ab-pos-nr">2\.<\/td><td class="ab-pos-beschr"><div class="ab-pos-titel">Steinreinigung<\/div>/);
       expect(h).toContain("Reinigung, 16 Stück");
-      expect(h).toMatch(/<tr class="ab-gruppe-summe">[\s\S]*?<td class="num ab-c-ges">965,00 €<span class="ab-zs-wort">Summe Steinreinigung<\/span><\/td>/);
+      // „Summe Steinreinigung“ links in der Beschreibung, der Betrag in der Spalte Gesamt
+      expect(h).toMatch(
+        /<tr class="ab-gruppe-summe">[\s\S]*?<td class="ab-pos-beschr">Summe Steinreinigung<\/td>[\s\S]*?<td class="num ab-c-ges">965,00 €<\/td>/,
+      );
       expect(h.indexOf("Summe Steinreinigung")).toBeGreaterThan(h.indexOf("Imprägnierung"));
       expect(h.indexOf("Summe Steinreinigung")).toBeLessThan(h.indexOf("Rahmen reinigen"));
     });
