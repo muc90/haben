@@ -220,9 +220,9 @@ describe("PositionenTabelle", () => {
       expect(nummern(h)).toEqual(["1.", "2.", "2.1", "2.2", "2.3", "", "3.", "4."]);
       expect(h).toMatch(/<tr class="ab-gruppe-kopf"><td class="ab-pos-nr">2\.<\/td><td class="ab-pos-beschr"><div class="ab-pos-titel">Steinreinigung<\/div>/);
       expect(h).toContain("Reinigung, 16 Stück");
-      expect(h).toMatch(/<tr class="ab-gruppe-summe">[\s\S]*?Zwischensumme[\s\S]*?<td class="num ab-c-ges">965,00 €<\/td>/);
-      expect(h.indexOf("Zwischensumme")).toBeGreaterThan(h.indexOf("Imprägnierung"));
-      expect(h.indexOf("Zwischensumme")).toBeLessThan(h.indexOf("Rahmen reinigen"));
+      expect(h).toMatch(/<tr class="ab-gruppe-summe">[\s\S]*?<td class="num ab-c-ges">965,00 €<span class="ab-zs-wort">Summe Steinreinigung<\/span><\/td>/);
+      expect(h.indexOf("Summe Steinreinigung")).toBeGreaterThan(h.indexOf("Imprägnierung"));
+      expect(h.indexOf("Summe Steinreinigung")).toBeLessThan(h.indexOf("Rahmen reinigen"));
     });
 
     it("beim Bearbeiten steht die Zwischensumme hinter dem letzten Mitglied der Gruppe, auch einer leeren Unterleistung", () => {
@@ -247,14 +247,14 @@ describe("PositionenTabelle", () => {
           }),
         );
       const h = tabelle(true);
-      expect(h.match(/Zwischensumme/g)).toHaveLength(1);
-      expect(h.indexOf("Zwischensumme")).toBeGreaterThan(h.indexOf("Moosentfernung"));
-      expect(h.indexOf("Zwischensumme")).toBeLessThan(h.indexOf("Rahmen reinigen"));
+      expect(h.match(/Summe Steinreinigung/g)).toHaveLength(1);
+      expect(h.indexOf("Summe Steinreinigung")).toBeGreaterThan(h.indexOf("Moosentfernung"));
+      expect(h.indexOf("Summe Steinreinigung")).toBeLessThan(h.indexOf("Rahmen reinigen"));
       // Wie PDF fehlt die leere Unterleistung, die Zwischensumme folgt der Imprägnierung
       const pdf = tabelle(false);
       expect(pdf).not.toContain("Moosentfernung");
-      expect(pdf.match(/Zwischensumme/g)).toHaveLength(1);
-      expect(pdf.indexOf("Zwischensumme")).toBeGreaterThan(pdf.indexOf("Imprägnierung"));
+      expect(pdf.match(/Summe Steinreinigung/g)).toHaveLength(1);
+      expect(pdf.indexOf("Summe Steinreinigung")).toBeGreaterThan(pdf.indexOf("Imprägnierung"));
     });
 
     it("beim Bearbeiten haben Kopf und Zwischensumme weder Griff noch ×", () => {

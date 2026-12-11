@@ -1,5 +1,7 @@
-// Tectovia: eingebautes Layout „Klar“ (Fassung Standard, Kerndaten mit Linie) ohne Linien zwischen den Positionen;
-// nur unter dem Tabellenkopf und unter einer Zwischensumme steht eine Linie. Grundlage: Download aus Haben, Feldvertrag v1.
+// Tectovia: eingebautes Layout „Klar“ (Fassung Standard, Kerndaten mit Linie) ohne Linien in der Positionstabelle;
+// Kopf der Tabelle und Gesamtbetrag grau hinterlegt, „Summe <Gruppe>“ rechtsbündig vor dem Betrag. Geändert: Aufruf ganz unten,
+// „gegliedert“ und die Zeilen in „positionen“.
+// Grundlage: Download aus Haben, Feldvertrag v1.
 // Eingebautes Layout „Klar“ aus Haben (Fassung: Standard, Kerndaten: Mit Linie), als Grundlage für ein eigenes Layout
 // Klar: das Standardlayout (#113). Ruhige serifenlose Schrift (Vorgabe Inter), Infoblock als Tabelle mit feinen Linien,
 // die Akzentfarbe nur als Linie unter dem Tabellenkopf und über dem Gesamtbetrag. Nach DIN 5008 Form B.
@@ -539,11 +541,8 @@
   let ueberschrift = l.at("heading", default: none)
   let zwischen = l.at("subtotal", default: none)
   (if ueberschrift != none { (ueberschrift-zelle(n, ueber(ueberschrift)),) } else { () }) + zeile + (
-    // Tectovia: unter der Zwischensumme eine Linie über die ganze Breite, sonst keine Linien zwischen den Positionen
-    if zwischen != none {
-      let unten = (bottom: 0.4pt + rule)
-      vor.map(v => table.cell(stroke: unten, v)) + (table.cell(colspan: n - 1 - vor.len(), stroke: unten, summe(zwischen.label)), table.cell(stroke: unten, summe(zwischen.value)))
-    } else { () }
+    // Tectovia: das Wort „Zwischensumme“ rechtsbündig direkt vor dem Betrag
+    if zwischen != none { vor + (table.cell(colspan: n - 1 - vor.len(), align: right, summe(zwischen.label)), summe(zwischen.value)) } else { () }
   )
 }
 
@@ -551,8 +550,7 @@
 // (BT-155), Spalte USt nur bei mehr als einem Satz, auf dem Lieferschein nur Position, Beschreibung und Menge
 #let positionen(
   kopf: body => medium(text(size: 8pt, fill: accent, body)),
-  // Tectovia: nur die Linie unter dem Tabellenkopf, keine zwischen den Positionen
-  stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { none },
+  stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { (bottom: 0.4pt + rule) },
   fill: none,
   inset: (x: 1.6mm, y: 2.2mm),
   haengend: auto,
@@ -574,7 +572,7 @@
         (kopf(cols.pos), kopf(cols.description), kopf(cols.quantity), kopf(cols.unitPrice), kopf(cols.vat), kopf(cols.net))
       }, kopf(cols.at("itemNumber", default: "Art.-Nr."))),
     ),
-    ..d.lines.map(l => {
+    ..d.lines.enumerate().map(((i, l)) => {
       let detail = l.at("detail", default: none)
       let tag = l.at("kindLabel", default: none)
       let discount = l.at("discount", default: none)
@@ -588,6 +586,10 @@
       }
       let zeile = angebots-zeile(l, withItem(if noPrices { (l.pos, desc, l.quantity) } else if hideVat { (l.pos, desc, l.quantity, l.unitPrice, l.net) } else { (l.pos, desc, l.quantity, l.unitPrice, l.rate, l.net) }, l.at("itemNumber", default: "")), muted, d.labels.at("notInTotal", default: none), beschreibung: if itemNumbers { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
       // Die Zwischensumme beginnt unter der Beschreibung, die Spalte Pos. bleibt frei
+      // Tectovia: „Summe <Gruppe>“ statt „Zwischensumme“, damit klar ist, dass die Summe nur für ihre Gruppe gilt
+      let zwischen = l.at("subtotal", default: none)
+      let kopf = d.lines.slice(0, i + 1).rev().find(x => x.at("heading", default: none) != none)
+      let l = if zwischen != none and kopf != none { l + (subtotal: (label: "Summe " + kopf.heading, value: zwischen.value)) } else { l }
       gegliedert(l, zeile, spalten.len(), vor: ("",))
     }).flatten()
   )
@@ -764,6 +766,8 @@
 #info-ueberlauf(spalte: inhalt => block(width: 100%, inset: (left: 3mm), stroke: (left: 0.6pt + accent), inhalt))
 #titel(groesse: 17pt)
 #einleitung()
-#positionen()
-#summen()
+// Tectovia: keine Linien in der Positionstabelle, Tabellenkopf grau hinterlegt, Gesamtbetrag auf grauer Fläche
+#let tectovia-grau = rgb("#eef1f4")
+#positionen(stroke: (x, y) => none, fill: (x, y) => if y == 0 { tectovia-grau } else { none })
+#summen(stil: "kasten", flaeche: tectovia-grau)
 #abschluss()

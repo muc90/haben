@@ -357,7 +357,7 @@ export function PositionenTabelle(props: {
             <td colSpan={6}>{props.kinder}</td>
           </tr>
         ) : null}
-        {summe === undefined ? null : <Zwischensumme cent={summe} />}
+        {summe === undefined ? null : <Zwischensumme cent={summe.cent} titel={summe.titel} />}
       </Fragment>
     );
   });

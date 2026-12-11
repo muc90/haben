@@ -23,6 +23,8 @@ export type HabenPosition = {
   gruppe: string | null;
   /** Zwischensumme nach der Position, wie Haben sie druckt; sonst null */
   zwischensummeCent: number | null;
+  /** Überschrift der Gruppe, zu der die Zwischensumme gehört („Summe Steinreinigung“); sonst null */
+  zwischensummeTitel: string | null;
   bezeichnung: string;
   detail: string;
   /** „1 Psch.“, „2,5 Stk.“ */
@@ -86,7 +88,11 @@ function gliederung(lines: AngebotAusHaben["lines"]) {
   const nummern = gegliedert ? positionsNummern(lines) : lines.map((_, i) => String(i + 1));
   // Wie lineSubtotals in @haben/core: Summe seit der vorigen Zwischensumme, gegliedert ab der Überschrift; optionale zählen nicht
   let summe = 0;
+  let kopf: string | null = null;
+  const titel: (string | null)[] = [];
   const zwischensummen = lines.map((l) => {
+    if (l.heading.trim()) kopf = l.heading.trim();
+    titel.push(l.subtotalAfter ? kopf : null);
     if (gegliedert && l.heading.trim() && l.kind !== "alternative") summe = 0;
     if (zaehlt(l)) summe += zeilenBetrag(l.quantity, l.unitPrice);
     if (!l.subtotalAfter) return null;
@@ -94,16 +100,17 @@ function gliederung(lines: AngebotAusHaben["lines"]) {
     summe = 0;
     return cent;
   });
-  return { nummern, zwischensummen };
+  return { nummern, zwischensummen, titel };
 }
 
 export function habenAnsicht(q: AngebotAusHaben): HabenAnsicht {
-  const { nummern, zwischensummen } = gliederung(q.lines);
+  const { nummern, zwischensummen, titel } = gliederung(q.lines);
   const positionen = q.lines.map((l, i) => ({
     position: l.position,
     nr: nummern[i] ?? String(i + 1),
     gruppe: l.heading.trim() ? l.heading.trim() : null,
     zwischensummeCent: zwischensummen[i] ?? null,
+    zwischensummeTitel: titel[i] ?? null,
     bezeichnung: l.description,
     detail: l.detail,
     mengeText: `${MENGE.format(l.quantity / 1000)} ${l.unit}`,

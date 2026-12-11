@@ -51,11 +51,16 @@ export const GruppenKopf = ({ titel, nr }: { titel: string; nr: string }) => (
   </tr>
 );
 
-export const Zwischensumme = ({ cent }: { cent: number }) => (
+/**
+ * Summe einer Gruppe: „Summe Steinreinigung“ statt „Zwischensumme“, damit klar ist, dass sie nur für die Gruppe gilt; das Wort steht
+ * direkt links vor dem Betrag (Wunsch des Inhabers), auch auf schmalem Blatt
+ */
+export const summeText = (titel: string | undefined) => (titel ? `Summe ${titel}` : "Zwischensumme");
+export const Zwischensumme = ({ cent, titel }: { cent: number; titel?: string }) => (
   <tr className="ab-gruppe-summe">
     <td className="ab-pos-nr" />
-    <td className="ab-pos-beschr">Zwischensumme</td>
-    <Zahlen menge="" einheit="" preisCent={null} gesamtCent={cent} />
+    <td className="ab-pos-beschr" />
+    <Zahlen menge="" einheit="" preisCent={null} gesamtCent={cent} weg={<span className="ab-zs-wort">{summeText(titel)}</span>} />
   </tr>
 );
 
@@ -64,7 +69,11 @@ export const Zwischensumme = ({ cent }: { cent: number }) => (
  * `stand.eintraege` (nach dessen Materialzeile und Rechner). Beim Bearbeiten ist das auch eine leere Unterleistung, die nicht an Haben geht;
  * der Betrag kommt von der Zeile mit `subtotalAfter` aus der Vorschau.
  */
-export function zwischensummeJeKalkulation(stand: Pick<AngebotStand, "eintraege" | "kalkulationen">, v: Vorschau, bearbeiten: boolean): Map<string, number> {
+export function zwischensummeJeKalkulation(
+  stand: Pick<AngebotStand, "eintraege" | "kalkulationen">,
+  v: Vorschau,
+  bearbeiten: boolean,
+): Map<string, { cent: number; titel?: string }> {
   const gezeigt = stand.eintraege.flatMap((e) => {
     if (e.art !== "leistung") return [];
     const k = stand.kalkulationen.find((x) => x.id === e.kalkulationId);
@@ -73,14 +82,15 @@ export function zwischensummeJeKalkulation(stand: Pick<AngebotStand, "eintraege"
     return k && (bearbeiten || anHaben(k)) ? [k] : [];
   });
   const haupt = hauptJeKalkulation(gezeigt);
-  const summen = new Map<string, number>();
+  const summen = new Map<string, { cent: number; titel?: string }>();
   for (const [letzte, kopf] of gruppenEnden(
     gezeigt.map((k) => k.id),
     haupt,
   )) {
     const mitglieder = new Set(gezeigt.filter((k) => k.id === kopf || haupt.get(k.id) === kopf).map((k) => k.leistungId));
     const cent = v.zeilen.find((z) => z.leistungId !== undefined && mitglieder.has(z.leistungId) && z.zwischensummeCent !== undefined)?.zwischensummeCent;
-    if (cent !== undefined) summen.set(letzte, cent);
+    const titel = v.zeilen.find((z) => z.leistungId !== undefined && mitglieder.has(z.leistungId) && z.heading)?.heading;
+    if (cent !== undefined) summen.set(letzte, { cent, titel });
   }
   return summen;
 }

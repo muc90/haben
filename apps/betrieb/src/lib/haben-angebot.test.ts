@@ -86,5 +86,7 @@ describe("habenAnsicht", () => {
       ["1.3", null, 26_500],
       ["2", null, null],
     ]);
+    // Die Summe nennt ihre Gruppe, damit sie nicht wie „alles bis hier“ wirkt
+    expect(a.positionen.map((p) => p.zwischensummeTitel)).toEqual([null, null, "Reinigung", null]);
   });
 });

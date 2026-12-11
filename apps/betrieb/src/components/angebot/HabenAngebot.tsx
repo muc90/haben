@@ -3,7 +3,7 @@ import { formatDatum } from "../../lib/datum.ts";
 import { arbeitskostenMarke, euroText, type HabenAnsicht, type HabenPosition } from "../../lib/haben-angebot.ts";
 import type { HabenSeite } from "../../server/angebote/entwurf.ts";
 import { entwurfInHabenFn, festschreibenFn, gueltigBisSetzenFn, neuesAngebotDarausFn } from "../../server/functions/angebote.ts";
-import { istUnterNr, nummerText } from "../angebot-blatt/Begleitzeilen.tsx";
+import { istUnterNr, nummerText, summeText } from "../angebot-blatt/Begleitzeilen.tsx";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
 import { EntwurfPdf } from "./EntwurfPdf.tsx";
@@ -63,7 +63,7 @@ function PositionenTabelle({ a }: { a: HabenAnsicht }) {
       {p.zwischensummeCent !== null ? (
         <tr className="haben-zwischensumme">
           <td />
-          <td>Zwischensumme</td>
+          <td>{summeText(p.zwischensummeTitel ?? undefined)}</td>
           <td className="num haben-betrag">{euroText(p.zwischensummeCent)}</td>
         </tr>
       ) : null}
@@ -117,7 +117,7 @@ function PositionenListe({ a }: { a: HabenAnsicht }) {
       </li>
       {p.zwischensummeCent !== null ? (
         <li className="haben-zwischensumme">
-          <span>Zwischensumme</span>
+          <span>{summeText(p.zwischensummeTitel ?? undefined)}</span>
           <span className="num">{euroText(p.zwischensummeCent)}</span>
         </li>
       ) : null}

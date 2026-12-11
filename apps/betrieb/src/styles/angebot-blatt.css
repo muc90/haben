@@ -173,9 +173,10 @@ textarea.ab-text { white-space: pre-wrap; }
 
 /* Positionen */
 .ab-tabelle { width: 100%; margin-top: 24px; border-collapse: collapse; }
-.ab-tabelle th { padding: 6px; border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; }
+/* Kopf grau hinterlegt wie im PDF (Vorlage „Klar ohne Linien“), ohne Linie */
+.ab-tabelle th { padding: 6px; background: #eef1f4; color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; }
 .ab-tabelle th.num { text-align: right; }
-/* Keine Linien zwischen den Positionen (Wunsch des Inhabers): nur unter dem Kopf und unter einer Zwischensumme */
+/* Keine Linien in der Positionstabelle (Wunsch des Inhabers) */
 .ab-tabelle td { padding: 10px 6px; vertical-align: top; }
 .ab-tabelle .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .ab-pos-nr { width: 36px; color: var(--muted); white-space: nowrap; }
@@ -205,8 +206,9 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
 /* Unterpositionen eng untereinander, ohne Abstandszeile; die Gruppe liest sich als ein Block */
 .ab-tabelle tr.ab-pos-unter td { padding-top: 3px; padding-bottom: 3px; }
 .ab-tabelle tr.ab-gruppe-kopf + tr.ab-pos-unter td { padding-top: 6px; }
-.ab-tabelle tr.ab-gruppe-summe td { padding-top: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 12.5px; }
+.ab-tabelle tr.ab-gruppe-summe td { padding-top: 8px; padding-bottom: 6px; color: var(--ink-2); font-size: 12.5px; }
 .ab-tabelle tr.ab-gruppe-summe td.ab-c-ges { color: var(--ink); font-weight: 600; }
+.ab-tabelle tr.ab-gruppe-summe .ab-zs-wort { position: absolute; top: 8px; right: calc(100% + 4px); color: var(--ink-2); font-weight: 400; white-space: nowrap; }
 
 /* Geschlossene Leistung: Zeiger, zarte Tönung beim Darüberfahren */
 .ab-tabelle tr.zu-oeffnen { cursor: pointer; }
@@ -293,10 +295,14 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
 .ab-haben-weg { margin: 16px 0 -8px; color: var(--muted); font-size: 12px; }
 
 /* Summen, § 35a, Schluss */
-.ab-summen { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; width: 280px; margin: 16px 0 0 auto; font-size: 12.5px; }
+.ab-summen { display: grid; grid-template-columns: 1fr auto; gap: 3px 0; width: 280px; margin: 16px 0 0 auto; font-size: 12.5px; }
 .ab-summen dt, .ab-summen dd { margin: 0; }
+.ab-summen dt { padding-right: 16px; }
 .ab-summen .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.ab-summen .ab-brutto { margin-top: 3px; padding-top: 5px; border-top: 1px solid var(--ink); font-size: 13.5px; font-weight: 700; }
+/* Gesamtbetrag auf grauer Fläche wie im PDF */
+.ab-summen .ab-brutto { margin-top: 5px; padding: 6px 0; background: #eef1f4; font-size: 13.5px; font-weight: 700; }
+.ab-summen dt.ab-brutto { padding-left: 8px; }
+.ab-summen dd.ab-brutto { padding-right: 8px; }
 .ab-35a { margin: 14px 0 0; color: var(--ink-2); font-size: 12px; }
 .ab-schluss { margin-top: 24px; }
 
