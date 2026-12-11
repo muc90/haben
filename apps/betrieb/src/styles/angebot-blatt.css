@@ -201,8 +201,9 @@ textarea.ab-kundentext { margin-top: 2px; margin-bottom: -2px; white-space: pre-
 .ab-kurz-menge { display: none; color: var(--muted); font-size: 12px; }
 .ab-pos-leer .ab-pos-titel { color: var(--ink-2); }
 .ab-pos-unter .ab-pos-titel, .ab-pos-unter button.ab-pos-titel, .ab-pos-unter .ab-pos-titel .ab-feld { font-weight: 400; }
-/* Unterpositionen etwas eingerückt (wie im PDF 4 mm), damit die Gruppe unter ihrem Kopf steht */
-.ab-tabelle tr.ab-pos-unter td.ab-pos-beschr { padding-left: 21px; }
+/* Unterpositionen samt Nummer etwas eingerückt (wie im PDF je 3 mm), damit die Gruppe unter ihrem Kopf steht */
+.ab-tabelle tr.ab-pos-unter td.ab-pos-nr { padding-left: 17px; }
+.ab-tabelle tr.ab-pos-unter td.ab-pos-beschr { padding-left: 17px; }
 /* Gruppe (Hauptleistung mit Unterleistungen): Kopf ohne Linie darunter, er gehört zu den Zeilen; Zwischensumme leise, Betrag betont */
 .ab-tabelle tr.ab-gruppe-kopf td { padding-bottom: 0; border-bottom: 0; }
 /* Unterpositionen eng untereinander, ohne Abstandszeile; die Gruppe liest sich als ein Block */
