@@ -7,7 +7,7 @@ import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 import { formatDatum, formatTagMonat } from "../../lib/datum.ts";
 import { telefonSchluessel, telefonSuchSchluessel } from "../../lib/telefon.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angabe, angebot, auftrag, foto, link, mailVersand, planeintrag } from "../db/schema.ts";
+import { anfrage, angabe, angebot, auftrag, foto, gespraechsnotiz, link, mailVersand, planeintrag } from "../db/schema.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { fotoDatei, istUuid } from "../fotos/ablage.ts";
 import { eingangLaden } from "./eingang.ts";
@@ -79,6 +79,9 @@ function notizMit(alt: string | null, q: Zeile, jetzt: Date): string {
 /** Leistungen des Ziels zuerst, dann die neuen der Quelle */
 const vereinigt = (ziel: string[], quelle: string[]) => [...new Set([...ziel, ...quelle])];
 
+/** Die frühere der beiden Wiedervorlagen („2026-12-20“ lässt sich als Text vergleichen); fehlt eine, gilt die andere */
+const fruehere = (a: string | null, b: string | null) => (a !== null && b !== null ? (a < b ? a : b) : (a ?? b));
+
 /** Ein Angebot (auch ersetzt), ein Auftrag oder eine Besichtigung: dann steht die Anfrage nicht mehr zur Wahl */
 async function hatVorgang(tx: Tx, id: string): Promise<boolean> {
   const [a, t, b] = await Promise.all([
@@ -110,6 +113,7 @@ async function umhaengen(tx: Tx, q: Zeile, z: Zeile, jetzt: Date, kopierer: Retu
       .where(eq(foto.id, id));
   }
   await tx.update(mailVersand).set({ anfrageId: z.id }).where(eq(mailVersand.anfrageId, q.id));
+  await tx.update(gespraechsnotiz).set({ anfrageId: z.id }).where(eq(gespraechsnotiz.anfrageId, q.id));
   const vorhandeneAngaben = tx.select({ s: angabe.schluessel }).from(angabe).where(eq(angabe.anfrageId, z.id));
   await tx
     .update(angabe)
@@ -134,6 +138,7 @@ async function umhaengen(tx: Tx, q: Zeile, z: Zeile, jetzt: Date, kopierer: Retu
       plz: leer(z.plz) ?? q.plz,
       wunschzeitraum: leer(z.wunschzeitraum) ?? q.wunschzeitraum,
       notiz: notizMit(z.notiz, q, jetzt),
+      wiedervorlageAm: fruehere(z.wiedervorlageAm, q.wiedervorlageAm),
     })
     .where(eq(anfrage.id, z.id));
   // Übrige Angaben und Links der Quelle fallen mit ihr weg (on delete cascade)

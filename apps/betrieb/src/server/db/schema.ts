@@ -17,8 +17,9 @@ import {
 } from "drizzle-orm/pg-core";
 import type { TypEinheit } from "../../lib/katalog.ts";
 import type { BereichArt } from "../../lib/rechner/typen.ts";
-export * from "./schema-rechner.ts"; // Rechner, freie Zeilen des Angebots und Plantafel (schema.ts ist voll)
+export * from "./schema-rechner.ts"; // Rechner, freie Zeilen des Angebots, Plantafel, Gesprächsnotizen und Mailprotokoll (schema.ts ist voll)
 export * from "./schema-plan.ts";
+export * from "./schema-vorgang.ts";
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
 /** Beide Teile (Rollen betrieb_innen und betrieb_kunde) */
@@ -43,6 +44,7 @@ export const anfrage = kunde.table(
     nachricht: text("nachricht"),
     notiz: text("notiz"), // Interne Notiz des Inhabers
     habenKontaktId: uuid("haben_kontakt_id"), // Vorgemerkter Kunde in Haben (nur Innenteil, 0019)
+    wiedervorlageAm: date("wiedervorlage_am"), // Tag, an dem sich der Inhaber wieder melden will (nur Innenteil, 0028)
     gelesenAm: timestamp("gelesen_am", { withTimezone: true }),
     benachrichtigtAm: timestamp("benachrichtigt_am", { withTimezone: true }),
     fotosGemeldetAm: timestamp("fotos_gemeldet_am", { withTimezone: true }),
@@ -299,21 +301,6 @@ export const anfahrt = innen.table(
     check("anfahrt_eine_zeile", sql`${t.id} = 1`),
     check("anfahrt_nicht_negativ", sql`${t.inklusiveKm} >= 0 and ${t.pauschaleCent} >= 0 and ${t.centJeKmDarueber} >= 0`),
   ],
-);
-
-/** Protokoll jedes Mailversuchs des Innenteils, auch der gescheiterten */
-export const mailVersand = innen.table(
-  "mail_versand",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    anfrageId: uuid("anfrage_id").references(() => anfrage.id, { onDelete: "cascade" }),
-    art: text("art").notNull(),
-    an: text("an").notNull(),
-    ok: boolean("ok").notNull(),
-    fehler: text("fehler"),
-    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
 );
 
 /** Ort, an dem eine Leistung erbracht wird; gehört zu einem Kontakt in Haben */

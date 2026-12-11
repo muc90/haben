@@ -107,6 +107,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Rechte der Rollen", () => {
       await testDb.sql("innen")`update kunde.anfrage set haben_kontakt_id = null where id = ${anfrageId}`;
     });
 
+    it("Kunde darf weder Wiedervorlage setzen noch Gesprächsnotizen berühren, legt aber weiter mit den Spalten des Formulars an", async () => {
+      const sql = testDb.sql("kunde");
+      const neu = "00000000-0000-4000-8000-00000000000a";
+      await sql`insert into kunde.anfrage (id, kanal, name, email, telefon, plz, ort, leistungen, wunschzeitraum, nachricht)
+        values (${neu}, 'website', 'x', 'a@b.de', '1', '83734', 'y', ${["fenster"]}, 'bald', 'hallo')`;
+      const fehlerCode = async (aufruf: PromiseLike<unknown>) => {
+        try {
+          await aufruf;
+        } catch (e) {
+          return (e as { code?: string }).code;
+        }
+        return undefined;
+      };
+      expect(
+        await fehlerCode(
+          sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, wiedervorlage_am) values (${anfrageId.replace(/1$/, "b")}, 'website', 'x', 'y', ${["fenster"]}, '2026-12-20')`,
+        ),
+      ).toBe("42501");
+      expect(await fehler(sql`update kunde.anfrage set wiedervorlage_am = '2026-12-20'`)).toContain("permission denied");
+      expect(await fehler(sql`select wiedervorlage_am from kunde.anfrage`)).toContain("permission denied");
+      for (const befehl of ["select * from", "delete from"]) {
+        expect(await fehler(sql.unsafe(`${befehl} innen.gespraechsnotiz`))).toContain("permission denied");
+      }
+      expect(await fehler(sql`insert into innen.gespraechsnotiz (anfrage_id, art, text) values (${neu}, 'telefon', 'x')`)).toContain("permission denied");
+      // Der Innenteil darf
+      const innen = testDb.sql("innen");
+      await innen`update kunde.anfrage set wiedervorlage_am = '2026-12-20' where id = ${neu}`;
+      await innen`insert into innen.gespraechsnotiz (anfrage_id, art, text) values (${neu}, 'telefon', 'x')`;
+      expect(await fehler(innen`insert into innen.gespraechsnotiz (anfrage_id, art, text) values (${neu}, 'brief', 'x')`)).toContain("gespraechsnotiz_art");
+      expect(await fehler(innen`insert into innen.gespraechsnotiz (anfrage_id, art, text) values (${neu}, 'telefon', '')`)).toContain("gespraechsnotiz_text");
+      await innen`delete from kunde.anfrage where id = ${neu}`;
+    });
+
     it("Kunde darf Link, Angabe und Foto zur Anfrage anlegen (Fremdschlüssel braucht kein SELECT)", async () => {
       const sql = testDb.sql("kunde");
       await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('hash-k1', 'fotos', now() + interval '1 day', ${anfrageId})`;

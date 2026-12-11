@@ -107,6 +107,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen zusammenführen", { ti
     ]);
   });
 
+  it("hängt die Notizen der Quelle ans Ziel und übernimmt die frühere Wiedervorlage", async () => {
+    const quelle = await anlegen("Quelle");
+    const ziel = await anlegen("Ziel");
+    await sql()`insert into innen.gespraechsnotiz (anfrage_id, art, text) values (${quelle}, 'telefon', 'von der Quelle'), (${ziel}, 'persoenlich', 'vom Ziel')`;
+    await sql()`update kunde.anfrage set wiedervorlage_am = '2026-12-20' where id = ${quelle}`;
+    await sql()`update kunde.anfrage set wiedervorlage_am = '2026-12-15' where id = ${ziel}`;
+    await merge(quelle, ziel);
+    const notizen = (await sql()`select text from innen.gespraechsnotiz where anfrage_id = ${ziel} order by text`) as unknown as { text: string }[];
+    expect(notizen.map((x) => x.text)).toEqual(["vom Ziel", "von der Quelle"]);
+    expect((await holen(ziel))?.wiedervorlage_am).toEqual(new Date("2026-12-15"));
+  });
+
+  it("Wiedervorlage: nur die Quelle hat eine, dann geht sie ans Ziel; die spätere der Quelle ändert nichts", async () => {
+    const q1 = await anlegen("Q1");
+    const z1 = await anlegen("Z1");
+    await sql()`update kunde.anfrage set wiedervorlage_am = '2026-12-18' where id = ${q1}`;
+    await merge(q1, z1);
+    expect((await holen(z1))?.wiedervorlage_am).toEqual(new Date("2026-12-18"));
+    const q2 = await anlegen("Q2");
+    await sql()`update kunde.anfrage set wiedervorlage_am = '2026-12-30' where id = ${q2}`;
+    await merge(q2, z1);
+    expect((await holen(z1))?.wiedervorlage_am).toEqual(new Date("2026-12-18"));
+  });
+
   it("Link: Quelle behält ihren nur, wenn das Ziel keinen hat", async () => {
     const bis = new Date(jetzt.getTime() + 5 * tag);
     const q1 = await anlegen("Q1");

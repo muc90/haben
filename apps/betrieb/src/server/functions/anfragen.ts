@@ -3,6 +3,8 @@ import { z } from "zod";
 import { type AnfrageEingabe, anfrageAnlegen, anfrageEingabe } from "../anfragen/anfragen.ts";
 import { STATUS_WAHL, alsGelesen, anfrageDetail, notizSpeichern, statusSetzen } from "../anfragen/detail.ts";
 import { eingangLaden, eingerichtet, kundeWartetZahl } from "../anfragen/eingang.ts";
+import { notizAnlegen, notizLoeschen } from "../anfragen/notizen.ts";
+import { wiedervorlageSetzen } from "../anfragen/wiedervorlage.ts";
 import { anfrageZusammenfuehren, zusammenfuehrenKandidaten } from "../anfragen/zusammenfuehren.ts";
 import { anfragenSuchen } from "../anfragen/suche.ts";
 import { env } from "../env.ts";
@@ -80,6 +82,23 @@ export const notizSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(z.object({ id: z.guid(), text: z.string() }))
   .handler(async ({ data }) => notizSpeichern(db, data.id, data.text));
+
+/** Text und Anfrage prüft notizAnlegen mit deutscher Meldung */
+export const notizAnlegenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ anfrageId: z.string(), art: z.enum(["telefon", "persoenlich", "sonstiges"]), text: z.string() }))
+  .handler(async ({ data }) => notizAnlegen(db, data));
+
+export const notizLoeschenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.guid())
+  .handler(async ({ data: id }) => notizLoeschen(db, id));
+
+/** `am` als „2026-12-20“ oder null zum Löschen; die Prüfung steht in wiedervorlageSetzen */
+export const wiedervorlageSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ anfrageId: z.string(), am: z.string().nullable() }))
+  .handler(async ({ data }) => wiedervorlageSetzen(db, data.anfrageId, data.am));
 
 /** „Passt zu Kunde … in Haben“ bzw. der vorgemerkte Kunde; Haben-Fehler kommen als `art: "fehler"`, nie als Ausnahme */
 export const kundeHinweisFn = createServerFn({ method: "GET" })
