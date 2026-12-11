@@ -18,6 +18,7 @@ import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { festesAngebot, KEINE_ARBEITSZEIT, versandZeilen } from "./schnappschuss.ts";
+import { bestaetigungAn } from "./lauf-stand.ts";
 import { type AnnahmeAnzeige, annahmeAnzeige } from "./seite-annahme.ts";
 import { type AusschnittTag, freieTermine, terminAusschnitt, VORAUS_TAGE } from "./vorschlaege.ts";
 
@@ -196,8 +197,8 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
       optionen: erfolgt ? erfolgt.optionen : kontakt.optionen,
       termine: abHeute,
       zeiten: { vormittagAb: planung.vormittagAb, nachmittagAb: planung.nachmittagAb, blockMinuten: planung.blockMinuten },
-      // Wie zusage.ts: die Adresse des Kontakts in Haben; ohne sie die, die der Lauf nähme (Angebot, sonst Anfrage)
-      an: kontakt.email ?? (erfolgt?.mail?.ok ? erfolgt.mail.an : null) ?? (f?.email?.trim() || null),
+      // Dieselbe Wahl wie für die Bestätigung selbst (lauf-stand.ts)
+      an: bestaetigungAn({ kontakt: kontakt.email, angebot: erfolgt?.mail?.ok ? erfolgt.mail.an : null, anfrage: f?.email }) || null,
     },
   };
 }

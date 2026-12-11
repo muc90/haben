@@ -105,7 +105,13 @@ async function habenMelden(tx: Tx, a: Annahme): Promise<void> {
   await tx.update(annahme).set({ habenGemeldetAm: sql`now()` }).where(eq(annahme.id, a.id));
 }
 
-type Umgebung = { db: Db; id: string; jetzt: Date; transport?: MailTransport; an: string | undefined; mail: boolean; adresse?: string };
+type Umgebung = { db: Db; id: string; jetzt: Date; transport?: MailTransport; an: string | undefined; mail: boolean } & VerarbeitenOptionen;
+
+/**
+ * `kontakt`: E-Mail des Kontakts in Haben, wenn der Aufrufer sie gerade gelesen hat (zusage.ts); sie geht bei der Wahl des Empfängers
+ * vor (`bestaetigungAn`). `vomInhaber`: Der Inhaber hat die Zusage eben selbst eingetragen und sieht das Ergebnis im Dialog.
+ */
+export type VerarbeitenOptionen = { kontakt?: string; vomInhaber?: boolean };
 
 /** Eine Mail an den Inhaber, wenn sie dran ist (unter der Sperre entschieden); null, wenn ein anderer Lauf die Annahme hält */
 function inhaberSchritt(u: Umgebung, was: InhaberMail, belegt?: boolean): Promise<boolean | null> {
@@ -114,7 +120,9 @@ function inhaberSchritt(u: Umgebung, was: InhaberMail, belegt?: boolean): Promis
     if (!an) return true;
     const s = await annahmeStand(tx, a);
     const dran = wasIstDran(s, u.jetzt, { mail: u.mail, inhaber: true });
-    const ja = was === "angenommen" ? dran.inhaber : was === "haengt:auftrag" ? dran.haengtAuftrag : dran.haengtBestaetigung;
+    // Eine Zusage von Hand meldet der Lauf dem Inhaber nur, wenn ihr Block belegt war und er es nicht gerade selbst im Dialog sah
+    const belegtVonHand = a.weg !== "online" && belegt === true && !u.vomInhaber && !s.inhaber.angenommen.ok;
+    const ja = was === "angenommen" ? dran.inhaber || belegtVonHand : was === "haengt:auftrag" ? dran.haengtAuftrag : dran.haengtBestaetigung;
     if (ja) await inhaberMailSenden(u.db, tx, s, { was, an, belegt }, u.transport);
     return true;
   });
@@ -157,32 +165,33 @@ async function schrittHaben(u: Umgebung): Promise<boolean | null> {
  * Verarbeitet eine Annahme so weit wie möglich. Kommt Schritt 1 nicht durch, hört der Inhaber nach 10 Minuten davon; scheitert Haben,
  * kommt die Bestätigung trotzdem, und ein späterer Lauf meldet nach. Eine Mail kann bei einem Absturz zwischen Versand und Protokoll
  * ein zweites Mal hinausgehen; doppelt anlegen oder eintragen kann nichts. `jetzt`: Uhr für Terminprüfung und Versuche im Speicher.
- * `o.adresse`: Adresse für die Bestätigung statt der aus der Datenbank (Zusage von Hand: die des Kontakts in Haben, "" = keine).
+ * Gibt zurück, ob der gewählte Block in diesem Aufruf belegt war (undefined: Schritt 1 lief nicht hier).
  */
 export async function annahmeVerarbeiten(
   db: Db,
   annahmeId: string,
   transport?: MailTransport,
   jetzt: Date = new Date(),
-  o: { adresse?: string } = {},
-): Promise<void> {
+  o: VerarbeitenOptionen = {},
+): Promise<{ belegt?: boolean }> {
   const mail = mailEingerichtet();
-  const u: Umgebung = { db, id: annahmeId, jetzt, transport, mail, an: mail ? await inhaberAdresse(db) : undefined, adresse: o.adresse };
+  const u: Umgebung = { db, id: annahmeId, jetzt, transport, mail, an: mail ? await inhaberAdresse(db) : undefined, ...o };
   const eins = await schrittEins(u);
-  if (!eins) return;
+  if (!eins) return {};
   if (!eins.verarbeitet) {
     await inhaberSchritt(u, "haengt:auftrag");
-    return;
+    return {};
   }
-  if (!(await inhaberSchritt(u, "angenommen", eins.belegt))) return;
-  if (!(await schrittHaben(u))) return;
+  const ergebnis = { belegt: eins.belegt };
+  if (!(await inhaberSchritt(u, "angenommen", eins.belegt))) return ergebnis;
+  if (!(await schrittHaben(u))) return ergebnis;
   const drei = await schritt(db, annahmeId, async (tx, a) => {
-    const stand = await annahmeStand(tx, a);
-    const s = u.adresse === undefined ? stand : { ...stand, adresse: u.adresse };
+    const s = await annahmeStand(tx, a, u.kontakt);
     const lage = wasIstDran(s, jetzt, { mail, inhaber: u.an !== undefined }).bestaetigung;
     if (lage === "markieren") await annahmeBestaetigt(tx, a.id);
     else if (lage === "senden") await annahmeBestaetigen(db, tx, s, eins.belegt, transport);
     return true;
   });
   if (drei) await inhaberSchritt(u, "haengt:bestaetigung");
+  return ergebnis;
 }

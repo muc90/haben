@@ -2,25 +2,39 @@
 // `bestaetigt_am`), oder er startet, nachdem der Lauf 24 Stunden nach dem Hinweis „hängt“ aufgegeben hat, einen neuen Versuch.
 // „Erneut senden“ braucht keine eigene Spalte: Es ruft Schritt 3 direkt auf, an `bestaetigungLage` vorbei. Scheitert der Versuch,
 // steht er im Protokoll, und der Lauf bleibt beim Aufgeben (der Hinweis ist ja über 24 Stunden alt): genau ein Versuch je Klick.
+// Die Server Functions nennen das Angebot; welche Annahme dazugehört, liest der Server.
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { PdfFehler } from "../angebote/festschreiben.ts";
+import { type PdfAbhaengigkeiten, pdfAntwort } from "../angebote/pdf-antwort.ts";
 import type { Db } from "../db/index.ts";
-import { annahme } from "../db/schema-versand.ts";
+import { annahme, versand } from "../db/schema-versand.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import type { MailErgebnis, MailTransport } from "../mail/versand.ts";
-import { annahmeBestaetigen, kontextLaden, nachweisHolen } from "./bestaetigung.ts";
+import { annahmeBestaetigen, auftragLinkNeu, kontextLaden, mitAuftragLink, nachweisHolen } from "./bestaetigung.ts";
 import { annahmeStand } from "./lauf-stand.ts";
+import { bestaetigungAnzeige } from "./seite-annahme.ts";
 import { schritt } from "./verarbeiten.ts";
 
 export const NOCH_OHNE_AUFTRAG = "Der Auftrag zu dieser Annahme ist noch nicht angelegt.";
+export const KEINE_ANNAHME = "Zu diesem Angebot gibt es keine Annahme.";
 const GESPERRT = "Die Annahme wird gerade verarbeitet. Versuch es gleich noch einmal.";
 
-/** Der Nachweis zum Drucken: abgelegt, oder jetzt gebaut und abgelegt (ohne Adresse baut der Lauf ihn nicht) */
+async function annahmeZumAngebot(db: Db, angebotId: string): Promise<string> {
+  const [a] = await db.select({ id: annahme.id }).from(annahme).innerJoin(versand, eq(versand.id, annahme.versandId)).where(eq(versand.angebotId, angebotId));
+  if (!a) throw new EingabeFehler(KEINE_ANNAHME);
+  return a.id;
+}
+
+/**
+ * Der Nachweis zum Drucken: abgelegt, oder jetzt gebaut und abgelegt (ohne Adresse baut der Lauf ihn nie). Bei einer Zusage von Hand
+ * eines Privatkunden steht darin ein eigener Link zu „Ihr Auftrag“; er entsteht nur beim Bauen, ein zweiter Druck nimmt die Datei.
+ */
 export async function nachweisFuerAnnahme(db: Db, annahmeId: string): Promise<{ nummer: string; bytes: Uint8Array }> {
   const r = await schritt(db, annahmeId, async (tx, a) => {
     const k = await kontextLaden(tx, a);
     if (!k.auftragId) throw new PdfFehler(NOCH_OHNE_AUFTRAG, 409);
-    return { nummer: k.inhalt.nummer, bytes: await nachweisHolen(tx, a, { ...k, auftragId: k.auftragId }) };
+    const link = mitAuftragLink(a) ? () => auftragLinkNeu(db, a, k) : undefined;
+    return { nummer: k.inhalt.nummer, bytes: await nachweisHolen(tx, a, { ...k, auftragId: k.auftragId }, link) };
   });
   if (!r) {
     const [da] = await db.select({ id: annahme.id }).from(annahme).where(eq(annahme.id, annahmeId));
@@ -29,20 +43,37 @@ export async function nachweisFuerAnnahme(db: Db, annahmeId: string): Promise<{ 
   return r;
 }
 
-/** „Übergeben“: Der Inhaber hat dem Kunden die Bestätigung auf Papier gegeben. Einmal; ein zweiter Klick ändert nichts */
-export async function bestaetigungZugestellt(db: Db, annahmeId: string): Promise<void> {
-  const [a] = await db.select({ verarbeitetAm: annahme.verarbeitetAm }).from(annahme).where(eq(annahme.id, annahmeId));
-  if (!a) throw new EingabeFehler("Diese Annahme gibt es nicht.");
-  if (!a.verarbeitetAm) throw new EingabeFehler(NOCH_OHNE_AUFTRAG);
-  await db
-    .update(annahme)
-    .set({ bestaetigtAm: sql`now()` })
-    .where(and(eq(annahme.id, annahmeId), isNull(annahme.bestaetigtAm)));
+/** GET /dateien/annahme/<Annahme-ID>/nachweis: nur mit Sitzung des Inhabers, nie zwischengespeichert */
+export function nachweisAntwort(request: Request, annahmeId: string, a: Pick<PdfAbhaengigkeiten, "db" | "sitzung">): Promise<Response> {
+  return pdfAntwort(request, annahmeId, a, async () => {
+    const n = await nachweisFuerAnnahme(a.db, annahmeId);
+    return { name: n.nummer, bytes: n.bytes, praefix: "Nachweis" };
+  });
+}
+
+/**
+ * „Übergeben“: Der Inhaber hat dem Kunden die Bestätigung auf Papier gegeben. Nur, solange sie bei ihm liegt (keine Adresse, oder der
+ * Lauf hat aufgegeben); sonst ist sie zugestellt oder der Lauf ist noch dran.
+ */
+export async function bestaetigungZugestellt(db: Db, angebotId: string): Promise<void> {
+  const id = await annahmeZumAngebot(db, angebotId);
+  const ok = await schritt(db, id, async (tx, a) => {
+    const stand = bestaetigungAnzeige(await annahmeStand(tx, a), null).stand;
+    if (a.bestaetigtAm || (stand !== "ohne_adresse" && stand !== "aufgegeben"))
+      throw new EingabeFehler("Die Bestätigung liegt nicht bei dir: Sie ist zugestellt, oder Betrieb verschickt sie noch. Lade die Seite neu.");
+    await tx
+      .update(annahme)
+      .set({ bestaetigtAm: sql`now()` })
+      .where(and(eq(annahme.id, id), isNull(annahme.bestaetigtAm)));
+    return true;
+  });
+  if (!ok) throw new EingabeFehler(GESPERRT);
 }
 
 /** „Bestätigung erneut senden“: ein Versuch jetzt, unabhängig davon, ob der Lauf aufgegeben hat; gibt das Ergebnis der Mail zurück */
-export async function bestaetigungErneutSenden(db: Db, annahmeId: string, transport?: MailTransport): Promise<MailErgebnis> {
-  const r = await schritt(db, annahmeId, async (tx, a): Promise<MailErgebnis> => {
+export async function bestaetigungErneutSenden(db: Db, angebotId: string, transport?: MailTransport): Promise<MailErgebnis> {
+  const id = await annahmeZumAngebot(db, angebotId);
+  const r = await schritt(db, id, async (tx, a): Promise<MailErgebnis> => {
     if (!a.verarbeitetAm) throw new EingabeFehler(NOCH_OHNE_AUFTRAG);
     if (a.bestaetigtAm) return { ok: true };
     const s = await annahmeStand(tx, a);

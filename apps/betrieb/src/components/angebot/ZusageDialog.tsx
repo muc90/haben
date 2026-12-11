@@ -2,10 +2,11 @@
 // dazu gewählte Optionen, Termin aus den freien Blöcken oder „Termin später festlegen“, darunter, was der Kunde bekommt, und
 // „Zusage eintragen“ als letzter Knopf. Ist das Angebot abgelaufen, heißt der Knopf „Trotzdem zum alten Preis annehmen“.
 import { type FormEvent, useId, useState } from "react";
-import type { Kundenart, Termin } from "../../lib/annahme.ts";
+import { FRUEHER_BEGINNEN_KNOPF, type Kundenart, type Termin } from "../../lib/annahme.ts";
 import { euro, tagMonat, terminSchluessel, terminText } from "../../lib/annahme-anzeige.ts";
 import { fehlerText } from "../../lib/anfrage-seite.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
+import { plusTage } from "../../lib/plan/datum.ts";
 import { ABGELAUFEN_ANFANG, abgelaufenText, vorFristText } from "../../lib/zusage.ts";
 import { zusageEintragenFn } from "../../server/functions/versand.ts";
 import type { VersandSeite } from "../../server/versand/seite.ts";
@@ -50,27 +51,37 @@ export const zusageTermine = (s: VersandSeite, art: Kundenart): Termin[] =>
 const inFrist = (s: VersandSeite, art: Kundenart, t: Termin | null): boolean => art === "privat" && t !== null && t.datum < s.fruehester;
 
 /**
- * Termin aus den freien Blöcken oder „später“. Wechselt die Kundenart zu „Privatkunde“, bleibt ein früherer Block gewählt und sichtbar,
+ * Termin aus den freien Blöcken oder „später“, erst die nächsten 4 Wochen (ab heute, bei Privatkunden ab dem ersten Tag nach der
+ * Frist), „Weitere Wochen“ zeigt je 4 mehr. Wechselt die Kundenart zu „Privatkunde“, bleibt ein früherer Block gewählt und sichtbar,
  * mit der Meldung, die auch der Server gäbe; eingetragen wird so nicht.
  */
 export function TerminFeld(p: { s: VersandSeite; art: Kundenart; termin: string; gewaehlt: Termin | null; busy: boolean; onWahl: (t: string) => void }) {
   const { s } = p;
+  const [wochen, setWochen] = useState(4);
   const erlaubt = zusageTermine(s, p.art);
-  const liste = s.zusage.termine.filter((t) => erlaubt.includes(t) || terminSchluessel(t) === p.termin);
+  const bis = plusTage(p.art === "privat" ? s.fruehester : s.heute, wochen * 7);
+  const liste = s.zusage.termine.filter((t) => (erlaubt.includes(t) && t.datum < bis) || terminSchluessel(t) === p.termin);
   const fehler = inFrist(s, p.art, p.gewaehlt) ? vorFristText(s.fruehester) : undefined;
   return (
-    <Field label="Termin" hint={terminHinweis(p.art, erlaubt.length, s.fruehester)} error={fehler}>
-      {(control) => (
-        <select {...control} value={p.gewaehlt ? p.termin : SPAETER} disabled={p.busy} onChange={(e) => p.onWahl(e.target.value)}>
-          <option value={SPAETER}>Termin später festlegen</option>
-          {liste.map((t) => (
-            <option key={terminSchluessel(t)} value={terminSchluessel(t)}>
-              {terminText(t, s.zusage.zeiten)}
-            </option>
-          ))}
-        </select>
-      )}
-    </Field>
+    <div className="zs-gruppe zs-termin">
+      <Field label="Termin" hint={terminHinweis(p.art, erlaubt.length, s.fruehester)} error={fehler}>
+        {(control) => (
+          <select {...control} value={p.gewaehlt ? p.termin : SPAETER} disabled={p.busy} onChange={(e) => p.onWahl(e.target.value)}>
+            <option value={SPAETER}>Termin später festlegen</option>
+            {liste.map((t) => (
+              <option key={terminSchluessel(t)} value={terminSchluessel(t)}>
+                {terminText(t, s.zusage.zeiten)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {erlaubt.some((t) => t.datum >= bis) ? (
+        <button type="button" className="btn btn-sm zs-mehr" disabled={p.busy} onClick={() => setWochen((w) => w + 4)}>
+          Weitere Wochen
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -91,7 +102,7 @@ function terminHinweis(art: Kundenart, anzahl: number, fruehester: string): stri
   const keiner = anzahl === 0 ? "In den nächsten 60 Tagen ist kein passender Block frei. " : "";
   const frist =
     art === "privat"
-      ? `Privatkunde: frühestens am ${tagMonat(fruehester)} Früher geht es, sobald der Kunde in der Bestätigung „Bitte schon vor Ablauf der 14 Tage beginnen“ drückt.`
+      ? `Privatkunde: frühestens am ${tagMonat(fruehester)} Früher geht es, sobald der Kunde in der Bestätigung „${FRUEHER_BEGINNEN_KNOPF}“ drückt.`
       : "";
   return `${keiner}${frist}` || undefined;
 }

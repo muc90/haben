@@ -40,6 +40,15 @@ describe("Nachweis der Annahme", () => {
     expect(e.termin).toBe("Dienstag, 19. Januar 2027, vormittags");
   });
 
+  it("nachweisEingaben: nach Ablauf zum alten Preis angenommen und Link zu „Ihr Auftrag“ (gedruckt, ohne Mail)", () => {
+    const nach = nachweisEingaben(daten({ weg: "telefon", gueltigBis: "2027-01-03", link: "https://kunde.example.org/k/a/abc" }));
+    expect(nach.ablauf).toBe("Angebot gültig bis 03.01.2027 · angenommen nach Ablauf mit Zustimmung des Betriebs");
+    expect(nach.link).toBe("https://kunde.example.org/k/a/abc");
+    const vor = nachweisEingaben(daten({ gueltigBis: "2027-02-01" }));
+    expect(vor.ablauf).toBe("");
+    expect(vor.link).toBe("");
+  });
+
   it("nachweisEingaben: Zusage von Hand nennt den Weg und dass der Betrieb sie eingetragen hat", () => {
     expect(nachweisEingaben(daten({ weg: "telefon", ip: null })).weg).toBe("Zusage am Telefon, vom Betrieb eingetragen");
     expect(nachweisEingaben(daten({ weg: "email" })).weg).toContain("per E-Mail");

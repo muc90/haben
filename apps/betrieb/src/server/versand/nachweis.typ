@@ -32,8 +32,10 @@
   ..zeile("Beginn vor Ablauf der Widerrufsfrist", d.widerruf),
   ..zeile("Gewählte Zusatzleistungen", d.optionen),
   ..zeile("Festpreis", d.festpreis),
+  ..zeile("Gültigkeit", d.ablauf),
   ..zeile("Gewählter Termin", d.termin),
   ..zeile("SHA-256 des Angebots-PDF", text(size: 8.5pt, font: "Figtree")[#d.sha256]),
+  ..(if d.link != "" { zeile("Ihr Auftrag online", text(size: 8.5pt)[#d.link]) } else { () }),
 )
 
 #v(1.6em)

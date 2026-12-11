@@ -2,7 +2,7 @@
 // Uhr der Datenbank und der Stand der Mails im Protokoll. Mails an den Inhaber finden sich über ihre Kennung, die Bestätigung über
 // Anfrage, Art und Zeit nach `verarbeitet_am` (sie geht erst nach Schritt 1 hinaus; ihre Fehler sieht der Inhaber in der Liste der
 // Nachrichten, darum ohne Kennung).
-import { and, desc, eq, gte, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, mailVersand } from "../db/schema.ts";
 import { type annahme, versand } from "../db/schema-versand.ts";
@@ -60,33 +60,50 @@ async function mailStand(db: Lesend, anfrageId: string, art: "annahme_bestaetigu
 }
 
 /**
- * Die Adresse, an die das Angebot ging, oder die, an die der erste Versuch der Bestätigung einer Zusage von Hand ging (die Adresse des
- * Kontakts in Haben, zusage.ts), je nachdem, was zuletzt kam; ohne solche Mail die der Anfrage; leer, wenn es keine gibt
+ * Empfänger der Bestätigung, für den Versuch in der Anfrage des Inhabers wie für den Lauf und die Seite: die E-Mail des Kontakts in
+ * Haben (nur wer Haben gerade gefragt hat, kennt sie: zusage.ts, seite.ts), sonst die Adresse eines früheren Versuchs dieser
+ * Bestätigung (sie wurde ja so bestimmt), sonst die, an die die Mail mit dem Angebot dieses Versands ging, sonst die der Anfrage.
+ * Leer: keine Adresse.
  */
-async function kundenAdresse(db: Lesend, anfrageId: string, email: string | null): Promise<string> {
+export const bestaetigungAn = (k: { kontakt?: string | null; frueher?: string | null; angebot?: string | null; anfrage?: string | null }): string =>
+  [k.kontakt, k.frueher, k.angebot, k.anfrage].map((x) => x?.trim() ?? "").find((x) => x !== "") ?? "";
+
+/** Die Mail mit dem Angebot dieses Versands: die erste gelungene seit `verschickt_am` (ältere gehören zu früheren Angeboten der Anfrage) */
+export async function angebotMailAn(db: Lesend, anfrageId: string, verschicktAm: Date): Promise<string | null> {
   const [m] = await db
     .select({ an: mailVersand.an })
     .from(mailVersand)
-    .where(
-      and(eq(mailVersand.anfrageId, anfrageId), or(and(eq(mailVersand.art, "angebot"), eq(mailVersand.ok, true)), eq(mailVersand.art, "zusage_bestaetigung"))),
-    )
-    .orderBy(desc(mailVersand.erstelltAm))
+    .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, "angebot"), eq(mailVersand.ok, true), gte(mailVersand.erstelltAm, verschicktAm)))
+    .orderBy(asc(mailVersand.erstelltAm))
     .limit(1);
-  return (m?.an ?? email ?? "").trim();
+  return m?.an ?? null;
 }
 
-/** Der Stand einer (schon gelesenen, unter Sperre: frischen) Annahme */
-export async function annahmeStand(db: Lesend, a: Annahme): Promise<AnnahmeStand> {
+/** Die Adresse des letzten Versuchs der Bestätigung dieser Annahme (ab `verarbeitet_am`) */
+async function frueherAn(db: Lesend, anfrageId: string, a: Annahme): Promise<string | null> {
+  if (!a.verarbeitetAm) return null;
+  const [m] = await db
+    .select({ an: mailVersand.an })
+    .from(mailVersand)
+    .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, bestaetigungArt(a.weg)), gte(mailVersand.erstelltAm, a.verarbeitetAm)))
+    .orderBy(desc(mailVersand.erstelltAm))
+    .limit(1);
+  return m?.an ?? null;
+}
+
+/** Der Stand einer (schon gelesenen, unter Sperre: frischen) Annahme; `kontakt`: E-Mail des Kontakts in Haben, wenn bekannt */
+export async function annahmeStand(db: Lesend, a: Annahme, kontakt?: string): Promise<AnnahmeStand> {
   const [k] = await db
-    .select({ anfrageId: angebot.anfrageId, email: anfrage.email })
+    .select({ anfrageId: angebot.anfrageId, email: anfrage.email, verschicktAm: versand.verschicktAm })
     .from(versand)
     .innerJoin(angebot, eq(angebot.id, versand.angebotId))
     .innerJoin(anfrage, eq(anfrage.id, angebot.anfrageId))
     .where(eq(versand.id, a.versandId));
   if (!k) throw new Error("Versand oder Anfrage zur Annahme fehlt");
   const inhaber = (was: InhaberMail) => mailStand(db, k.anfrageId, "kunde_meldung", kennungTreffer(kennung(a.id, was)));
-  const [adresse, bestaetigung, angenommen, haengtAuftrag, haengtBestaetigung] = await Promise.all([
-    kundenAdresse(db, k.anfrageId, k.email),
+  const [frueher, angebotAn, bestaetigung, angenommen, haengtAuftrag, haengtBestaetigung] = await Promise.all([
+    frueherAn(db, k.anfrageId, a),
+    angebotMailAn(db, k.anfrageId, k.verschicktAm),
     a.verarbeitetAm ? mailStand(db, k.anfrageId, bestaetigungArt(a.weg), gte(mailVersand.erstelltAm, a.verarbeitetAm)) : null,
     inhaber("angenommen"),
     inhaber("haengt:auftrag"),
@@ -96,7 +113,7 @@ export async function annahmeStand(db: Lesend, a: Annahme): Promise<AnnahmeStand
     annahme: a,
     anfrageId: k.anfrageId,
     jetzt: angenommen.jetzt,
-    adresse,
+    adresse: bestaetigungAn({ kontakt, frueher, angebot: angebotAn, anfrage: k.email }),
     bestaetigung: bestaetigung?.stand ?? OHNE_MAIL,
     inhaber: { angenommen: angenommen.stand, "haengt:auftrag": haengtAuftrag.stand, "haengt:bestaetigung": haengtBestaetigung.stand },
   };

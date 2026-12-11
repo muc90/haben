@@ -43,13 +43,13 @@ export const zusageEintragenFn = createServerFn({ method: "POST" })
   .validator((eingabe: unknown) => pruefe(zusageEingabe, eingabe))
   .handler(async ({ data }) => zusageEintragen(db, data));
 
-/** „Übergeben“: Die Bestätigung hat der Inhaber dem Kunden auf Papier gegeben */
+/** „Übergeben“: Die Bestätigung hat der Inhaber dem Kunden auf Papier gegeben. Eingabe: die ID des Angebots */
 export const bestaetigungZugestelltFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(id)
   .handler(async ({ data }) => bestaetigungZugestellt(db, data));
 
-/** „Bestätigung erneut senden“: ein neuer Versuch, auch nachdem der Lauf aufgegeben hat; eine gescheiterte Mail ist `ok: false` */
+/** „Bestätigung erneut senden“ (ID des Angebots): ein neuer Versuch, auch nachdem der Lauf aufgegeben hat; gescheitert: `ok: false` */
 export const bestaetigungErneutFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(id)

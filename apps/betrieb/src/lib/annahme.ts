@@ -45,6 +45,12 @@ export const WIDERRUF_TAGE = 14;
 export const SOFORT_TEXT =
   "Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.";
 
+/**
+ * Der Knopf auf der Seite „Ihr Auftrag“, mit dem ein Privatkunde den früheren Beginn verlangt. Bestätigung einer Zusage von Hand und
+ * Dialog nennen ihn schon; die Seite bekommt ihn mit Task 7 und muss genau diesen Text tragen.
+ */
+export const FRUEHER_BEGINNEN_KNOPF = "Bitte schon vor Ablauf der 14 Tage beginnen";
+
 /** Erster Tag, an dem ohne „Sofort beginnen“ gearbeitet werden darf: `ab` + 15 Kalendertage */
 export const fruehesterTermin = (ab: string): string => plusTage(ab, WIDERRUF_TAGE + 1);
 

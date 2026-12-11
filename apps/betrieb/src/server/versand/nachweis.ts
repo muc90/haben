@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { SOFORT_TEXT, type Termin, type VersandZeile } from "../../lib/annahme.ts";
 import { datumLang } from "../../lib/annahme-anzeige.ts";
 import { euroText } from "../../lib/haben-angebot.ts";
-import { wochentag } from "../../lib/plan/datum.ts";
+import { formatDatum } from "../../lib/datum.ts";
+import { heute, wochentag } from "../../lib/plan/datum.ts";
 import { zeitpunktLang } from "../mail/texte.ts";
 import { pdfBauen } from "../pdf/typst.ts";
 import VORLAGE from "./nachweis.typ?raw";
@@ -25,7 +26,17 @@ export type NachweisDaten = {
   termin: Termin | null;
   pdfSha256: string;
   unterschrift: string | null;
+  /** Gültig bis („2027-02-01“); liegt die Annahme danach, sagt der Nachweis, dass der Betrieb zugestimmt hat */
+  gueltigBis?: string;
+  /** Adresse der Seite „Ihr Auftrag“ (Zusage von Hand eines Privatkunden), sonst null */
+  link?: string | null;
 };
+
+/** „Angebot gültig bis … · angenommen nach Ablauf …“, wenn der Tag der Annahme (in Deutschland) nach `gueltigBis` liegt; sonst leer */
+function ablaufText(d: NachweisDaten): string {
+  if (!d.gueltigBis || heute(d.angenommenAm) <= d.gueltigBis) return "";
+  return `Angebot gültig bis ${formatDatum(d.gueltigBis)} · angenommen nach Ablauf mit Zustimmung des Betriebs`;
+}
 
 /** Online nimmt der Kunde selbst an; die anderen Wege trägt der Betrieb ein (Zusage von Hand, ohne Unterschrift und IP) */
 const WEG: Record<AnnahmeWeg, string> = {
@@ -61,6 +72,8 @@ export function nachweisEingaben(d: NachweisDaten): Record<string, string> {
     festpreis: euroText(d.summeCent),
     termin: d.termin ? terminText(d.termin) : "Termin folgt",
     sha256: d.pdfSha256,
+    ablauf: ablaufText(d),
+    link: d.link ?? "",
   };
 }
 

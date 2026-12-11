@@ -29,7 +29,7 @@ export type ZusageEingabe = {
   termin: Termin | null;
   trotzAbgelaufen?: boolean;
 };
-export type ZusageErgebnis = { auftragId: string; bestaetigung: "verschickt" | "offen" };
+export type ZusageErgebnis = { auftragId: string | null; bestaetigung: "verschickt" | "offen"; belegt: boolean };
 
 export const zusageEingabe = z.object({
   angebotId: z.string().refine(istUuid, "Die Angebots-ID ist ungültig"),
@@ -46,7 +46,6 @@ export const zusageEingabe = z.object({
 });
 
 export const OPTION_UNBEKANNT = "Diese Auswahl gibt es im Angebot nicht.";
-export const NOCH_KEIN_AUFTRAG = "Die Zusage ist eingetragen, der Auftrag ließ sich aber noch nicht anlegen. Betrieb versucht es jede Minute wieder.";
 
 const nichtFrei = (t: Termin) => `${terminText(t)} ist nicht frei. Wähle einen anderen Termin oder „Termin später festlegen“.`;
 
@@ -72,7 +71,11 @@ async function annahmeSchreiben(tx: Tx, e: ZusageEingabe, versandId: string, inh
       .values({ ...t, versandId })
       .onConflictDoNothing()
       .returning({ versandId: buchung.versandId });
-    if (gebucht.length === 0) throw new EingabeFehler(nichtFrei(t));
+    if (gebucht.length === 0) {
+      // Die Kundin hat eben online angenommen und dabei gebucht (die Buchung hat auf ihre Transaktion gewartet): Das ist keine Kollision
+      const [schon] = await tx.select({ id: annahme.id }).from(annahme).where(eq(annahme.versandId, versandId));
+      throw new EingabeFehler(schon ? SCHON_ANGENOMMEN : nichtFrei(t));
+    }
   }
   const [neu] = await tx
     .insert(annahme)
@@ -113,9 +116,11 @@ function doppelt(error: unknown): boolean {
 }
 
 /**
- * Trägt die Zusage ein und verarbeitet sie gleich: Rückkehr, wenn Schritt 1 (Auftrag) steht und die Bestätigung einmal versucht ist.
- * „verschickt“: Die Bestätigung ging per Mail hinaus; „offen“: noch nicht (keine Adresse, oder die Mail scheiterte und der Lauf
- * versucht es wieder). Die Bestätigung geht an die E-Mail des Kontakts in Haben, wie das Angebot.
+ * Trägt die Zusage ein und verarbeitet sie gleich: Rückkehr, wenn Schritt 1 (Auftrag) versucht und die Bestätigung einmal versucht
+ * ist. „verschickt“: Die Bestätigung ging per Mail hinaus; „offen“: noch nicht (keine Adresse, oder die Mail scheiterte und der Lauf
+ * versucht es wieder). Die Bestätigung geht an die E-Mail des Kontakts in Haben (`bestaetigungAn`). `auftragId` null: Die Zusage
+ * steht, den Auftrag legt der Lauf an (er hielt die Annahme gerade, oder Schritt 1 scheiterte). `belegt`: Der gewählte Block war beim
+ * Anlegen des Auftrags belegt; der Auftrag wartet unter „Noch einzuplanen“.
  */
 export async function zusageEintragen(db: Db, eingabe: ZusageEingabe, transport?: MailTransport, jetzt: Date = new Date()): Promise<ZusageErgebnis> {
   const e = pruefe(zusageEingabe, eingabe);
@@ -140,18 +145,14 @@ export async function zusageEintragen(db: Db, eingabe: ZusageEingabe, transport?
   } catch (error) {
     throw doppelt(error) ? new EingabeFehler(SCHON_ANGENOMMEN) : error;
   }
-  const adresse = haben.kontakt?.email.trim();
-  await annahmeVerarbeiten(db, annahmeId, transport, jetzt, adresse ? { adresse } : {});
-  return ergebnis(db, annahmeId);
-}
-
-async function ergebnis(db: Db, annahmeId: string): Promise<ZusageErgebnis> {
+  const kontakt = haben.kontakt?.email.trim() || undefined;
+  const r = await annahmeVerarbeiten(db, annahmeId, transport, jetzt, { kontakt, vomInhaber: true });
   const [z] = await db
-    .select({ auftragId: auftrag.id, bestaetigtAm: annahme.bestaetigtAm })
+    .select({ auftragId: auftrag.id, bestaetigtAm: annahme.bestaetigtAm, verarbeitetAm: annahme.verarbeitetAm })
     .from(annahme)
     .innerJoin(versand, eq(versand.id, annahme.versandId))
     .leftJoin(auftrag, eq(auftrag.angebotId, versand.angebotId))
     .where(eq(annahme.id, annahmeId));
-  if (!z?.auftragId) throw new EingabeFehler(NOCH_KEIN_AUFTRAG);
-  return { auftragId: z.auftragId, bestaetigung: z.bestaetigtAm ? "verschickt" : "offen" };
+  const auftragId = z?.verarbeitetAm ? (z.auftragId ?? null) : null;
+  return { auftragId, bestaetigung: z?.bestaetigtAm ? "verschickt" : "offen", belegt: auftragId !== null && r.belegt === true };
 }

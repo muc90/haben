@@ -1,3 +1,4 @@
+import { FRUEHER_BEGINNEN_KNOPF } from "../../lib/annahme.ts";
 import { euroText } from "../../lib/haben-angebot.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
 
@@ -192,7 +193,7 @@ export function zusageBestaetigungText(a: {
         "",
         p.adresse,
         "",
-        `Ich beginne frühestens am ${datumLang(new Date(`${p.fruehestens}T12:00:00Z`))}, nach Ablauf Ihrer Widerrufsfrist von 14 Tagen. Soll ich schon früher kommen, drücken Sie dort „Bitte schon vor Ablauf der 14 Tage beginnen“.`,
+        `Ich beginne frühestens am ${datumLang(new Date(`${p.fruehestens}T12:00:00Z`))}, nach Ablauf Ihrer Widerrufsfrist von 14 Tagen. Soll ich schon früher kommen, drücken Sie dort „${FRUEHER_BEGINNEN_KNOPF}“.`,
       ]
     : [];
   const widerruf = p?.widerruf.trim() ? ["", "", "Widerrufsbelehrung", "", p.widerruf.trim()] : [];

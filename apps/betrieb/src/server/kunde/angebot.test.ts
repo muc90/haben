@@ -4,6 +4,7 @@ import type { AnnahmeEingabe } from "../../lib/annahme.ts";
 import { angebotTestumgebung, FRUEH, HEUTE, INHALT, SPAET, SPAETER, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
 import { angebotStand, annehmen } from "./angebot.ts";
 import { LINK_UNGUELTIG } from "./fotoseite.ts";
+import { linkErzeugen } from "../links.ts";
 
 const eingabe = (e: Partial<AnnahmeEingabe> = {}): AnnahmeEingabe => ({
   name: "Maria Huber",
@@ -43,6 +44,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       });
       expect(r.wert.inhalt.zeilen).toEqual(INHALT.zeilen);
       expect(r.wert.inhalt).not.toHaveProperty("dauerMinuten");
+    });
+
+    it("ein zusätzlicher Link desselben Versands (Bestätigung, gedruckter Nachweis) führt zur selben Seite; ein Link ohne Versand nicht", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      const [z] = await u.sql`select anfrage_id from kunde.link l join kunde.versand v on v.link_id = l.id where v.id = ${versandId}`;
+      const zusatz = await linkErzeugen(u.db, { anfrageId: z?.anfrage_id, zweck: "angebot", inhalt: { versandId }, gueltigTage: 30 });
+      const a = await angebotStand(u.kunde, token, HEUTE);
+      const b = await angebotStand(u.kunde, zusatz.token, HEUTE);
+      expect(a.ok && b.ok && a.wert.inhalt.nummer === b.wert.inhalt.nummer).toBe(true);
+      const ohne = await linkErzeugen(u.db, { anfrageId: z?.anfrage_id, zweck: "angebot", inhalt: { versandId: crypto.randomUUID() }, gueltigTage: 30 });
+      expect((await angebotStand(u.kunde, ohne.token, HEUTE)).ok).toBe(false);
     });
 
     it("abgelaufen und ersetzt: der Stand sagt es, Termine gibt es dann nicht", async () => {

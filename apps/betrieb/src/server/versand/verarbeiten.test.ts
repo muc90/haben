@@ -274,4 +274,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("annahmeVerarbeiten", () => {
       fehler.mockRestore();
     }
   });
+  it("Zusage von Hand, Schritt 1 im Lauf, Block belegt: der Inhaber bekommt die Mail mit der Bitte um neue Termine", async () => {
+    const t = await testAnnahme(u, { termin: VORMITTAG, sofort: null });
+    await u.sql`update kunde.annahme set weg = 'telefon', unterschrift = null, ip = null where id = ${t.annahmeId}`;
+    await einplanen(u.db, { auftragId: await testAuftrag(u, "Andere Kundin", 230), datum: MO, block: "vormittag" });
+    const p = postfach();
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    const [inhaber, ...mehr] = p.anInhaber();
+    expect(mehr).toHaveLength(0);
+    expect(inhaber?.text).toContain("bitte neue Terminvorschläge schicken");
+    // Ein zweiter Lauf schickt sie nicht noch einmal
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    expect(p.anInhaber()).toHaveLength(1);
+  });
+
+  it("Zusage von Hand, Schritt 1 in der Anfrage des Inhabers, Block belegt: keine Mail an ihn (er sieht es im Dialog)", async () => {
+    const t = await testAnnahme(u, { termin: VORMITTAG, sofort: null });
+    await u.sql`update kunde.annahme set weg = 'telefon', unterschrift = null, ip = null where id = ${t.annahmeId}`;
+    await einplanen(u.db, { auftragId: await testAuftrag(u, "Andere Kundin", 230), datum: MO, block: "vormittag" });
+    const p = postfach();
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT, { vomInhaber: true });
+    expect(p.anInhaber()).toHaveLength(0);
+    expect(p.anKunde()).toHaveLength(1);
+  });
+
+  it("Adresse der Bestätigung: nur die Angebotsmail dieses Versands zählt, nicht ältere oder spätere der Anfrage", async () => {
+    const t = await testAnnahme(u);
+    await u.sql`insert into innen.mail_versand (anfrage_id, art, an, ok, erstellt_am) values
+      (${t.anfrageId}, 'angebot', 'alt@example.org', true, now() - interval '3 days'),
+      (${t.anfrageId}, 'angebot', 'spaeter@example.org', true, '2027-02-01T10:00:00Z')`;
+    const p = postfach();
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    expect(p.mails.filter((m) => m.subject.startsWith("Bestätigung")).map((m) => m.to)).toEqual(["maria@example.org"]);
+  });
 });

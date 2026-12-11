@@ -255,7 +255,7 @@ export function VersendenKarte(p: VersendenProps) {
   const inhalt =
     s.versand && !neu ? (
       <>
-        {annahme ? <AnnahmeKarte a={annahme} zeiten={s.zusage.zeiten} onGeaendert={p.onGeaendert} frisch={frisch} /> : null}
+        {annahme ? <AnnahmeKarte a={annahme} angebotId={s.angebotId} zeiten={s.zusage.zeiten} onGeaendert={p.onGeaendert} frisch={frisch} /> : null}
         <VersandStand {...p} ergebnis={ergebnis} onErgebnis={setErgebnis} onErneut={() => setNeu(true)} onZusage={onZusage} />
       </>
     ) : (

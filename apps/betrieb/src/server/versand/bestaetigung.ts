@@ -9,7 +9,7 @@ import { type BlockZeiten, summeMitOptionen, type Termin, type VersandInhalt } f
 import { blockText, datumLang, terminText } from "../../lib/annahme-anzeige.ts";
 import { wochentag } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
-import { angebot, link } from "../db/schema.ts";
+import { angebot } from "../db/schema.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
 import { annahme, versand } from "../db/schema-versand.ts";
 import { env } from "../env.ts";
@@ -40,7 +40,6 @@ export async function kontextLaden(tx: Tx, a: Annahme) {
       pdfDatei: versand.pdfDatei,
       pdfSha256: versand.pdfSha256,
       beendet: versand.beendet,
-      linkId: versand.linkId,
       gueltigBis: versand.gueltigBis,
       anfrageId: angebot.anfrageId,
       auftragId: auftrag.id,
@@ -57,7 +56,7 @@ export async function kontextLaden(tx: Tx, a: Annahme) {
 export type Kontext = Awaited<ReturnType<typeof kontextLaden>>;
 type MitAuftrag = Kontext & { auftragId: string };
 
-function nachweisDaten(a: Annahme, k: Kontext): NachweisDaten {
+function nachweisDaten(a: Annahme, k: Kontext, link: string | null): NachweisDaten {
   const inhalt: VersandInhalt = k.inhalt;
   return {
     nummer: inhalt.nummer,
@@ -71,20 +70,41 @@ function nachweisDaten(a: Annahme, k: Kontext): NachweisDaten {
     termin: a.datum && a.block ? { datum: a.datum, block: a.block } : null,
     pdfSha256: k.pdfSha256,
     unterschrift: a.unterschrift,
+    gueltigBis: k.gueltigBis,
+    link,
   };
+}
+
+/** Zusage von Hand eines Privatkunden: Er bekommt einen Link zur Seite „Ihr Auftrag“ (in Bestätigung und gedrucktem Nachweis) */
+export const mitAuftragLink = (a: Annahme): boolean => a.weg !== "online" && a.sofortBeginnen !== null;
+
+/**
+ * Ein zusätzlicher Link zur Seite „Ihr Auftrag“ (in der Datenbank steht nur der Hash; den Token des Links aus der Angebotsmail kennt
+ * Betrieb nicht mehr). Eigene Anweisung außerhalb der Transaktion des Schritts: Er steht fest, bevor ein Token hinausgeht, und wird nie
+ * gelöscht oder umgehängt; der Link des Versands (`versand.link_id`) bleibt, wie er ist. Gibt die Adresse zurück.
+ */
+export async function auftragLinkNeu(db: Db, a: Annahme, k: Kontext): Promise<string> {
+  const neu = await linkErzeugen(db, {
+    anfrageId: k.anfrageId,
+    zweck: "angebot",
+    inhalt: { versandId: a.versandId },
+    gueltigTage: angebotLinkTage(k.gueltigBis),
+  });
+  return linkAdresse(neu.token, "angebot");
 }
 
 /**
  * Der Nachweis: schon abgelegt, dann diese Datei (die der Kunde dann auch bekommt), sonst neu gebaut und unter
- * `nachweise/<Annahme-ID>.pdf` abgelegt (Pfad nur aus der ID; erst vorläufig, dann umbenannt).
+ * `nachweise/<Annahme-ID>.pdf` abgelegt (Pfad nur aus der ID; erst vorläufig, dann umbenannt). `link` holt die Adresse von „Ihr
+ * Auftrag“ für die Zeile im Nachweis, nur wenn er neu gebaut wird (so entsteht beim zweiten Druck kein weiterer Link).
  */
-export async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag): Promise<Uint8Array> {
+export async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag, link?: () => Promise<string | null>): Promise<Uint8Array> {
   const ordner = env().dateien;
   if (k.nachweisDatei && NACHWEIS_PFAD.test(k.nachweisDatei)) {
     const vorhanden = await readFile(join(ordner, k.nachweisDatei)).catch(() => null);
     if (vorhanden) return new Uint8Array(vorhanden);
   }
-  const pdf = await nachweisPdf(nachweisDaten(a, k));
+  const pdf = await nachweisPdf(nachweisDaten(a, k, link ? await link() : null));
   const datei = `nachweise/${a.id}.pdf`;
   if (!NACHWEIS_PFAD.test(datei)) throw new Error("Nachweis-Pfad nur aus einer UUID");
   await mkdir(join(ordner, "nachweise"), { recursive: true });
@@ -137,24 +157,10 @@ async function angebotPdfLesen(k: Kontext): Promise<Uint8Array | null> {
   return createHash("sha256").update(pdf).digest("hex") === k.pdfSha256 ? pdf : null;
 }
 
-type Vorbereitet = { betreff: string; text: string; anhaenge: MailAnhang[]; link: { id: string; alt: string } | null };
-
-/**
- * Bei einer Zusage von Hand an einen Privatkunden: ein neuer Link zur Seite „Ihr Auftrag“ für die Mail (in der Datenbank steht nur
- * der Hash, den alten Link kennt Betrieb nicht mehr). Er gilt erst, wenn die Mail hinausging (`linkAbschliessen`); der alte, etwa aus der Mail mit dem Angebot, dann nicht mehr.
- */
-async function auftragLink(tx: Tx, a: Annahme, k: Kontext) {
-  const neu = await linkErzeugen(tx as unknown as Db, {
-    anfrageId: k.anfrageId,
-    zweck: "angebot",
-    inhalt: { versandId: a.versandId },
-    gueltigTage: angebotLinkTage(k.gueltigBis),
-  });
-  return { adresse: linkAdresse(neu.token, "angebot"), link: { id: neu.id, alt: k.linkId } };
-}
+type Vorbereitet = { betreff: string; text: string; anhaenge: MailAnhang[] };
 
 /** Der Text der Bestätigung: online wie bisher, bei einer Zusage von Hand mit dem Weg und, bei Privatkunden, Link und Widerruf */
-async function mailText(tx: Tx, a: Annahme, k: MitAuftrag, termin: TerminLage): Promise<{ text: string; link: Vorbereitet["link"] }> {
+function mailText(a: Annahme, k: MitAuftrag, termin: TerminLage, adresse: string | null): string {
   const inhalt = k.inhalt;
   const umgebung = env();
   const absender = umgebung.teil === "innen" && umgebung.mailAbsender ? absenderName(umgebung.mailAbsender) : "";
@@ -166,39 +172,27 @@ async function mailText(tx: Tx, a: Annahme, k: MitAuftrag, termin: TerminLage): 
     termin,
     absender,
   };
-  if (a.weg === "online") return { text: annahmeBestaetigungText(basis), link: null };
-  if (a.sofortBeginnen === null || !k.fruehestens) return { text: zusageBestaetigungText({ ...basis, weg: a.weg, privat: null }), link: null };
-  const { adresse, link } = await auftragLink(tx, a, k);
-  const privat = { adresse, fruehestens: k.fruehestens, widerruf: inhalt.rechtstexte.widerruf };
-  return { text: zusageBestaetigungText({ ...basis, weg: a.weg, privat }), link };
+  if (a.weg === "online") return annahmeBestaetigungText(basis);
+  const privat = adresse && k.fruehestens ? { adresse, fruehestens: k.fruehestens, widerruf: inhalt.rechtstexte.widerruf } : null;
+  return zusageBestaetigungText({ ...basis, weg: a.weg, privat });
 }
 
 /** Anhänge und Text; null, wenn die abgelegte Angebotsdatei nicht zur Prüfsumme passt. Wirft, wenn Datei oder Nachweis fehlen */
-async function vorbereiten(tx: Tx, a: Annahme, belegt: boolean | undefined): Promise<Vorbereitet | null> {
+async function vorbereiten(db: Db, tx: Tx, a: Annahme, belegt: boolean | undefined): Promise<Vorbereitet | null> {
   const k = await kontextLaden(tx, a);
   if (!k.auftragId) throw new Error("Auftrag zur verarbeiteten Annahme fehlt");
   const mitAuftrag = { ...k, auftragId: k.auftragId };
   const angebotPdf = await angebotPdfLesen(k);
   if (!angebotPdf) return null;
-  const nachweis = await nachweisHolen(tx, a, mitAuftrag);
+  // Vor der Mail und für sich geschrieben: Der Token in der Mail gilt auch, wenn der Schritt danach nicht durchkommt
+  const adresse = mitAuftragLink(a) ? await auftragLinkNeu(db, a, k) : null;
+  const nachweis = await nachweisHolen(tx, a, mitAuftrag, async () => adresse);
   const termin = await terminLage(tx, a, k, belegt);
-  const { text, link: neuerLink } = await mailText(tx, a, mitAuftrag, termin.kunde);
   const anhaenge = [
     { name: dateiname(k.inhalt.nummer), inhalt: angebotPdf, typ: "application/pdf" as const },
     { name: dateiname(k.inhalt.nummer, "Nachweis"), inhalt: nachweis, typ: "application/pdf" as const },
   ];
-  return { betreff: annahmeBetreff(k.inhalt.nummer), text, anhaenge, link: neuerLink };
-}
-
-/** Nach der Mail: der neue Link gilt (der alte nicht mehr), oder, wenn sie scheiterte, wird er wieder gelöscht */
-async function linkAbschliessen(tx: Tx, versandId: string, l: { id: string; alt: string }, ok: boolean): Promise<void> {
-  if (!ok) {
-    await tx.delete(link).where(eq(link.id, l.id));
-    return;
-  }
-  await tx.update(versand).set({ linkId: l.id }).where(eq(versand.id, versandId));
-  // Erst nach dem Umhängen: Der Versand hängt mit „on delete cascade“ am Link
-  await tx.delete(link).where(eq(link.id, l.alt));
+  return { betreff: annahmeBetreff(k.inhalt.nummer), text: mailText(a, mitAuftrag, termin.kunde, adresse), anhaenge };
 }
 
 /**
@@ -212,7 +206,7 @@ export async function annahmeBestaetigen(db: Db, tx: Tx, s: AnnahmeStand, belegt
   const protokoll = { anfrageId: s.anfrageId, art: bestaetigungArt(a.weg), an: s.adresse };
   let mail: Vorbereitet | null;
   try {
-    mail = await vorbereiten(tx, a, belegt);
+    mail = await vorbereiten(db, tx, a, belegt);
   } catch (error) {
     // Nur Kennung und Art des Fehlers: Pfade und Meldungen von Typst können Daten des Kunden enthalten
     console.error("Versand-Lauf: Bestätigung ließ sich nicht vorbereiten", { annahmeId: a.id, fehler: error instanceof Error ? error.name : typeof error });
@@ -225,7 +219,6 @@ export async function annahmeBestaetigen(db: Db, tx: Tx, s: AnnahmeStand, belegt
     return { ok: false, grund: PRUEFSUMME_FALSCH };
   }
   const r = await mailSenden(db, { ...protokoll, betreff: mail.betreff, text: mail.text, anhaenge: mail.anhaenge }, transport);
-  if (mail.link) await linkAbschliessen(tx, a.versandId, mail.link, r.ok);
   if (r.ok) await annahmeBestaetigt(tx, a.id);
   return r;
 }

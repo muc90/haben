@@ -3,6 +3,7 @@
 // folgt aus `bestaetigung.stand`.
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { Termin } from "../../lib/annahme.ts";
+import { heute } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
@@ -30,6 +31,12 @@ export type AnnahmeAnzeige = {
   angenommenAm: Date;
   /** Der Einsatz auf der Plantafel; vor dem Anlegen des Auftrags der gewählte Termin; null: Termin folgt */
   termin: Termin | null;
+  /** Der Termin, den der Kunde gewählt bzw. der Inhaber eingetragen hat */
+  gewaehlt: Termin | null;
+  /** Gewählt, aber nach dem Anlegen des Auftrags steht kein Einsatz auf der Tafel (der Block war belegt), gleich auf welchem Weg */
+  belegt: boolean;
+  /** Nach dem Ablauf des Angebots zum alten Preis angenommen (Zusage von Hand mit Zustimmung des Inhabers) */
+  nachAblauf: boolean;
   verarbeitet: boolean;
   habenGemeldet: boolean;
   bestaetigung: BestaetigungAnzeige;
@@ -60,7 +67,7 @@ async function zugestellt(db: Db, anfrageId: string, art: ReturnType<typeof best
 /** Die Annahme zum Versand, falls es eine gibt */
 export async function annahmeAnzeige(db: Db, versandId: string): Promise<AnnahmeAnzeige | null> {
   const [z] = await db
-    .select({ a: annahme, angebotId: versand.angebotId })
+    .select({ a: annahme, angebotId: versand.angebotId, gueltigBis: versand.gueltigBis })
     .from(annahme)
     .innerJoin(versand, eq(versand.id, annahme.versandId))
     .where(eq(annahme.versandId, versandId));
@@ -68,19 +75,24 @@ export async function annahmeAnzeige(db: Db, versandId: string): Promise<Annahme
   const a = z.a;
   const s = await annahmeStand(db, a);
   const [plan, mail] = await Promise.all([einsatz(db, z.angebotId), a.bestaetigtAm ? zugestellt(db, s.anfrageId, bestaetigungArt(a.weg)) : null]);
+  const gewaehlt: Termin | null = a.datum && a.block ? { datum: a.datum, block: a.block } : null;
   return {
     id: a.id,
     name: a.name,
     weg: a.weg,
     angenommenAm: a.angenommenAm,
-    termin: plan ?? (!a.verarbeitetAm && a.datum && a.block ? { datum: a.datum, block: a.block } : null),
+    termin: plan ?? (!a.verarbeitetAm ? gewaehlt : null),
+    gewaehlt,
+    belegt: a.verarbeitetAm !== null && gewaehlt !== null && plan === null,
+    nachAblauf: heute(a.angenommenAm) > z.gueltigBis,
     verarbeitet: a.verarbeitetAm !== null,
     habenGemeldet: a.habenGemeldetAm !== null,
     bestaetigung: bestaetigungAnzeige(s, mail),
   };
 }
 
-function bestaetigungAnzeige(s: Awaited<ReturnType<typeof annahmeStand>>, mail: { an: string; am: Date } | null): BestaetigungAnzeige {
+/** Wo die Bestätigung steht; `mail`: die erfolgreiche im Protokoll, falls es eine gibt */
+export function bestaetigungAnzeige(s: Awaited<ReturnType<typeof annahmeStand>>, mail: { an: string; am: Date } | null): BestaetigungAnzeige {
   const a = s.annahme;
   if (a.bestaetigtAm) return { stand: "zugestellt", am: mail?.am ?? a.bestaetigtAm, an: mail?.an ?? null, fehler: null };
   const fehler = s.bestaetigung.letzterGrund;

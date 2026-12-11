@@ -70,4 +70,6 @@ button.tw-zu:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .zs-rumpf .banner { margin: 0; }
 .zs-gruppe { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .zs-haken { display: flex; color: var(--ink); }
-@media (pointer: coarse) { .zs-haken { min-height: 44px; } }
+.zs-termin { align-items: stretch; }
+.zs-termin .zs-mehr { align-self: flex-start; }
+@media (pointer: coarse) { .zs-haken, .zs-termin .zs-mehr { min-height: 44px; } }

@@ -7,7 +7,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   type AngebotStandKunde,
   type AnnahmeEingabe,
@@ -56,7 +56,11 @@ type GelesenerVersand = {
   stand: VersandStand;
 };
 
-/** Der Versand hinter dem Token; der Link muss noch der des Versands sein (erneutes Senden hängt einen neuen an) */
+/**
+ * Der Versand hinter dem Token. Ein Versand kann mehrere gültige Links haben: den aus der Mail mit dem Angebot (`versand.link_id`;
+ * erneutes Senden löscht ihn und hängt einen neuen an) und zusätzliche zur Seite „Ihr Auftrag“ aus Bestätigung und gedrucktem
+ * Nachweis. Es zählt nur, dass der Link besteht und einen vorhandenen Versand nennt; `linkId` ist der benutzte Link.
+ */
 async function versandFuer(db: Db, token: string, heute: string): Promise<Ergebnis<GelesenerVersand>> {
   const l = await linkLesen(db, token, "angebot");
   const versandId = l?.inhalt?.versandId;
@@ -65,9 +69,10 @@ async function versandFuer(db: Db, token: string, heute: string): Promise<Ergebn
     .select({ v: versand, annahmeId: annahme.id })
     .from(versand)
     .leftJoin(annahme, eq(annahme.versandId, versand.id))
-    .where(and(eq(versand.id, versandId), eq(versand.linkId, l.id)));
+    .where(eq(versand.id, versandId));
   if (!v) return UNGUELTIG;
-  const { id, linkId, inhalt, kundenart, gueltigBis, termineSpaeter, pdfDatei, anlageDatei, beendet } = v.v;
+  const linkId = l.id;
+  const { id, inhalt, kundenart, gueltigBis, termineSpaeter, pdfDatei, anlageDatei, beendet } = v.v;
   const stand = versandStand({ gueltigBis, beendet: beendet ?? null, angenommen: v.annahmeId !== null }, heute);
   return { ok: true, wert: { id, linkId, inhalt, art: kundenart ?? "privat", gueltigBis, termineSpaeter, pdfDatei, anlageDatei, stand } };
 }

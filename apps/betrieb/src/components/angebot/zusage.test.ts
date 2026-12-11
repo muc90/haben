@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { plusTage } from "../../lib/plan/datum.ts";
 import type { VersandSeite } from "../../server/versand/seite.ts";
 import type { AnnahmeAnzeige } from "../../server/versand/seite-annahme.ts";
 import { AnnahmeKarte } from "./AnnahmeKarte.tsx";
@@ -74,6 +75,15 @@ describe("Dialog „Kunde hat zugesagt“", () => {
     expect(h).toMatch(/aria-invalid="true"/);
   });
 
+  it("Termin: nur die nächsten 4 Wochen, darunter „Weitere Wochen“", () => {
+    const termine = Array.from({ length: 40 }, (_, i) => ({ datum: plusTage("2027-01-05", i), block: "vormittag" as const }));
+    const h = dialog(seite({ kundenart: "firma" }, { termine }));
+    expect(h).toContain(">Di 05.01., 8–12 Uhr</option>");
+    expect(h).toContain(">So 31.01., 8–12 Uhr</option>");
+    expect(h).not.toContain("Mo 01.02.");
+    expect(h).toMatch(/<button type="button" class="btn btn-sm zs-mehr"[^>]*>Weitere Wochen<\/button>/);
+  });
+
   it("ohne Adresse: Hinweis aufs Drucken und Übergeben", () => {
     expect(dialog(seite({}, { an: null }))).toContain("Maria Huber hat keine E-Mail-Adresse. Nach dem Eintragen druckst du die Bestätigung aus");
   });
@@ -94,10 +104,14 @@ const annahme = (teil: Partial<AnnahmeAnzeige> = {}, b: Partial<AnnahmeAnzeige["
   termin: { datum: "2027-01-19", block: "vormittag" },
   verarbeitet: true,
   habenGemeldet: true,
+  gewaehlt: { datum: "2027-01-19", block: "vormittag" },
+  belegt: false,
+  nachAblauf: false,
   ...teil,
   bestaetigung: { stand: "zugestellt", am: new Date("2027-01-04T09:01:00Z"), an: "maria@example.org", fehler: null, ...b },
 });
-const karte = (a: AnnahmeAnzeige) => renderToStaticMarkup(createElement(AnnahmeKarte, { a, zeiten: ZEITEN, onGeaendert: async () => {}, frisch: null }));
+const karte = (a: AnnahmeAnzeige, frisch: { auftragId: string | null; bestaetigung: "verschickt" | "offen"; belegt: boolean } | null = null) =>
+  renderToStaticMarkup(createElement(AnnahmeKarte, { a, angebotId: "a1", zeiten: ZEITEN, onGeaendert: async () => {}, frisch }));
 
 describe("Karte „Annahme“", () => {
   it("wer, wann, Weg, Termin, Haben informiert, Bestätigung verschickt, Nachweis; keine Knöpfe", () => {
@@ -130,6 +144,24 @@ describe("Karte „Annahme“", () => {
     expect(h).toContain("Zuletzt: Mailbox voll.");
     expect(h).toMatch(/class="btn"[^>]*>Übergeben<\/button><button[^>]*btn-primary[^>]*>Bestätigung erneut senden<\/button>/);
     expect(h.match(/btn-primary/g)).toHaveLength(1);
+  });
+
+  it("gewählter Termin war belegt: das steht beim Termin, gleich welcher Weg", () => {
+    const h = karte(annahme({ weg: "online", termin: null, belegt: true }));
+    expect(h).toContain("Gewählter Termin war belegt (Di 19.01., 8–12 Uhr)");
+  });
+
+  it("nach Ablauf zum alten Preis angenommen: steht bei „Angenommen“", () => {
+    expect(karte(annahme({ nachAblauf: true }))).toContain("nach Ablauf angenommen");
+  });
+
+  it("gerade eingetragen: Satz je nach Ergebnis (belegt, Auftrag folgt)", () => {
+    const belegt = karte(annahme({ termin: null, belegt: true }), { auftragId: "x", bestaetigung: "verschickt", belegt: true });
+    expect(belegt).toContain(
+      "Der Auftrag ist angelegt, aber der Termin Di 19.01., 8–12 Uhr war inzwischen belegt. Schicke neue Terminvorschläge oder plane ihn auf der Plantafel ein.",
+    );
+    const folgt = karte(annahme({ verarbeitet: false }), { auftragId: null, bestaetigung: "offen", belegt: false });
+    expect(folgt).toContain("Die Zusage ist eingetragen; der Auftrag wird gleich angelegt.");
   });
 
   it("übergeben: „übergeben am …“", () => {

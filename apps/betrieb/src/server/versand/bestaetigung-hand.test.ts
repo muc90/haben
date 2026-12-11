@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
-import { bestaetigungErneutSenden, bestaetigungZugestellt, nachweisFuerAnnahme } from "./bestaetigung-hand.ts";
+import { bestaetigungErneutSenden, bestaetigungZugestellt, nachweisAntwort, nachweisFuerAnnahme } from "./bestaetigung-hand.ts";
 import { annahmeVerarbeiten } from "./verarbeiten.ts";
 import { DATEIEN, JETZT, testAngebot, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
 import { zusageEintragen } from "./zusage.ts";
@@ -43,16 +43,44 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bestätigung von Hand", () => {
     expect(Buffer.from((await nachweisFuerAnnahme(u.db, annahmeId)).bytes)).toEqual(Buffer.from(erst.bytes));
   });
 
-  it("Übergeben: setzt die Marke einmal; vor dem Auftrag abgelehnt", async () => {
+  it("Privatkunde ohne Adresse: der gedruckte Nachweis bekommt einmal einen eigenen Link zu „Ihr Auftrag“, auch beim zweiten Druck nur diesen", async () => {
+    const { angebotId, annahmeId } = await ohneAdresse();
+    const links = async () =>
+      (
+        await u.sql`select count(*)::int as n from kunde.link l join kunde.versand v on (l.inhalt->>'versandId')::uuid = v.id where v.angebot_id = ${angebotId}`
+      )[0]?.n;
+    const vorher = await links();
+    await nachweisFuerAnnahme(u.db, annahmeId);
+    await nachweisFuerAnnahme(u.db, annahmeId);
+    expect(await links()).toBe(vorher + 1);
+  });
+
+  it("Route: ohne Sitzung 401, unbekannte und ungültige ID 404, mit Sitzung das PDF", async () => {
     const { annahmeId } = await ohneAdresse();
-    await bestaetigungZugestellt(u.db, annahmeId);
-    const am = await marke(annahmeId);
-    expect(am).not.toBeNull();
-    await bestaetigungZugestellt(u.db, annahmeId);
-    expect(await marke(annahmeId)).toEqual(am);
+    const anfrage = new Request("http://localhost/dateien/annahme/x/nachweis");
+    const angemeldet = async () => ({ userId: "u" });
+    expect((await nachweisAntwort(anfrage, annahmeId, { db: u.db, sitzung: async () => null })).status).toBe(401);
+    expect((await nachweisAntwort(anfrage, crypto.randomUUID(), { db: u.db, sitzung: angemeldet })).status).toBe(404);
+    expect((await nachweisAntwort(anfrage, "kein-uuid", { db: u.db, sitzung: angemeldet })).status).toBe(404);
+    const r = await nachweisAntwort(anfrage, annahmeId, { db: u.db, sitzung: angemeldet });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("Content-Disposition")).toBe('inline; filename="Nachweis-AN-2027-0001.pdf"');
+  });
+
+  it("Übergeben (über die Angebots-ID): setzt die Marke; nur wenn die Bestätigung beim Inhaber liegt", async () => {
+    const { angebotId, annahmeId } = await ohneAdresse();
+    await bestaetigungZugestellt(u.db, angebotId);
+    expect(await marke(annahmeId)).not.toBeNull();
+    // Schon zugestellt: nichts mehr zu übergeben
+    await expect(bestaetigungZugestellt(u.db, angebotId)).rejects.toThrow("Die Bestätigung liegt nicht bei dir");
     u.haben.email = "maria@example.org";
+    // Vor dem Auftrag
     const t = await testAnnahme(u);
-    await expect(bestaetigungZugestellt(u.db, t.annahmeId)).rejects.toThrow("Der Auftrag zu dieser Annahme ist noch nicht angelegt.");
+    await expect(bestaetigungZugestellt(u.db, t.angebotId)).rejects.toThrow("Die Bestätigung liegt nicht bei dir");
+    // Mail gescheitert, der Lauf versucht es noch: auch nicht
+    await annahmeVerarbeiten(u.db, t.annahmeId, postfach({ kundeKaputt: true }).transport, JETZT);
+    await expect(bestaetigungZugestellt(u.db, t.angebotId)).rejects.toThrow("Die Bestätigung liegt nicht bei dir");
+    await expect(bestaetigungZugestellt(u.db, crypto.randomUUID())).rejects.toThrow("Zu diesem Angebot gibt es keine Annahme.");
   });
 
   it("Erneut senden nach 24 Stunden aufgegeben: ein neuer Versuch, gelingt er, die Marke", async () => {
@@ -72,7 +100,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bestätigung von Hand", () => {
     expect(nochKaputt.mails).toHaveLength(0);
 
     const p = postfach();
-    expect(await bestaetigungErneutSenden(u.db, t.annahmeId, p.transport)).toEqual({ ok: true });
+    expect(await bestaetigungErneutSenden(u.db, t.angebotId, p.transport)).toEqual({ ok: true });
     expect(p.anKunde()).toHaveLength(1);
     expect(await marke(t.annahmeId)).not.toBeNull();
   });
@@ -80,13 +108,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bestätigung von Hand", () => {
   it("Erneut senden scheitert: der Grund kommt zurück, die Marke bleibt leer", async () => {
     const t = await testAnnahme(u);
     await annahmeVerarbeiten(u.db, t.annahmeId, postfach({ kundeKaputt: true }).transport, JETZT);
-    const r = await bestaetigungErneutSenden(u.db, t.annahmeId, postfach({ kundeKaputt: true }).transport);
+    const r = await bestaetigungErneutSenden(u.db, t.angebotId, postfach({ kundeKaputt: true }).transport);
     expect(r.ok).toBe(false);
     expect(await marke(t.annahmeId)).toBeNull();
   });
 
   it("Erneut senden ohne Adresse: abgelehnt", async () => {
-    const { annahmeId } = await ohneAdresse();
-    await expect(bestaetigungErneutSenden(u.db, annahmeId, postfach().transport)).rejects.toThrow("Der Kunde hat keine E-Mail-Adresse.");
+    const { angebotId } = await ohneAdresse();
+    await expect(bestaetigungErneutSenden(u.db, angebotId, postfach().transport)).rejects.toThrow("Der Kunde hat keine E-Mail-Adresse.");
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FRUEHER_BEGINNEN_KNOPF } from "../../lib/annahme.ts";
 import {
   angebotBetreff,
   angebotMailText,
@@ -201,7 +202,7 @@ describe("Mailtexte", () => {
     expect(text).toContain("Zusätzlich gewählt: Dachrinne leeren");
     expect(text).toContain("Ihr Termin: Dienstag, 19. Januar 2027, 8–12 Uhr");
     expect(text).toContain("https://kunde.example.org/k/a/abc");
-    expect(text).toContain("„Bitte schon vor Ablauf der 14 Tage beginnen“");
+    expect(text).toContain(`„${FRUEHER_BEGINNEN_KNOPF}“`);
     expect(text).toContain("frühestens am 19. Januar 2027");
     expect(text).toContain("Widerrufsbelehrung\n\nSie haben das Recht, binnen vierzehn Tagen …");
     expect(text).toContain("das Angebot und den Nachweis Ihrer Zusage");
@@ -223,5 +224,9 @@ describe("Mailtexte", () => {
   it("Eine Annahme hängt, weil sich die Bestätigung nicht vorbereiten ließ", () => {
     const text = haengtText({ nummer: "AN-1", name: "M", adresseInnen: "x", schritt: "bestaetigung", grund: "vorbereitung" });
     expect(text).toContain("ließ sich nicht vorbereiten");
+  });
+
+  it("der Knopf für den früheren Beginn heißt überall gleich (Seite „Ihr Auftrag“, Task 7)", () => {
+    expect(FRUEHER_BEGINNEN_KNOPF).toBe("Bitte schon vor Ablauf der 14 Tage beginnen");
   });
 });

@@ -9,6 +9,7 @@ import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import { bestaetigungErneutFn, bestaetigungZugestelltFn } from "../../server/functions/versand.ts";
 import type { AnnahmeAnzeige } from "../../server/versand/seite-annahme.ts";
+import type { ZusageErgebnis } from "../../server/versand/zusage.ts";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { Status } from "../StatusAnzeige.tsx";
 
@@ -18,11 +19,42 @@ const FEHLT: StatusAnzeige = { wort: "Bestätigung fehlt", ton: "warn", stufe: "
 
 type Props = {
   a: AnnahmeAnzeige;
+  /** Die Server Functions nennen das Angebot, nicht die Annahme */
+  angebotId: string;
   zeiten: BlockZeiten;
   onGeaendert: () => Promise<unknown>;
   /** Gerade eben von Hand eingetragen: Die Karte nimmt den Fokus (der Knopf, der den Dialog öffnete, ist weg) und sagt, was geschah */
-  frisch: { bestaetigung: "verschickt" | "offen" } | null;
+  frisch: ZusageErgebnis | null;
 };
+
+/** Termin: auf der Tafel, belegt (gewählt, aber kein Einsatz nach dem Anlegen des Auftrags) oder „Termin folgt“ */
+function terminZeile(a: AnnahmeAnzeige, z: BlockZeiten): string {
+  if (a.termin) return `${terminText(a.termin, z)}${a.verarbeitet ? " · auf der Plantafel" : ""}`;
+  if (a.belegt && a.gewaehlt) return `Gewählter Termin war belegt (${terminText(a.gewaehlt, z)}) · Termin folgt`;
+  return "Termin folgt";
+}
+
+/** Was eben beim Eintragen geschah */
+function FrischSatz({ a, f, z }: { a: AnnahmeAnzeige; f: ZusageErgebnis; z: BlockZeiten }) {
+  if (!f.auftragId)
+    return (
+      <p className="banner banner-ok" role="status">
+        Die Zusage ist eingetragen; der Auftrag wird gleich angelegt.
+      </p>
+    );
+  if (f.belegt)
+    return (
+      <p className="banner banner-warn" role="status">
+        Der Auftrag ist angelegt, aber der Termin {a.gewaehlt ? terminText(a.gewaehlt, z) : ""} war inzwischen belegt. Schicke neue Terminvorschläge oder plane
+        ihn auf der Plantafel ein.
+      </p>
+    );
+  return (
+    <p className="banner banner-ok" role="status">
+      Die Zusage ist eingetragen und der Auftrag angelegt.{f.bestaetigung === "verschickt" ? " Die Bestätigung ist verschickt." : ""}
+    </p>
+  );
+}
 
 function bestaetigungText(a: AnnahmeAnzeige): string {
   const b = a.bestaetigung;
@@ -53,12 +85,12 @@ export function AnnahmeKarte(p: Props) {
 
   const uebergeben = () =>
     void run(async () => {
-      await bestaetigungZugestelltFn({ data: a.id });
+      await bestaetigungZugestelltFn({ data: p.angebotId });
       await p.onGeaendert();
     });
   const erneut = () =>
     void run(async () => {
-      const r = await bestaetigungErneutFn({ data: a.id });
+      const r = await bestaetigungErneutFn({ data: p.angebotId });
       await p.onGeaendert();
       setMeldung(r.ok ? { ton: "ok", text: "Die Bestätigung ist verschickt." } : { ton: "danger", text: `Die Bestätigung kam wieder nicht an: ${r.grund}` });
     });
@@ -71,21 +103,17 @@ export function AnnahmeKarte(p: Props) {
         </h2>
         <Status status={fehlt ? FEHLT : ANGENOMMEN} />
       </div>
-      {p.frisch ? (
-        <p className="banner banner-ok" role="status">
-          Die Zusage ist eingetragen und der Auftrag angelegt.
-          {p.frisch.bestaetigung === "verschickt" ? " Die Bestätigung ist verschickt." : ""}
-        </p>
-      ) : null}
+      {p.frisch ? <FrischSatz a={a} f={p.frisch} z={p.zeiten} /> : null}
       <dl className="vs-fakten">
         <dt>Von</dt>
         <dd>{a.name}</dd>
         <dt>Angenommen</dt>
         <dd>
           {formatDatumZeit(a.angenommenAm)}, {WEG[a.weg]}
+          {a.nachAblauf ? ", nach Ablauf angenommen (zum alten Preis)" : ""}
         </dd>
         <dt>Termin</dt>
-        <dd>{a.termin ? `${terminText(a.termin, p.zeiten)}${a.verarbeitet ? " · auf der Plantafel" : ""}` : "Termin folgt"}</dd>
+        <dd>{terminZeile(a, p.zeiten)}</dd>
         <dt>Haben</dt>
         <dd>
           <Status status={a.habenGemeldet ? { wort: "Haben informiert", ton: "ok" } : { wort: "Haben noch nicht informiert", ton: "warn" }} />
