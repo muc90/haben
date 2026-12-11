@@ -27,7 +27,9 @@ export async function pdfBauen(vorlage: string, daten: Record<string, unknown>):
   const dokument = ergebnis.result;
   if (ergebnis.hasError() || !dokument) {
     const fehler = ergebnis.takeError();
-    throw new Error(`Das PDF konnte nicht erzeugt werden: ${JSON.stringify(fehler ? typst.fetchDiagnostics(fehler) : [])}`);
+    // Die Diagnose kann Text aus den Daten enthalten (Kundennamen, Notizen): nur ins Serverprotokoll, nicht in die Meldung
+    console.error("Typst: PDF konnte nicht erzeugt werden", fehler ? typst.fetchDiagnostics(fehler) : []);
+    throw new Error("Das PDF konnte nicht erzeugt werden.");
   }
   const pdf = typst.pdf(dokument, { creationTimestamp: 0 });
   typst.evictCache(10);

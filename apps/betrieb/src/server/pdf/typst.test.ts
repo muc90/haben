@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pdfBauen } from "./typst.ts";
 
 const text = (bytes: Uint8Array, von: number, bis: number) => new TextDecoder().decode(bytes.slice(von, bis));
@@ -10,7 +10,14 @@ describe("pdfBauen", () => {
     expect(bytes.byteLength).toBeGreaterThan(500);
   });
 
-  it("eine fehlerhafte Vorlage wirft mit der Meldung von Typst", async () => {
-    await expect(pdfBauen("#unbekannt()", {})).rejects.toThrow("PDF konnte nicht erzeugt werden");
+  it("eine fehlerhafte Vorlage wirft eine kurze Meldung ohne Diagnose; diese geht ins Serverprotokoll", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(pdfBauen("#geheimerKunde()", {})).rejects.toThrow(/^Das PDF konnte nicht erzeugt werden\.$/);
+      expect(log).toHaveBeenCalledOnce();
+      expect(JSON.stringify(log.mock.calls)).toContain("geheimerKunde");
+    } finally {
+      log.mockRestore();
+    }
   });
 });
