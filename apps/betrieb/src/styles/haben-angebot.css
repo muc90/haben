@@ -9,7 +9,7 @@
 .haben-nur-handy { display: none; }
 
 .haben-tabelle td { vertical-align: top; }
-.haben-tabelle .haben-pos { width: 56px; color: var(--muted); }
+.haben-tabelle .haben-pos { width: 56px; color: var(--muted); text-align: left; }
 .haben-tabelle .haben-betrag { width: 160px; white-space: nowrap; }
 .haben-tabelle .haben-abschnitt th { padding-top: 16px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .haben-bezeichnung { display: block; font-weight: 500; overflow-wrap: anywhere; }
@@ -56,13 +56,13 @@
 .haben-tabelle tr.haben-gruppe-kopf td { padding-bottom: 0; border-bottom: 0; }
 .haben-tabelle tr.haben-zwischensumme td { padding-top: 6px; padding-bottom: 6px; color: var(--ink-2); font-size: 13px; }
 .haben-tabelle tr.haben-zwischensumme td.haben-betrag { color: var(--ink); font-weight: 600; }
-/* „Summe Steinreinigung“ wie im PDF links in der Bezeichnung, die ganze Zeile halbfett; Unterpositionen eingerückt */
+/* „Summe Steinreinigung“ wie im PDF links in der Bezeichnung, die ganze Zeile halbfett; Unterpositionen samt Nummer eingerückt */
 .haben-tabelle tr.haben-zwischensumme td { color: var(--ink); font-weight: 600; }
-.haben-tabelle tr.haben-unter td:nth-child(2) { padding-left: 21px; }
+.haben-tabelle tr.haben-unter td:nth-child(1), .haben-tabelle tr.haben-unter td:nth-child(2) { padding-left: 17px; }
 .haben-eintrag-pos { flex: 0 0 auto; min-width: 28px; color: var(--muted); }
 .haben-eintrag-text { flex: 1 1 auto; }
 .haben-liste > li.haben-gruppe-kopf { padding-bottom: 4px; }
 .haben-liste > li.haben-gruppe-kopf + li { border-top: 0; }
 .haben-liste > li.haben-zwischensumme { padding-top: 8px; padding-bottom: 8px; color: var(--ink); font-size: 13px; font-weight: 600; }
 .haben-liste > li.haben-zwischensumme .num { color: var(--ink); font-weight: 600; white-space: nowrap; }
-.haben-liste > li.haben-unter .haben-eintrag-text { padding-left: 12px; }
+.haben-liste > li.haben-unter { padding-left: 28px; }

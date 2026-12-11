@@ -1,6 +1,6 @@
 // Tectovia: eingebautes Layout „Klar“ (Fassung Klassisch, Kerndaten mit Linie), wie Tectovia es nutzt, mit diesen Änderungen:
 // keine Linien in der Positionstabelle, Kopf und Gesamtbetrag grau, Zeilen etwas enger, Gruppenüberschrift mit Nummer in der
-// Spalte Pos., Unterpositionen eingerückt und nicht fett, „Summe <Gruppe>“ halbfett links in der Beschreibung, Summen und Schlusstexte bleiben zusammen auf einer Seite, im Angebot ohne „Dieses Angebot gilt bis …“.
+// Spalte Pos., Unterpositionen mit Nummer eingerückt und nicht fett, „Summe <Gruppe>“ halbfett links in der Beschreibung, Summen und Schlusstexte bleiben zusammen auf einer Seite, im Angebot ohne „Dieses Angebot gilt bis …“.
 // Alle Stellen sind mit „Tectovia:“ markiert.
 // Grundlage: Download aus Haben (klar-klassisch-original.typ), Feldvertrag v1.
 // Eingebautes Layout „Klar“ aus Haben (Fassung: Klassisch), als Grundlage für ein eigenes Layout
@@ -425,8 +425,10 @@
       if discount != none { parts.push(text(size: 8.5pt, fill: muted, discount)) }
       stack(spacing: 1.4mm, ..parts)
     }
-    let desc = if unter { pad(left: 4mm, desc) } else { desc }
-    let zeile = angebots-zeile(l, withItem(if noPrices { (l.pos, desc, l.quantity) } else if hideVat { (l.pos, desc, l.quantity, l.unitPrice, l.net) } else { (l.pos, desc, l.quantity, l.unitPrice, l.rate, l.net) }, l.at("itemNumber", default: "")), muted, d.labels.at("notInTotal", default: none), beschreibung: if itemNumbers { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
+    let desc = if unter { pad(left: 3mm, desc) } else { desc }
+    // Tectovia: auch die Nummer der Unterposition („2.1“) steht eingerückt unter der Nummer ihrer Gruppe
+    let nr = if unter { pad(left: 3mm, l.pos) } else { l.pos }
+    let zeile = angebots-zeile(l, withItem(if noPrices { (nr, desc, l.quantity) } else if hideVat { (nr, desc, l.quantity, l.unitPrice, l.net) } else { (nr, desc, l.quantity, l.unitPrice, l.rate, l.net) }, l.at("itemNumber", default: "")), muted, d.labels.at("notInTotal", default: none), beschreibung: if itemNumbers { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
     // Überschrift als eigene Zeile über die ganze Breite, Zwischensumme als eigene Zeile unter der Beschreibung mit dem
     // Betrag in der letzten Spalte (#2084); ohne die Felder bleibt eine Position eine Zeile
     let n = zeile.len()
