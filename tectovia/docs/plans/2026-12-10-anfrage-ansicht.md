@@ -113,7 +113,7 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 **Interfaces (Produces):**
 - `export const REITER = ["uebersicht", "fotos", "angebot", "nachrichten", "verlauf"] as const; export type ReiterId = (typeof REITER)[number]; export function reiterAus(wert: unknown): ReiterId` (unbekannt → `"uebersicht"`). Phase 6 und 7 hängen `termine`, `dokumente`, `nachkalkulation` an.
 - Route: `validateSearch` liefert `{ reiter?: ReiterId }`; die Reiter sind Links (`role="tab"`, Pfeiltasten wechseln, `aria-selected`), der Inhalt ein `role="tabpanel"`.
-- `VorgangKopf`: Zurück-Link, Name, Status (Punkt und Wort aus `eingangStand`), Unterzeile (Ort, Leistungen, Kanal, Eingang), rechts „Mehr …“ und **höchstens ein** Hauptknopf (der Schritt aus `eingangStand`; bei „abgesagt“ keiner). Am Handy steht der Hauptknopf in der vorhandenen `ActionBar`.
+- `VorgangKopf`: Zurück-Link, Name, Status (Punkt und Wort aus `eingangStand`), Unterzeile (Ort, Leistungen, Kanal, Eingang), rechts „Mehr …“ und **höchstens ein** Hauptknopf (der Schritt aus dem Stand der Arbeit in `eingang-stand.ts`; bei „abgesagt“ keiner). Am Handy steht der Hauptknopf in der vorhandenen `ActionBar`.
 - `MehrMenue` (Base UI Menu wie in `StatusAktionen`): „Telefonnotiz hinzufügen“, „Wiedervorlage setzen …“, „Besichtigung nötig“ / „Wieder öffnen“, „Mit anderer Anfrage zusammenführen …“, abgesetzt „Anfrage absagen …“ mit Rückfrage.
 - `VorgangWeg`: `<ol>` mit acht Einträgen aus `vorgangWeg`, der aktuelle mit `aria-current="step"`; am Handy waagrecht rollbar, der aktuelle Schritt im Bild.
 
@@ -175,5 +175,5 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 - [x] **Step 2:** `…-offen.md`: Abweichungen vom Entwurf, Zurückgestelltes, Aufgaben für den Inhaber.
 - [x] **Step 3:** Ganze Vitest-Suite von `apps/betrieb` einmal, `lint`, `typecheck`, `build` für beide Teile; übersprungene Tests nennen.
 - [x] **Step 4:** Bildschirmfotos „nachher“ zu denen aus Task 3 (Skill `pr-screenshots`).
-- [ ] **Step 5:** Unabhängige Prüfungen durch getrennte Subagenten, parallel: `tdd-review`, `doku-pruefen`, und `design-pruefen` für die neue Oberfläche.
+- [x] **Step 5:** Unabhängige Prüfungen durch getrennte Subagenten, parallel: `tdd-review`, `doku-pruefen`, und `design-pruefen` für die neue Oberfläche.
 - [x] **Step 6:** Commit `docs(betrieb): Anfrage als Vorgang abgeschlossen`. Dem Inhaber melden: Ergebnis, offene Punkte, Frage nach dem Merge.

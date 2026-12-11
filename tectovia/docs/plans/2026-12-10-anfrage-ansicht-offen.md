@@ -4,7 +4,7 @@ Was an der Seite einer Anfrage vom Entwurf (`docs/entwuerfe/anfrage-ansicht.html
 
 ## Abweichungen vom Entwurf
 - Die Kopf-Knöpfe „Angebot kalkulieren“ und „Angebot ansehen“ stehen nur im Kopf, wenn das der nächste Schritt ist. Sonst liegen sie im Reiter Angebot.
-- Der Hauptknopf kommt aus `eingangStand`, wie im Eingang: Bei „Foto-Link offen“, einer eingeplanten Besichtigung oder wenn der Kunde dran ist, gibt es keinen. Ohne E-Mail-Adresse heißt er „Foto-Link erstellen“ statt „senden“.
+- Der Hauptknopf kommt aus dem Stand der Arbeit (`eingang-stand.ts`): Bei „Foto-Link offen“, einer eingeplanten Besichtigung oder wenn der Kunde dran ist, gibt es keinen. Ohne E-Mail-Adresse heißt er „Foto-Link erstellen“ statt „senden“.
 - „Als Nächstes“ nutzt die Sätze aus `eingangStand` statt der Demo-Texte; als Nebenaktion gibt es höchstens einen Link auf einen Reiter.
 - Der Weg ist in Betrieb-Farben gebaut (Betrieb hat kein Grün): erledigt gedämpft in der Akzentfarbe mit Haken und „(erledigt)“ für Screenreader, aktuell in der Akzentfarbe.
 - Reiter umbrechen statt zu rollen. Termine, Dokumente und Nachkalkulation fehlen, bis es ihre Daten gibt (Phase 6 und 7).
@@ -30,6 +30,9 @@ Was an der Seite einer Anfrage vom Entwurf (`docs/entwuerfe/anfrage-ansicht.html
 - Die Menüeinträge von „Mehr …“ haben keinen eigenen Test; ihre Dialoge schon. Ein Klick außerhalb schließt die Dialoge ohnehin nicht, Esc ist während des Speicherns gesperrt.
 - Im Menü „Mehr …“ läuft die Tab-Taste durch die Einträge, statt das Menü zu verlassen, wie es das Menü-Muster vorsieht. Das Menü ist das des Rechners (`src/components/rechner/Menue.tsx`); die Änderung dort ist ein eigenes Thema.
 - Der Weg am Handy lässt sich per Tastatur rollen (Fokus auf dem Rahmen); ein eigener Test dazu fehlt.
+- Ob der Foto-Link gesendet oder nur erstellt wird, entscheidet `eingang-stand.ts`; `NaechstesKarte.tsx` prüft die E-Mail-Adresse noch einmal selbst. Beides auf eine gemeinsame Funktion legen.
+- Ist eine E-Mail-Adresse da, aber kein Mailversand eingerichtet, heißt der Schritt trotzdem „Foto-Link senden“.
+- Am Handy schneidet der Kopf eine lange Auskunft zum Status ab (der volle Text steht im Tooltip).
 
 ## Tests
 - Die Vitest-Suite von `apps/betrieb` scheitert zufällig, wenn die Dateien in einem Container parallel laufen. Mit `--no-file-parallelism` ist alles grün. Ursache: `testDb.sql()` öffnet bei jedem Aufruf einen neuen Pool. Ein gemeinsamer Client je Datei, wie in `eingang.test.ts`, räumt das auf.
