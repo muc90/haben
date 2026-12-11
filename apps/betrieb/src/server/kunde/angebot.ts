@@ -7,7 +7,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   type AngebotStandKunde,
   type AnnahmeEingabe,
@@ -24,10 +24,11 @@ import {
 import { gleicherTermin, tagMonat } from "../../lib/annahme-anzeige.ts";
 import { unterschriftGueltig } from "../../lib/unterschrift.ts";
 import type { Db } from "../db/index.ts";
-import { annahme, buchung, terminvorschlag, versand } from "../db/schema-versand.ts";
+import { annahme, buchung, versand } from "../db/schema-versand.ts";
 import { istUuid } from "../fotos/ablage.ts";
 import { linkLesen } from "../links.ts";
 import { dateiname, VERSAND_PFAD, versandBeendet } from "../versand/ablage.ts";
+import { auftragLesen, termineVon } from "./auftrag.ts";
 import { benutzt, type Ergebnis, type Fehler, fehler, LINK_UNGUELTIG } from "./fotoseite.ts";
 
 export type { AngebotStandKunde, AnnahmeKunde };
@@ -36,7 +37,7 @@ export type Vergeben = { ok: false; status: 409; meldung: string; termine: Termi
 export const VERGEBEN = "Dieser Termin wurde gerade vergeben.";
 export const ALLE_VERGEBEN = "Die vorgeschlagenen Termine sind inzwischen alle vergeben.";
 export const SCHON_ANGENOMMEN = "Dieses Angebot wurde bereits angenommen.";
-const STAND_MELDUNG: Record<Exclude<VersandStand, "offen">, string> = {
+export const STAND_MELDUNG: Record<Exclude<VersandStand, "offen">, string> = {
   angenommen: SCHON_ANGENOMMEN,
   abgelaufen: "Dieses Angebot ist abgelaufen und kann online nicht mehr angenommen werden.",
   ersetzt: "Dieses Angebot wurde durch ein neues ersetzt. Bitte nutzen Sie den Link aus meiner letzten E-Mail.",
@@ -44,7 +45,7 @@ const STAND_MELDUNG: Record<Exclude<VersandStand, "offen">, string> = {
 };
 const UNGUELTIG: Fehler = { ok: false, status: 404, meldung: LINK_UNGUELTIG, linkUngueltig: true };
 
-type GelesenerVersand = {
+export type GelesenerVersand = {
   id: string;
   linkId: string;
   inhalt: VersandInhalt;
@@ -61,7 +62,7 @@ type GelesenerVersand = {
  * erneutes Senden löscht ihn und hängt einen neuen an) und zusätzliche zur Seite „Ihr Auftrag“ aus Bestätigung und gedrucktem
  * Nachweis. Es zählt nur, dass der Link besteht und einen vorhandenen Versand nennt; `linkId` ist der benutzte Link.
  */
-async function versandFuer(db: Db, token: string, heute: string): Promise<Ergebnis<GelesenerVersand>> {
+export async function versandFuer(db: Db, token: string, heute: string): Promise<Ergebnis<GelesenerVersand>> {
   const l = await linkLesen(db, token, "angebot");
   const versandId = l?.inhalt?.versandId;
   if (!l || typeof versandId !== "string" || !istUuid(versandId)) return UNGUELTIG;
@@ -77,35 +78,16 @@ async function versandFuer(db: Db, token: string, heute: string): Promise<Ergebn
   return { ok: true, wert: { id, linkId, inhalt, art: kundenart ?? "privat", gueltigBis, termineSpaeter, pdfDatei, anlageDatei, stand } };
 }
 
-/** Vorschläge des Versands und welche davon schon gebucht sind (von wem auch immer) */
-async function termineVon(db: Db, versandId: string): Promise<{ vorschlaege: Termin[]; gebucht: Termin[] }> {
-  const vorschlaege = await db
-    .select({ datum: terminvorschlag.datum, block: terminvorschlag.block })
-    .from(terminvorschlag)
-    .where(eq(terminvorschlag.versandId, versandId))
-    .orderBy(asc(terminvorschlag.datum), desc(terminvorschlag.block));
-  if (vorschlaege.length === 0) return { vorschlaege, gebucht: [] };
-  const gebucht = await db
-    .select({ datum: buchung.datum, block: buchung.block })
-    .from(buchung)
-    .where(
-      inArray(
-        buchung.datum,
-        vorschlaege.map((t) => t.datum),
-      ),
-    );
-  return { vorschlaege, gebucht };
-}
-
 /** Was der Kunde noch wählen kann, gesperrte (nur mit „Sofort beginnen“) eingeschlossen: nicht gebucht, nicht vorbei */
 const offeneTermine = (t: { vorschlaege: Termin[]; gebucht: Termin[] }, art: Kundenart, heute: string) =>
   waehlbareTermine(t.vorschlaege, t.gebucht, { art, sofort: true, heute });
 
-async function annahmeLesen(db: Db, versandId: string): Promise<AnnahmeKunde | null> {
+export async function annahmeLesen(db: Db, versandId: string): Promise<AnnahmeKunde | null> {
   const [a] = await db
     .select({
       name: annahme.name,
       angenommenAm: annahme.angenommenAm,
+      weg: annahme.weg,
       sofortBeginnen: annahme.sofortBeginnen,
       optionen: annahme.optionen,
       datum: annahme.datum,
@@ -115,7 +97,8 @@ async function annahmeLesen(db: Db, versandId: string): Promise<AnnahmeKunde | n
     .where(eq(annahme.versandId, versandId));
   if (!a) return null;
   const termin = a.datum && a.block ? { datum: a.datum, block: a.block } : null;
-  return { name: a.name, angenommenAm: a.angenommenAm.toISOString(), sofortBeginnen: a.sofortBeginnen, termin, optionen: a.optionen };
+  const angenommenAm = a.angenommenAm.toISOString();
+  return { name: a.name, angenommenAm, weg: a.weg, sofortBeginnen: a.sofortBeginnen, termin, optionen: a.optionen };
 }
 
 /** Stand für die Seite, auch nach Annahme, Ablauf, Storno oder Ersatz; nie Unterschrift oder IP */
@@ -125,6 +108,7 @@ export async function angebotStand(db: Db, token: string, heute: string): Promis
   const { id, inhalt, art, stand } = v.wert;
   const termine = stand === "offen" ? offeneTermine(await termineVon(db, id), art, heute) : [];
   const annahmeKunde = stand === "angenommen" ? await annahmeLesen(db, id) : null;
+  const auftrag = annahmeKunde ? await auftragLesen(db, id, { art, ...annahmeKunde }, heute) : null;
   await benutzt(db, v.wert.linkId);
   const { dauerMinuten: _dauer, ...kundenInhalt } = inhalt;
   return {
@@ -137,6 +121,7 @@ export async function angebotStand(db: Db, token: string, heute: string): Promis
       termineSpaeter: v.wert.termineSpaeter,
       termine,
       annahme: annahmeKunde,
+      auftrag,
       heute,
       fruehester: fruehesterTermin(heute),
       anlage: v.wert.anlageDatei !== null,
@@ -145,7 +130,7 @@ export async function angebotStand(db: Db, token: string, heute: string): Promis
 }
 
 /** Name des verletzten Unique-Schlüssels (Drizzle verpackt den Fehler von Postgres in `cause`), sonst undefined */
-function verletzterSchluessel(error: unknown): string | undefined {
+export function verletzterSchluessel(error: unknown): string | undefined {
   for (const e of [error, (error as { cause?: unknown })?.cause]) {
     const f = e as { code?: string; constraint_name?: string } | undefined;
     if (f?.code === "23505") return f.constraint_name;
@@ -178,8 +163,7 @@ async function pruefen(db: Db, v: GelesenerVersand, e: AnnahmeEingabe, heute: st
 
 /**
  * Nimmt das Angebot an: in einer Transaktion erst die Buchung des Termins, dann die Annahme. Wer den Block zuerst einträgt, hat
- * ihn; der andere bekommt 409 mit den noch offenen Terminen und nichts ist gespeichert. `test.vorEintrag` läuft in der Transaktion
- * vor dem ersten Eintrag (nur Tests: zwei Annahmen gleichzeitig).
+ * ihn; der andere bekommt 409 mit den noch offenen Terminen und nichts ist gespeichert.
  */
 export async function annehmen(
   db: Db,
@@ -187,7 +171,6 @@ export async function annehmen(
   e: AnnahmeEingabe,
   ip: string | null,
   heute: string,
-  test: { vorEintrag?: () => Promise<void> } = {},
 ): Promise<Ergebnis<{ angenommenAm: Date }> | Vergeben> {
   const v = await versandFuer(db, token, heute);
   if (!v.ok) return v;
@@ -198,7 +181,6 @@ export async function annehmen(
   const versandId = v.wert.id;
   try {
     const angenommenAm = await db.transaction(async (tx) => {
-      await test.vorEintrag?.();
       if (eingabe.termin) await tx.insert(buchung).values({ ...eingabe.termin, versandId });
       const [neu] = (await tx.execute(sql`
         insert into kunde.annahme (id, versand_id, weg, name, unterschrift, ip, sofort_beginnen, optionen, datum, block)

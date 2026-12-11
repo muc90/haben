@@ -142,7 +142,7 @@ export function AnnahmeSeite(props: Seite) {
   const { token, stand } = props;
   const a = useAnnahme(token, stand);
   const ids = { wann: useId(), sign: useId(), signFehler: useId(), name: useId(), nameFehler: useId(), senden: useId() };
-  if (a.angenommen) return <AuftragSeite token={token} stand={{ ...stand, stand: "angenommen", annahme: a.angenommen }} gerade />;
+  if (a.angenommen) return <AuftragSeite token={token} stand={a.angenommen} gerade />;
   const { inhalt, art } = stand;
   const auswahl = { inhalt, optionen: a.optionen, onOption: a.option };
   return (

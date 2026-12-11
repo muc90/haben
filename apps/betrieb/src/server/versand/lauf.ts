@@ -1,5 +1,5 @@
-// Der Versand-Lauf des Innenteils, jede Minute (Plugin hintergrund.ts): offene Annahmen verarbeiten und Terminvorschläge mit der
-// Plantafel abgleichen. Läuft unabhängig von BETRIEB_ANFRAGEN_LAUF; zwei Läufe zugleich (auch in zwei Prozessen) schaden nicht, die
+// Der Versand-Lauf des Innenteils, jede Minute (Plugin hintergrund.ts): offene Annahmen verarbeiten, Meldungen und neu gewählte
+// Termine von „Ihr Auftrag“ (meldungen.ts, termin-neu.ts) und Terminvorschläge mit der Plantafel abgleichen. Läuft unabhängig von BETRIEB_ANFRAGEN_LAUF; zwei Läufe zugleich (auch in zwei Prozessen) schaden nicht, die
 // Sperren je Annahme und Schritt halten sie auseinander (verarbeiten.ts).
 import { and, asc, desc, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { inhaberAdresse } from "../anfragen/hintergrund.ts";
@@ -8,6 +8,8 @@ import { mailVersand } from "../db/schema.ts";
 import { annahme } from "../db/schema-versand.ts";
 import { kennungTreffer, type MailTransport, mailEingerichtet } from "../mail/versand.ts";
 import { annahmeStand, etwasDran, wasIstDran } from "./lauf-stand.ts";
+import { meldungenVerarbeiten } from "./meldungen.ts";
+import { neueTermineVerarbeiten } from "./termin-neu.ts";
 import { annahmeVerarbeiten, fehlerLog } from "./verarbeiten.ts";
 import { vorschlaegeAbgleichen } from "./vorschlaege.ts";
 
@@ -53,7 +55,8 @@ async function dran(db: Db, jetzt: Date): Promise<string[]> {
 
 /**
  * Ein Durchgang: die Annahmen, bei denen etwas dran ist, höchstens 20; ein Fehler bei einer hält die anderen nicht auf. `annahmen`
- * zählt die ohne Fehler durchgelaufenen. `meldungen` (Meldungen der Kunden) kommt später dazu.
+ * zählt die ohne Fehler durchgelaufenen. Danach die Meldungen der Kunden von „Ihr Auftrag“ und die dort gewählten Termine;
+ * `meldungen` zählt beide, bei denen etwas getan wurde.
  */
 export async function versandLauf(db: Db, jetzt: Date, transport?: MailTransport): Promise<VersandLaufErgebnis> {
   let annahmen = 0;
@@ -65,8 +68,11 @@ export async function versandLauf(db: Db, jetzt: Date, transport?: MailTransport
       fehlerLog("annahme", id, error);
     }
   }
+  const mail = mailEingerichtet();
+  const u = { jetzt, transport, mail, an: mail ? await inhaberAdresse(db) : undefined };
+  const meldungen = (await meldungenVerarbeiten(db, u)) + (await neueTermineVerarbeiten(db, u));
   const vorschlaege = await vorschlaegeAbgleichen(db, jetzt);
-  return { annahmen, meldungen: 0, vorschlaege };
+  return { annahmen, meldungen, vorschlaege };
 }
 
 let laeuft = false;

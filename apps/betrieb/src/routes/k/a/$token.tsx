@@ -10,7 +10,7 @@ import { angebotAdresse } from "../../../lib/annahme-api.ts";
 import { angebotStandVomServer } from "../../../server/kunde/angebot-umgebung.ts";
 import { annahmeLinks } from "../../../styles/links.ts";
 
-type Geladen = { art: "stand"; stand: AngebotSeitenStand } | { art: "ungueltig" } | { art: "fehler"; meldung: string };
+type Geladen = { art: "stand"; stand: AngebotSeitenStand } | { art: "ungueltig"; telefon: string | null } | { art: "fehler"; meldung: string };
 
 /** Auf dem Server direkt, im Browser relativ; nie über Server Functions (im Kundenteil gesperrt) */
 const standAbrufen = createIsomorphicFn()
@@ -19,8 +19,9 @@ const standAbrufen = createIsomorphicFn()
 
 async function standLaden(token: string): Promise<Geladen> {
   const res = await standAbrufen(token);
-  if (res.status === 404) return { art: "ungueltig" };
   const daten = (await res.json().catch(() => null)) as (AngebotSeitenStand & { meldung?: string }) | null;
+  // Auch ein ungültiger Link bekommt die Nummer des Betriebs (BETRIEB_TELEFON), wenn eine eingestellt ist
+  if (res.status === 404) return { art: "ungueltig", telefon: typeof daten?.telefon === "string" ? daten.telefon : null };
   if (res.ok && daten) return { art: "stand", stand: daten };
   // 429 nach zu vielen ungültigen Aufrufen, 500 mit Fehler-ID: die Meldung des Servers; alles andere landet auf der Fehlerseite
   if ((res.status === 429 || res.status === 500) && typeof daten?.meldung === "string") return { art: "fehler", meldung: daten.meldung };
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/k/a/$token")({
 function AngebotRoute() {
   const geladen = Route.useLoaderData();
   const { token } = Route.useParams();
-  if (geladen.art === "ungueltig") return <LinkUngueltig telefon={null} />;
+  if (geladen.art === "ungueltig") return <LinkUngueltig telefon={geladen.telefon} />;
   if (geladen.art === "fehler") {
     return (
       <KundeRahmen titel="Das hat leider nicht geklappt">

@@ -84,3 +84,53 @@ export async function versandMitLink(u: AngebotTestumgebung, o: VersandOptionen 
   }
   return { versandId, token: link.token };
 }
+
+/**
+ * Ein angenommener Versand, wie er nach Schritt 1 des Laufs aussieht: Annahme (online, `angenommenAm`, Termin SPAET), keine Buchung,
+ * keine Vorschläge mehr; `neueTermine` legt danach neue Vorschläge an (wie „Neue Terminvorschläge“ des Inhabers).
+ */
+export async function angenommenerVersand(
+  u: AngebotTestumgebung,
+  o: VersandOptionen & { sofort?: boolean | null; angenommenAm?: string; ohneTermin?: boolean; neueTermine?: Termin[] } = {},
+): Promise<{ versandId: string; token: string }> {
+  const v = await versandMitLink(u, { ...o, termine: [] });
+  const sofort = o.sofort === undefined ? (o.art === "firma" ? null : false) : o.sofort;
+  const termin = o.ohneTermin ? null : SPAET;
+  await u.sql`insert into kunde.annahme (versand_id, weg, name, sofort_beginnen, datum, block, angenommen_am)
+    values (${v.versandId}, 'online', 'Maria Huber', ${sofort}, ${termin?.datum ?? null}, ${termin?.block ?? null}, ${o.angenommenAm ?? "2027-01-04T10:00:00Z"})`;
+  for (const t of o.neueTermine ?? []) {
+    await u.sql`insert into kunde.terminvorschlag (versand_id, datum, block) values (${v.versandId}, ${t.datum}, ${t.block})`;
+  }
+  return v;
+}
+
+/**
+ * Die Datenbank mit einer Schranke: Jede Transaktion wartet vor ihrer ersten Anweisung auf `vor` (zwei Kunden gleichzeitig). Ersetzt
+ * einen Test-Haken in der Signatur der Funktionen; die Prüfungen vor der Transaktion laufen ungehindert.
+ */
+export function mitSchranke(db: Db, vor: () => Promise<void>): Db {
+  return new Proxy(db, {
+    get(ziel, name, empfaenger) {
+      if (name !== "transaction") return Reflect.get(ziel, name, empfaenger);
+      return (arbeit: (tx: unknown) => Promise<unknown>) =>
+        ziel.transaction(async (tx) => {
+          await vor();
+          return arbeit(tx);
+        });
+    },
+  });
+}
+
+/** Eine Schranke für `anzahl` Beteiligte: Erst wenn alle angekommen sind, geht es für alle weiter */
+export function schranke(anzahl: number): () => Promise<void> {
+  let warten = anzahl;
+  let los: () => void = () => {};
+  const offen = new Promise<void>((r) => {
+    los = r;
+  });
+  return async () => {
+    warten -= 1;
+    if (warten === 0) los();
+    await offen;
+  };
+}

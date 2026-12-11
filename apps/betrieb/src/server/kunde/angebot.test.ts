@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { AnnahmeEingabe } from "../../lib/annahme.ts";
-import { angebotTestumgebung, FRUEH, HEUTE, INHALT, SPAET, SPAETER, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
+import { angebotTestumgebung, FRUEH, HEUTE, INHALT, mitSchranke, SPAET, SPAETER, schranke, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
 import { angebotStand, annehmen } from "./angebot.ts";
 import { LINK_UNGUELTIG } from "./fotoseite.ts";
 import { linkErzeugen } from "../links.ts";
@@ -142,7 +142,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       const stand = await angebotStand(u.kunde, token, HEUTE);
       if (!stand.ok) throw new Error(stand.meldung);
       expect(stand.wert.stand).toBe("angenommen");
-      expect(stand.wert.annahme).toEqual({ name: "Maria Huber", angenommenAm: expect.any(String), sofortBeginnen: false, termin: SPAET, optionen: [3] });
+      expect(stand.wert.annahme).toEqual({
+        name: "Maria Huber",
+        angenommenAm: expect.any(String),
+        weg: "online",
+        sofortBeginnen: false,
+        termin: SPAET,
+        optionen: [3],
+      });
       expect(JSON.stringify(stand.wert)).not.toMatch(/unterschrift|198\.51/);
     });
 
@@ -150,20 +157,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       const a = await versandMitLink(u);
       const b = await versandMitLink(u);
       // Beide haben geprüft, dass der Block frei ist, und stehen in ihrer Transaktion vor dem Eintrag
-      let warten = 2;
-      let los: () => void = () => {};
-      const schranke = new Promise<void>((r) => {
-        los = r;
-      });
-      const vorEintrag = async () => {
-        warten -= 1;
-        if (warten === 0) los();
-        await schranke;
-      };
-      const [ra, rb] = await Promise.all([
-        annehmen(u.kunde, a.token, eingabe(), "198.51.100.1", HEUTE, { vorEintrag }),
-        annehmen(u.kunde, b.token, eingabe(), "198.51.100.2", HEUTE, { vorEintrag }),
-      ]);
+      const db = mitSchranke(u.kunde, schranke(2));
+      const [ra, rb] = await Promise.all([annehmen(db, a.token, eingabe(), "198.51.100.1", HEUTE), annehmen(db, b.token, eingabe(), "198.51.100.2", HEUTE)]);
       const ergebnisse = [ra, rb];
       expect(ergebnisse.filter((r) => r.ok)).toHaveLength(1);
       const verloren = ergebnisse.find((r) => !r.ok);

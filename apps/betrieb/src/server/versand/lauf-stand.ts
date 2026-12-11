@@ -6,7 +6,7 @@ import { and, asc, desc, eq, gte, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, mailVersand } from "../db/schema.ts";
 import { type annahme, versand } from "../db/schema-versand.ts";
-import { kennungTreffer } from "../mail/versand.ts";
+import { kennungTreffer, type MailArt } from "../mail/versand.ts";
 import type { Tx } from "../plan/sperre.ts";
 import {
   type BestaetigungsLage,
@@ -41,7 +41,8 @@ export type AnnahmeStand = {
   inhaber: Record<InhaberMail, MailStand>;
 };
 
-async function mailStand(db: Lesend, anfrageId: string, art: "annahme_bestaetigung" | "zusage_bestaetigung" | "kunde_meldung", bedingung: SQL | undefined) {
+/** Stand einer Mail der Anfrage (Art und Bedingung, etwa eine Kennung) im Protokoll, mit der Uhr der Datenbank */
+export async function mailStand(db: Lesend, anfrageId: string, art: MailArt, bedingung: SQL | undefined) {
   const erstellt = (filter: SQL) => sql`${filter}`.mapWith(mailVersand.erstelltAm);
   const [z] = await db
     .select({

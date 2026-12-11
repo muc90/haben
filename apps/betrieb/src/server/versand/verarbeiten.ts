@@ -8,7 +8,7 @@ import { fruehesterTermin, type Termin } from "../../lib/annahme.ts";
 import { heute } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
 import { angebot } from "../db/schema.ts";
-import { annahme, buchung, versand } from "../db/schema-versand.ts";
+import { annahme, buchung, terminvorschlag, versand } from "../db/schema-versand.ts";
 import { habenClient } from "../haben/client.ts";
 import { HabenApiError } from "../haben/fehler.ts";
 import { inhaberAdresse } from "../anfragen/hintergrund.ts";
@@ -40,9 +40,9 @@ export function schritt<T>(db: Db, id: string, arbeit: (tx: Tx, a: Annahme) => P
 /**
  * Trägt den gewählten Termin ein wie das Ziehen aus „Noch einzuplanen“ (`einsatzAnlegen` unter der Tagsperre), wenn der Block für
  * diesen Auftrag noch frei ist; die eigene Buchung ist schon gelöscht. Sonst bleibt der Auftrag offen (false). `abHeute`: Eine Zusage
- * von Hand darf heute sein (zusage.ts).
+ * von Hand darf heute sein (zusage.ts). Auch für einen später aus neuen Vorschlägen gewählten Termin (termin-neu.ts).
  */
-async function terminEintragen(
+export async function terminEintragen(
   tx: Tx,
   a: { auftragId: string; angebotId: string; annahmeId: string; abHeute: boolean },
   t: Termin,
@@ -59,7 +59,11 @@ async function terminEintragen(
   return true;
 }
 
-/** Schritt 1, atomar: Auftrag, Einsatz (bei Termin), Buchung gelöscht, `verarbeitet_am`. true: gewählter Block war belegt */
+/**
+ * Schritt 1, atomar: Auftrag, Einsatz (bei Termin), Buchung und Vorschläge des Angebots gelöscht, `verarbeitet_am`. true: gewählter
+ * Block war belegt. Die Vorschläge sind mit der Annahme verbraucht: Danach stehen in `terminvorschlag` nur neue zur Wahl, und die
+ * Seite „Ihr Auftrag“ bietet an, was dort steht (kunde/auftrag.ts).
+ */
 async function auftragAusAnnahme(tx: Tx, a: Annahme, jetzt: Date): Promise<boolean> {
   const [v] = await tx.select({ angebotId: versand.angebotId, beendet: versand.beendet }).from(versand).where(eq(versand.id, a.versandId));
   if (!v) throw new Error("Versand zur Annahme fehlt");
@@ -70,6 +74,7 @@ async function auftragAusAnnahme(tx: Tx, a: Annahme, jetzt: Date): Promise<boole
   const fruehestens = a.sofortBeginnen === false ? fruehesterTermin(heute(a.angenommenAm)) : null;
   const auftragId = await auftragAnlegen(tx, v.angebotId, { sofortBeginnen: a.sofortBeginnen, fruehestens });
   await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
+  await tx.delete(terminvorschlag).where(eq(terminvorschlag.versandId, a.versandId));
   const belegt =
     a.datum && a.block
       ? !(await terminEintragen(

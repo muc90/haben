@@ -195,6 +195,46 @@
 .annahme .auftrag-unterlagen { padding-top: 0; }
 .annahme .auftrag-unterlagen .meta { margin-bottom: 0.25rem; }
 .annahme .auftrag-unterlagen .zeile { padding: 0; align-items: center; }
+.annahme .auftrag-termin .klein { margin: 0.35rem 0 0; }
+.annahme .auftrag-termin .hinweis { margin: 1rem 0 0; }
+.annahme .auftrag-termin .hinweis p { margin: 0 0 0.6rem; }
+.annahme .auftrag-termin .hinweis p:last-child { margin-bottom: 0; }
+.annahme .auftrag-termin .hinweis.warn { margin: 0 0 0.75rem; }
+.annahme .auftrag-termin .passt-nicht { margin-top: 0.75rem; }
+.annahme .auftrag-widerruf { border-top: 1px solid var(--line); }
+.annahme .auftrag-widerruf .meta { margin-bottom: 0.75rem; }
+.annahme .auftrag-widerruf .hinweis p { margin: 0; }
+.annahme .auftrag-unterlagen .rechtslinks { margin-top: 0.75rem; }
+
+/* Neuer Termin: Wahl als volle Zeilen wie im Entwurf */
+.kunde-inhalt.annahme.auftrag-neu { max-width: 40rem; }
+.annahme.auftrag-neu .wahlen { margin: 0.75rem 0 1rem; }
+.annahme.auftrag-neu .wahl { min-height: 3.25rem; align-items: center; font-weight: 600; }
+.annahme.auftrag-neu .wahl small { font-weight: 400; }
+.annahme .neu-knoepfe { margin-top: 1rem; }
+
+/* Dialoge von „Ihr Auftrag“: Kopf mit „Schließen“ bleibt stehen, der Inhalt scrollt, die Knöpfe stehen unten */
+.annahme dialog.kunde-dialog {
+  padding: 0; overflow: hidden; border: 0; border-radius: 1rem; width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: #fff;
+  color: var(--ink); box-shadow: 0 24px 60px -20px rgba(19, 34, 46, 0.5);
+}
+.annahme dialog.kunde-dialog[open] { display: flex; flex-direction: column; }
+.annahme dialog.kunde-dialog::backdrop { background: rgba(19, 34, 46, 0.55); }
+.annahme .dialog-kopf { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line); }
+.annahme .dialog-kopf h2 { margin: 0; min-width: 0; }
+.annahme .dialog-form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.annahme .dialog-inhalt { overflow: auto; overscroll-behavior: contain; padding: 1rem 1.25rem; }
+.annahme .dialog-inhalt > p:first-child { margin-top: 0; }
+.annahme .dialog-inhalt .wahl { margin-top: 0.25rem; }
+.annahme .dialog-inhalt .wahl span { font-size: 0.95rem; line-height: 1.5; }
+.annahme .dialog-fuss { padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.annahme textarea {
+  width: 100%; min-height: 6rem; border: 1.5px solid #8496a3; border-radius: 0.75rem; padding: 0.6rem 0.75rem; font: inherit; font-size: 1rem; background: #fff;
+  color: var(--ink); resize: vertical;
+}
+.annahme .belehrung { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.5rem; }
+.annahme .belehrung summary { display: flex; align-items: center; min-height: 2.75rem; color: var(--lake); cursor: pointer; text-decoration: underline; text-underline-offset: 0.18em; }
+.annahme .belehrung p { white-space: pre-line; font-size: 0.9rem; }
 
 /* Handy: Lesbarkeit (Hinweise mindestens 15 px), Tippziele, Termine als volle Zeilen, Rechtstexte als Blatt von unten */
 @media (max-width: 699px) {
@@ -213,6 +253,7 @@
   .annahme dialog.lesen { margin: auto 0 0; width: 100vw; max-width: 100vw; max-height: calc(100dvh - 2rem); border-radius: 1rem 1rem 0 0; }
   .annahme .lesen-kopf .btn { display: none; }
   .annahme .lesen-fuss { display: block; }
+  .annahme dialog.kunde-dialog { margin: auto 0 0; width: 100vw; max-width: 100vw; max-height: calc(100dvh - 1rem); border-radius: 1rem 1rem 0 0; }
 }
 
 @media (min-width: 700px) {
@@ -236,5 +277,6 @@
   .kunde-inhalt.annahme.auftrag { max-width: 64rem; padding-top: 3rem; }
   .auftrag-raster { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 1.5rem 3rem; align-items: start; }
   .auftrag-raster .auftrag-dank { grid-column: 1 / -1; }
+  .auftrag-raster .auftrag-termin { margin-bottom: 0; }
 }
 .kunde-inhalt.annahme.auskunft { max-width: 40rem; }

@@ -1,7 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { AngebotSeitenStand, AnnahmeKunde, Termin } from "../../lib/annahme.ts";
+import {
+  type AngebotSeitenStand,
+  type AnnahmeKunde,
+  type AuftragKunde,
+  auftragNeu,
+  FRUEHER_BEGINNEN_KNOPF,
+  SOFORT_TEXT,
+  type Termin,
+} from "../../lib/annahme.ts";
+import { eingabeQuelle, gesperrtErklaeren } from "../../lib/annahme-wahl.ts";
 import { AnnahmeSeite } from "./AnnahmeSeite.tsx";
 import { AuftragSeite } from "./AuftragSeite.tsx";
 import { Auskunft } from "./Auskunft.tsx";
@@ -34,6 +43,7 @@ const stand = (o: Partial<AngebotSeitenStand> = {}): AngebotSeitenStand => ({
   termineSpaeter: false,
   termine: [FRUEH, SPAET],
   annahme: null,
+  auftrag: null,
   heute: "2027-01-04",
   fruehester: "2027-01-19",
   anlage: true,
@@ -147,21 +157,135 @@ describe("Rechtstexte", () => {
 });
 
 describe("Ihr Auftrag", () => {
-  const annahme: AnnahmeKunde = { name: "Maria Huber", angenommenAm: "2027-01-04T10:00:00Z", sofortBeginnen: false, termin: SPAET, optionen: [3] };
-  const auftrag = (a = annahme) => renderToStaticMarkup(createElement(AuftragSeite, { token: TOKEN, stand: stand({ stand: "angenommen", annahme: a }) }));
+  const annahme: AnnahmeKunde = {
+    name: "Maria Huber",
+    angenommenAm: "2027-01-04T10:00:00Z",
+    weg: "online",
+    sofortBeginnen: false,
+    termin: SPAET,
+    optionen: [3],
+  };
+  const NEU: Termin = { datum: "2027-01-27", block: "vormittag" };
+  type Wie = { a?: Partial<AnnahmeKunde>; auftrag?: Partial<AuftragKunde>; art?: "privat" | "firma"; heute?: string; geprueft?: boolean };
+  const auftrag = (o: Wie = {}) => {
+    const a = { ...annahme, ...o.a };
+    const s = stand({ stand: "angenommen", art: o.art ?? "privat", annahme: a, heute: o.heute ?? "2027-01-05" });
+    const rechtstexte = { ...s.inhalt.rechtstexte, geprueft: o.geprueft ?? false };
+    const zustand = { ...auftragNeu(o.art ?? "privat", a.angenommenAm), ...o.auftrag };
+    return renderToStaticMarkup(createElement(AuftragSeite, { token: TOKEN, stand: { ...s, inhalt: { ...s.inhalt, rechtstexte }, auftrag: zustand } }));
+  };
+  const leiserKnopf = (text: string) => new RegExp(`<button type="button" class="btn btn-leise btn-klein"[^>]*>${text}</button>`);
 
   it("bestätigt, zeigt den Termin groß mit der Zeitspanne und den Ort, verlinkt die PDFs", () => {
     const html = auftrag();
     expect(html).toContain("Ihr Auftrag");
-    expect(html).toContain("Vielen Dank, Maria Huber. Sie haben das Angebot AN-2027-0001 am 4.\u00a0Januar 2027 angenommen.");
-    expect(html).toContain("Montag, 25.\u00a0Januar, nachmittags");
+    expect(html).toContain("Vielen Dank, Maria Huber. Sie haben das Angebot AN-2027-0001 am 4. Januar 2027 angenommen.");
+    expect(html).toContain("Montag, 25. Januar, nachmittags");
     expect(html).toContain("Wir sind zwischen 13 und 17 Uhr bei Ihnen · Seestraße 12, 82319 Starnberg");
+    expect(html).not.toMatch(/Dauer|Stunden/);
     expect(html).toContain("349,00 €");
     expect(html).toContain(`href="/api/kunde/angebot/${TOKEN}/pdf"`);
   });
 
-  it("ohne Termin: „Termin folgt“", () => {
-    expect(auftrag({ ...annahme, termin: null })).toContain("Termin folgt");
+  it("„Termin passt nicht“ ist ein leiser Textlink, kein Knopf", () => {
+    expect(auftrag()).toMatch(
+      /Kommt Ihnen später etwas dazwischen\? <button type="button" class="textlink"[^>]*>Bescheid geben, dass der Termin nicht passt<\/button>/,
+    );
+  });
+
+  it("Zusage am Telefon: „telefonisch angenommen“", () => {
+    expect(auftrag({ a: { weg: "telefon" } })).toContain("am 4. Januar 2027 telefonisch angenommen.");
+  });
+
+  it("ohne Termin: „Termin folgt“, kein „passt nicht“", () => {
+    const html = auftrag({ a: { termin: null } });
+    expect(html).toContain("Termin folgt");
+    expect(html).not.toContain("Bescheid geben, dass der Termin nicht passt");
+  });
+
+  it("Widerruf nur für Privatkunden innerhalb der Frist, mit Frist und Entwurfsmarke, solange nicht geprüft", () => {
+    const html = auftrag();
+    expect(html).toContain("Sie können diesen Vertrag bis zum 18. Januar 2027 ohne Angabe von Gründen widerrufen.");
+    expect(html).toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(html).toContain("Entwurf, noch nicht rechtlich geprüft");
+    expect(html).toContain("Widerrufstext");
+    expect(auftrag({ geprueft: true })).not.toContain("Entwurf, noch nicht rechtlich geprüft");
+    expect(auftrag({ heute: "2027-01-18" })).toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(auftrag({ heute: "2027-01-19" })).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    const firma = auftrag({ art: "firma", a: { sofortBeginnen: null } });
+    expect(firma).not.toMatch(/widerruf/i);
+  });
+
+  it("„früher beginnen“ nur für Privatkunden ohne „Sofort beginnen“, mit dem ersten Tag nach der Frist", () => {
+    const html = auftrag();
+    expect(html).toContain("Wegen Ihres Widerrufsrechts beginnen wir frühestens am 19. Januar 2027.");
+    expect(html).toMatch(leiserKnopf(FRUEHER_BEGINNEN_KNOPF));
+    expect(html).toContain(SOFORT_TEXT);
+    expect(auftrag({ a: { sofortBeginnen: true } })).not.toContain(FRUEHER_BEGINNEN_KNOPF);
+    expect(auftrag({ art: "firma", a: { sofortBeginnen: null } })).not.toContain(FRUEHER_BEGINNEN_KNOPF);
+    expect(auftrag({ heute: "2027-01-19" })).not.toContain(FRUEHER_BEGINNEN_KNOPF);
+    const verlangt = auftrag({ auftrag: { frueherVerlangt: "2027-01-05T18:04:00Z" } });
+    expect(verlangt).not.toMatch(leiserKnopf(FRUEHER_BEGINNEN_KNOPF));
+    expect(verlangt).toContain("Ihre Bitte, früher zu beginnen, ist am 5. Januar 2027 um 19:04 Uhr eingegangen.");
+  });
+
+  it("nach „Termin passt nicht“: „Wir melden uns bei Ihnen“ statt des Links", () => {
+    const html = auftrag({ auftrag: { terminPasstNicht: "2027-01-05T18:04:00Z" } });
+    expect(html).toContain("Wir melden uns bei Ihnen.");
+    expect(html).not.toContain(">Bescheid geben, dass der Termin nicht passt<");
+  });
+
+  it("nach dem Widerruf: „Ihr Widerruf ist eingegangen am …“, keine Knöpfe mehr", () => {
+    const html = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z" } });
+    expect(html).toContain("Ihr Widerruf ist eingegangen am 5. Januar 2027 um 19:04 Uhr.");
+    expect(html).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(html).not.toMatch(leiserKnopf(FRUEHER_BEGINNEN_KNOPF));
+    expect(html).not.toContain(">Bescheid geben, dass der Termin nicht passt<");
+  });
+
+  it("neu gewählter Termin, noch nicht bestätigt: groß, mit dem Hinweis auf die Mail", () => {
+    const html = auftrag({ auftrag: { gewaehlt: NEU } });
+    expect(html).toContain("Mittwoch, 27. Januar, vormittags");
+    expect(html).toContain("Die Bestätigung bekommen Sie per E-Mail.");
+  });
+
+  it("neue Vorschläge: Seite „Neuer Termin“ mit Wahl, „Termin bestätigen“ und „Keiner passt“", () => {
+    const html = auftrag({ auftrag: { neueTermine: [NEU] } });
+    expect(html).toContain("Neuer Termin");
+    expect(html).toMatch(/<input type="radio"[^>]*>/);
+    expect(html).toContain("8–12 Uhr");
+    expect(html).toMatch(/>Termin bestätigen<\/button>/);
+    expect(html).toMatch(/>Keiner passt<\/button>/);
+    const keiner = auftrag({ auftrag: { neueTermine: [NEU], keinerPasst: "2027-01-05T18:04:00Z" } });
+    expect(keiner).not.toContain("Termin bestätigen");
+    expect(keiner).toContain("Wir melden uns bei Ihnen.");
+  });
+
+  it("Dialoge: „Schließen“ in jedem, Widerruf mit Namen, früher beginnen mit Haken und Namen", () => {
+    const html = auftrag();
+    expect(html.match(/<dialog/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(html.match(/>Schließen</g)?.length).toBeGreaterThanOrEqual(3);
+    expect(html).toContain("Hiermit widerrufe ich den Vertrag über das Angebot AN-2027-0001 vom 4. Januar 2027.");
+    expect(html).toMatch(/<input type="checkbox"[^>]*\/?>(<span>)?Ich verlange ausdrücklich/);
+    expect(html).toMatch(/>Ja, bitte früher beginnen<\/button>/);
+    expect(html).toContain("Wann passt es Ihnen besser? (freiwillig)");
+  });
+
+  it("spricht den Kunden mit Sie an", () => {
+    expect(auftrag()).not.toMatch(/\b(du|dich|dir|dein\w*)\b/i);
+    expect(auftrag({ auftrag: { neueTermine: [NEU] } })).not.toMatch(/\b(du|dich|dir|dein\w*)\b/i);
+  });
+});
+
+describe("Termine: Pfeiltasten über gesperrte Termine", () => {
+  it("nur Zeiger, Leertaste oder Eingabe erklären einen gesperrten Termin; Pfeiltasten nicht", () => {
+    expect(gesperrtErklaeren("zeiger")).toBe(true);
+    expect(gesperrtErklaeren("taste")).toBe(true);
+    expect(gesperrtErklaeren("pfeil")).toBe(false);
+    expect(eingabeQuelle("ArrowDown")).toBe("pfeil");
+    expect(eingabeQuelle("Home")).toBe("pfeil");
+    expect(eingabeQuelle(" ")).toBe("taste");
+    expect(eingabeQuelle("Enter")).toBe("taste");
   });
 });
 

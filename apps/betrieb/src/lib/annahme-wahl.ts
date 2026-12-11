@@ -3,6 +3,18 @@
 import type { Kundenart, Termin } from "./annahme.ts";
 import { gesperrt, terminKurz } from "./annahme-anzeige.ts";
 
+/** Womit der Kunde zuletzt in der Terminwahl war: Zeiger, Leertaste/Eingabe oder Pfeiltasten (wandern durch die Gruppe) */
+export type EingabeQuelle = "zeiger" | "taste" | "pfeil";
+
+export const eingabeQuelle = (taste: string): EingabeQuelle =>
+  taste.startsWith("Arrow") || taste === "Home" || taste === "End" || taste === "PageUp" || taste === "PageDown" ? "pfeil" : "taste";
+
+/**
+ * Ein gesperrter Termin wird nur erklärt (Meldung, Hervorheben, Scrollen), wenn der Kunde ihn gezielt antippt oder mit Leertaste wählt;
+ * wer mit Pfeiltasten durch die Gruppe wandert, liest den Grund an der Wahl selbst
+ */
+export const gesperrtErklaeren = (q: EingabeQuelle): boolean => q !== "pfeil";
+
 /** `gemerkt`: ein gesperrter Termin, den der Kunde angetippt hat; er wird gewählt, sobald der Haken sitzt */
 export type Wahl = { termin: Termin | null; gemerkt: Termin | null };
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
-import { angebotTestumgebung, FRUEH, HEUTE, SPAET, SPAETER, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
-import { angebotDateiAntwort, angebotStandAntwort, annehmenAntwort } from "./angebot-antwort.ts";
+import { angenommenerVersand, angebotTestumgebung, FRUEH, HEUTE, SPAET, SPAETER, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
+import { angebotDateiAntwort, angebotStandAntwort, annehmenAntwort, meldungAntwort, terminAntwort } from "./angebot-antwort.ts";
 
 const BASIS = "http://localhost:3101/api/kunde/angebot";
 const gueltig = { name: "Maria Huber", unterschrift: UNTERSCHRIFT, sofortBeginnen: false, optionen: [3], termin: SPAET };
@@ -12,7 +12,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
   let aufrufe: Begrenzer;
   let ipZaehler = 0;
   let ip: string;
-  const a = (eigeneIp = ip) => ({ db: u.kunde, dateien: u.dateien, ip: eigeneIp, heute: HEUTE, fehlversuche, annahmen: aufrufe });
+  let meldungen: Begrenzer;
+  const a = (eigeneIp = ip) => ({ db: u.kunde, dateien: u.dateien, ip: eigeneIp, heute: HEUTE, fehlversuche, annahmen: aufrufe, meldungen });
   const json = async (r: Response) => ({ status: r.status, body: await r.json() });
   const post = (token: string, body: BodyInit, kopf: Record<string, string> = { "content-type": "application/json" }) =>
     annehmenAntwort(new Request(`${BASIS}/${token}/annehmen`, { method: "POST", body, headers: kopf }), token, a());
@@ -20,6 +21,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
   beforeEach(() => {
     fehlversuche = begrenzer({ fenster: 600_000, max: 30 });
     aufrufe = begrenzer({ fenster: 600_000, max: 20 });
+    meldungen = begrenzer({ fenster: 600_000, max: 20 });
     ip = `198.51.100.${++ipZaehler}`;
   });
 
@@ -98,6 +100,56 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
     const anlage = await angebotDateiAntwort(token, "anlage", a());
     expect(anlage.headers.get("content-disposition")).toBe('inline; filename="Anlage-AN-2027-0001.pdf"');
     expect(await anlage.text()).toBe("%PDF-1.7 Anlage");
+  });
+
+  describe("„Ihr Auftrag“: Meldung und Terminwahl", () => {
+    const NEU = { datum: "2027-01-27", block: "vormittag" as const };
+    const senden = (pfad: "meldung" | "termin", token: string, body: BodyInit, kopf: Record<string, string> = { "content-type": "application/json" }) => {
+      const request = new Request(`${BASIS}/${token}/${pfad}`, { method: "POST", body, headers: kopf });
+      return pfad === "meldung" ? meldungAntwort(request, token, a()) : terminAntwort(request, token, a());
+    };
+
+    it("Widerruf: 200 mit der ID, die IP aus der Umgebung steht an der Meldung; nach der Frist 409", async () => {
+      const { versandId, token } = await angenommenerVersand(u);
+      const r = await json(await senden("meldung", token, JSON.stringify({ art: "widerruf", name: "Maria Huber" })));
+      expect(r).toEqual({ status: 200, body: { id: expect.any(String) } });
+      expect(await u.sql`select ip from kunde.meldung where versand_id = ${versandId}`).toEqual([{ ip }]);
+      const spaet = await angenommenerVersand(u, { angenommenAm: "2026-12-01T10:00:00Z" });
+      expect(await json(await senden("meldung", spaet.token, JSON.stringify({ art: "widerruf", name: "Maria Huber" })))).toEqual({
+        status: 409,
+        body: { meldung: "Die Widerrufsfrist ist abgelaufen. Bitte melden Sie sich direkt bei uns." },
+      });
+    });
+
+    it("Meldung: höchstens 8 KB JSON (413), nur JSON (415), unbekannte Art oder Felder 400", async () => {
+      const { versandId, token } = await angenommenerVersand(u);
+      expect((await senden("meldung", token, JSON.stringify({ art: "termin_passt_nicht", text: "x".repeat(9 * 1024) }))).status).toBe(413);
+      expect((await senden("meldung", token, JSON.stringify({ art: "widerruf", name: "M" }), { "content-type": "text/plain" })).status).toBe(415);
+      expect((await senden("meldung", token, JSON.stringify({ art: "storno" }))).status).toBe(400);
+      expect((await senden("meldung", token, JSON.stringify({ art: "widerruf", name: "M", versandId }))).status).toBe(400);
+      expect(await u.sql`select 1 from kunde.meldung where versand_id = ${versandId}`).toHaveLength(0);
+    });
+
+    it("Terminwahl: 200; derselbe Block für einen zweiten Kunden 409 mit den übrigen Terminen", async () => {
+      const erster = await angenommenerVersand(u, { neueTermine: [NEU, SPAETER] });
+      const zweiter = await angenommenerVersand(u, { neueTermine: [NEU, SPAETER] });
+      expect(await json(await senden("termin", erster.token, JSON.stringify(NEU)))).toEqual({ status: 200, body: { ok: true } });
+      expect(await json(await senden("termin", zweiter.token, JSON.stringify(NEU)))).toEqual({
+        status: 409,
+        body: { meldung: "Dieser Termin wurde gerade vergeben.", termine: [SPAETER] },
+      });
+    });
+
+    it("höchstens 20 Meldungen und Terminwahlen je IP in 10 Minuten", async () => {
+      const { token } = await angenommenerVersand(u);
+      for (let i = 0; i < 20; i++) expect((await senden(i % 2 ? "meldung" : "termin", token, "{kein json")).status).toBe(400);
+      expect((await senden("meldung", token, JSON.stringify({ art: "termin_passt_nicht" }))).status).toBe(429);
+    });
+  });
+
+  it("unbekannter Link: 404 mit der Telefonnummer des Betriebs, wenn eine eingestellt ist", async () => {
+    const r = await json(await angebotStandAntwort("q".repeat(43), { ...a(), telefon: "08151 123456" }));
+    expect(r).toEqual({ status: 404, body: { meldung: expect.any(String), telefon: "08151 123456" } });
   });
 
   it("PDF: fehlende Datei 404 ohne Fehlversuch; ein Pfad, den versenden.ts nie anlegt, wird nicht gelesen", async () => {

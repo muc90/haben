@@ -1,5 +1,6 @@
 // Texte und Beträge der Annahmeseite (Kundenteil): Termine, Blockzeiten, Geld, Umsatzsteuer. Rein, für Seite und Server.
 import type { BlockZeiten, Kundenart, Termin, VersandInhalt } from "./annahme.ts";
+import { deutscherTag } from "./datum.ts";
 import { wochentag } from "./plan/datum.ts";
 
 const KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -23,6 +24,17 @@ export const datumLang = (datum: string): string => {
 
 /** „Mi 16.12.“ */
 export const terminKurz = (t: Termin): string => `${KURZ[wochentag(t.datum)]} ${tagMonat(t.datum)}`;
+
+/** „Montag, 21. Dezember“ (Tag und Monat geschützt) */
+export const tagLang = (datum: string): string => {
+  const [, m, t] = teile(datum);
+  return `${LANG[wochentag(datum)]}, ${t}. ${MONATE[m - 1]}`;
+};
+
+const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Berlin" });
+
+/** „5. Januar 2027 um 19:04 Uhr“ für einen Zeitpunkt (ISO), immer in deutscher Zeit, auf Server und im Browser gleich */
+export const zeitpunktText = (iso: string): string => `${datumLang(deutscherTag(new Date(iso)))} um ${UHR.format(new Date(iso))} Uhr`;
 
 /** „8“ oder „8:30“ */
 const uhr = (minuten: number) => (minuten % 60 ? `${Math.floor(minuten / 60)}:${zwei(minuten % 60)}` : String(minuten / 60));

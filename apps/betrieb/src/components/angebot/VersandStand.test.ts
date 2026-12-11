@@ -84,6 +84,13 @@ describe("VersandStand", () => {
     expect(h).toMatch(/<dt>Angelegt<\/dt><dd>[^<]*, ohne Mail<\/dd>/);
   });
 
+  it("angenommen: die Vorschläge des Angebots sind verbraucht; nur neue Vorschläge stehen da, kein „Keiner mehr frei“", () => {
+    const ohne = html(versand({ stand: "angenommen", termine: [] }));
+    expect(ohne).not.toContain("Vorschläge");
+    expect(ohne).not.toContain("Keiner mehr frei");
+    expect(html(versand({ stand: "angenommen", termine: [{ datum: "2027-01-27", block: "vormittag" }] }))).toContain("Neu: ");
+  });
+
   it("ohne Möglichkeit zur Zusage von Hand: der Grund statt des Knopfs", () => {
     const h = renderToStaticMarkup(
       createElement(VersandStand, {

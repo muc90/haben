@@ -1,5 +1,6 @@
 // Regeln für die Annahme eines Angebots im Netz: Fristen, Terminwahl, Prüfung der Eingabe. Ohne Datenbank, ohne Oberfläche.
 // Datum immer als „2027-01-31“; Rechnen mit Kalendertagen über `plusTage` (UTC auf reinen Daten, Zeitumstellung stört nicht).
+import { deutscherTag } from "./datum.ts";
 import { plusTage } from "./plan/datum.ts";
 
 export type Kundenart = "privat" | "firma";
@@ -94,10 +95,80 @@ export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art
   return !v.termineSpaeter && v.waehlbar.length > 0 ? "Bitte wählen Sie einen Termin." : null;
 }
 
+/** Letzter Tag der Widerrufsfrist: Tag der Annahme in Deutschland plus 14 Tage. `angenommenAm` als Zeitpunkt (ISO) oder Tag */
+export const widerrufBis = (angenommenAm: string): string =>
+  plusTage(/^\d{4}-\d{2}-\d{2}$/.test(angenommenAm) ? angenommenAm : deutscherTag(new Date(angenommenAm)), WIDERRUF_TAGE);
+
+/** Ein Privatkunde kann bis einschließlich zum 14. Tag nach der Annahme widerrufen, ein Firmenkunde nie. `heute` rechnet der Server */
+export const widerrufMoeglich = (a: { art: Kundenart; angenommenAm: string }, heute: string): boolean =>
+  a.art === "privat" && heute <= widerrufBis(a.angenommenAm);
+
+/** Meldungen des Kunden auf der Seite „Ihr Auftrag“ */
+export type MeldungArt = "termin_passt_nicht" | "neue_termine" | "widerruf" | "sofort_beginnen";
+/** `name` bei Widerruf und früherem Beginn, `text` bei „passt nicht“, `bestaetigt`: der Haken beim früheren Beginn */
+export type MeldungEingabe = { art: MeldungArt; name?: string; text?: string; bestaetigt?: boolean };
+
+/**
+ * Was die Seite „Ihr Auftrag“ über den Stand weiß, nur aus Zeilen, die die Rolle betrieb_kunde lesen darf; Zeitpunkte als ISO.
+ * `gewaehlt`: aus neuen Vorschlägen gewählt, noch nicht eingetragen (Buchung); `neueTermine`: neue Vorschläge zur Wahl;
+ * `widerrufBis`: letzter Tag der Frist (null bei Firmenkunden); die übrigen: Eingang der Meldung (Widerruf und früher Beginnen
+ * überhaupt, die beiden anderen nur, solange der Inhaber sie nicht erledigt hat).
+ */
+export type AuftragKunde = {
+  gewaehlt: Termin | null;
+  neueTermine: Termin[];
+  widerrufBis: string | null;
+  widerruf: string | null;
+  frueherVerlangt: string | null;
+  terminPasstNicht: string | null;
+  keinerPasst: string | null;
+};
+
+/** Der Stand gleich nach der eigenen Annahme, ohne neue Abfrage */
+export const auftragNeu = (art: Kundenart, angenommenAm: string): AuftragKunde => ({
+  gewaehlt: null,
+  neueTermine: [],
+  widerrufBis: art === "privat" ? widerrufBis(angenommenAm) : null,
+  widerruf: null,
+  frueherVerlangt: null,
+  terminPasstNicht: null,
+  keinerPasst: null,
+});
+
+const EINGANG: Record<MeldungArt, keyof AuftragKunde> = {
+  termin_passt_nicht: "terminPasstNicht",
+  neue_termine: "keinerPasst",
+  widerruf: "widerruf",
+  sofort_beginnen: "frueherVerlangt",
+};
+
+/** Der Stand nach einer eigenen Meldung, wenn er sich nicht neu holen lässt: ihr Eingang jetzt (ISO) */
+export const nachMeldung = (a: AuftragKunde, art: MeldungArt, jetzt: string): AuftragKunde => ({
+  ...a,
+  [EINGANG[art]]: jetzt,
+  ...(art === "widerruf" ? { neueTermine: [] } : {}),
+});
+
+/** Früher beginnen geht nur für Privatkunden ohne „Sofort beginnen“, innerhalb der Frist, solange nichts widerrufen oder verlangt ist */
+export const frueherMoeglich = (s: { art: Kundenart; sofortBeginnen: boolean | null; auftrag: AuftragKunde; heute: string }): boolean =>
+  s.art === "privat" &&
+  s.sofortBeginnen === false &&
+  !s.auftrag.frueherVerlangt &&
+  !s.auftrag.widerruf &&
+  s.auftrag.widerrufBis !== null &&
+  s.heute <= s.auftrag.widerrufBis;
+
 /** Der Schnappschuss, wie der Kundenteil ihn zeigt: ohne die Dauer der Arbeit */
 export type KundenInhalt = Omit<VersandInhalt, "dauerMinuten">;
-/** Eine Annahme, wie der Kunde sie sieht: nie Unterschrift oder IP */
-export type AnnahmeKunde = { name: string; angenommenAm: string; sofortBeginnen: boolean | null; termin: Termin | null; optionen: number[] };
+/** Eine Annahme, wie der Kunde sie sieht: nie Unterschrift oder IP. `weg` fehlt bei der eigenen Annahme eben auf der Seite (online) */
+export type AnnahmeKunde = {
+  name: string;
+  angenommenAm: string;
+  weg?: "online" | "telefon" | "email" | "persoenlich";
+  sofortBeginnen: boolean | null;
+  termin: Termin | null;
+  optionen: number[];
+};
 /** Stand der Annahmeseite; `heute` und `fruehester` rechnet der Server (Europe/Berlin), `anlage`: Es gibt die Aufstellung als PDF */
 export type AngebotStandKunde = {
   stand: VersandStand;
@@ -107,6 +178,8 @@ export type AngebotStandKunde = {
   termineSpaeter: boolean;
   termine: Termin[];
   annahme: AnnahmeKunde | null;
+  /** Nur nach der Annahme */
+  auftrag: AuftragKunde | null;
   heute: string;
   fruehester: string;
   anlage: boolean;

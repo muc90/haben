@@ -10,7 +10,7 @@ const TITEL: Record<Art, { link: string; titel: string }> = {
 export const ENTWURF = "Entwurf, noch nicht rechtlich geprüft";
 
 /** Absätze an Leerzeilen; nur als Text, nie als HTML */
-const absaetze = (text: string) =>
+export const absaetze = (text: string) =>
   text
     .split(/\n\s*\n/)
     .map((a) => a.trim())

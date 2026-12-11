@@ -1,0 +1,80 @@
+/**
+ * Was die Seite „Ihr Auftrag“ (Kundenteil) über den Stand eines angenommenen Versands weiß. Die Rolle betrieb_kunde liest nur
+ * `buchung`, `terminvorschlag` und von `meldung` Art, Eingang und `bearbeitet_am`; den Auftrag und die Plantafel sieht sie nicht.
+ * Darum gilt (der Innenteil hält sich daran): Nach Schritt 1 des Laufs stehen in `terminvorschlag` nur neue Vorschläge zur Wahl
+ * (Schritt 1 verbraucht die des Angebots, der Lauf löscht sie, sobald ein gewählter Termin eingetragen ist), und eine `buchung` zu
+ * einem angenommenen Versand ist ein gewählter, noch nicht eingetragener Termin.
+ */
+import { asc, desc, eq, inArray } from "drizzle-orm";
+import { type AuftragKunde, fruehesterTermin, type Kundenart, type Termin, widerrufBis } from "../../lib/annahme.ts";
+import { gleicherTermin } from "../../lib/annahme-anzeige.ts";
+import { deutscherTag } from "../../lib/datum.ts";
+import type { Db } from "../db/index.ts";
+import { buchung, meldung, terminvorschlag } from "../db/schema-versand.ts";
+
+/** Vorschläge des Versands und welche davon schon gebucht sind (von wem auch immer) */
+export async function termineVon(db: Db, versandId: string): Promise<{ vorschlaege: Termin[]; gebucht: Termin[] }> {
+  const vorschlaege = await db
+    .select({ datum: terminvorschlag.datum, block: terminvorschlag.block })
+    .from(terminvorschlag)
+    .where(eq(terminvorschlag.versandId, versandId))
+    .orderBy(asc(terminvorschlag.datum), desc(terminvorschlag.block));
+  if (vorschlaege.length === 0) return { vorschlaege, gebucht: [] };
+  const gebucht = await db
+    .select({ datum: buchung.datum, block: buchung.block })
+    .from(buchung)
+    .where(
+      inArray(
+        buchung.datum,
+        vorschlaege.map((t) => t.datum),
+      ),
+    );
+  return { vorschlaege, gebucht };
+}
+
+export type AnnahmeFuerAuftrag = { art: Kundenart; angenommenAm: string; sofortBeginnen: boolean | null };
+
+/**
+ * Neue Vorschläge, die der Kunde wählen kann: nicht gebucht, nicht vorbei, bei Privatkunden ohne „Sofort beginnen“ (auch nicht
+ * später verlangt) erst ab dem ersten Tag nach der Widerrufsfrist, gerechnet ab dem Tag der Annahme
+ */
+export function neueWaehlbar(t: { vorschlaege: Termin[]; gebucht: Termin[] }, a: AnnahmeFuerAuftrag & { sofort: boolean }, heute: string): Termin[] {
+  const frist = a.art === "privat" && !a.sofort ? fruehesterTermin(deutscherTag(new Date(a.angenommenAm))) : heute;
+  const ab = frist > heute ? frist : heute;
+  return t.vorschlaege.filter((v) => v.datum >= ab && !t.gebucht.some((g) => gleicherTermin(g, v)));
+}
+
+type MeldungZeile = { art: string; erstelltAm: Date; bearbeitetAm: Date | null };
+
+/** Eingang der ersten Meldung dieser Art (`offen`: nur unbearbeitete, dann die jüngste) als ISO */
+function eingang(zeilen: MeldungZeile[], art: string, offen: boolean): string | null {
+  const passend = zeilen.filter((m) => m.art === art && (!offen || m.bearbeitetAm === null));
+  const m = offen ? passend.at(-1) : passend[0];
+  return m ? m.erstelltAm.toISOString() : null;
+}
+
+/** Der Stand nach der Annahme; jede Abfrage über die Versand-ID aus dem Link */
+export async function auftragLesen(db: Db, versandId: string, a: AnnahmeFuerAuftrag, heute: string): Promise<AuftragKunde> {
+  const [[b], zeilen] = await Promise.all([
+    db.select({ datum: buchung.datum, block: buchung.block }).from(buchung).where(eq(buchung.versandId, versandId)),
+    db
+      .select({ art: meldung.art, erstelltAm: meldung.erstelltAm, bearbeitetAm: meldung.bearbeitetAm })
+      .from(meldung)
+      .where(eq(meldung.versandId, versandId))
+      .orderBy(asc(meldung.erstelltAm)),
+  ]);
+  const widerruf = eingang(zeilen, "widerruf", false);
+  const frueherVerlangt = eingang(zeilen, "sofort_beginnen", false);
+  const gewaehlt = b ? { datum: b.datum, block: b.block } : null;
+  const sofort = a.sofortBeginnen === true || frueherVerlangt !== null;
+  const neueTermine = gewaehlt || widerruf ? [] : neueWaehlbar(await termineVon(db, versandId), { ...a, sofort }, heute);
+  return {
+    gewaehlt,
+    neueTermine,
+    widerrufBis: a.art === "privat" ? widerrufBis(a.angenommenAm) : null,
+    widerruf,
+    frueherVerlangt,
+    terminPasstNicht: eingang(zeilen, "termin_passt_nicht", true),
+    keinerPasst: eingang(zeilen, "neue_termine", true),
+  };
+}

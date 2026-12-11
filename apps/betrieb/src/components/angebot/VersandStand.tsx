@@ -58,11 +58,17 @@ export function VersandStand(p: Props) {
         setSendeFehler(fehlerText(error));
       }
     });
-  const vorschlaege = v.termineSpaeter
-    ? "Termine erst nach der Annahme"
-    : v.termine.length > 0
-      ? v.termine.map(terminText).join(" · ")
-      : "Keiner mehr frei. Schick neue Vorschläge mit „Erneut senden …“.";
+  // Nach der Annahme sind die Vorschläge des Angebots verbraucht (Schritt 1 des Laufs); was dann noch dasteht, ist neu vorgeschlagen
+  const angenommen = v.stand === "angenommen";
+  const vorschlaege = angenommen
+    ? v.termine.length > 0
+      ? `Neu: ${v.termine.map(terminText).join(" · ")}`
+      : null
+    : v.termineSpaeter
+      ? "Termine erst nach der Annahme"
+      : v.termine.length > 0
+        ? v.termine.map(terminText).join(" · ")
+        : "Keiner mehr frei. Schick neue Vorschläge mit „Erneut senden …“.";
   return (
     <section className="card vs-stand" aria-labelledby={titelId}>
       <div className="vorgang-karte-kopf">
@@ -87,8 +93,12 @@ export function VersandStand(p: Props) {
         </dd>
         <dt>Kunde</dt>
         <dd>{v.kundenart === "firma" ? "Firmenkunde" : "Privatkunde"}</dd>
-        <dt>Vorschläge</dt>
-        <dd>{vorschlaege}</dd>
+        {vorschlaege ? (
+          <>
+            <dt>Vorschläge</dt>
+            <dd>{vorschlaege}</dd>
+          </>
+        ) : null}
         {v.wunsch ? (
           <>
             <dt>Wunsch</dt>

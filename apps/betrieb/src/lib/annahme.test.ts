@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   annahmeFehler,
+  auftragNeu,
+  frueherMoeglich,
   fruehesterTermin,
   knopfText,
   summeMitOptionen,
   versandStand,
   waehlbareTermine,
+  widerrufBis,
+  widerrufMoeglich,
   type AnnahmeEingabe,
   type Termin,
   type VersandInhalt,
@@ -33,6 +37,40 @@ describe("fruehesterTermin", () => {
   });
   it("über die Zeitumstellung am 28.03.2027", () => {
     expect(fruehesterTermin("2027-03-20")).toBe("2027-04-04");
+  });
+});
+
+describe("widerrufMoeglich", () => {
+  // Angenommen am Montag, 4. Januar 2027, abends in Deutschland (UTC schon nach Mitternacht wäre ein anderer Tag)
+  const privat = { art: "privat" as const, angenommenAm: "2027-01-04T22:30:00Z" };
+
+  it("Privatkunde: am 14. Tag nach der Annahme noch, am 15. nicht mehr", () => {
+    expect(widerrufMoeglich(privat, "2027-01-04")).toBe(true);
+    expect(widerrufMoeglich(privat, "2027-01-18")).toBe(true);
+    expect(widerrufMoeglich(privat, "2027-01-19")).toBe(false);
+  });
+
+  it("rechnet mit dem Tag in Deutschland: 23:30 Uhr deutscher Zeit am 4. Januar zählt als 4. Januar", () => {
+    expect(widerrufBis("2027-01-04T22:30:00Z")).toBe("2027-01-18");
+    expect(widerrufBis("2027-01-04")).toBe("2027-01-18");
+  });
+
+  it("Firmenkunde: nie", () => {
+    expect(widerrufMoeglich({ ...privat, art: "firma" }, "2027-01-04")).toBe(false);
+  });
+});
+
+describe("frueherMoeglich", () => {
+  const auftrag = auftragNeu("privat", "2027-01-04T10:00:00Z");
+  const s = { art: "privat" as const, sofortBeginnen: false, auftrag, heute: "2027-01-05" };
+
+  it("nur Privatkunde ohne „Sofort beginnen“, in der Frist, ohne Widerruf und ohne frühere Bitte", () => {
+    expect(frueherMoeglich(s)).toBe(true);
+    expect(frueherMoeglich({ ...s, sofortBeginnen: true })).toBe(false);
+    expect(frueherMoeglich({ ...s, art: "firma", sofortBeginnen: null, auftrag: auftragNeu("firma", "2027-01-04T10:00:00Z") })).toBe(false);
+    expect(frueherMoeglich({ ...s, heute: "2027-01-19" })).toBe(false);
+    expect(frueherMoeglich({ ...s, auftrag: { ...auftrag, widerruf: "2027-01-05T10:00:00Z" } })).toBe(false);
+    expect(frueherMoeglich({ ...s, auftrag: { ...auftrag, frueherVerlangt: "2027-01-05T10:00:00Z" } })).toBe(false);
   });
 });
 

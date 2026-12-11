@@ -1,8 +1,8 @@
 // Zustand der Annahmeseite: Terminwahl mit Haken (useTerminwahl), dazu Auswahl, Name, Fehler und das Senden. Die Regeln selbst
 // stehen in lib/annahme*.ts.
 import { useCallback, useRef, useState } from "react";
-import { type AngebotSeitenStand, type AnnahmeKunde, NAME_FEHLT, type Termin } from "../../lib/annahme.ts";
-import { annahmeSenden } from "../../lib/annahme-api.ts";
+import { type AngebotSeitenStand, auftragNeu, NAME_FEHLT, type Termin } from "../../lib/annahme.ts";
+import { annahmeSenden, standHolen } from "../../lib/annahme-api.ts";
 import { terminKurz, terminText } from "../../lib/annahme-anzeige.ts";
 import { gesperrtAngetippt, hakenGeaendert, type Wahl } from "../../lib/annahme-wahl.ts";
 import type { UnterschriftGriff } from "./Unterschrift.tsx";
@@ -56,7 +56,8 @@ export function useAnnahme(token: string, stand: AngebotSeitenStand) {
   const [name, setNameRoh] = useState(stand.inhalt.name);
   const [fehler, setFehler] = useState<Fehler>({});
   const [sendet, setSendet] = useState(false);
-  const [angenommen, setAngenommen] = useState<AnnahmeKunde | null>(null);
+  /** Der Stand nach der Annahme: gleich nach dem Senden aus dem Eingegebenen, nach einer verlorenen Antwort neu vom Server */
+  const [angenommen, setAngenommen] = useState<AngebotSeitenStand | null>(null);
   const unterschrift = useRef<UnterschriftGriff>(null);
   const wann = useRef<HTMLElement>(null);
   const nameFeld = useRef<HTMLInputElement>(null);
@@ -99,15 +100,31 @@ export function useAnnahme(token: string, stand: AngebotSeitenStand) {
     const eingabe = { name: name.trim(), unterschrift: bild, sofortBeginnen, optionen: [...optionen].sort((a, b) => a - b), termin: t.wahl.termin };
     const r = await annahmeSenden(token, eingabe);
     if (r.ok) {
-      setAngenommen({ name: eingabe.name, angenommenAm: r.angenommenAm, sofortBeginnen, termin: eingabe.termin, optionen: eingabe.optionen });
+      const annahme = {
+        name: eingabe.name,
+        angenommenAm: r.angenommenAm,
+        weg: "online" as const,
+        sofortBeginnen,
+        termin: eingabe.termin,
+        optionen: eingabe.optionen,
+      };
+      setAngenommen({ ...stand, stand: "angenommen", annahme, auftrag: auftragNeu(stand.art, r.angenommenAm) });
       window.scrollTo({ top: 0 });
       return;
     }
-    setSendet(false);
     // Termin vergeben: alles Eingegebene bleibt, nur der Termin fällt weg
     if (r.status === 409 && r.termine) {
+      setSendet(false);
       t.weg(r.termine);
       return zeigen(wann.current);
+    }
+    // Schon angenommen, etwa weil die Antwort auf den ersten Versuch verloren ging: „Ihr Auftrag“ statt eines Fehlers
+    const neu = r.status === 409 ? await standHolen(token) : null;
+    setSendet(false);
+    if (neu?.stand === "angenommen" && neu.annahme) {
+      setAngenommen(neu);
+      window.scrollTo({ top: 0 });
+      return;
     }
     setze({ senden: r.meldung });
   }

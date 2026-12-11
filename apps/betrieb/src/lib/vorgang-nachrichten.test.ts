@@ -63,6 +63,14 @@ describe("nachrichtenListe", () => {
     expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Bestätigung der Zusage mit Angebot" });
   });
 
+  it("Eingangsbestätigung des Widerrufs und „Ihr Termin“ sind Mails an den Kunden", () => {
+    const l = nachrichtenListe(
+      vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "widerruf_eingang" }), mail("m2", "2026-12-03", { art: "termin_neu" })] }),
+    );
+    expect(l.find((n) => n.id === "m1")).toMatchObject({ richtung: "an_kunde", text: "Eingangsbestätigung des Widerrufs" });
+    expect(l.find((n) => n.id === "m2")).toMatchObject({ richtung: "an_kunde", text: "Neuer Termin" });
+  });
+
   it("Benachrichtigungen an den Inhaber sind keine Nachrichten", () => {
     const l = nachrichtenListe(
       vorgangFakten({

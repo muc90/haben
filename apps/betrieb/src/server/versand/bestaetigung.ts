@@ -29,7 +29,7 @@ const NACHWEIS_PFAD = /^nachweise\/[0-9a-f-]{36}\.pdf$/;
 const WOCHENTAG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
 /** „Montag, 11. Januar 2027, 8–12 Uhr“ */
-const terminLang = (t: Termin, z: BlockZeiten | undefined) =>
+export const terminLang = (t: Termin, z: BlockZeiten | undefined) =>
   `${WOCHENTAG[wochentag(t.datum)]}, ${datumLang(t.datum).replace(" ", " ")}, ${blockText(t.block, z)}`;
 
 /** Versand, Anfrage und (falls schon angelegt) Auftrag zur Annahme */
