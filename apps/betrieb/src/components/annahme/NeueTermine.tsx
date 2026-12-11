@@ -8,7 +8,7 @@ import type { AuftragZustand } from "./useAuftrag.ts";
 
 /**
  * „Neuer Termin“ (Entwurf k-neue-termine): Der Betrieb hat nach der Annahme neue Termine vorgeschlagen. Der Kunde wählt einen
- * („Termin bestätigen“) oder sagt „Keiner passt“; danach steht dort, dass wir uns melden. Darunter Unterlagen und Widerruf wie auf
+ * („Termin bestätigen“) oder sagt „Keiner passt“; danach heißt die Seite „Ihr Auftrag“ und sagt, dass ich mich melde. Darunter Unterlagen und Widerruf wie auf
  * „Ihr Auftrag“.
  */
 export function NeueTermine(props: { z: AuftragZustand; annahme: AnnahmeKunde; token: string }) {
@@ -23,9 +23,11 @@ export function NeueTermine(props: { z: AuftragZustand; annahme: AnnahmeKunde; t
     void z.waehlen(wahl);
   };
   return (
-    <KundeRahmen titel="Neuer Termin" klasse="annahme auftrag-neu">
+    <KundeRahmen titel={keiner ? "Ihr Auftrag" : "Neuer Termin"} klasse="annahme auftrag-neu">
       <p className="lead">
-        {inhalt.anrede}, bitte wählen Sie einen neuen Termin für Ihren Auftrag zum Angebot {inhalt.nummer}.
+        {keiner
+          ? `${inhalt.anrede}, zu Ihrem Auftrag zum Angebot ${inhalt.nummer} suche ich neue Termine.`
+          : `${inhalt.anrede}, bitte wählen Sie einen neuen Termin für Ihren Auftrag zum Angebot ${inhalt.nummer}.`}
       </p>
       {z.vergeben ? (
         <div className="hinweis warn" role="alert">
@@ -34,7 +36,7 @@ export function NeueTermine(props: { z: AuftragZustand; annahme: AnnahmeKunde; t
       ) : null}
       {keiner ? (
         <div className="hinweis" role="status">
-          Sie haben uns am {zeitpunktText(keiner)} geschrieben, dass keiner der Termine passt. Wir melden uns bei Ihnen.
+          Sie haben mir am {zeitpunktText(keiner)} geschrieben, dass keiner der Termine passt. Ich melde mich bei Ihnen.
         </div>
       ) : (
         <>

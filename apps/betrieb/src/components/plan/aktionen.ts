@@ -1,6 +1,7 @@
 // Was eine Bedienung auf dem Server auslöst: einplanen bzw. verschieben an eine Stelle, zurück nach links, Reihenfolge.
 // Die Aufrufe laufen immer über `ausfuehren` (Fehler als Meldung, danach lädt die Tafel den Stand des Servers).
 import { type AblageEintrag, blockVorbei, type Jetzt } from "../../lib/plan/bedienung.ts";
+import { plusTage } from "../../lib/plan/datum.ts";
 import type { Block } from "../../lib/plan/typen.ts";
 import { besichtigungEintragenFn, einplanenFn, verschiebenFn, zurueckFn } from "../../server/functions/plan.ts";
 import type { EintragAnzeige, NochEinzuplanen, PlanStand } from "../../server/plan/stand.ts";
@@ -48,6 +49,15 @@ export function kundeFragen(g: Gewaehlt, datum: string, block: Block): boolean {
   if (g.art === "auftrag") return g.a.kundenTermin === true;
   if (g.art !== "eintrag" || g.e.art !== "einsatz" || g.e.kundenTermin !== true) return false;
   return g.e.datum !== datum || (g.e.ganzerTag ? "vormittag" : (g.e.block ?? "vormittag")) !== block;
+}
+
+/**
+ * Letzter Tag der Widerrufsfrist, wenn der Termin `datum` davor liegt und der Kunde „Sofort beginnen“ nicht verlangt hat; sonst null.
+ * Die Tafel verbietet es nicht (der Inhaber entscheidet), sie warnt im Dialog.
+ */
+export function fristBis(g: Gewaehlt, datum: string): string | null {
+  const ab = g.art === "auftrag" ? (g.a.sofortBeginnen === true ? null : g.a.fruehestens) : g.art === "eintrag" ? (g.e.fruehestens ?? null) : null;
+  return ab && datum < ab ? plusTage(ab, -1) : null;
 }
 
 /** Liegt das Gezogene schon in diesem Block (über den ganzen Tag: in beiden)? Dort abzulegen ändert nichts. */

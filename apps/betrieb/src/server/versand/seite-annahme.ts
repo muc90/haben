@@ -2,7 +2,7 @@
 // die Bestätigung steht. Welche Knöpfe die Karte dazu zeigt („Bestätigung drucken“, „Übergeben“, „Bestätigung erneut senden“),
 // folgt aus `bestaetigung.stand`.
 import { and, desc, eq } from "drizzle-orm";
-import type { Termin } from "../../lib/annahme.ts";
+import { type GewaehlteOption, gewaehlteOptionen, summeMitOptionen, type Termin } from "../../lib/annahme.ts";
 import { heute } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
@@ -41,6 +41,9 @@ export type AnnahmeAnzeige = {
   gewaehlt: Termin | null;
   /** Der gewählte Block war beim Anlegen des Auftrags belegt (`termin_belegt`) und es steht noch kein Einsatz auf der Tafel */
   belegt: boolean;
+  /** Die optionalen Positionen, die der Kunde dazu gewählt hat, und der Festpreis mit ihnen */
+  optionen: GewaehlteOption[];
+  summeCent: number;
   /** Nach dem Ablauf des Angebots zum alten Preis angenommen (Zusage von Hand mit Zustimmung des Inhabers) */
   nachAblauf: boolean;
   verarbeitet: boolean;
@@ -82,7 +85,7 @@ async function zugestellt(db: Db, anfrageId: string, art: ReturnType<typeof best
 /** Die Annahme zum Versand, falls es eine gibt */
 export async function annahmeAnzeige(db: Db, versandId: string): Promise<AnnahmeAnzeige | null> {
   const [z] = await db
-    .select({ a: annahme, angebotId: versand.angebotId, gueltigBis: versand.gueltigBis })
+    .select({ a: annahme, angebotId: versand.angebotId, gueltigBis: versand.gueltigBis, inhalt: versand.inhalt })
     .from(annahme)
     .innerJoin(versand, eq(versand.id, annahme.versandId))
     .where(eq(annahme.versandId, versandId));
@@ -104,6 +107,8 @@ export async function annahmeAnzeige(db: Db, versandId: string): Promise<Annahme
     gewaehlt,
     // Der gespeicherte Ausgang von Schritt 1, nicht der heutige Stand der Tafel (ein später entfernter Einsatz ist kein Belegt)
     belegt: a.terminBelegt === true && plan === null,
+    optionen: gewaehlteOptionen(z.inhalt, a.optionen),
+    summeCent: summeMitOptionen(z.inhalt, a.optionen),
     nachAblauf: heute(a.angenommenAm) > z.gueltigBis,
     verarbeitet: a.verarbeitetAm !== null,
     haengt: await haengtLage(db, a, z.angebotId, s.jetzt),

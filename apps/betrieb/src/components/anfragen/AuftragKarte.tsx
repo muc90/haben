@@ -143,6 +143,15 @@ function TerminZeile({ k }: { k: AuftragKarteDaten }) {
   );
 }
 
+/** Je gewählter Option eine Zeile „Dazu gewählt: … (+ 37,50 €)“; auch auf der Karte „Annahme“ */
+export function OptionenZeilen({ optionen }: { optionen: AuftragKarteDaten["optionen"] }) {
+  return optionen.map((o) => (
+    <dd key={o.nr} className="vs-option">
+      Dazu gewählt: {o.text} (+ {euro(o.bruttoCent)})
+    </dd>
+  ));
+}
+
 /** Die Angaben der Annahme und des Termins */
 function Fakten({ k }: { k: AuftragKarteDaten }) {
   return (
@@ -162,7 +171,9 @@ function Fakten({ k }: { k: AuftragKarteDaten }) {
       <dt>Angebot</dt>
       <dd>
         {k.nummer} · {euro(k.summeCent)}
+        {k.optionen.length > 0 ? " inkl. gewählter Optionen" : ""}
       </dd>
+      <OptionenZeilen optionen={k.optionen} />
       {k.kundenart === "privat" ? (
         <>
           <dt>Beginn</dt>
@@ -182,7 +193,10 @@ function Fakten({ k }: { k: AuftragKarteDaten }) {
       {k.vorschlaege.length > 0 && k.status !== "storniert" ? (
         <>
           <dt>Vorschläge</dt>
-          <dd>{k.vorschlaege.map((t) => terminText(t, k.zeiten)).join(" · ")}</dd>
+          <dd>
+            {k.vorschlaege.map((t) => terminText(t, k.zeiten)).join(" · ")}
+            {offeneMeldung(k, "widerruf") ? " (für den Kunden ausgeblendet, Widerruf offen)" : ""}
+          </dd>
         </>
       ) : null}
       {k.storniertAm && k.stornoGrund ? (

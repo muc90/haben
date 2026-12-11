@@ -34,6 +34,28 @@ function kopf(a: AnfrageDetail) {
 
 const primaer = (html: string) => [...html.matchAll(/<(a|button)\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>(.*?)<\/\1>/g)].map((m) => m[2]);
 
+describe("Hauptknopf zum Reiter, der gerade offen ist", () => {
+  it("ist ein Knopf, der zum Bereich rollt und den Fokus dorthin setzt, kein Verweis auf dieselbe Seite", async () => {
+    const { HauptKnopf } = await import("./VorgangKopf.tsx");
+    const schritt = { art: "seite" as const, text: "Auftrag öffnen", textSeite: "Widerruf bearbeiten", ziel: "termine" as const };
+    let gerufen = 0;
+    const im = {
+      ...aktionen,
+      reiter: "termine",
+      onZumReiter: () => {
+        gerufen += 1;
+      },
+    };
+    const knopf = renderToStaticMarkup(createElement(HauptKnopf, { schritt, anfrage: { id: "a1", angebot: null }, aktionen: im }));
+    expect(knopf).toMatch(/^<button type="button" class="btn btn-primary"[^>]*>Widerruf bearbeiten<\/button>$/);
+    const anders = renderToStaticMarkup(
+      createElement(HauptKnopf, { schritt, anfrage: { id: "a1", angebot: null }, aktionen: { ...im, reiter: "uebersicht" } }),
+    );
+    expect(anders).toMatch(/^<a[^>]*href="\/anfragen\/a1\?reiter=termine"/);
+    expect(gerufen).toBe(0);
+  });
+});
+
 describe("VorgangKopf", () => {
   it("zeigt bei „Fotos da“ genau einen Hauptknopf mit dem Schritt aus eingangStand", () => {
     const a = mitEingang(FOTOS_DA);

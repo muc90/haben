@@ -200,6 +200,22 @@ function useMitgebrachteMeldung(id: string, aktion: Aktion) {
   }, [meldung, setMeldung, navigate]);
 }
 
+/**
+ * Der Hauptknopf zielt auf den Reiter, der schon offen ist: zum Inhalt rollen und den Fokus auf die erste Aktion dort setzen (etwa
+ * „Widerruf bestätigen und stornieren …“), sonst auf den Bereich selbst
+ */
+function zumReiterInhalt() {
+  const bereich = document.getElementById(REITER_INHALT_ID);
+  if (!bereich) return;
+  bereich.scrollIntoView({ block: "start" });
+  const aktion = bereich.querySelector<HTMLElement>("button:not(:disabled), a[href]");
+  if (aktion) aktion.focus({ preventScroll: true });
+  else {
+    bereich.tabIndex = -1;
+    bereich.focus({ preventScroll: true });
+  }
+}
+
 /** Erst beim Anzeigen als gelesen markieren, nicht im Loader: Den ruft der Router schon beim Überfahren im Eingang auf */
 function useAlsGelesen(id: string, ungelesen: boolean) {
   useEffect(() => {
@@ -236,6 +252,8 @@ function AnfrageSeite() {
       if (reiter !== "uebersicht" && reiter !== "fotos") void navigate({ to: ".", search: { reiter: "fotos" }, resetScroll: false });
     },
     onZusammenfuehren: (vorschlagId) => setZusammen({ vorschlagId }),
+    reiter,
+    onZumReiter: zumReiterInhalt,
   };
 
   return (

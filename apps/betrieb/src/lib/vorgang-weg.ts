@@ -83,7 +83,8 @@ function fotosDetail(f: AnfrageDetail, stand: WegSchritt["stand"]): string {
 function angebotDetail(f: AnfrageDetail, fertig: boolean, jetzt: boolean): string {
   const a = f.eingang.angebot;
   if (fertig && a?.status === "festgeschrieben") {
-    const cent = f.angebot?.summeCent ?? a.bruttoCent;
+    // Nach der Annahme die angenommene Summe (mit den gewählten Optionen)
+    const cent = f.angebot?.angenommenCent ?? f.angebot?.summeCent ?? a.bruttoCent;
     return [cent != null && `${centZuEuro(cent)} €`, formatTagMonat(a.festgeschriebenAm ?? a.geaendertAm)].filter(Boolean).join(", ");
   }
   if (a?.status === "entwurf") return "in Arbeit";

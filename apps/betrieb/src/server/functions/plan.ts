@@ -75,13 +75,16 @@ export const planStandFn = createServerFn({ method: "GET" })
   .validator(mit(standEingabe))
   .handler(async ({ data }) => planStand(db, data.von, data.bis));
 
-/** Mit `kundeInformieren` bekommt der Kunde eines angenommenen Auftrags „Ihr neuer Termin“ (`mail`: Ergebnis, null: keine Mail) */
+/**
+ * Mit `kundeInformieren` bekommt der Kunde eines angenommenen Auftrags „Ihr neuer Termin“ (`mail`: Ergebnis, null: keine Mail); `frist`:
+ * der Einsatz liegt in der Widerrufsfrist (Warnung, kein Verbot)
+ */
 export const einplanenFn = createServerFn({ method: "POST" })
   .middleware(AENDERND)
   .validator(mit(einplanenEingabe))
   .handler(async ({ data }) => {
     const r = await einplanen(db, data);
-    return { ...r, ...(await nachTafelInformieren(db, data.kundeInformieren ? data.auftragId : null)) };
+    return { ...r, ...(await nachTafelInformieren(db, data.auftragId, data.kundeInformieren === true)) };
   });
 
 /** Wie einplanenFn: Der Termin auf „Ihr Auftrag“ folgt immer, die Mail nur mit `kundeInformieren` */
@@ -90,7 +93,7 @@ export const verschiebenFn = createServerFn({ method: "POST" })
   .validator(mit(verschiebenEingabe))
   .handler(async ({ data }) => {
     await verschieben(db, data);
-    return nachTafelInformieren(db, data.kundeInformieren ? await auftragVonEintrag(db, data.eintragId) : null);
+    return nachTafelInformieren(db, await auftragVonEintrag(db, data.eintragId), data.kundeInformieren === true);
   });
 
 export const reihenfolgeFn = createServerFn({ method: "POST" })

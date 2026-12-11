@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { MO } from "../plan/plan-testumgebung.ts";
-import { auftragKarte, meldungenOhneAuftrag, meldungErledigt } from "./auftrag-karte.ts";
+import { angenommenCent, auftragKarte, meldungenOhneAuftrag, meldungErledigt } from "./auftrag-karte.ts";
 import { versandLauf } from "./lauf.ts";
 import { auftragStornieren } from "./storno.ts";
-import { JETZT, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
+import { JETZT, testAngebot, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
 
 const leer = { sendMail: async () => {} };
 
@@ -53,6 +53,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Karte „Auftrag“ und „Erle
     await u.sql`insert into kunde.meldung (versand_id, art) values (${t.versandId}, 'termin_passt_nicht')`;
     await versandLauf(u.db, JETZT, leer);
     expect(await meldungenOhneAuftrag(u.db, t.anfrageId)).toEqual([]);
+  });
+
+  it("gewählte Optionen aus dem Schnappschuss mit Text und Betrag; die Summe rechnet sie mit", async () => {
+    const t = await testAnnahme(u, { optionen: [3] });
+    await versandLauf(u.db, JETZT, leer);
+    const k = await auftragKarte(u.db, t.anfrageId, JETZT);
+    expect(k?.optionen).toEqual([{ nr: 3, text: "Dachrinne leeren", bruttoCent: 2800 }]);
+    expect(k?.summeCent).toBe(34900);
+    const { annahmeAnzeige } = await import("./seite-annahme.ts");
+    expect(await annahmeAnzeige(u.db, t.versandId)).toMatchObject({ optionen: [{ nr: 3, text: "Dachrinne leeren", bruttoCent: 2800 }], summeCent: 34900 });
+    // Reiter Angebot, Übersicht und Weg nennen nach der Annahme die angenommene Summe
+    expect(await angenommenCent(u.db, t.angebotId)).toBe(34900);
+    expect(await angenommenCent(u.db, (await testAngebot(u)).angebotId)).toBeNull();
   });
 
   it("„Erledigt“ nur für eine Meldung dieser Anfrage", async () => {

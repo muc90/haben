@@ -13,6 +13,7 @@ import type { VersandSeite } from "../../server/versand/seite.ts";
 import type { ZusageErgebnis, ZusageWeg } from "../../server/versand/zusage.ts";
 import { Field } from "../Field.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
+import { RechtstexteHinweis } from "./DasGehtRaus.tsx";
 import { Segmented } from "../Segmented.tsx";
 import { FormDialog, useDialogBusy } from "../vorgang/FormDialog.tsx";
 
@@ -107,10 +108,15 @@ function terminHinweis(art: Kundenart, anzahl: number, fruehester: string): stri
   return `${keiner}${frist}` || undefined;
 }
 
+/** Ohne gewählten Weg (keiner ist vorgewählt): was fehlt, sonst null */
+export const wegFehlt = (weg: ZusageWeg | null): string | null => (weg ? null : "Wähle, wie der Kunde zugesagt hat.");
+
 /** Inhalt ohne Browserteil, so auch ohne DOM renderbar (Test) */
 export function ZusageInhalt(p: Props & { titelId?: string }) {
   const { s } = p;
-  const [weg, setWeg] = useState<ZusageWeg>("telefon");
+  const [weg, setWeg] = useState<ZusageWeg | null>(null);
+  const [wegFehler, setWegFehler] = useState<string | null>(null);
+  const wegFehlerId = useId();
   const [art, setArt] = useState<Kundenart>(s.kundenart);
   const [optionen, setOptionen] = useState<number[]>([]);
   const [termin, setTermin] = useState(SPAETER);
@@ -123,6 +129,9 @@ export function ZusageInhalt(p: Props & { titelId?: string }) {
   const umschalten = (nr: number) => setOptionen((o) => (o.includes(nr) ? o.filter((x) => x !== nr) : [...o, nr]));
   function absenden(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const fehlt = wegFehlt(weg);
+    setWegFehler(fehlt);
+    if (fehlt || !weg) return;
     // Die Meldung steht schon am Feld
     if (inFrist(s, art, gewaehlt)) return;
     void run(async () => {
@@ -151,7 +160,22 @@ export function ZusageInhalt(p: Props & { titelId?: string }) {
           ) : null}
           <div className="zs-gruppe">
             <span className="vs-label">Wie hat der Kunde zugesagt?</span>
-            <Segmented label="Wie hat der Kunde zugesagt?" options={WEGE} value={weg} onChange={setWeg} disabled={busy} />
+            <Segmented
+              label="Wie hat der Kunde zugesagt?"
+              options={WEGE}
+              value={weg}
+              onChange={(w) => {
+                setWeg(w);
+                setWegFehler(null);
+              }}
+              disabled={busy}
+              describedBy={wegFehler ? wegFehlerId : undefined}
+            />
+            {wegFehler ? (
+              <p id={wegFehlerId} className="field-error" role="alert">
+                {wegFehler}
+              </p>
+            ) : null}
           </div>
           <div className="zs-gruppe">
             <span className="vs-label">Kunde ist</span>
@@ -170,6 +194,7 @@ export function ZusageInhalt(p: Props & { titelId?: string }) {
           ) : null}
           <TerminFeld s={s} art={art} termin={termin} gewaehlt={gewaehlt} busy={busy} onWahl={setTermin} />
           <Folge s={s} art={art} />
+          <RechtstexteHinweis geprueft={s.rechtstexteGeprueft} />
           <MeldungBanner meldung={meldung} />
         </div>
         <div className="confirm-dialog-actions">

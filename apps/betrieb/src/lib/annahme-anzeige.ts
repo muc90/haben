@@ -105,9 +105,10 @@ export function ustZusatz(inhalt: Pick<VersandInhalt, "zeilen">, optionen: numbe
   return satz ? `inkl. ${satz} USt` : "inkl. USt";
 }
 
-/** Was beauftragt wird, für die Zusammenfassung: die festen Positionen, mit Komma */
-export const leistungText = (inhalt: Pick<VersandInhalt, "zeilen">): string =>
-  inhalt.zeilen
-    .filter((z) => !z.optional)
-    .map((z) => z.text)
-    .join(", ");
+/** Was beauftragt wird, für die Zusammenfassung: die festen Positionen, mit Komma; bei mehr als zwei die ersten zwei und die Zahl der übrigen */
+export function leistungText(inhalt: Pick<VersandInhalt, "zeilen">): string {
+  const texte = inhalt.zeilen.filter((z) => !z.optional).map((z) => z.text);
+  if (texte.length <= 2) return texte.join(", ");
+  const weitere = texte.length - 2;
+  return `${texte.slice(0, 2).join(", ")} und ${weitere} weitere ${weitere === 1 ? "Leistung" : "Leistungen"}`;
+}

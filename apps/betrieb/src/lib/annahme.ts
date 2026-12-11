@@ -76,6 +76,12 @@ export function summeMitOptionen(inhalt: Pick<VersandInhalt, "zeilen" | "summeCe
   return gewaehlt.reduce((summe, z) => summe + z.bruttoCent, inhalt.summeCent);
 }
 
+export type GewaehlteOption = { nr: number; text: string; bruttoCent: number };
+
+/** Die optionalen Zeilen, die der Kunde dazu gewählt hat, mit Text und Betrag aus dem Schnappschuss */
+export const gewaehlteOptionen = (inhalt: Pick<VersandInhalt, "zeilen">, optionen: number[]): GewaehlteOption[] =>
+  inhalt.zeilen.filter((z) => z.optional && optionen.includes(z.nr)).map((z) => ({ nr: z.nr, text: z.text, bruttoCent: z.bruttoCent }));
+
 export const knopfText = (art: Kundenart): "Zahlungspflichtig beauftragen" | "Verbindlich annehmen" =>
   art === "privat" ? "Zahlungspflichtig beauftragen" : "Verbindlich annehmen";
 

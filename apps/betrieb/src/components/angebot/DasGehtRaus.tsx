@@ -53,6 +53,19 @@ export function Anhaenge({ namen, basis }: { namen: string[]; basis: string }) {
   );
 }
 
+/**
+ * Solange die Rechtstexte nicht als geprüft markiert sind, sieht der Kunde Platzhalter (bzw. Entwürfe): ein Hinweis mit dem Weg zu den
+ * Einstellungen. Senden und Zusage bleiben möglich; das entscheidet der Inhaber.
+ */
+export function RechtstexteHinweis({ geprueft }: { geprueft: boolean }) {
+  if (geprueft) return null;
+  return (
+    <p className="banner banner-warn" role="status">
+      Die Rechtstexte sind noch nicht geprüft; dein Kunde sieht Platzhalter. <a href="/einstellungen?bereich=rechtstexte">Einstellungen › Rechtstexte</a>
+    </p>
+  );
+}
+
 export function DasGehtRaus(p: Props) {
   const { s } = p;
   const titelId = useId();
@@ -87,6 +100,7 @@ export function DasGehtRaus(p: Props) {
             Der Kunde hat keine E-Mail-Adresse. Trage die Zusage von Hand ein, oder trage die Adresse in Haben nach und lade die Seite neu.
           </p>
         ) : null}
+        <RechtstexteHinweis geprueft={s.rechtstexteGeprueft} />
         <SendeFehler text={p.sendeFehler} />
         <div className="actions vs-knoepfe">
           {p.onAbbrechen ? (

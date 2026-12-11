@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { FAKTENLAGEN, auftragAusAnnahme, festgeschrieben, verschickt } from "../../lib/eingang-faktenlagen.ts";
 import { type EingangFakten, eingangStand, standOhneWiedervorlage } from "../../lib/eingang-stand.ts";
+import { euroText } from "../../lib/haben-angebot.ts";
 import { mitEingang, tag } from "../../lib/vorgang-testdaten.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import { AngebotKarte } from "../anfragen/AngebotKarte.tsx";
@@ -152,6 +153,14 @@ describe("Angebot: verschickt, angenommen, storniert", () => {
     );
     expect(kurz(storniert)).toContain("storniert am 10.12.2026 (Absage des Kunden)");
     expect(kurz(mitEingang({}, { angebot: { ...FEST, status: "entwurf", versand: null } }))).not.toMatch(/verschickt|angenommen|storniert/);
+  });
+
+  it("nach der Annahme mit gewählten Optionen: Übersicht und Reiter Angebot nennen die angenommene Summe", () => {
+    const a = mitEingang(auftragAusAnnahme(), { angebot: { ...FEST, versand: versandt, angenommenCent: 34900 } });
+    expect(kurz(a)).toContain(`${euroText(34900)} inkl. USt und gewählter Optionen`);
+    expect(reiter(a)).toContain(`Angenommen mit den gewählten Optionen: ${euroText(34900)}`);
+    const ohne = mitEingang(auftragAusAnnahme(), { angebot: { ...FEST, versand: versandt, angenommenCent: FEST.summeCent } });
+    expect(reiter(ohne)).not.toContain("gewählten Optionen");
   });
 
   it("der Reiter Angebot zeigt Angenommen und Storniert als Status mit Auskunft; „Versand gescheitert“ ist rot", () => {

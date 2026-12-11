@@ -5,7 +5,7 @@ import { plusTage } from "../../lib/plan/datum.ts";
 import type { VersandSeite } from "../../server/versand/seite.ts";
 import type { AnnahmeAnzeige } from "../../server/versand/seite-annahme.ts";
 import { AnnahmeKarte } from "./AnnahmeKarte.tsx";
-import { TerminFeld, ZusageInhalt, zusageTermine } from "./ZusageDialog.tsx";
+import { TerminFeld, wegFehlt, ZusageInhalt, zusageTermine } from "./ZusageDialog.tsx";
 
 /** Das Feld mit einem Block vor der Frist, wie nach dem Wechsel von „Firmenkunde“ zu „Privatkunde“ */
 const TerminFeldTest = ({ s }: { s: VersandSeite }) =>
@@ -31,6 +31,7 @@ const seite = (teil: Partial<VersandSeite> = {}, zusage: Partial<VersandSeite["z
     fruehester: "2027-01-19",
     gueltigBis: "2027-02-01",
     abgelaufen: false,
+    rechtstexteGeprueft: true,
     ...teil,
     zusage: {
       name: "Maria Huber",
@@ -51,7 +52,8 @@ describe("Dialog „Kunde hat zugesagt“", () => {
   it("Weg, Kundenart, Optionen mit Preis, Termin oder später, was der Kunde bekommt; „Zusage eintragen“ als letzter Knopf", () => {
     const h = dialog(seite());
     expect(h).toContain("Wie hat der Kunde zugesagt?");
-    expect(h).toMatch(/aria-pressed="true"[^>]*>Telefon</);
+    // Kein Weg vorgewählt: der Inhaber sagt, wie es war
+    expect(h).not.toMatch(/aria-pressed="true"[^>]*>(Telefon|E-Mail|Persönlich)</);
     expect(h).toMatch(/aria-pressed="true"[^>]*>Privatkunde</);
     expect(h).toMatch(/Dachrinne leeren \(\+ 28,00\s€\)/);
     expect(h).toContain(">Termin später festlegen</option>");
@@ -84,6 +86,17 @@ describe("Dialog „Kunde hat zugesagt“", () => {
     expect(h).toMatch(/<button type="button" class="btn btn-sm zs-mehr"[^>]*>Weitere Wochen<\/button>/);
   });
 
+  it("ohne gewählten Weg nennt der Dialog, was fehlt", () => {
+    expect(wegFehlt(null)).toBe("Wähle, wie der Kunde zugesagt hat.");
+    expect(wegFehlt("telefon")).toBeNull();
+  });
+
+  it("Rechtstexte nicht geprüft: derselbe Hinweis wie vor dem Senden, Eintragen bleibt möglich", () => {
+    const h = dialog(seite({ rechtstexteGeprueft: false }));
+    expect(h).toContain("Die Rechtstexte sind noch nicht geprüft; dein Kunde sieht Platzhalter.");
+    expect(h).toMatch(/btn-primary[^>]*>Zusage eintragen<\/button>/);
+  });
+
   it("ohne Adresse: Hinweis aufs Drucken und Übergeben", () => {
     expect(dialog(seite({}, { an: null }))).toContain("Maria Huber hat keine E-Mail-Adresse. Nach dem Eintragen druckst du die Bestätigung aus");
   });
@@ -104,6 +117,8 @@ const annahme = (teil: Partial<AnnahmeAnzeige> = {}, b: Partial<AnnahmeAnzeige["
   termin: { datum: "2027-01-19", block: "vormittag" },
   verarbeitet: true,
   haengt: null,
+  optionen: [],
+  summeCent: 34900,
   habenGemeldet: true,
   gewaehlt: { datum: "2027-01-19", block: "vormittag" },
   belegt: false,
@@ -190,6 +205,13 @@ describe("Karte „Annahme“", () => {
     const eben = karte(annahme({ verarbeitet: false, haengt: null }, { stand: "unterwegs", am: null, an: null }));
     expect(eben).toContain("folgt, sobald der Auftrag angelegt ist");
     expect(knoepfe(eben)).toEqual([]);
+  });
+
+  it("gewählte Optionen: je eine Zeile „Dazu gewählt“, die Summe inkl. gewählter Optionen", () => {
+    const h = karte(annahme({ summeCent: 10240, optionen: [{ nr: 3, text: "Dachrinne leeren", bruttoCent: 3750 }] }));
+    expect(h).toContain("Dazu gewählt: Dachrinne leeren (+ 37,50 €)");
+    expect(h).toContain("102,40 € inkl. gewählter Optionen");
+    expect(karte(annahme())).not.toContain("Dazu gewählt");
   });
 
   it("übergeben: „übergeben am …“", () => {

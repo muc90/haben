@@ -83,6 +83,11 @@ describe("Geld und Umsatzsteuer", () => {
   it("nennt die festen Positionen als Leistung", () => {
     expect(leistungText(inhalt([zeile(1, 1), zeile(2, 1), zeile(3, 1, { optional: true })]))).toBe("Zeile 1, Zeile 2");
   });
+
+  it("bei vielen Positionen die ersten zwei und wie viele weitere", () => {
+    expect(leistungText(inhalt([zeile(1, 1), zeile(2, 1), zeile(3, 1)]))).toBe("Zeile 1, Zeile 2 und 1 weitere Leistung");
+    expect(leistungText(inhalt([1, 2, 3, 4, 5, 6].map((n) => zeile(n, 1))))).toBe("Zeile 1, Zeile 2 und 4 weitere Leistungen");
+  });
 });
 
 describe("Haken „Sofort beginnen“ und gesperrte Termine", () => {

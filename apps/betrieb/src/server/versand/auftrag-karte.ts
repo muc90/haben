@@ -2,7 +2,16 @@
 // angenommenen Angebot mit Stand, Termin auf der Tafel, neuen Vorschlägen und gewähltem Termin, den Meldungen des Kunden, Storno und
 // ob Haben davon weiß, dazu die Adresse für Mails. Ohne Annahme (Auftrag von Hand) gibt es keine Karte. Dazu „Erledigt“ an einer Meldung.
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
-import { type BlockZeiten, type Kundenart, type MeldungArt, summeMitOptionen, type Termin, widerrufBis } from "../../lib/annahme.ts";
+import {
+  type BlockZeiten,
+  type GewaehlteOption,
+  gewaehlteOptionen,
+  type Kundenart,
+  type MeldungArt,
+  summeMitOptionen,
+  type Termin,
+  widerrufBis,
+} from "../../lib/annahme.ts";
 import type { StornoGrund } from "../../lib/auftrag-stand.ts";
 import { heute as heuteVon } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
@@ -32,6 +41,8 @@ export type AuftragKarteDaten = {
   name: string;
   /** Mit den gewählten optionalen Positionen */
   summeCent: number;
+  /** Die optionalen Positionen, die der Kunde dazu gewählt hat */
+  optionen: GewaehlteOption[];
   kundenart: Kundenart;
   angenommenAm: Date;
   weg: Annahme["weg"];
@@ -128,6 +139,7 @@ export async function auftragKarte(db: Db, anfrageId: string, jetzt: Date = new 
     nummer: v.inhalt.nummer,
     name: a.name,
     summeCent: summeMitOptionen(v.inhalt, a.optionen),
+    optionen: gewaehlteOptionen(v.inhalt, a.optionen),
     kundenart,
     angenommenAm: a.angenommenAm,
     weg: a.weg,
@@ -166,6 +178,16 @@ export async function meldungenOhneAuftrag(db: Db, anfrageId: string): Promise<A
     .from(meldung)
     .where(and(eq(meldung.versandId, v.id), isNull(meldung.bearbeitetAm)))
     .orderBy(asc(meldung.erstelltAm));
+}
+
+/** Der Festpreis mit den gewählten Optionen, wenn das Angebot angenommen ist; sonst null (Reiter Angebot, Übersicht, Weg) */
+export async function angenommenCent(db: Db, angebotId: string): Promise<number | null> {
+  const [v] = await db
+    .select({ inhalt: versand.inhalt, optionen: annahme.optionen })
+    .from(versand)
+    .innerJoin(annahme, eq(annahme.versandId, versand.id))
+    .where(eq(versand.angebotId, angebotId));
+  return v ? summeMitOptionen(v.inhalt, v.optionen) : null;
 }
 
 /**

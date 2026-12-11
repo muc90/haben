@@ -9,6 +9,7 @@ import { angebotMailGescheitert } from "../anfragen/eingang-versand.ts";
 import { habenFehlerText } from "../angebote/kunde.ts";
 import { dateiname } from "../angebote/pdf-antwort.ts";
 import type { Db } from "../db/index.ts";
+import { rechtstexteLaden } from "../einstellungen/rechtstexte.ts";
 import { anfrage, mailVersand } from "../db/schema.ts";
 import { annahme, terminvorschlag, versand } from "../db/schema-versand.ts";
 import { env } from "../env.ts";
@@ -66,6 +67,8 @@ export type VersandSeite = {
   habenFehler: string | null;
   /** Das Angebot in Haben lässt sich so nicht verschicken (keine Bruttopreise, eine Alternative, Summe passt nicht) */
   angebotFehler: string | null;
+  /** Die Rechtstexte sind „Vom Anwalt geprüft“; sonst warnt die Seite vor dem Senden und der Zusage (beides bleibt möglich) */
+  rechtstexteGeprueft: boolean;
   vorschau: { betreff: string; mitTerminen: string; ohneTermine: string; anhaenge: string[] };
   /** Erster Montag des Wochenausschnitts und die Grenzen zum Blättern */
   montag: string;
@@ -159,7 +162,7 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
   const kopf = await festesAngebot(db, angebotId);
   const { a } = kopf;
   const heute = heuteVon(jetzt);
-  const [kontakt, [f], minuten, planung, abHeute, erfolgt] = await Promise.all([
+  const [kontakt, [f], minuten, planung, abHeute, erfolgt, rechtstexte] = await Promise.all([
     habenLesen(kopf),
     db.select({ wunsch: anfrage.wunschzeitraum, email: anfrage.email }).from(anfrage).where(eq(anfrage.id, a.anfrageId)),
     kalkulationMinuten(db, a.id),
@@ -167,6 +170,7 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
     // Ab heute für die Zusage von Hand; Vorschläge per Mail gibt es erst ab morgen
     freieTermine(db, a.id, heute, plusTage(heute, VORAUS_TAGE), jetzt, { abHeute: true }),
     versandLesen(db, a.id, a.anfrageId, jetzt),
+    rechtstexteLaden(db),
   ]);
   const frei = abHeute.filter((t) => t.datum > heute);
   const erste = ersterMontag(heute);
@@ -187,6 +191,7 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
     email: kontakt.email,
     habenFehler: kontakt.habenFehler,
     angebotFehler: kontakt.angebotFehler ?? (minuten.gesamt <= 0 ? KEINE_ARBEITSZEIT : null),
+    rechtstexteGeprueft: rechtstexte.geprueft,
     vorschau: vorschau({
       nummer: a.habenNummer,
       summeCent: a.habenBruttoCent ?? 0,

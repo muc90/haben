@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { kundeFragen } from "./aktionen.ts";
-import { informiertText } from "./InformierenDialog.tsx";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { fristBis, kundeFragen } from "./aktionen.ts";
+import { InformierenFuss, InformierenText, informiertText } from "./InformierenDialog.tsx";
 import type { Gewaehlt } from "./plan-daten.ts";
 import { anzeige } from "./plan-teststand.ts";
 
@@ -46,5 +48,39 @@ describe("informiertText", () => {
     });
     expect(informiertText("Hofer", { mail: null, ohneAdresse: true })?.text).toBe("Gespeichert. Hofer hat keine E-Mail-Adresse: Sag den neuen Termin selbst.");
     expect(informiertText("Hofer", { mail: null, ohneAdresse: false })).toBeNull();
+  });
+});
+
+describe("Termin in der Widerrufsfrist", () => {
+  const auftrag = (teil: Record<string, unknown>) =>
+    ({ art: "auftrag", schluessel: "a:1", a: { kundenTermin: true, sofortBeginnen: false, fruehestens: "2027-01-19", ...teil } }) as unknown as Gewaehlt;
+  const knoepfe = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[0]);
+
+  it("fristBis: der letzte Tag der Frist, wenn der Termin davor liegt; ab dem frühesten Tag oder mit „Sofort beginnen“ null", () => {
+    expect(fristBis(auftrag({}), "2027-01-18")).toBe("2027-01-18");
+    expect(fristBis(auftrag({}), "2027-01-19")).toBeNull();
+    expect(fristBis(auftrag({ sofortBeginnen: true, fruehestens: null }), "2027-01-12")).toBeNull();
+    expect(fristBis(einsatz(true, { fruehestens: "2026-12-20" }), "2026-12-15")).toBe("2026-12-19");
+  });
+
+  it("der Dialog warnt über den Knöpfen; „Informieren“ ist dann weder Hauptaktion noch vorgewählt, Abbrechen ist es", () => {
+    const text = renderToStaticMarkup(createElement(InformierenText, { kunde: "Hofer", termin: "Di 12.01. vormittags", frist: "2027-01-18" }));
+    expect(text).toContain("Liegt in der Widerrufsfrist (bis 18.01.2027). Der Kunde hat „Sofort beginnen“ nicht verlangt.");
+    expect(text).toContain("falls eine E-Mail-Adresse bekannt ist");
+    const fuss = renderToStaticMarkup(createElement(InformierenFuss, { frist: "2027-01-18", busy: false, onSpeichern: () => () => {}, onAbbrechen: () => {} }));
+    const k = knoepfe(fuss);
+    expect(k.map((b) => b.replace(/<[^>]+>/g, ""))).toEqual(["Trotzdem informieren", "Nur einplanen", "Abbrechen"]);
+    expect(k[0]).not.toContain("btn-primary");
+    expect(k[2]).toContain("btn-primary");
+    expect(fuss).not.toMatch(/autofocus[^>]*>Trotzdem informieren/i);
+  });
+
+  it("ohne Frist bleibt es bei „Nicht informieren“ und „Informieren“ als Hauptaktion", () => {
+    const fuss = renderToStaticMarkup(createElement(InformierenFuss, { frist: null, busy: false, onSpeichern: () => () => {}, onAbbrechen: () => {} }));
+    const k = knoepfe(fuss);
+    expect(k.map((b) => b.replace(/<[^>]+>/g, ""))).toEqual(["Nicht informieren", "Informieren"]);
+    expect(k[1]).toContain("btn-primary");
+    const text = renderToStaticMarkup(createElement(InformierenText, { kunde: "Hofer", termin: "Di 12.01. vormittags", frist: null }));
+    expect(text).not.toContain("Widerrufsfrist");
   });
 });

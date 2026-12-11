@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useId, useState } from "react";
 import type { Termin } from "../../lib/annahme.ts";
 import { tagMonat, terminText } from "../../lib/annahme-anzeige.ts";
 import { offeneMeldung } from "../../lib/auftrag-stand.ts";
+import { formatTagMonat } from "../../lib/datum.ts";
 import { plusTage } from "../../lib/plan/datum.ts";
 import { montagVon, tagKurz } from "../../lib/plan/woche.ts";
 import { MAX_VORSCHLAEGE, vorschlagUmschalten } from "../../lib/termin-auswahl.ts";
@@ -54,6 +55,20 @@ function useWochen(angebotId: string, start: string, bisMontag: string) {
   return { montag, tage, fehler, zurueck, weiter };
 }
 
+/** Was der Kunde geschrieben hat („Termin passt nicht“ mit Text), damit die Vorschläge dazu passen */
+function KundeSchrieb({ k }: { k: AuftragKarteDaten }) {
+  const m = k.meldungen.filter((x) => x.bearbeitetAm === null && x.text && (x.art === "termin_passt_nicht" || x.art === "neue_termine")).at(-1);
+  if (!m?.text) return null;
+  return (
+    <div>
+      <span className="vs-label">
+        {k.name} schrieb am {formatTagMonat(m.erstelltAm)}
+      </span>
+      <p className="vorgang-zitat">{m.text}</p>
+    </div>
+  );
+}
+
 function Hinweis({ k }: { k: AuftragKarteDaten }) {
   const weg = k.termin && (offeneMeldung(k, "termin_passt_nicht") || offeneMeldung(k, "neue_termine"));
   return (
@@ -94,6 +109,7 @@ export function VorschlaegeInhalt(props: Props & { titelId?: string }) {
       <h2 id={props.titelId}>Neue Terminvorschläge für {k.name}</h2>
       <form onSubmit={absenden} noValidate className="vorgang-dialog-form">
         <div className="confirm-dialog-body auftrag-vorschlaege">
+          <KundeSchrieb k={k} />
           <Hinweis k={k} />
           <div className="vs-kal-kopf">
             <span className="vs-label">Freie Blöcke</span>

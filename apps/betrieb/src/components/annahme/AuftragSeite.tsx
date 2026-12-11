@@ -66,7 +66,7 @@ function PasstNicht(props: { z: AuftragZustand }) {
   if (auftrag.terminPasstNicht) {
     return (
       <p className="meta passt-nicht" role="status">
-        Sie haben uns am {zeitpunktText(auftrag.terminPasstNicht)} geschrieben, dass der Termin nicht passt. Wir melden uns bei Ihnen.
+        Sie haben mir am {zeitpunktText(auftrag.terminPasstNicht)} geschrieben, dass der Termin nicht passt. Ich melde mich bei Ihnen.
       </p>
     );
   }
@@ -88,6 +88,18 @@ function TerminKarte(props: { z: AuftragZustand; annahme: AnnahmeKunde }) {
   const titelId = useId();
   const a = terminAnzeige(auftrag, annahme);
   const ort = einsatzOrt(inhalt);
+  // Ein offener Widerruf liegt beim Inhaber: kein „Termin folgt“, ein geplanter Termin steht nur noch als „bisher“ da (ob er bleibt,
+  // entscheidet der Inhaber; die Seite verspricht kein Storno)
+  if (auftrag.widerrufOffen)
+    return (
+      <section className="karte auftrag-termin" aria-labelledby={titelId}>
+        <h2 id={titelId} className="karte-titel">
+          {a.titel}
+        </h2>
+        <p className="termin-widerruf">Ihr Widerruf ist eingegangen. Ich melde mich bei Ihnen.</p>
+        {a.termin ? <p className="meta">Bisher geplant: {terminLang(a.termin)}</p> : null}
+      </section>
+    );
   return (
     <section className="karte auftrag-termin" aria-labelledby={titelId}>
       <h2 id={titelId} className="karte-titel">

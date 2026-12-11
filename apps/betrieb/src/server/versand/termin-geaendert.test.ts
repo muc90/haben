@@ -90,9 +90,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Plantafel und Kunde: Spiegel de
 
   it("nach der Tafel: ohne Versand still (keine Mail, kein Hinweis), ohne Adresse mit Hinweis", async () => {
     const vonHand = await testAuftrag(u, "Von Hand", 60);
-    expect(await nachTafelInformieren(u.db, vonHand, postfach().transport)).toEqual({ mail: null, ohneAdresse: false });
+    expect(await nachTafelInformieren(u.db, vonHand, true, postfach().transport)).toEqual({ mail: null, ohneAdresse: false, frist: null });
     const t = await verarbeitet();
     await u.sql`delete from innen.mail_versand where anfrage_id = ${t.anfrageId}`;
-    expect(await nachTafelInformieren(u.db, t.auftragId, postfach().transport)).toEqual({ mail: null, ohneAdresse: true });
+    expect(await nachTafelInformieren(u.db, t.auftragId, true, postfach().transport)).toEqual({ mail: null, ohneAdresse: true, frist: null });
+  });
+
+  it("eingeplant in der Widerrufsfrist ohne „Sofort beginnen“: kein Verbot, aber die Warnung als Feld, mit und ohne Mail", async () => {
+    const t = await verarbeitet({ termin: null, sofort: false });
+    await einplanen(u.db, { auftragId: t.auftragId, datum: MO, block: "vormittag" });
+    const p = postfach();
+    expect(await nachTafelInformieren(u.db, t.auftragId, false, p.transport)).toEqual({ mail: null, ohneAdresse: false, frist: { bis: "2027-01-18" } });
+    expect(p.mails).toHaveLength(0);
+    expect(await nachTafelInformieren(u.db, t.auftragId, true, p.transport)).toMatchObject({ mail: { ok: true }, frist: { bis: "2027-01-18" } });
+    // Nach der Frist und mit „Sofort beginnen“: keine Warnung
+    const [e] = await u.sql`select id from innen.planeintrag where auftrag_id = ${t.auftragId}`;
+    await verschieben(u.db, { eintragId: e?.id, datum: "2027-01-19", block: "vormittag" });
+    expect((await nachTafelInformieren(u.db, t.auftragId, false)).frist).toBeNull();
+    const sofort = await verarbeitet({ termin: null, sofort: true });
+    await einplanen(u.db, { auftragId: sofort.auftragId, datum: DI, block: "vormittag" });
+    expect((await nachTafelInformieren(u.db, sofort.auftragId, false)).frist).toBeNull();
   });
 });

@@ -8,14 +8,18 @@
 .annahme h1 { font-size: 2rem; line-height: 1.12; margin: 0 0 0.75rem; }
 .annahme h2 { font: 700 1.2rem/1.25 var(--font-titel); letter-spacing: -0.01em; margin: 0 0 0.5rem; }
 .annahme .lead { font-size: 1.125rem; color: var(--ink-2); }
-.annahme .meta { font-size: 0.9rem; color: var(--leise); }
+.annahme .meta { font-size: 0.9375rem; color: var(--leise); }
 .annahme a, .annahme .textlink { color: var(--lake); text-underline-offset: 0.18em; text-decoration-thickness: 0.06em; }
 .annahme .textlink { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; min-height: 2.75rem; }
 .annahme .betrag { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
 .annahme :focus-visible { outline: 2px solid var(--lake); outline-offset: 2px; box-shadow: none; }
 
 /* Knöpfe wie im Entwurf: etwas höher und kräftiger als die der Foto-Seite */
-.annahme .btn { min-height: 3.25rem; font: 700 1.05rem var(--font-sans); transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out); }
+/* Bei großer Schrift bricht der Text im Knopf um, statt hinauszuragen */
+.annahme .btn {
+  min-height: 3.25rem; font: 700 1.05rem var(--font-sans); white-space: normal; text-align: center; overflow-wrap: anywhere; padding-inline: 1rem;
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
 .annahme .btn:active { transform: scale(0.97); }
 .annahme .btn:disabled { opacity: 0.7; cursor: progress; }
 .annahme .btn-leise { background: transparent; border: 0; box-shadow: inset 0 0 0 1.5px var(--lake); color: var(--lake); font-weight: 600; }
@@ -29,15 +33,18 @@
 /* Abschnitte: getrennt durch Abstand und eine Linie */
 .annahme .abschnitt { padding: 1.1rem 0; }
 .annahme .abschnitt h2 { font-size: 1.05rem; margin-bottom: 0.6rem; }
-.annahme .klein { font-size: 0.85rem; line-height: 1.45; color: var(--leise); margin: 0.55rem 0 0; }
+/* Hinweise mindestens 15 px, am Handy wie am Desktop */
+.annahme .klein { font-size: 0.9375rem; line-height: 1.45; color: var(--leise); margin: 0.55rem 0 0; }
 .annahme .karte { background: #fff; border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; }
-.annahme .zeile { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--mist); }
+/* Text und Betrag nebeneinander; bei großer Schrift rückt der Betrag unter den Text (Wörter brechen nur, wenn eines allein zu lang ist) */
+.annahme .zeile { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--mist); }
 .annahme .zeile:last-of-type { border-bottom: 0; }
-.annahme .zeile > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.annahme .zeile > span:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: break-word; }
+.annahme .zeile > .betrag { margin-left: auto; }
 .annahme .zeile small { display: block; color: var(--leise); font-size: 0.85rem; }
 .annahme .zeile a { display: flex; align-items: center; min-height: 2.75rem; flex: 1; }
-.annahme .summe { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 0.75rem; margin-top: 0.25rem; border-top: 1px solid var(--line); font-weight: 600; }
-.annahme .summe .betrag { font: 700 1.15rem var(--font-sans); }
+.annahme .summe { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; padding-top: 0.75rem; margin-top: 0.25rem; border-top: 1px solid var(--line); font-weight: 600; }
+.annahme .summe .betrag { font: 700 1.15rem var(--font-sans); margin-left: auto; }
 .annahme .hinweis { border-radius: 0.75rem; padding: 0.9rem 1rem; margin-bottom: 1rem; background: var(--mist); }
 .annahme .hinweis.warn { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .annahme .hinweis a { font-weight: 600; white-space: nowrap; }
@@ -50,9 +57,10 @@
 .annahme .unten-hinweis { margin: 0; }
 .annahme .tun > .karte { margin: 1.25rem 0; }
 .annahme .wunsch-titel { font-weight: 600; color: var(--lake); margin: 1rem 0 0.1rem; font-size: 0.95rem; }
-.annahme .haken-zeile { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.65rem 0; border-bottom: 1px solid var(--mist); cursor: pointer; }
+.annahme .haken-zeile { display: flex; flex-wrap: wrap; gap: 0 0.7rem; align-items: flex-start; padding: 0.65rem 0; border-bottom: 1px solid var(--mist); cursor: pointer; }
 .annahme .haken-zeile input { width: 1.3rem; height: 1.3rem; margin: 0.15rem 0 0; flex: none; }
-.annahme .haken-zeile > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.annahme .haken-zeile > span:first-of-type { flex: 1 1 10rem; min-width: 0; overflow-wrap: break-word; }
+.annahme .haken-zeile > .betrag { margin-left: auto; }
 .annahme .haken-zeile small { display: block; color: var(--leise); font-size: 0.85rem; }
 .annahme .haken-zeile + .summe { border-top: 0; margin-top: 0; }
 
@@ -67,7 +75,7 @@
 .annahme .wahl:active:not(.gesperrt) { transform: scale(0.99); }
 .annahme .wahl input { width: 1.3rem; height: 1.3rem; margin: 0.17rem 0 0; flex: none; }
 .annahme .wahl input:focus-visible { outline: 0; }
-.annahme .wahl > span { flex: 1; min-width: 0; }
+.annahme .wahl > span { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .annahme .wahl small { display: block; color: var(--leise); font-size: 0.85rem; line-height: 1.45; margin-top: 0.1rem; }
 @media (hover: hover) and (pointer: fine) {
   .annahme .wahl:hover:not(.gesperrt):not(:has(input:checked)) { border-color: var(--water); }
@@ -75,7 +83,14 @@
 .annahme .chips { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
 .annahme .chip { justify-content: center; text-align: center; font-weight: 600; line-height: 1.3; }
 .annahme .chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
-.annahme .chip:has(input:checked) { box-shadow: inset 0 0 0 1px var(--lake); }
+/* Gewählt: Rand 2 px und ein Haken in der Ecke, nicht nur die Farbe */
+.annahme .chip:has(input:checked) { box-shadow: inset 0 0 0 1px var(--lake); border-width: 2px; }
+@media (min-width: 700px) {
+  /* Am Handy trägt die Zeile einen Radiopunkt (unten), hier steht der Haken in der Ecke */
+  .annahme .chip:has(input:checked)::after {
+    content: "✓"; position: absolute; top: 0.25rem; right: 0.45rem; font-weight: 700; font-size: 0.95rem; line-height: 1; color: var(--lake);
+  }
+}
 .annahme .chip small { font-weight: 400; }
 .annahme .chip.gesperrt { background: var(--snow); border-color: var(--line); color: var(--leise); cursor: not-allowed; }
 .annahme .chip .grund { color: var(--warn); font-size: 0.8rem; line-height: 1.3; margin-top: 0.15rem; }
@@ -85,13 +100,13 @@
 .annahme .sofort small { font-size: 1rem; line-height: 1.5; color: var(--ink-2); margin-top: 0.25rem; }
 .annahme .sofort.zeig { border-color: var(--lake); box-shadow: 0 0 0 4px var(--mist); }
 
-/* Der Auftragsschein: eine Fläche als Gegenstück zum Blatt */
-.annahme .schein { background: #fff; border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.1rem 0; overflow: hidden; --rand: 1.1rem; }
+/* Der Auftragsschein: eine Fläche als Gegenstück zum Blatt; schneidet nichts ab (die Zusammenfassung rundet ihre Ecken selbst) */
+.annahme .schein { background: #fff; border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.1rem 0; --rand: 1.1rem; }
 .annahme .schein-titel { font: 700 1.4rem/1.2 var(--font-titel); letter-spacing: -0.02em; margin: 0 0 1.1rem; }
 .annahme .schein h3 { font: 600 1rem/1.3 var(--font-sans); margin: 0 0 0.6rem; }
 .annahme .schein .abschnitt { padding: 0 0 1.4rem; scroll-margin-top: 1rem; }
 .annahme .schein .abschnitt + .abschnitt { border-top: 1px solid var(--line); padding-top: 1.4rem; }
-.annahme .feld-klein { display: block; font-size: 0.85rem; color: var(--leise); margin: 0.75rem 0 0.3rem; }
+.annahme .feld-klein { display: block; font-size: 0.9375rem; color: var(--leise); margin: 0.75rem 0 0.3rem; }
 /* 16 px Schrift: iOS zoomt sonst beim Antippen in das Feld */
 .annahme input[type="text"] {
   width: 100%; min-height: 3rem; border: 1.5px solid #8496a3; border-radius: 0.75rem; padding: 0.6rem 0.75rem; font: inherit; font-size: 1rem; background: #fff; color: var(--ink);
@@ -110,20 +125,24 @@
   position: absolute; left: 1rem; bottom: 2.15rem; width: 0.7rem; height: 0.7rem; stroke: var(--leise); stroke-width: 1.4; stroke-linecap: round; fill: none; pointer-events: none;
 }
 .annahme .unterschrift .tipp {
-  position: absolute; inset: auto 0 0.45rem 0; padding: 0 0.75rem; text-align: center; color: var(--leise); font-size: 0.85rem; pointer-events: none;
+  position: absolute; inset: auto 0 0.45rem 0; padding: 0 0.75rem; text-align: center; color: var(--leise); font-size: 0.9375rem; pointer-events: none;
   transition: opacity 160ms var(--ease-out);
 }
 .annahme .unterschrift .tipp.weg { opacity: 0; }
 .annahme .unterschrift .sign-neu {
-  position: absolute; z-index: 2; top: 0; right: 0.25rem; min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: none; font: inherit; font-size: 0.9rem;
+  position: absolute; z-index: 2; top: 0; right: 0.25rem; min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: none; font: inherit; font-size: 0.9375rem;
   color: var(--lake); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer;
 }
 
 /* Zusammenfassung mit dem Knopf: der Preis steht direkt über dem Knopf (§ 312j BGB) */
-.annahme .abschluss { background: var(--mist); border-radius: 0; margin: 0 calc(var(--rand) * -1); padding: 1.25rem var(--rand) 1.4rem; }
-.annahme .abschluss .was { font-weight: 600; margin: 0 0 0.6rem; line-height: 1.35; overflow-wrap: anywhere; }
+.annahme .abschluss {
+  background: var(--mist); border-radius: 0 0 calc(1rem - 1px) calc(1rem - 1px); margin: 0 calc(var(--rand) * -1); padding: 1.25rem var(--rand) 1.4rem;
+}
+.annahme .abschluss .was { font-weight: 600; margin: 0 0 0.6rem; line-height: 1.35; overflow-wrap: break-word; }
 .annahme .abschluss .was span { display: block; font-weight: 400; font-size: 0.9rem; color: var(--ink-2); }
-.annahme .abschluss dl { margin: 0 0 0.75rem; display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; font-size: 0.95rem; }
+/* Die Bezeichnung behält ihre Breite, der Wert rechts bricht um */
+.annahme .abschluss dl { margin: 0 0 0.75rem; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 1rem; font-size: 0.95rem; }
+.annahme .abschluss dd { overflow-wrap: break-word; }
 .annahme .abschluss dt { color: var(--ink-2); }
 .annahme .abschluss dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .annahme .abschluss dd.offen { color: var(--warn); font-weight: 600; }
@@ -131,11 +150,11 @@
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; padding-top: 0.75rem; margin-bottom: 0.9rem;
   border-top: 1.5px solid var(--ink); font-weight: 700;
 }
-.annahme .abschluss .preis b { font: 700 1.7rem/1 var(--font-titel); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.annahme .abschluss .preis b { font: 700 1.7rem/1.1 var(--font-titel); font-variant-numeric: tabular-nums; margin-left: auto; text-align: right; }
 .annahme .abschluss .klein { color: var(--ink-2); margin: 0.7rem 0 0; }
 .annahme .rechtslinks { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 1.1rem; padding-top: 0.35rem; border-top: 1px solid #b9cbd6; }
-.annahme .rechtslinks .textlink { min-height: 2.75rem; padding: 0; font-size: 0.95rem; display: inline-flex; align-items: center; }
-.annahme .frage { text-align: center; font-size: 0.9rem; color: var(--ink-2); margin: 1rem 0 0; }
+.annahme .rechtslinks .textlink { min-height: 2.75rem; padding: 0; font-size: 0.95rem; display: inline-flex; align-items: center; max-width: 100%; overflow-wrap: anywhere; }
+.annahme .frage { text-align: center; font-size: 0.9375rem; color: var(--ink-2); margin: 1rem 0 0; }
 .annahme .frage a { font-weight: 600; white-space: nowrap; }
 .annahme .tel { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
@@ -149,7 +168,7 @@
 .annahme .reiter button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(19, 34, 46, 0.12); }
 .annahme .blatt {
   background: #fff; border-radius: 0.35rem; box-shadow: 0 1px 2px rgba(19, 34, 46, 0.08), 0 12px 32px -12px rgba(19, 34, 46, 0.28); padding: 2.5rem 2.75rem;
-  font-size: 0.82rem; line-height: 1.5; color: #1c2a35; aspect-ratio: 210 / 297; hyphens: manual;
+  font-size: 0.95rem; line-height: 1.5; color: #1c2a35; aspect-ratio: 210 / 297; hyphens: manual;
 }
 .annahme .blatt .absender { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2.25rem; }
 .annahme .blatt .absender b { font: 700 1.2rem var(--font-titel); letter-spacing: -0.02em; }
@@ -158,7 +177,7 @@
 .annahme .blatt th { text-align: left; font-weight: 600; border-bottom: 1.5px solid #1c2a35; padding: 0.3rem 0; }
 .annahme .blatt td { padding: 0.4rem 0; border-bottom: 1px solid #e3e9ed; vertical-align: top; }
 .annahme .blatt td:first-child { padding-right: 0.75rem; }
-.annahme .blatt td small { color: var(--leise); display: block; }
+.annahme .blatt td small { color: var(--leise); display: block; font-size: 0.85rem; }
 .annahme .blatt .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .annahme .blatt tfoot td { border: 0; border-top: 1.5px solid #1c2a35; font-weight: 700; padding-top: 0.6rem; }
 .annahme .blatt .leise { color: var(--leise); }
@@ -191,6 +210,7 @@
 .annahme .karte-titel { font: 600 0.9rem var(--font-sans); color: var(--leise); margin-bottom: 0.35rem; }
 .annahme .termin-gross { font: 700 1.6rem/1.15 var(--font-titel); letter-spacing: -0.02em; margin: 0 0 0.35rem; text-wrap: balance; }
 .annahme .auftrag-termin { margin-bottom: 1rem; }
+.annahme .termin-widerruf { font: 600 1.15rem/1.35 var(--font-sans); margin: 0 0 0.35rem; }
 .annahme .auftrag-termin .meta { margin: 0; }
 .annahme .auftrag-unterlagen { padding-top: 0; }
 .annahme .auftrag-unterlagen .meta { margin-bottom: 0.25rem; }
@@ -237,9 +257,8 @@
 .annahme .belehrung summary { display: flex; align-items: center; min-height: 2.75rem; color: var(--lake); cursor: pointer; text-decoration: underline; text-underline-offset: 0.18em; }
 .annahme .belehrung p { white-space: pre-line; font-size: 0.9rem; }
 
-/* Handy: Lesbarkeit (Hinweise mindestens 15 px), Tippziele, Termine als volle Zeilen, Rechtstexte als Blatt von unten */
+/* Handy: Tippziele, Termine als volle Zeilen, Rechtstexte als Blatt von unten (Hinweise haben 15 px schon überall) */
 @media (max-width: 699px) {
-  .annahme .klein, .annahme .meta, .annahme .feld-klein, .annahme .frage, .annahme .unterschrift .tipp, .annahme .unterschrift .sign-neu { font-size: 0.9375rem; }
   .annahme .schein .chips { grid-template-columns: 1fr; }
   .annahme .schein .chip { justify-content: flex-start; text-align: left; min-height: 3.25rem; padding: 0.6rem 0.85rem 0.6rem 2.9rem; align-items: center; }
   .annahme .schein .chip::before {

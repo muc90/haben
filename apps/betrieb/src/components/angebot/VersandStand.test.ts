@@ -134,7 +134,10 @@ describe("VersandStand", () => {
       }),
     );
     expect(h).not.toContain("Kunde hat zugesagt");
-    expect(h).toContain("Eine Zusage von Hand geht gerade nicht: Die Kalkulation hat keine Arbeitszeit.");
+    // Erneut senden geht dann auch nicht: kein Knopf, der Grund steht einmal da
+    expect(h).not.toMatch(/<button[^>]*>[^<]*Erneut senden/);
+    expect(h.match(/Die Kalkulation hat keine Arbeitszeit\./g)).toHaveLength(1);
+    expect(h).toContain("Erneut senden und eine Zusage von Hand gehen gerade nicht: Die Kalkulation hat keine Arbeitszeit.");
   });
 
   it("storniert: dasselbe rote „Storniert“ wie im Eingang und auf der Karte „Auftrag“", () => {

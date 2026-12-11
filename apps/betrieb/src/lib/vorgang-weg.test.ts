@@ -66,6 +66,18 @@ describe("vorgangWeg", () => {
     expect(schritt(w, "annahme")?.detail).toBe("");
   });
 
+  it("angenommen mit gewählten Optionen: der Schritt Angebot nennt die angenommene Summe", () => {
+    const w = vorgangWeg(
+      vorgangFakten({
+        eingang: { ...vorgangFakten().eingang, angebot: festgeschrieben, fotos: { alle: 2, inhaber: 1, zuletzt: tag("2026-12-03") } },
+        angebote: [{ id: "g1", status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, erstelltAm: tag("2026-12-05") }],
+        angebot: { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, angenommenCent: 34900, warnung: null, versand: null },
+      }),
+      heute,
+    );
+    expect(schritt(w, "angebot")?.detail).toBe("349,00 €, 04.12.");
+  });
+
   it("Besichtigung statt Fotos: Fotos fertig mit dem Termin", () => {
     const w = vorgangWeg(lage({ status: "besichtigung", besichtigung: { datum: "2026-12-14", block: "vormittag" } }), heute);
     expect(schritt(w, "fotos")).toMatchObject({ stand: "fertig", detail: "Besichtigung am 14.12." });

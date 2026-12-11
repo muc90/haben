@@ -59,6 +59,8 @@ export type EintragAnzeige = {
   ort: Ort;
   /** Einsatz eines per Versand angenommenen Auftrags: Verschieben fragt, ob der Kunde „Ihr neuer Termin“ bekommt */
   kundenTermin?: boolean;
+  /** Erster Tag nach der Widerrufsfrist ohne „Sofort beginnen“; davor warnt die Tafel und zeigt kein „passt“ */
+  fruehestens?: string | null;
 };
 
 export type Kandidat = { anfrageId: string; kunde: string; ortText: string; wunschzeitraum: string | null; ort: Ort };
@@ -139,6 +141,7 @@ function anzeige(z: Zeile, a: AuftragAnzeige | undefined, f: { name: string; adr
     leistungen: a?.leistungen ?? [],
     aufteilung: z.art === "einsatz" ? { aufbau, putzen: z.dauerMinuten - aufbau, abbau } : null,
     kundenTermin: a?.kundenTermin === true,
+    fruehestens: a && a.sofortBeginnen !== true ? a.fruehestens : null,
     adresse,
   };
 }

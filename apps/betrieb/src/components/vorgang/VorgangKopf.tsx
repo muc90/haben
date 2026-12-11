@@ -18,6 +18,9 @@ export type HauptAktionen = {
   /** Neuen Foto-Link erstellen, per E-Mail, wenn es eine Adresse gibt */
   onFotoLink: () => void;
   onZusammenfuehren: (vorschlagId: string) => void;
+  /** Der Reiter, der gerade offen ist: Zielt der Hauptknopf auf ihn, rollt er dorthin (`onZumReiter`), statt dieselbe Seite zu laden */
+  reiter?: string;
+  onZumReiter?: () => void;
 };
 
 type KopfAnfrage = Pick<AnfrageDetail, "id" | "name" | "ort" | "leistungen" | "kanal" | "erstelltAm" | "angebot">;
@@ -63,6 +66,7 @@ export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: P
     case "plantafel":
       return verweis("/plan");
     case "termine":
+      return aktionen.reiter === "termine" && aktionen.onZumReiter ? knopf(aktionen.onZumReiter) : verweis(schrittPfad(a.id, schritt.ziel));
     case "versand":
       return verweis(schrittPfad(a.id, schritt.ziel));
     case "anfrage":

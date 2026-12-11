@@ -10,6 +10,7 @@ const s = (teil: Partial<VersandSeite>) =>
     email: "maria@example.org",
     habenFehler: null,
     angebotFehler: null,
+    rechtstexteGeprueft: true,
     vorschau: {
       betreff: "Ihr Angebot AN-1 von Tectovia",
       mitTerminen: "mit Terminen",
@@ -75,5 +76,13 @@ describe("Das geht raus", () => {
     const ohne = mit({ email: null });
     expect(ohne.match(/btn-primary/g)).toHaveLength(1);
     expect(ohne).toMatch(/btn btn-primary[^>]*>Kunde hat zugesagt …<\/button>/);
+  });
+
+  it("Rechtstexte nicht geprüft: ein Hinweis mit dem Weg zu den Einstellungen, Senden bleibt möglich", () => {
+    const h = html({ rechtstexteGeprueft: false });
+    expect(h).toContain("Die Rechtstexte sind noch nicht geprüft; dein Kunde sieht Platzhalter.");
+    expect(h).toContain('href="/einstellungen?bereich=rechtstexte"');
+    expect(h).toMatch(/btn-primary[^>]*>Angebot senden<\/button>/);
+    expect(html({})).not.toContain("Rechtstexte sind noch nicht geprüft");
   });
 });

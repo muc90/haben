@@ -53,5 +53,5 @@ function AngebotRoute() {
   const { stand } = geladen;
   if (stand.stand === "offen") return <AnnahmeSeite token={token} stand={stand} />;
   if (stand.stand === "angenommen") return <AuftragSeite token={token} stand={stand} />;
-  return <Auskunft stand={stand} />;
+  return <Auskunft stand={stand} token={token} />;
 }

@@ -244,9 +244,11 @@ describe("Ihr Auftrag", () => {
     expect(verlangt).toContain("Ihre Bitte, früher zu beginnen, ist am 5. Januar 2027 um 19:04 Uhr eingegangen.");
   });
 
-  it("nach „Termin passt nicht“: „Wir melden uns bei Ihnen“ statt des Links", () => {
+  it("nach „Termin passt nicht“: „Ich melde mich bei Ihnen“ statt des Links (einheitlich „ich“)", () => {
     const html = auftrag({ auftrag: { terminPasstNicht: "2027-01-05T18:04:00Z" } });
-    expect(html).toContain("Wir melden uns bei Ihnen.");
+    expect(html).toContain("Sie haben mir am ");
+    expect(html).toContain("Ich melde mich bei Ihnen.");
+    expect(html).not.toContain("Wir melden uns");
     expect(html).not.toContain(">Bescheid geben, dass der Termin nicht passt<");
   });
 
@@ -287,6 +289,18 @@ describe("Ihr Auftrag", () => {
     expect(html).not.toContain("Hiermit widerrufe ich");
   });
 
+  it("Widerruf offen: die Terminkarte sagt das statt „Termin folgt“; ein geplanter Termin steht als „Bisher geplant“ darunter", () => {
+    const html = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: true } });
+    expect(html).toContain("Ihr Widerruf ist eingegangen. Ich melde mich bei Ihnen.");
+    expect(html).toContain("Bisher geplant: Montag, 25.\u00a0Januar, nachmittags");
+    expect(html).not.toContain("Termin folgt");
+    expect(html).not.toContain("Ich melde mich mit einem Termin bei Ihnen.");
+    const ohne = auftrag({ a: { termin: null }, auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: true } });
+    expect(ohne).toContain("Ihr Widerruf ist eingegangen. Ich melde mich bei Ihnen.");
+    expect(ohne).not.toContain("Bisher geplant");
+    expect(ohne).not.toContain("Termin folgt");
+  });
+
   it("neu gewählter Termin, noch nicht bestätigt: groß, mit dem Hinweis auf die Mail", () => {
     const html = auftrag({ auftrag: { gewaehlt: NEU } });
     expect(html).toContain("Ihr gewählter Termin");
@@ -303,7 +317,11 @@ describe("Ihr Auftrag", () => {
     expect(html).toMatch(/>Keiner passt<\/button>/);
     const keiner = auftrag({ auftrag: { neueTermine: [NEU], keinerPasst: "2027-01-05T18:04:00Z" } });
     expect(keiner).not.toContain("Termin bestätigen");
-    expect(keiner).toContain("Wir melden uns bei Ihnen.");
+    // Nach „Keiner passt“: kein „bitte wählen“ mehr, und „ich“ statt „wir“
+    expect(keiner).toMatch(/<h1[^>]*>Ihr Auftrag<\/h1>/);
+    expect(keiner).not.toContain("bitte wählen");
+    expect(keiner).toContain("Ich melde mich bei Ihnen.");
+    expect(keiner).not.toContain("Wir melden uns");
   });
 
   it("Dialoge: „Schließen“ in jedem, Widerruf mit Namen, früher beginnen mit Haken und Namen", () => {
@@ -381,7 +399,7 @@ describe("Termine: Pfeiltasten über gesperrte Termine", () => {
 });
 
 describe("Auskunft", () => {
-  const html = (s: AngebotSeitenStand["stand"]) => renderToStaticMarkup(createElement(Auskunft, { stand: stand({ stand: s }) }));
+  const html = (s: AngebotSeitenStand["stand"]) => renderToStaticMarkup(createElement(Auskunft, { stand: stand({ stand: s }), token: TOKEN }));
 
   it("abgelaufen: bis wann es galt und wie es weitergeht", () => {
     expect(html("abgelaufen")).toContain("Dieses Angebot ist abgelaufen");
@@ -389,9 +407,23 @@ describe("Auskunft", () => {
     expect(html("abgelaufen")).toContain('href="tel:08151123456"');
   });
 
-  it("ersetzt: klare Auskunft wie beim ungültigen Link, nichts zum Annehmen", () => {
-    expect(html("ersetzt")).toContain("durch einen neuen ersetzt");
-    expect(html("ersetzt")).not.toContain("beauftragen");
-    expect(html("storniert")).toContain("storniert");
+  it("ersetzt: eigene Auskunft „Es gibt ein neueres Angebot“, ohne Link und ohne Daten des neuen, nichts zum Annehmen", () => {
+    const h = html("ersetzt");
+    expect(h).toMatch(/<h1[^>]*>Es gibt ein neueres Angebot<\/h1>/);
+    expect(h).toContain("Zu Ihrer Anfrage habe ich Ihnen ein neueres Angebot geschickt. Bitte nutzen Sie den Link aus der neuen E-Mail.");
+    expect(h).not.toContain("ungültig");
+    expect(h).not.toContain("beauftragen");
+    expect(h).not.toContain("/api/kunde/angebot/");
+  });
+
+  it("storniert: die Unterlagen bleiben verlinkt (Angebot, Aufstellung, Nachweis, soweit vorhanden)", () => {
+    const h = renderToStaticMarkup(createElement(Auskunft, { stand: stand({ stand: "storniert", nachweis: true }), token: TOKEN }));
+    expect(h).toContain("Dieser Auftrag wurde storniert");
+    expect(h).toContain(`href="/api/kunde/angebot/${TOKEN}/pdf"`);
+    expect(h).toContain(`href="/api/kunde/angebot/${TOKEN}/anlage"`);
+    expect(h).toContain(`href="/api/kunde/angebot/${TOKEN}/nachweis"`);
+    const ohne = renderToStaticMarkup(createElement(Auskunft, { stand: stand({ stand: "storniert", anlage: false }), token: TOKEN }));
+    expect(ohne).not.toContain("/anlage");
+    expect(ohne).not.toContain("/nachweis");
   });
 });

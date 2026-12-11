@@ -1,7 +1,7 @@
 // Karte „Versenden“ auf der Seite „Angebot in Haben“ nach dem abgenommenen Entwurf (docs/entwuerfe/phase-6-annahme.html, „Versenden“):
 // links breit die Terminwahl, rechts fest „Das geht raus“ mit „Angebot senden“ als letztem Knopf. Nach dem Versand der Stand
 // (VersandStand.tsx); „Erneut senden …“ öffnet das Formular wieder.
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Kundenart, Termin } from "../../lib/annahme.ts";
 import { dauerText, plusTage } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
@@ -67,6 +67,31 @@ type FormularProps = VersendenProps & {
   onZusage: (() => void) | null;
 };
 
+/** Nach „Ändern und erneut senden …“ ist der Knopf weg: Der Fokus geht auf die Überschrift des Formulars */
+function useTitelFokus(erneut: boolean) {
+  const titel = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (erneut) titel.current?.focus();
+  }, [erneut]);
+  return titel;
+}
+
+/** Der Wunsch des Kunden mit der Wahl, ob er berücksichtigt ist, und wofür die Wahl gut ist */
+function WunschWahl(p: { text: string; wunsch: Wunsch | null; onWunsch: (w: Wunsch) => void }) {
+  return (
+    <div className="vs-wunsch">
+      <div>
+        <span className="vs-label">Wunsch des Kunden</span>
+        <p>„{p.text}“</p>
+      </div>
+      <Segmented label="Wunsch des Kunden" options={WUNSCH} value={p.wunsch} onChange={p.onWunsch} />
+      <span className="small muted">
+        Nur für dich: steht danach beim Versand, damit du weißt, ob du den Wunsch einhalten konntest. Der Kunde sieht es nicht.
+      </span>
+    </div>
+  );
+}
+
 /** Das Formular: Kundenart, Wunsch, Wochenausschnitt, Auswahl; rechts die Mail */
 function VersendenFormular(p: FormularProps) {
   const { s } = p;
@@ -81,6 +106,7 @@ function VersendenFormular(p: FormularProps) {
   const wahlRef = useRef<HTMLDivElement>(null);
   const titelId = useId();
   const fehlerId = useId();
+  const titel = useTitelFokus(p.erneut);
 
   const waehlen = (t: Termin) => {
     const r = vorschlagUmschalten(auswahl, t);
@@ -119,21 +145,15 @@ function VersendenFormular(p: FormularProps) {
   return (
     <div className="vs-raster">
       <section className="card vs-wahl" aria-labelledby={titelId}>
-        <h2 id={titelId}>{p.erneut ? "Erneut senden: Terminvorschläge wählen" : "Terminvorschläge wählen"}</h2>
+        <h2 id={titelId} ref={titel} tabIndex={-1}>
+          {p.erneut ? "Erneut senden: Terminvorschläge wählen" : "Terminvorschläge wählen"}
+        </h2>
         <div className="vs-zeile">
           <span className="vs-label">Kunde ist</span>
           <Segmented label="Kunde ist" options={KUNDENART} value={art} onChange={setArt} />
           <span className="small muted">Privatkunden bekommen die Widerrufsbelehrung. Im Zweifel Privatkunde.</span>
         </div>
-        {s.wunschText ? (
-          <div className="vs-wunsch">
-            <div>
-              <span className="vs-label">Wunsch des Kunden</span>
-              <p>„{s.wunschText}“</p>
-            </div>
-            <Segmented label="Wunsch des Kunden" options={WUNSCH} value={wunsch} onChange={setWunsch} />
-          </div>
-        ) : null}
+        {s.wunschText ? <WunschWahl text={s.wunschText} wunsch={wunsch} onWunsch={setWunsch} /> : null}
         <div ref={wahlRef}>
           <div className="vs-kal-kopf">
             <span className="vs-label">Freie Blöcke für etwa {dauerText(s.dauerMinuten)} plus Anfahrt</span>

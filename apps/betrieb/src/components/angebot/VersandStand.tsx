@@ -48,6 +48,8 @@ export function VersandStand(p: Props) {
   const offen = v.stand === "offen";
   // Auch abgelaufen: Der Kunde kann am Telefon noch zum alten Preis zusagen (der Dialog fragt danach)
   const zusage = (offen || v.stand === "abgelaufen") && p.onZusage;
+  // So wie das Angebot in Haben steht (oder ohne Arbeitszeit), lässt es sich nicht verschicken: dann kein „Erneut senden“
+  const senden = !s.angebotFehler;
   const nochmal = () =>
     void p.run(async () => {
       setSendeFehler(null);
@@ -129,16 +131,20 @@ export function VersandStand(p: Props) {
           hat zugesagt …“ ein.
         </p>
       ) : null}
-      {offen && !gescheitert ? (
+      {offen && !gescheitert && senden ? (
         <p className="small muted">„Erneut senden …“ schickt eine neue Mail mit neuem Link und fragt vorher nach. Der alte Link gilt danach nicht mehr.</p>
       ) : null}
       {(offen || v.stand === "abgelaufen") && !p.onZusage ? (
-        <p className="small muted">Eine Zusage von Hand geht gerade nicht: {s.angebotFehler ?? s.habenFehler}</p>
+        <p className="small muted">
+          {offen && !senden ? "Erneut senden und eine Zusage von Hand gehen" : "Eine Zusage von Hand geht"} gerade nicht: {s.angebotFehler ?? s.habenFehler}
+        </p>
+      ) : offen && !senden ? (
+        <p className="small muted">Erneut senden geht gerade nicht: {s.angebotFehler}</p>
       ) : null}
       {offen ? <SendeFehler text={sendeFehler} /> : null}
       {offen || zusage ? (
         <div className="actions vs-knoepfe">
-          {offen ? (
+          {offen && senden ? (
             <button type="button" className="btn" disabled={p.busy} onClick={p.onErneut}>
               {gescheitert ? "Ändern und erneut senden …" : "Erneut senden …"}
             </button>
@@ -149,7 +155,7 @@ export function VersandStand(p: Props) {
               Kunde hat zugesagt …
             </button>
           ) : null}
-          {gescheitert && s.email ? (
+          {gescheitert && s.email && senden ? (
             <button type="button" className="btn btn-primary" disabled={p.busy} onClick={nochmal}>
               {p.busy ? "Wird gesendet …" : "Erneut senden"}
             </button>

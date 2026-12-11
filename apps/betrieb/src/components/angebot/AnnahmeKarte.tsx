@@ -4,13 +4,14 @@
 // Ist der Auftrag zwei Minuten nach der Annahme nicht angelegt: warum (soweit bekannt) und „Jetzt noch einmal versuchen“.
 import { useEffect, useId, useRef } from "react";
 import type { BlockZeiten } from "../../lib/annahme.ts";
-import { terminText } from "../../lib/annahme-anzeige.ts";
+import { euro, terminText } from "../../lib/annahme-anzeige.ts";
 import { formatDatumZeit } from "../../lib/datum.ts";
 import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { useAktion } from "../../lib/use-aktion.ts";
 import { annahmeVerarbeitenFn, bestaetigungErneutFn, bestaetigungZugestelltFn } from "../../server/functions/versand.ts";
 import type { AnnahmeAnzeige } from "../../server/versand/seite-annahme.ts";
 import type { ZusageErgebnis } from "../../server/versand/zusage.ts";
+import { OptionenZeilen } from "../anfragen/AuftragKarte.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { Status } from "../StatusAnzeige.tsx";
 
@@ -138,6 +139,12 @@ export function AnnahmeKarte(p: Props) {
           {formatDatumZeit(a.angenommenAm)}, {WEG[a.weg]}
           {a.nachAblauf ? ", nach Ablauf angenommen (zum alten Preis)" : ""}
         </dd>
+        <dt>Festpreis</dt>
+        <dd>
+          {euro(a.summeCent)}
+          {a.optionen.length > 0 ? " inkl. gewählter Optionen" : ""}
+        </dd>
+        <OptionenZeilen optionen={a.optionen} />
         <dt>Termin</dt>
         <dd>{terminZeile(a, p.zeiten)}</dd>
         <dt>Haben</dt>

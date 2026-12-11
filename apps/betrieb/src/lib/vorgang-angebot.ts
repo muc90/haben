@@ -1,7 +1,7 @@
 /** Positionen des Angebots für den Reiter „Angebot“ der Anfrage und sein Stand beim Kunden: rein, ohne Server-Importe, läuft im Browser */
 import { positionsNummern } from "./angebot-gruppen.ts";
 import { type ZeilenStand, geordnet, hatMaterialZeile, materialZeileCent } from "./angebot-zeilen.ts";
-import { zeilenBetrag } from "./haben-angebot.ts";
+import { euroText, zeilenBetrag } from "./haben-angebot.ts";
 import { STORNO_GRUND_TEXT } from "./auftrag-stand.ts";
 import { formatDatum } from "./datum.ts";
 import { WEG_KURZ } from "./eingang-auftrag.ts";
@@ -103,4 +103,15 @@ export function angebotBeimKunden(
   if (v.gescheitert)
     return { art: "gescheitert", status: { wort: "Versand gescheitert", ton: "danger" }, detail, satz: `verschickt ${detail}, Mail kam nicht an` };
   return { art: "verschickt", status: { wort: "Verschickt", ton: "info" }, detail, satz: `verschickt ${detail}` };
+}
+
+/**
+ * Die Summe für Übersicht und Reiter Angebot: nach einer Annahme mit gewählten Optionen die angenommene, sonst die des Angebots
+ * (`angenommen`: die Zahl dazu, sonst null)
+ */
+export function summeAnzeige(a: { summeCent: number; angenommenCent?: number | null }): { text: string; angenommen: number | null } {
+  const mehr = a.angenommenCent != null && a.angenommenCent !== a.summeCent ? a.angenommenCent : null;
+  return mehr !== null
+    ? { text: `${euroText(mehr)} inkl. USt und gewählter Optionen`, angenommen: mehr }
+    : { text: `${euroText(a.summeCent)} inkl. USt`, angenommen: null };
 }

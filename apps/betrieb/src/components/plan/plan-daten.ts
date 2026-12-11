@@ -64,7 +64,13 @@ export function ganzerTagNoetig(stand: PlanStand, g: Gewaehlt): boolean {
 export function wahlFuer(stand: PlanStand, g: Gewaehlt | null): Wahl | null {
   if (!g) return null;
   const abbau = stand.planung.abbauMinuten;
-  if (g.art === "auftrag") return { dauerMinuten: g.a.restMinuten + abbau, ort: g.a.ort, umfang: umfangFuer(stand, g.a.restMinuten) };
+  if (g.art === "auftrag")
+    return {
+      dauerMinuten: g.a.restMinuten + abbau,
+      ort: g.a.ort,
+      umfang: umfangFuer(stand, g.a.restMinuten),
+      fruehestens: g.a.sofortBeginnen === true ? null : g.a.fruehestens,
+    };
   if (g.art === "kandidat") return { dauerMinuten: stand.planung.besichtigungMinuten, ort: g.k.ort };
   if (g.art !== "eintrag" || (g.e.art !== "einsatz" && g.e.art !== "besichtigung")) return null;
   const e = g.e;
@@ -75,7 +81,7 @@ export function wahlFuer(stand: PlanStand, g: Gewaehlt | null): Wahl | null {
     datum: e.datum,
     block: e.block,
     ganzerTag: e.ganzerTag,
-    ...(e.art === "einsatz" ? { umfang: umfangFuer(stand, e.dauerMinuten) } : {}),
+    ...(e.art === "einsatz" ? { umfang: umfangFuer(stand, e.dauerMinuten), fruehestens: e.fruehestens ?? null } : {}),
   };
 }
 

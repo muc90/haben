@@ -13,6 +13,7 @@
 .vs-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .vs-wunsch { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px; border-radius: 8px; background: var(--line-soft); }
 .vs-wunsch p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.vs-wunsch > .small { flex-basis: 100%; }
 .vs-kal-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .vs-blaettern { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .vs-gewaehlt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -27,6 +28,8 @@
 .vs-fakten { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; }
 .vs-fakten dt { color: var(--muted); }
 .vs-fakten dd { margin: 0; overflow-wrap: anywhere; }
+/* „Dazu gewählt: …“ ohne eigenes dt: in der Spalte der Werte, unter dem Betrag */
+.vs-fakten dd.vs-option { grid-column: 2; }
 .vs-mailtext { margin: 0; padding: 12px 0; border-block: 1px solid var(--line-soft); white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; color: var(--ink-2); }
 .vs-knoepfe { justify-content: flex-end; }
 .vs-stand { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }

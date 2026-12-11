@@ -141,7 +141,8 @@ export async function angebotStand(db: Db, token: string, heute: string, dateien
       heute,
       fruehester: fruehesterTermin(heute),
       anlage: v.wert.anlageDatei !== null,
-      nachweis: annahmeKunde !== null && (await nachweisDa(dateien, v.wert.annahmeId)),
+      // Nach dem Storno zeigt die Seite die Unterlagen weiter, auch den Nachweis
+      nachweis: (annahmeKunde !== null || stand === "storniert") && (await nachweisDa(dateien, v.wert.annahmeId)),
     },
   };
 }
@@ -246,11 +247,11 @@ export async function annehmen(
 
 const DATEI_NAME = { angebot: "Angebot", anlage: "Anlage", nachweis: "Nachweis" } as const;
 
-/** Der Pfad der Datei; der Nachweis nur aus der ID der Annahme dieses Versands, nie aus einer Angabe des Clients */
+/** Der Pfad der Datei; der Nachweis nur aus der ID der Annahme dieses Versands (angenommen oder danach storniert), nie aus einer Angabe des Clients */
 function dateiVon(v: GelesenerVersand, art: keyof typeof DATEI_NAME): string | null {
   if (art === "angebot") return VERSAND_PFAD.test(v.pdfDatei) ? v.pdfDatei : null;
   if (art === "anlage") return v.anlageDatei && VERSAND_PFAD.test(v.anlageDatei) ? v.anlageDatei : null;
-  const datei = v.stand === "angenommen" && v.annahmeId ? nachweisDatei(v.annahmeId) : null;
+  const datei = (v.stand === "angenommen" || v.stand === "storniert") && v.annahmeId ? nachweisDatei(v.annahmeId) : null;
   return datei && NACHWEIS_PFAD.test(datei) ? datei : null;
 }
 

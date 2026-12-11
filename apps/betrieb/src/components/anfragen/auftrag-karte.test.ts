@@ -41,6 +41,7 @@ const daten = (teil: Partial<AuftragKarteDaten> = {}): AuftragKarteDaten => ({
   stornoMail: null,
   vorschlaegeAb: "2027-01-05",
   habenFehler: null,
+  optionen: [],
   ...teil,
 });
 const nichts = () => {};
@@ -191,6 +192,38 @@ describe("AuftragKarte", () => {
     expect(html).toContain("Vorschläge verschickt");
     expect(html).toContain("Mo 11.01., 8–12 Uhr");
     expect(html).toContain("Di 12.01., 13–17 Uhr");
+  });
+});
+
+describe("AuftragKarte: gewählte Optionen", () => {
+  it("je gewählter Option „Dazu gewählt: … (+ Betrag)“, die Summe „inkl. gewählter Optionen“", () => {
+    const html = karte(daten({ summeCent: 10240, optionen: [{ nr: 3, text: "Dachrinne leeren", bruttoCent: 3750 }] }));
+    expect(html).toContain("Dazu gewählt: Dachrinne leeren (+ 37,50 €)");
+    expect(html).toContain("102,40 € inkl. gewählter Optionen");
+  });
+
+  it("ohne gewählte Option: nur die Summe", () => {
+    const html = karte(daten());
+    expect(html).not.toContain("Dazu gewählt");
+    expect(html).not.toContain("inkl. gewählter Optionen");
+  });
+});
+
+describe("Vorschläge, Widerruf und der Dialog „Neue Terminvorschläge“", () => {
+  it("Widerruf offen: die Vorschläge stehen mit dem Hinweis, dass der Kunde sie nicht sieht", () => {
+    const html = karte(daten({ status: "offen", termin: null, vorschlaege: [MO], meldungen: [meldung("widerruf")] }), stand("Widerruf", "warn", "widerruf"));
+    expect(html).toContain("(für den Kunden ausgeblendet, Widerruf offen)");
+    expect(karte(daten({ status: "offen", termin: null, vorschlaege: [MO] }))).not.toContain("ausgeblendet");
+  });
+
+  it("der Dialog zitiert oben, was der Kunde geschrieben hat", async () => {
+    const { VorschlaegeInhalt } = await import("./VorschlaegeDialog.tsx");
+    const k = daten({ meldungen: [meldung("termin_passt_nicht", { text: "Lieber nachmittags, vormittags arbeite ich" })] });
+    const html = renderToStaticMarkup(createElement(VorschlaegeInhalt, { k, heute: "2027-01-04", schicken: async () => {}, onClose: nichts }));
+    expect(html).toContain("Lieber nachmittags, vormittags arbeite ich");
+    expect(html.indexOf("Lieber nachmittags")).toBeLessThan(html.indexOf("Wähle bis zu drei"));
+    const ohne = renderToStaticMarkup(createElement(VorschlaegeInhalt, { k: daten(), heute: "2027-01-04", schicken: async () => {}, onClose: nichts }));
+    expect(ohne).not.toContain("vorgang-zitat");
   });
 });
 

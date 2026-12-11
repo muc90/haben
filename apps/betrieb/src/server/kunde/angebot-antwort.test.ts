@@ -192,6 +192,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
     const stand = await json(await angebotStandAntwort(token, a()));
     expect(stand.body.nachweis).toBe(true);
     expect((await json(await angebotStandAntwort(offen.token, a()))).body.nachweis).toBe(false);
+    // Nach dem Storno bleiben Angebot, Anlage und Nachweis mit dem Link dieses Versands abrufbar
+    await u.sql`update kunde.versand set beendet = 'storniert' where id = ${versandId}`;
+    const storniert = await json(await angebotStandAntwort(token, a()));
+    expect(storniert.body).toMatchObject({ stand: "storniert", nachweis: true, anlage: true });
+    for (const art of ["angebot", "anlage", "nachweis"] as const) expect((await angebotDateiAntwort(token, art, a())).status).toBe(200);
+    // Mit dem Link eines anderen Versands nicht
+    expect((await angebotDateiAntwort(offen.token, "nachweis", a())).status).toBe(404);
   });
 
   it("PDF: fehlende Datei 404 ohne Fehlversuch; ein Pfad, den versenden.ts nie anlegt, wird nicht gelesen", async () => {

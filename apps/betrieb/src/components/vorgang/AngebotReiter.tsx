@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { formatDatum } from "../../lib/datum.ts";
 import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { euroText } from "../../lib/haben-angebot.ts";
-import { type AngebotPosition, angebotBeimKunden, angebotPositionen, summenHinweis } from "../../lib/vorgang-angebot.ts";
+import { type AngebotPosition, angebotBeimKunden, angebotPositionen, summeAnzeige, summenHinweis } from "../../lib/vorgang-angebot.ts";
 import type { AngebotFassung } from "../../server/anfragen/detail-vorgang.ts";
 import { angebotStandFn } from "../../server/functions/angebote.ts";
 import { Status } from "../StatusAnzeige.tsx";
@@ -132,6 +132,11 @@ export function AngebotReiter(props: Props) {
         </div>
         {/* Neu laden, wenn sich Stand oder Summe ändern: Dann gelten die geladenen Positionen nicht mehr */}
         <Positionen key={`${angebot.status}-${angebot.summeCent}`} anfrageId={a.id} summeCent={angebot.summeCent} status={angebot.status} />
+        {summeAnzeige(angebot).angenommen !== null ? (
+          <p>
+            <strong>Angenommen mit den gewählten Optionen: {euroText(summeAnzeige(angebot).angenommen as number)}</strong>
+          </p>
+        ) : null}
         {angebot.warnung ? (
           <div className="banner banner-warn" role="status">
             {angebot.warnung}

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { EingangFakten } from "../../lib/eingang-stand.ts";
-import { euroText } from "../../lib/haben-angebot.ts";
-import { angebotBeimKunden } from "../../lib/vorgang-angebot.ts";
+import { angebotBeimKunden, summeAnzeige } from "../../lib/vorgang-angebot.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 
 const STATUS_TEXT: Record<string, string> = { entwurf: "Entwurf", festgeschrieben: "Festgeschrieben", ersetzt: "Ersetzt" };
@@ -31,7 +30,7 @@ export function AngebotKarte(props: { angebot: NonNullable<AnfrageDetail["angebo
           </>
         ) : null}
         <dt>Summe</dt>
-        <dd>{euroText(angebot.summeCent)} inkl. USt</dd>
+        <dd>{summeAnzeige(angebot).text}</dd>
         {beimKunden ? (
           <>
             <dt>Beim Kunden</dt>
