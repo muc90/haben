@@ -1,5 +1,6 @@
 // Der Versand-Lauf des Innenteils, jede Minute (Plugin hintergrund.ts): offene Annahmen verarbeiten, Meldungen und neu gewählte
-// Termine von „Ihr Auftrag“ (meldungen.ts, termin-neu.ts) und Terminvorschläge mit der Plantafel abgleichen. Läuft unabhängig von BETRIEB_ANFRAGEN_LAUF; zwei Läufe zugleich (auch in zwei Prozessen) schaden nicht, die
+// Termine von „Ihr Auftrag“ (meldungen.ts, termin-neu.ts), Terminvorschläge mit der Plantafel abgleichen und Stornos, von denen Haben
+// noch nichts weiß, nachmelden (storno.ts). Läuft unabhängig von BETRIEB_ANFRAGEN_LAUF; zwei Läufe zugleich (auch in zwei Prozessen) schaden nicht, die
 // Sperren je Annahme und Schritt halten sie auseinander (verarbeiten.ts).
 import { and, asc, desc, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { inhaberAdresse } from "../anfragen/hintergrund.ts";
@@ -9,6 +10,7 @@ import { annahme } from "../db/schema-versand.ts";
 import { kennungTreffer, type MailTransport, mailEingerichtet } from "../mail/versand.ts";
 import { annahmeStand, etwasDran, wasIstDran } from "./lauf-stand.ts";
 import { meldungenVerarbeiten } from "./meldungen.ts";
+import { stornosNachmelden } from "./storno.ts";
 import { neueTermineVerarbeiten } from "./termin-neu.ts";
 import { annahmeVerarbeiten, fehlerLog } from "./verarbeiten.ts";
 import { vorschlaegeAbgleichen } from "./vorschlaege.ts";
@@ -16,7 +18,8 @@ import { vorschlaegeAbgleichen } from "./vorschlaege.ts";
 /** Je Lauf höchstens so viele Annahmen; der Rest kommt im nächsten Lauf dran */
 const GRENZE = 20;
 
-export type VersandLaufErgebnis = { annahmen: number; meldungen: number; vorschlaege: number };
+/** `stornos`: Stornos, die Haben in diesem Lauf erfuhr (storno.ts) */
+export type VersandLaufErgebnis = { annahmen: number; meldungen: number; vorschlaege: number; stornos: number };
 
 /**
  * Annahmen, bei denen noch etwas fehlt: eine Marke oder (online, von Hand nur bei belegtem Block) die Mail „Angebot angenommen“ an den Inhaber. Die ohne Auftrag zuerst, dann
@@ -77,7 +80,8 @@ export async function versandLauf(db: Db, jetzt: Date, transport?: MailTransport
   const u = { jetzt, transport, mail, an: mail ? await inhaberAdresse(db) : undefined };
   const meldungen = (await meldungenVerarbeiten(db, u)) + (await neueTermineVerarbeiten(db, u));
   const vorschlaege = await vorschlaegeAbgleichen(db, jetzt);
-  return { annahmen, meldungen, vorschlaege };
+  const stornos = await stornosNachmelden(db, jetzt);
+  return { annahmen, meldungen, vorschlaege, stornos };
 }
 
 let laeuft = false;

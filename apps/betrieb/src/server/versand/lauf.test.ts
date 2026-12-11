@@ -41,21 +41,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandLauf", () => {
   const auftragVon = async (angebotId: string) => (await u.sql`select status from innen.auftrag where angebot_id = ${angebotId}`)[0];
 
   it("ohne Annahmen: nichts zu tun; Vorschläge auf belegten Blöcken werden abgeglichen", async () => {
-    expect(await versandLauf(u.db, JETZT, postfach().transport)).toEqual({ annahmen: 0, meldungen: 0, vorschlaege: 0 });
+    expect(await versandLauf(u.db, JETZT, postfach().transport)).toEqual({ annahmen: 0, meldungen: 0, vorschlaege: 0, stornos: 0 });
     const { angebotId } = await testAngebot(u);
     await versandZeile(u, angebotId, [{ datum: MO, block: "vormittag" }]);
     await u.sql`insert into innen.abwesenheit (art, von, bis) values ('urlaub', ${MO}, ${MO})`;
-    expect(await versandLauf(u.db, JETZT, postfach().transport)).toEqual({ annahmen: 0, meldungen: 0, vorschlaege: 1 });
+    expect(await versandLauf(u.db, JETZT, postfach().transport)).toEqual({ annahmen: 0, meldungen: 0, vorschlaege: 1, stornos: 0 });
   });
 
   it("verarbeitet offene Annahmen, die älteste zuerst; erledigte zählen nicht wieder", async () => {
     const neu = await testAnnahme(u, { angenommenAm: "2027-01-04T09:00:00Z" });
     const alt = await testAnnahme(u, { angenommenAm: "2027-01-04T08:00:00Z" });
     const p = postfach();
-    expect(await versandLauf(u.db, JETZT, p.transport)).toEqual({ annahmen: 2, meldungen: 0, vorschlaege: 0 });
+    expect(await versandLauf(u.db, JETZT, p.transport)).toEqual({ annahmen: 2, meldungen: 0, vorschlaege: 0, stornos: 0 });
     const reihenfolge = await u.sql`select a.id from kunde.annahme a order by a.verarbeitet_am`;
     expect(reihenfolge.map((z) => z.id)).toEqual([alt.annahmeId, neu.annahmeId]);
-    expect(await versandLauf(u.db, JETZT, p.transport)).toEqual({ annahmen: 0, meldungen: 0, vorschlaege: 0 });
+    expect(await versandLauf(u.db, JETZT, p.transport)).toEqual({ annahmen: 0, meldungen: 0, vorschlaege: 0, stornos: 0 });
     expect(p.anKunde()).toHaveLength(2);
   });
 

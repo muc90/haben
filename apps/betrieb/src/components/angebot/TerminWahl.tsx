@@ -15,6 +15,8 @@ type Props = {
   onWahl: (t: Termin) => void;
   /** Tage bis einschließlich heute sind nicht wählbar: leer, ohne Ort */
   heute?: string;
+  /** Tage vor `datum` sind aus einem anderen Grund nicht wählbar (etwa die Widerrufsfrist); `grund` sagt der Name der Zelle */
+  ab?: { datum: string; grund: string };
 };
 
 const BLOCK_KURZ: Record<Block, string> = { vormittag: "vorm.", nachmittag: "nachm." };
@@ -33,6 +35,12 @@ function Zelle({ tag, block, p }: { tag: AusschnittTag; block: Block; p: Props }
     return (
       <button type="button" className="tw-zelle tw-zu" aria-disabled="true">
         <span className="visually-hidden">{`${terminText({ datum: tag.datum, block })}, ${tag.datum < p.heute ? "vorbei" : "heute, nicht mehr vorzuschlagen"}`}</span>
+      </button>
+    );
+  if (p.ab && tag.datum < p.ab.datum)
+    return (
+      <button type="button" className="tw-zelle tw-zu" aria-disabled="true">
+        <span className="visually-hidden">{`${terminText({ datum: tag.datum, block })}, ${p.ab.grund}`}</span>
       </button>
     );
   if (tag.gesperrt)

@@ -9,6 +9,7 @@ import { montagVon, tagLang } from "../../lib/plan/woche.ts";
 import type { EintragAnzeige, PlanStand } from "../../server/plan/stand.ts";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import { EintragenDialog } from "./EintragenDialog.tsx";
+import { InformierenDialog } from "./InformierenDialog.tsx";
 import { PunktMenue } from "./Menue.tsx";
 import { markierPunkte } from "./menue-punkte.ts";
 import { BedienKontext, type Bedienung, kopfMenue, useBedienung } from "./use-bedienung.ts";
@@ -34,6 +35,7 @@ function Dialoge({ B, heute }: { B: Bedienung; heute: string }) {
   // Neuer Schlüssel je Dialog: ein neuer Dialog beginnt mit frischen Feldern
   if (d.art === "eintragen") return <EintragenDialog key={`dlg-${nr}`} B={B} was={d.was} bereich={d.bereich} zu={zu} />;
   if (d.art === "teilen") return <TeilenDialog key={`dlg-${nr}`} B={B} a={d.a} datum={d.datum} heute={heute} zu={zu} />;
+  if (d.art === "informieren") return <InformierenDialog key={`dlg-${nr}`} B={B} frage={d} zu={zu} />;
   return <ZielDialog key={`dlg-${nr}`} B={B} dialog={d} heute={heute} zu={zu} />;
 }
 

@@ -51,6 +51,7 @@ export function vorgangFakten(teil: Partial<AnfrageDetail> = {}): AnfrageDetail 
     angebote: [],
     angebot: null,
     besichtigung: null,
+    auftrag: null,
     ...teil,
   };
 }

@@ -1,5 +1,7 @@
 // Server Functions der Plantafel: nur der Inhaber (inhaberMiddleware), Eingaben mit Zod und deutschen Meldungen geprüft.
 // Die Logik und die Tagsperre liegen in server/plan/. Nach jeder Änderung verschwinden belegte Blöcke aus offenen Terminvorschlägen.
+// Den Termin auf „Ihr Auftrag“ ziehen die Änderungen selbst nach (versand/termin-spiegel.ts); die Mail an den Kunden nach dem
+// Verschieben oder Einplanen geht nur, wenn der Inhaber es auf der Tafel wählt (versand/termin-geaendert.ts).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import type { z } from "zod";
 import { db } from "../db/index.ts";
@@ -27,6 +29,7 @@ import {
 } from "../plan/eingabe.ts";
 import { einplanen, eintragLoeschen, reihenfolge, verschieben, zurueck } from "../plan/eintraege.ts";
 import { planStand } from "../plan/stand.ts";
+import { auftragVonEintrag, nachTafelInformieren } from "../versand/termin-geaendert.ts";
 import { vorschlaegeAbgleichen } from "../versand/vorschlaege.ts";
 import {
   abwesenheitEintragen,
@@ -72,15 +75,23 @@ export const planStandFn = createServerFn({ method: "GET" })
   .validator(mit(standEingabe))
   .handler(async ({ data }) => planStand(db, data.von, data.bis));
 
+/** Mit `kundeInformieren` bekommt der Kunde eines angenommenen Auftrags „Ihr neuer Termin“ (`mail`: Ergebnis, null: keine Mail) */
 export const einplanenFn = createServerFn({ method: "POST" })
   .middleware(AENDERND)
   .validator(mit(einplanenEingabe))
-  .handler(async ({ data }) => einplanen(db, data));
+  .handler(async ({ data }) => {
+    const r = await einplanen(db, data);
+    return { ...r, ...(await nachTafelInformieren(db, data.kundeInformieren ? data.auftragId : null)) };
+  });
 
+/** Wie einplanenFn: Der Termin auf „Ihr Auftrag“ folgt immer, die Mail nur mit `kundeInformieren` */
 export const verschiebenFn = createServerFn({ method: "POST" })
   .middleware(AENDERND)
   .validator(mit(verschiebenEingabe))
-  .handler(async ({ data }) => verschieben(db, data));
+  .handler(async ({ data }) => {
+    await verschieben(db, data);
+    return nachTafelInformieren(db, data.kundeInformieren ? await auftragVonEintrag(db, data.eintragId) : null);
+  });
 
 export const reihenfolgeFn = createServerFn({ method: "POST" })
   .middleware(AENDERND)

@@ -1,5 +1,5 @@
-// Mails rund um die Seite „Ihr Auftrag“: Eingang eines Widerrufs, ein neu gewählter Termin (eingetragen oder nicht mehr frei) und
-// die Meldungen der Kunden an den Inhaber. Nur Text, Kunde in Sie-Form, Inhaber in Du-Form. Zu den rechtlichen Folgen sagen die Mails
+// Mails rund um die Seite „Ihr Auftrag“: Eingang eines Widerrufs, ein neu gewählter Termin (eingetragen oder nicht mehr frei), neue
+// Terminvorschläge, ein verschobener Termin, das Storno und die Meldungen der Kunden an den Inhaber. Nur Text, Kunde in Sie-Form, Inhaber in Du-Form. Zu den rechtlichen Folgen sagen die Mails
 // an den Kunden nichts: nur, was einging und wann.
 import { datumLang, zeitpunktLang } from "./texte.ts";
 
@@ -59,6 +59,7 @@ const MELDUNG_BETREFF = {
   widerruf: "Widerruf eingegangen",
   sofort_beginnen: "Früher beginnen verlangt",
   termin_nicht_frei: "Gewählter Termin nicht eingetragen",
+  wahl_ueberholt: "Gewählter Termin nicht eingetragen",
   eingang_fehlt: "Eingangsbestätigung zum Widerruf fehlt",
 } as const;
 export type MeldungMail = keyof typeof MELDUNG_BETREFF;
@@ -72,7 +73,9 @@ export const meldungInhaberBetreff = (art: MeldungMail, nummer: string): string 
 function widerrufSaetze(w: { letzterTag: string | null; eingangAn: string | null }): string[] {
   return [
     ...(w.letzterTag ? [`Der Widerruf kam nach Ablauf der 14 Tage (letzter Tag: ${tagLang(w.letzterTag)}). Ob er gilt, entscheidest du.`] : []),
-    w.eingangAn ? `Die Eingangsbestätigung geht automatisch an ${w.eingangAn}.` : "Der Kunde hat keine E-Mail-Adresse: bestätige den Eingang bitte selbst.",
+    w.eingangAn
+      ? `Die Eingangsbestätigung geht automatisch an ${w.eingangAn}. Klappt das nicht, bekommst du einen Hinweis.`
+      : "Der Kunde hat keine E-Mail-Adresse: bestätige den Eingang bitte selbst.",
     "Storniert ist noch nichts; das machst du in der Anfrage.",
   ];
 }
@@ -106,8 +109,12 @@ export function meldungInhaberText(a: {
       "Am Auftrag ist „frühestens“ aufgehoben; du kannst ihn früher einplanen.",
     ],
     termin_nicht_frei: [
-      `${a.name} hat aus den neuen Vorschlägen${termin} gewählt. Der Block war beim Eintragen nicht mehr frei, oder der Auftrag stand schon auf der Plantafel.`,
+      `${a.name} hat aus den neuen Vorschlägen${termin} gewählt. Der Block war beim Eintragen nicht mehr frei, oder du hattest die Vorschläge inzwischen ersetzt.`,
       "Der Termin ist nicht eingetragen; der Kunde hat eine Mail bekommen, dass er neu wählen soll.",
+    ],
+    wahl_ueberholt: [
+      `${a.name} hat aus den neuen Vorschlägen${termin} gewählt. Der Auftrag stand da schon auf der Plantafel; die Wahl ist nicht eingetragen.`,
+      "Sag dem Kunden bitte, welcher Termin gilt.",
     ],
     eingang_fehlt: [
       `Zum Widerruf von ${a.name} vom ${wann}:`,
@@ -115,4 +122,58 @@ export function meldungInhaberText(a: {
     ],
   };
   return [...was[a.art], ...(a.text ? ["", "Nachricht des Kunden:", a.text] : []), "", `Anfrage öffnen: ${a.adresseInnen}`].join("\n");
+}
+
+export const terminVerschobenBetreff = (nummer: string): string => `Ihr neuer Termin zum Angebot ${nummer}`;
+
+/** Der Inhaber hat den Termin auf der Plantafel verschoben (oder einen eingetragen) und dabei „Kunde informieren“ gewählt */
+export function terminVerschobenText(a: { anrede: string; nummer: string; termin: string; ort: string | null; absender: string }): string {
+  return [
+    `${a.anrede},`,
+    "",
+    `Ihr Termin zum Angebot ${a.nummer} ist jetzt:`,
+    "",
+    a.termin,
+    ...(a.ort ? [`Einsatzort: ${a.ort}`] : []),
+    ...GRUSS(a.absender),
+  ].join("\n");
+}
+
+export const neueVorschlaegeBetreff = (nummer: string): string => `Neue Terminvorschläge zum Angebot ${nummer}`;
+
+/** Neue Terminvorschläge nach der Annahme; der Kunde wählt auf „Ihr Auftrag“. `termine` fertig formatiert, `adresse` der Link dorthin */
+export function neueVorschlaegeText(a: { anrede: string; nummer: string; termine: string[]; adresse: string; absender: string }): string {
+  return [
+    `${a.anrede},`,
+    "",
+    `für Ihren Auftrag zum Angebot ${a.nummer} schlage ich Ihnen ${a.termine.length === 1 ? "diesen Termin" : "diese Termine"} vor:`,
+    "",
+    ...a.termine.map((t) => `- ${t}`),
+    "",
+    "Bitte wählen Sie hier den Termin, der Ihnen passt:",
+    "",
+    a.adresse,
+    ...GRUSS(a.absender),
+  ].join("\n");
+}
+
+export const stornoBetreff = (nummer: string): string => `Stornierung Ihres Auftrags zum Angebot ${nummer}`;
+
+/** Je Grund ein schlichter Satz; zu Zahlungen und rechtlichen Folgen sagt die Mail nichts */
+const STORNO_SATZ = {
+  widerruf: "Ihr Widerruf ist damit bearbeitet.",
+  absage_kunde: "Ihre Absage ist damit bearbeitet.",
+  absage_inhaber: "Leider kann ich den Auftrag nicht ausführen. Das tut mir leid.",
+} as const;
+
+/** Der Auftrag ist storniert; `termin`: der Termin, der damit entfällt (fertig formatiert), sonst null */
+export function stornoText(a: { anrede: string; nummer: string; grund: keyof typeof STORNO_SATZ; termin: string | null; absender: string }): string {
+  return [
+    `${a.anrede},`,
+    "",
+    `Ihr Auftrag zum Angebot ${a.nummer} ist storniert.`,
+    STORNO_SATZ[a.grund],
+    ...(a.termin ? ["", `Der Termin am ${a.termin} entfällt.`] : []),
+    ...GRUSS(a.absender),
+  ].join("\n");
 }

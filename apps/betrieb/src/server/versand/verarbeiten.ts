@@ -101,14 +101,21 @@ async function schonAngenommen(error: unknown, habenId: string): Promise<boolean
   return (await habenClient().angebote.lesen(habenId))?.decision === "angenommen";
 }
 
-/** Schritt 2: „angenommen“ mit den gewählten Positionsnummern an Haben, dann `haben_gemeldet_am` */
+/**
+ * Schritt 2: „angenommen“ mit den gewählten Positionsnummern an Haben, dann `haben_gemeldet_am`. Ist der Auftrag inzwischen storniert,
+ * gilt in Haben „abgelehnt“ (storno.ts meldet es): Ein spätes „angenommen“ überschriebe das, darum nur die Marke.
+ */
 async function habenMelden(tx: Tx, a: Annahme): Promise<void> {
   const [z] = await tx
-    .select({ habenId: angebot.habenAngebotId })
+    .select({ habenId: angebot.habenAngebotId, beendet: versand.beendet })
     .from(versand)
     .innerJoin(angebot, eq(angebot.id, versand.angebotId))
     .where(eq(versand.id, a.versandId));
   if (!z?.habenId) throw new Error("Angebot ohne Haben-ID");
+  if (z.beendet === "storniert") {
+    await tx.update(annahme).set({ habenGemeldetAm: sql`now()` }).where(eq(annahme.id, a.id));
+    return;
+  }
   try {
     await habenClient().angebote.antwort(z.habenId, { decision: "angenommen", choices: a.optionen });
   } catch (error) {

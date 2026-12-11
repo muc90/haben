@@ -64,14 +64,18 @@ async function terminPruefen(db: Db, e: ZusageEingabe, t: Termin, jetzt: Date): 
   if (!frei.some((f) => f.block === t.block)) throw new EingabeFehler(nichtFrei(t));
 }
 
+type Schreiben = { versandId: string; inhalt: VersandInhalt; jetzt: Date; bestaetigungAn: string | null };
+
 /**
  * In der Transaktion unter der Sperre des Angebots: Buchung des Blocks (wie die Annahmeseite; wer zuerst bucht, hat ihn), Annahme
  * ohne Unterschrift und IP, Kundenart an Versand und Angebot. Gibt die ID der Annahme zurück.
+ * Zuerst die Zeile des Versands sperren (FOR NO KEY UPDATE, wie das spätere Ändern der Kundenart): Eine gleichzeitige Annahme online
+ * wartet dann schon am Trigger der Annahme (FOR SHARE) und findet danach die Zusage vor (409). Erst die Annahme, dann der Versand
+ * verklemmte sich mit ihr: Beide hielten FOR SHARE auf dem Versand, und jede wartete auf die andere.
  */
-type Schreiben = { versandId: string; inhalt: VersandInhalt; jetzt: Date; bestaetigungAn: string | null };
-
 async function annahmeSchreiben(tx: Tx, e: ZusageEingabe, w: Schreiben): Promise<string> {
   const { versandId, inhalt, jetzt } = w;
+  await tx.select({ id: versand.id }).from(versand).where(eq(versand.id, versandId)).for("no key update");
   const optional = new Set(inhalt.zeilen.filter((z) => z.optional).map((z) => z.nr));
   if (e.optionen.some((nr) => !optional.has(nr))) throw new EingabeFehler(OPTION_UNBEKANNT);
   const t = e.termin;

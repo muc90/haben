@@ -253,6 +253,13 @@
       "when": 1796975076527,
       "tag": "0035_sticky_black_panther",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796976755143,
+      "tag": "0036_curious_magma",
+      "breakpoints": true
     }
   ]
 }

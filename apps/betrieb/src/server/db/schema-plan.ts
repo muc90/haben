@@ -64,6 +64,8 @@ export const auftrag = innen.table(
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
     storniertAm: timestamp("storniert_am", { withTimezone: true }),
     stornoGrund: text("storno_grund").$type<"widerruf" | "absage_kunde" | "absage_inhaber">(),
+    /** Haben führt das Angebot nach dem Storno als „abgelehnt“; leer bei einem stornierten Auftrag: Der Lauf meldet es noch (versand/storno.ts) */
+    habenAbgelehntAm: timestamp("haben_abgelehnt_am", { withTimezone: true }),
     /** Datei mit dem Nachweis der Annahme, relativ zu BETRIEB_DATEIEN */
     nachweisDatei: text("nachweis_datei"),
   },

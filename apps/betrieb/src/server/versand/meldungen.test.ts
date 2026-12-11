@@ -176,7 +176,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandLauf: Meldungen der Kund
     await melden(t.versandId, "widerruf", { name: "Maria Huber" });
     const p = postfach();
     await versandLauf(u.db, JETZT, p.transport);
-    expect(p.anInhaber()[0]?.text).toContain("Die Eingangsbestätigung geht automatisch an maria@example.org.");
+    expect(p.anInhaber()[0]?.text).toContain("Die Eingangsbestätigung geht automatisch an maria@example.org. Klappt das nicht, bekommst du einen Hinweis.");
     expect(p.anInhaber()[0]?.text).not.toContain("nach Ablauf");
   });
 

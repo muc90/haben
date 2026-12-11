@@ -1,0 +1,1 @@
+ALTER TABLE "innen"."auftrag" ADD COLUMN "haben_abgelehnt_am" timestamp with time zone;

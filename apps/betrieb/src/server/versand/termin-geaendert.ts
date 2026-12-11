@@ -1,0 +1,59 @@
+// „Ihr neuer Termin“: Der Inhaber hat einen Einsatz eines per Versand angenommenen Auftrags auf der Plantafel verschoben (oder aus „Noch
+// einzuplanen“ eingetragen) und dabei „Kunde informieren“ gewählt. Der Termin in der Mail ist der gespiegelte (termin-spiegel.ts), also
+// genau der, den „Ihr Auftrag“ zeigt; die Tafel hat ihn in derselben Transaktion wie die Änderung geschrieben.
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { einsatzOrt } from "../../lib/annahme.ts";
+import type { Db } from "../db/index.ts";
+import { auftrag, planeintrag } from "../db/schema-plan.ts";
+import { annahme, versand } from "../db/schema-versand.ts";
+import { terminVerschobenBetreff, terminVerschobenText } from "../mail/texte-auftrag.ts";
+import { type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
+import { terminLang } from "./bestaetigung.ts";
+import { annahmeStand } from "./lauf-stand.ts";
+import { absender } from "./meldungen.ts";
+
+/**
+ * Mail „Ihr neuer Termin“ an den Kunden. null, wenn es keine gibt: kein angenommener, laufender Versand, kein geplanter Termin (etwa
+ * zurück nach „Noch einzuplanen“) oder keine Adresse.
+ */
+export async function terminGeaendertMelden(db: Db, auftragId: string, transport?: MailTransport): Promise<MailErgebnis | null> {
+  const [k] = await db
+    .select({ a: annahme, inhalt: versand.inhalt, stand: versand.terminStand, datum: versand.terminDatum, block: versand.terminBlock })
+    .from(auftrag)
+    .innerJoin(versand, eq(versand.angebotId, auftrag.angebotId))
+    .innerJoin(annahme, eq(annahme.versandId, versand.id))
+    .where(and(eq(auftrag.id, auftragId), inArray(auftrag.status, ["offen", "eingeplant"]), isNull(versand.beendet)));
+  if (k?.stand !== "geplant" || !k.datum || !k.block) return null;
+  const s = await annahmeStand(db, k.a);
+  if (!s.adresse) return null;
+  const { inhalt } = k;
+  const text = terminVerschobenText({
+    anrede: inhalt.anrede,
+    nummer: inhalt.nummer,
+    termin: terminLang({ datum: k.datum, block: k.block }, inhalt.zeiten),
+    ort: einsatzOrt(inhalt),
+    absender: absender(),
+  });
+  const mail = { anfrageId: s.anfrageId, art: "termin_neu" as const, an: s.adresse, betreff: terminVerschobenBetreff(inhalt.nummer), text };
+  return mailSenden(db, mail, transport);
+}
+
+/** Der Auftrag eines Einsatzes (für „verschieben“, das nur den Eintrag nennt); null bei Besichtigung und anderen Einträgen */
+export async function auftragVonEintrag(db: Db, eintragId: string): Promise<string | null> {
+  const [e] = await db.select({ auftragId: planeintrag.auftragId }).from(planeintrag).where(eq(planeintrag.id, eintragId));
+  return e?.auftragId ?? null;
+}
+
+/**
+ * Nach dem Verschieben oder Einplanen auf der Tafel, wenn der Inhaber „Kunde informieren“ wählte: die Mail, falls es eine gibt. Die
+ * Änderung auf der Tafel steht schon; eine gescheiterte Mail steht im Protokoll (Reiter Nachrichten) und kommt hier als Ergebnis zurück.
+ */
+export async function nachTafelInformieren(db: Db, auftragId: string | null, transport?: MailTransport): Promise<{ mail: MailErgebnis | null }> {
+  if (!auftragId) return { mail: null };
+  try {
+    return { mail: await terminGeaendertMelden(db, auftragId, transport) };
+  } catch (error) {
+    console.error("Plantafel: Mail „Ihr neuer Termin“ nicht verschickt", { auftragId, fehler: error instanceof Error ? error.name : typeof error });
+    return { mail: { ok: false, grund: "Die Mail ließ sich nicht vorbereiten" } };
+  }
+}

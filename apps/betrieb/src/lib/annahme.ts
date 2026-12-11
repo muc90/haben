@@ -110,10 +110,6 @@ export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art
   return !v.termineSpaeter && v.waehlbar.length > 0 ? "Bitte wählen Sie einen Termin." : null;
 }
 
-/** Ein Privatkunde kann bis einschließlich zum 14. Tag nach der Annahme widerrufen, ein Firmenkunde nie. `heute` rechnet der Server */
-export const widerrufMoeglich = (a: { art: Kundenart; angenommenAm: string }, heute: string): boolean =>
-  a.art === "privat" && heute <= widerrufBis(a.angenommenAm);
-
 /** Meldungen des Kunden auf der Seite „Ihr Auftrag“ */
 export type MeldungArt = "termin_passt_nicht" | "neue_termine" | "widerruf" | "sofort_beginnen";
 /** `name` bei Widerruf und früherem Beginn, `text` bei „passt nicht“, `bestaetigt`: der Haken beim früheren Beginn */

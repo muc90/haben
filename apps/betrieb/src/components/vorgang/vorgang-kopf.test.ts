@@ -124,7 +124,7 @@ describe("Reiter", () => {
 
   it("sind Links mit role=tab, nur der gewählte ist ausgewählt und im Tab-Weg", () => {
     expect(html).toMatch(/^<div class="vorgang-reiter" role="tablist" aria-label="Bereiche der Anfrage">/);
-    expect(html.match(/role="tab"/g)).toHaveLength(5);
+    expect(html.match(/role="tab"/g)).toHaveLength(7);
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
     expect(html).toMatch(/<a href="\?reiter=fotos" role="tab" id="reiter-fotos" aria-selected="true" aria-controls="reiter-inhalt" tabindex="0"[^>]*>Fotos/);
     expect(html).toMatch(/<a href="\?reiter=verlauf" role="tab" id="reiter-verlauf" aria-selected="false" tabindex="-1"[^>]*>Verlauf<\/a>/);

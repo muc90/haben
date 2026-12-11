@@ -61,14 +61,17 @@ export async function mailStand(db: Lesend, anfrageId: string, art: MailArt, bed
 }
 
 /**
- * Empfänger der Bestätigung, für den Versuch in der Anfrage des Inhabers wie für den Lauf und die Seite: die E-Mail des Kontakts in
- * Haben (nur wer Haben gerade gefragt hat, kennt sie: zusage.ts, seite.ts), sonst die Adresse eines früheren Versuchs dieser
- * Bestätigung (sie wurde ja so bestimmt), sonst die, an die die Mail mit dem Angebot dieses Versands ging, sonst die der Anfrage.
+ * Empfänger der Mails an den Kunden nach der Annahme (Bestätigung, Widerruf, Termine, Storno), für den Dialog der Zusage wie für den Lauf
+ * und die Seite. In dieser Reihenfolge die erste nicht leere:
+ * - `kontakt`: die E-Mail des Kontakts in Haben. Nur zusage.ts und seite.ts fragen Haben gerade; der Lauf (`annahmeStand`) gibt dafür
+ *   `annahme.bestaetigung_an` mit, bei einer Zusage von Hand die Adresse, die der Inhaber im Dialog sah (online leer);
+ * - `frueher`: die Adresse eines früheren Versuchs der Bestätigung (sie wurde ja so bestimmt);
+ * - `angebot`: die, an die die Mail mit dem Angebot dieses Versands ging;
+ * - `anfrage`: die der Anfrage.
  * Leer: keine Adresse.
  */
 export const bestaetigungAn = (k: { kontakt?: string | null; frueher?: string | null; angebot?: string | null; anfrage?: string | null }): string =>
   [k.kontakt, k.frueher, k.angebot, k.anfrage].map((x) => x?.trim() ?? "").find((x) => x !== "") ?? "";
-// Bei einer Zusage von Hand ist der Kontakt in Haben die gespeicherte `annahme.bestaetigung_an` (was der Inhaber im Dialog sah)
 
 /** Die Mail mit dem Angebot dieses Versands: die erste gelungene seit `verschickt_am` (ältere gehören zu früheren Angeboten der Anfrage) */
 export async function angebotMailAn(db: Lesend, anfrageId: string, verschicktAm: Date): Promise<string | null> {

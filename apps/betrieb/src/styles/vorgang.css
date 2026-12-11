@@ -58,7 +58,8 @@
 .vorgang-weg-rahmen:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 @media (max-width: 860px) {
-  .vorgang-weg-rahmen { overflow-x: auto; scrollbar-width: none; }
+  /* relative: Die versteckten Texte („erledigt“, absolut gesetzt) bleiben im rollenden Rahmen, statt die Seite breiter zu machen */
+  .vorgang-weg-rahmen { position: relative; overflow-x: auto; scrollbar-width: none; }
   .vorgang-weg { grid-template-columns: repeat(8, 104px); }
 }
 @media (max-width: 520px) {
@@ -159,3 +160,35 @@
 @media (pointer: coarse) {
   :is(.vorgang-karte-kopf, .vorgang-verweise, .vorgang-frueher, .anfrage-angebot-karte) a, .vorgang-naechstes-neben, .vorgang-kopf .zurueck { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+/* Reiter Termine, Karte „Auftrag“ (Entwurf „i-auftrag“): Meldungen des Kunden getönt, ein offener Widerruf rot; Gefahrknopf rot umrandet,
+   vorn in der Zeile (DESIGN.md, Reihenfolge der Knöpfe) */
+.card.vorgang-auftrag { gap: 16px; }
+.vorgang-auftrag h2 { margin: 0; }
+.vorgang-auftrag > .actions, .vorgang-auftrag .banner { margin: 0; }
+.auftrag-meldung { display: grid; gap: 8px; padding: 12px; border: 1px solid color-mix(in srgb, var(--warn-ink) 35%, transparent); border-radius: 8px; background: var(--warn-soft); overflow-wrap: anywhere; }
+.auftrag-meldung strong { color: var(--warn-ink); }
+.auftrag-meldung.dringend { border-color: color-mix(in srgb, var(--danger-ink) 40%, transparent); background: var(--danger-soft); }
+.auftrag-meldung.dringend strong { color: var(--danger-ink); }
+.auftrag-meldung p { margin: 0; }
+.auftrag-meldung .actions { margin: 0; }
+.auftrag-meldung .vorgang-zitat { background: var(--surface); }
+.auftrag-meldung-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.vorgang-auftrag .btn-danger { color: var(--danger-ink); border-color: color-mix(in srgb, var(--danger-ink) 55%, var(--line)); }
+
+/* Storno-Dialog: Gründe als Optionsfelder mit 44 px Zielhöhe */
+.auftrag-gruende { display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; }
+.auftrag-gruende legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.auftrag-grund { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.auftrag-grund input { width: 18px; height: 18px; margin: 0; accent-color: var(--danger-ink); }
+
+/* Neue Vorschläge: der Wochenausschnitt braucht mehr Breite als eine Rückfrage */
+@media (min-width: 641px) { .confirm-dialog:has(.auftrag-vorschlaege) { width: min(760px, calc(100vw - 32px)); } }
+.auftrag-vorschlaege .tw-legende { margin: 0; }
+.auftrag-vorschlaege .tw-zeit { white-space: nowrap; }
+
+/* Reiter Dokumente: Link und Auskunft je Zeile */
+.vorgang-dokumente { display: flex; flex-direction: column; margin: 16px 0 0; padding: 0; list-style: none; }
+.vorgang-dokumente li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.vorgang-dokumente li:first-child { border-top: 0; padding-top: 0; }
+@media (pointer: coarse) { .vorgang-dokumente a, .vorgang-auftrag dd a { display: inline-flex; align-items: center; min-height: 44px; } }

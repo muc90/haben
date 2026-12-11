@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Regeln } from "../../lib/kalkulation.ts";
 import { objektKurz } from "../../lib/objekt-adresse.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angebot, kalkulation, leistung, objekt } from "../db/schema.ts";
+import { anfrage, angebot, annahme, kalkulation, leistung, objekt, versand } from "../db/schema.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import type { Adresse } from "./orte.ts";
@@ -118,6 +118,8 @@ export type AuftragAnzeige = {
   /** Tag, der ausfiel: „Kunde bekommt neue Terminvorschläge“ */
   ausgefallenAm: string | null;
   status: (typeof auftrag.$inferSelect)["status"];
+  /** Kam über einen angenommenen, laufenden Versand: Der Kunde sieht den Termin auf „Ihr Auftrag“ (die Tafel fragt beim Verschieben) */
+  kundenTermin?: boolean;
 };
 
 /** Anzeige-Daten der Aufträge (Einsatzort aus dem Objekt, sonst aus der Anfrage) */
@@ -125,16 +127,18 @@ export async function auftraegeAnzeigen(db: Lesend, ids: string[]): Promise<Map<
   const ergebnis = new Map<string, AuftragAnzeige>();
   if (!ids.length) return ergebnis;
   const zeilen = await db
-    .select({ a: auftrag, anfrage, objekt })
+    .select({ a: auftrag, anfrage, objekt, kundenTermin: sql<boolean>`${annahme.id} is not null and ${versand.beendet} is null` })
     .from(auftrag)
     .innerJoin(anfrage, eq(anfrage.id, auftrag.anfrageId))
     .leftJoin(objekt, eq(objekt.id, auftrag.objektId))
+    .leftJoin(versand, eq(versand.angebotId, auftrag.angebotId))
+    .leftJoin(annahme, eq(annahme.versandId, versand.id))
     .where(inArray(auftrag.id, ids));
   const minuten = await kalkulationMinutenFuer(
     db,
     zeilen.map((z) => z.a.angebotId),
   );
-  for (const { a, anfrage: f, objekt: o } of zeilen) {
+  for (const { a, anfrage: f, objekt: o, kundenTermin } of zeilen) {
     const k = minuten.get(a.angebotId) ?? { gesamt: 0, aufbau: 0, leistungen: [] };
     const adresse = o ? { strasse: o.strasse, plz: o.plz, ort: o.ort } : { strasse: f.strasse ?? "", plz: f.plz ?? "", ort: f.ort };
     ergebnis.set(a.id, {
@@ -151,6 +155,7 @@ export async function auftraegeAnzeigen(db: Lesend, ids: string[]): Promise<Map<
       fruehestens: a.fruehestens,
       ausgefallenAm: a.ausgefallenAm,
       status: a.status,
+      kundenTermin: kundenTermin === true,
     });
   }
   return ergebnis;

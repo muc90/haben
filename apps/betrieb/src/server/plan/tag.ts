@@ -181,7 +181,9 @@ export async function abwesenheitLoeschen(db: Db, id: string): Promise<void> {
 
 /**
  * Regentag: Die Einsätze des Tages gehen zurück nach „Noch einzuplanen“ mit dem Hinweis „Kunde bekommt neue Terminvorschläge“
- * (`auftrag.ausgefallen_am`; Versand in Phase 6). Besichtigung und Blockiert bleiben. Zurücknehmen holt die Einsätze nicht zurück.
+ * (`auftrag.ausgefallen_am`). Bei einem Auftrag mit festem Kundentermin (angenommener Versand) zeigt „Ihr Auftrag“ danach „Termin folgt“
+ * (Spiegel über `auftragStatusNachziehen`), und die Anfrage bietet „Neue Terminvorschläge schicken“ (versand/neue-vorschlaege.ts).
+ * Besichtigung und Blockiert bleiben. Zurücknehmen holt die Einsätze nicht zurück.
  */
 export async function tagFaelltAus(db: Db, datum: string, an: boolean): Promise<{ zurueck: number }> {
   return db.transaction(async (tx) => {

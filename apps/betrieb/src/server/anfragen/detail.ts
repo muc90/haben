@@ -19,6 +19,7 @@ import {
   objektDesAngebots,
 } from "./detail-vorgang.ts";
 import { type LinkStand, eingangFakten, linkStandAus } from "./eingang.ts";
+import { type AuftragKarteDaten, auftragKarte } from "../versand/auftrag-karte.ts";
 import { type Notiz, notizenVon } from "./notizen.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,11 +88,13 @@ export type AnfrageDetail = {
     nummer: string | null;
     summeCent: number;
     warnung: string | null;
-    /** Versand an den Kunden; `gescheitert`, wenn die letzte Mail dazu nicht ankam */
-    versand: { am: Date; gescheitert: boolean } | null;
+    /** Versand an den Kunden; `gescheitert`, wenn die letzte Mail dazu nicht ankam; `anlage`: mit Anlage (Reiter Dokumente) */
+    versand: { id: string; am: Date; gescheitert: boolean; anlage: boolean } | null;
   } | null;
   /** Der geplante Besichtigungstermin auf der Plantafel; null, solange keiner eingeplant ist */
   besichtigung: BesichtigungTermin | null;
+  /** Der Auftrag aus einem angenommenen Angebot (Reiter Termine und Dokumente); null ohne Annahme */
+  auftrag: AuftragKarteDaten | null;
 };
 
 type Schritte = ReturnType<typeof schritteFuer>;
@@ -218,6 +221,7 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
     angebote,
     angebot: ang ? await angebotKurz(db, ang, id) : null,
     besichtigung: await besichtigungTermin(db, id),
+    auftrag: await auftragKarte(db, id, jetzt),
   };
 }
 
@@ -230,7 +234,10 @@ async function angebotKurz(
   ang: { id: string; status: string; nummer: string | null },
   anfrageId: string,
 ): Promise<NonNullable<AnfrageDetail["angebot"]>> {
-  const [summe, [v]] = await Promise.all([angebotSumme(db, ang), db.select({ am: versand.verschicktAm }).from(versand).where(eq(versand.angebotId, ang.id))]);
+  const [summe, [v]] = await Promise.all([
+    angebotSumme(db, ang),
+    db.select({ id: versand.id, am: versand.verschicktAm, anlage: versand.anlageDatei }).from(versand).where(eq(versand.angebotId, ang.id)),
+  ]);
   const kurz = { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung };
   if (!v) return { ...kurz, versand: null };
   // Die letzte Angebotsmail seit dem Versand (dieselbe Uhr: beide stehen mit now() der Datenbank)
@@ -240,7 +247,7 @@ async function angebotKurz(
     .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, "angebot"), gte(mailVersand.erstelltAm, v.am)))
     .orderBy(desc(mailVersand.erstelltAm))
     .limit(1);
-  return { ...kurz, versand: { am: v.am, gescheitert: mail ? !mail.ok : false } };
+  return { ...kurz, versand: { id: v.id, am: v.am, gescheitert: mail ? !mail.ok : false, anlage: v.anlage !== null } };
 }
 
 /** Was der Inhaber auf der Seite setzen kann; „erledigt“ entsteht später mit dem Auftrag */

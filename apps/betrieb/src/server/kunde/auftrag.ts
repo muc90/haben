@@ -41,12 +41,22 @@ export type AnnahmeFuerAuftrag = {
 };
 
 /**
- * Neue Vorschläge, die der Kunde wählen kann: nicht gebucht, nicht vorbei, bei Privatkunden ohne „Sofort beginnen“ (auch nicht
- * später verlangt) erst ab dem ersten Tag nach der Widerrufsfrist, gerechnet ab dem Tag der Annahme
+ * Erster Tag, an dem ein neuer Termin wählbar ist: heute, bei Privatkunden ohne „Sofort beginnen“ (auch nicht später verlangt) erst der
+ * erste Tag nach der Widerrufsfrist, gerechnet ab dem Tag der Annahme. Auch für die Vorschläge des Inhabers (versand/neue-vorschlaege.ts)
+ * und die Mail „nicht mehr frei“ (versand/termin-neu.ts): Was die Seite nicht anbietet, zählt dort nicht.
  */
-export function neueWaehlbar(t: { vorschlaege: Termin[]; gebucht: Termin[] }, a: AnnahmeFuerAuftrag & { sofort: boolean }, heute: string): Termin[] {
+export function neueTermineAb(a: { art: Kundenart; angenommenAm: string; sofort: boolean }, heute: string): string {
   const frist = a.art === "privat" && !a.sofort ? fruehesterTermin(deutscherTag(new Date(a.angenommenAm))) : heute;
-  const ab = frist > heute ? frist : heute;
+  return frist > heute ? frist : heute;
+}
+
+/** Neue Vorschläge, die der Kunde wählen kann: nicht gebucht (von wem auch immer), ab `neueTermineAb` */
+export function neueWaehlbar(
+  t: { vorschlaege: Termin[]; gebucht: Termin[] },
+  a: Pick<AnnahmeFuerAuftrag, "art" | "angenommenAm"> & { sofort: boolean },
+  heute: string,
+): Termin[] {
+  const ab = neueTermineAb(a, heute);
   return t.vorschlaege.filter((v) => v.datum >= ab && !t.gebucht.some((g) => gleicherTermin(g, v)));
 }
 

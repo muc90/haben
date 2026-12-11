@@ -1,4 +1,4 @@
-// Wann der Versand-Lauf einen Schritt einer Annahme (wieder) versucht. Rein bis auf die Versuche im Speicher (Haben, Auftrag): Für
+// Wann der Versand-Lauf einen Schritt einer Annahme (wieder) versucht. Rein bis auf die Versuche im Speicher (Haben, Auftrag, Storno): Für
 // sie gibt es keine Spalte; nach einem Neustart wird einmal früher versucht, was harmlos ist. Mails zählen über das Mailprotokoll
 // (Uhr der Datenbank), die Versuche im Speicher über die Uhr des Laufs.
 
@@ -59,11 +59,12 @@ export function haengtBestaetigungFaellig(s: { bestaetigung: MailStand; hinweis:
   return !s.bestaetigung.ok && s.bestaetigung.fehlversuche >= MAX_FEHLVERSUCHE && !s.hinweis.ok && wiederFaellig(s.hinweis, jetzt);
 }
 
-type Schritt = "haben" | "auftrag";
+/** `storno`: „abgelehnt“ an Haben nach einem Storno (storno.ts), je Auftrag */
+type Schritt = "haben" | "auftrag" | "storno";
 const versuche = new Map<string, { ersterFehler: Date; letzterFehler: Date }>();
 const schluessel = (schritt: Schritt, id: string) => `${schritt}:${id}`;
 
-/** Haben oder das Anlegen des Auftrags: wieder dran nach dem Abstand von `wiederFaellig` */
+/** Haben, das Anlegen des Auftrags oder das Storno an Haben: wieder dran nach dem Abstand von `wiederFaellig` */
 export const versuchFaellig = (schritt: Schritt, id: string, jetzt: Date): boolean => {
   const v = versuche.get(schluessel(schritt, id));
   return !v || wiederFaellig(v, jetzt);

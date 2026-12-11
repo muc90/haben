@@ -5,6 +5,7 @@ import type { Block } from "../../lib/plan/typen.ts";
 import type { Db } from "../db/index.ts";
 import { auftrag, planeintrag, tagstatus } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
+import { auftragTerminSpiegeln } from "../versand/termin-spiegel.ts";
 import { auftragOffen, type Offen } from "./auftraege.ts";
 import type { EinplanenEingabe, VerschiebenEingabe } from "./eingabe.ts";
 import { auftragStatusNachziehen, blockIds, blockOrdnen, eintragSperren, nummerieren, offenPruefen, tagSperren, type Tx } from "./sperre.ts";
@@ -68,6 +69,8 @@ export async function verschieben(db: Db, v: VerschiebenEingabe): Promise<void> 
     await tx.update(planeintrag).set({ datum: v.datum, block, ganzerTag, geaendertAm: new Date() }).where(eq(planeintrag.id, e.id));
     await blockOrdnen(tx, v.datum, block, e.id, neuGanz ? undefined : v.nachEintragId);
     if (e.block && (e.datum !== v.datum || e.block !== block)) await blockOrdnen(tx, e.datum, e.block);
+    // Der Kunde sieht den neuen Termin auf „Ihr Auftrag“, auch wenn er keine Mail bekommt
+    if (e.auftragId) await auftragTerminSpiegeln(tx, e.auftragId);
   });
 }
 

@@ -25,6 +25,7 @@ const MAIL_AN_KUNDE: Record<string, string> = {
   widerruf_eingang: "Eingangsbestätigung des Widerrufs",
   termin_neu: "Neuer Termin",
   termin_vorschlaege: "Terminvorschläge oder Bitte, neu zu wählen",
+  storno: "Stornierung des Auftrags",
 };
 
 /** Kanal einer Gesprächsnotiz: „Telefon“, „Persönlich“, „Notiz“ */

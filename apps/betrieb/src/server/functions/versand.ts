@@ -5,7 +5,10 @@ import { z } from "zod";
 import { db } from "../db/index.ts";
 import { pruefe } from "../einstellungen/schema.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
+import { meldungErledigt } from "../versand/auftrag-karte.ts";
+import { neueVorschlaege, neueVorschlaegeEingabe } from "../versand/neue-vorschlaege.ts";
 import { versandSeite } from "../versand/seite.ts";
+import { auftragStornieren, stornoEingabe } from "../versand/storno.ts";
 import { bestaetigungErneutSenden, bestaetigungZugestellt } from "../versand/bestaetigung-hand.ts";
 import { angebotVersenden, versandEingabe } from "../versand/versenden.ts";
 import { terminAusschnitt } from "../versand/vorschlaege.ts";
@@ -54,3 +57,23 @@ export const bestaetigungErneutFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(id)
   .handler(async ({ data }) => bestaetigungErneutSenden(db, data));
+
+/** „Auftrag stornieren“ mit Grund: Tafel, Versand und Meldungen in einer Transaktion, danach Haben und die Mail an den Kunden */
+export const auftragStornierenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator((eingabe: unknown) => pruefe(stornoEingabe, eingabe))
+  .handler(async ({ data }) => auftragStornieren(db, data));
+
+/** „Neue Terminvorschläge schicken“: 1 bis 3 freie Termine ersetzen die bisherigen, der Kunde bekommt eine Mail mit Link */
+export const neueVorschlaegeFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator((eingabe: unknown) => pruefe(neueVorschlaegeEingabe, eingabe))
+  .handler(async ({ data }) => neueVorschlaege(db, data));
+
+const erledigtEingabe = z.object({ anfrageId: id, meldungId: id });
+
+/** „Erledigt“ an einer Meldung des Kunden; die Meldung muss zu dieser Anfrage gehören */
+export const meldungErledigtFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator((eingabe: unknown) => pruefe(erledigtEingabe, eingabe))
+  .handler(async ({ data }) => meldungErledigt(db, data));

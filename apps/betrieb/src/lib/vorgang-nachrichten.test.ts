@@ -73,6 +73,11 @@ describe("nachrichtenListe", () => {
     expect(v[0]).toMatchObject({ richtung: "an_kunde", text: "Terminvorschläge oder Bitte, neu zu wählen" });
   });
 
+  it("die Stornierung des Auftrags ist eine Mail an den Kunden", () => {
+    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-05", { art: "storno" })] }));
+    expect(l[0]).toMatchObject({ richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Stornierung des Auftrags" });
+  });
+
   it("Benachrichtigungen an den Inhaber sind keine Nachrichten", () => {
     const l = nachrichtenListe(
       vorgangFakten({

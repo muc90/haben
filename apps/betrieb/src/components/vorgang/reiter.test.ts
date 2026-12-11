@@ -21,6 +21,9 @@ describe("reiterNachTaste", () => {
     expect(reiterNachTaste("verlauf", "ArrowRight")).toBe("uebersicht");
     expect(reiterNachTaste("uebersicht", "ArrowLeft")).toBe("verlauf");
     expect(reiterNachTaste("angebot", "ArrowLeft")).toBe("fotos");
+    expect(reiterNachTaste("angebot", "ArrowRight")).toBe("termine");
+    expect(reiterNachTaste("termine", "ArrowRight")).toBe("dokumente");
+    expect(reiterNachTaste("dokumente", "ArrowRight")).toBe("nachrichten");
     expect(reiterNachTaste("angebot", "Home")).toBe("uebersicht");
     expect(reiterNachTaste("angebot", "End")).toBe("verlauf");
   });

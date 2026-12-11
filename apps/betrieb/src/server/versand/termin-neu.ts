@@ -1,15 +1,21 @@
 // Teil des Versand-Laufs: Ein Kunde hat nach der Annahme einen Termin aus neuen Vorschlägen gewählt (kunde/meldung.ts `terminWaehlen`
 // legt nur die Buchung an). Unter der Sperre der Annahme: Einsatz eintragen wie in Schritt 1 (`terminEintragen`), Vorschläge löschen,
-// den Termin in den Versand spiegeln (termin-spiegel.ts), dann „Ihr Termin“ an den Kunden. Die Buchung bleibt stehen, bis diese Mail angekommen ist (oder nicht gehen kann): Solange zeigt
-// die Seite „Ihr Auftrag“ den gewählten Termin, und ein späterer Lauf versucht die Mail erneut, ohne doppelt einzutragen. Ist der
-// Block nicht mehr frei, steht schon ein Einsatz auf der Tafel oder ist der Auftrag storniert, wird nichts eingetragen; Kunde (soll neu
-// wählen) und Inhaber erfahren es (außer beim Storno), Buchung und dieser Vorschlag fallen weg.
+// den Termin in den Versand spiegeln (termin-spiegel.ts), dann „Ihr Termin“ an den Kunden. Die Buchung bleibt stehen, bis diese Mail
+// angekommen ist (oder nicht gehen kann): Solange zeigt die Seite „Ihr Auftrag“ den gewählten Termin, und ein späterer Lauf versucht die
+// Mail erneut, ohne doppelt einzutragen. Nicht eingetragen wird:
+// - ein Block, der nicht mehr frei ist, oder ein Termin, der nicht mehr unter den Vorschlägen steht (der Inhaber hat sie inzwischen
+//   ersetzt): Kunde (soll neu wählen) und Inhaber erfahren es, Buchung und dieser Vorschlag fallen weg;
+// - eine Wahl zu einem Auftrag, der inzwischen auf der Tafel steht: Buchung und Vorschläge weg, nur der Inhaber erfährt es (der Kunde
+//   sieht auf „Ihr Auftrag“ den geplanten Termin);
+// - eine Wahl zu einem stornierten Auftrag: Buchung weg, keine Mail.
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { einsatzOrt, type Termin } from "../../lib/annahme.ts";
+import { heute as heuteVon } from "../../lib/plan/datum.ts";
 import { adresseInnen } from "../anfragen/hintergrund.ts";
 import type { Db } from "../db/index.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
-import { annahme, buchung, terminvorschlag, versand } from "../db/schema-versand.ts";
+import { annahme, buchung, meldung, terminvorschlag, versand } from "../db/schema-versand.ts";
+import { neueWaehlbar, termineVon } from "../kunde/auftrag.ts";
 import {
   meldungInhaberBetreff,
   meldungInhaberText,
@@ -44,8 +50,13 @@ async function kandidaten(db: Db): Promise<string[]> {
   return zeilen.map((z) => z.id);
 }
 
-/** Einträgt den Termin, wenn es geht; „schon“: er steht bereits (früherer Lauf, Mail noch offen), „nein“: geht nicht */
-async function eintragen(tx: Tx, a: Annahme, t: Termin, jetzt: Date): Promise<"neu" | "schon" | "nein" | "storniert"> {
+type Ausgang = "neu" | "schon" | "nein" | "ueberholt" | "storniert";
+
+/**
+ * Trägt den Termin ein, wenn es geht. „schon“: er steht bereits (früherer Lauf, Mail noch offen); „ueberholt“: der Auftrag steht schon
+ * an einem anderen Termin auf der Tafel; „nein“: nicht mehr vorgeschlagen oder nicht mehr frei
+ */
+async function eintragen(tx: Tx, a: Annahme, t: Termin, jetzt: Date): Promise<Ausgang> {
   const [k] = await tx
     .select({ angebotId: versand.angebotId, beendet: versand.beendet, auftragId: auftrag.id, status: auftrag.status })
     .from(versand)
@@ -57,7 +68,12 @@ async function eintragen(tx: Tx, a: Annahme, t: Termin, jetzt: Date): Promise<"n
     .from(planeintrag)
     .where(and(eq(planeintrag.auftragId, k.auftragId), eq(planeintrag.art, "einsatz")));
   if (einsaetze.some((e) => e.datum === t.datum && e.block === t.block)) return "schon";
-  if (einsaetze.length > 0) return "nein";
+  if (einsaetze.length > 0) return "ueberholt";
+  const [vorgeschlagen] = await tx
+    .select({ id: terminvorschlag.id })
+    .from(terminvorschlag)
+    .where(and(eq(terminvorschlag.versandId, a.versandId), eq(terminvorschlag.datum, t.datum), eq(terminvorschlag.block, t.block)));
+  if (!vorgeschlagen) return "nein";
   // Die eigene Buchung belegt den Block für freieTermine: erst weg, bei Bedarf danach wieder hinein (dieselbe Transaktion)
   await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
   const ok = await terminEintragen(tx, { auftragId: k.auftragId, angebotId: k.angebotId, annahmeId: a.id, abHeute: false }, t, jetzt);
@@ -75,12 +91,11 @@ async function eintragen(tx: Tx, a: Annahme, t: Termin, jetzt: Date): Promise<"n
 async function nichtFreiKunde(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: LaufUmgebung): Promise<void> {
   if (!u.mail || !s.adresse) return;
   const k = await kontextLaden(tx, s.annahme);
-  const weitere = await tx.select({ id: terminvorschlag.id }).from(terminvorschlag).where(eq(terminvorschlag.versandId, s.annahme.versandId));
   const text = terminNichtFreiText({
     anrede: k.inhalt.anrede,
     termin: terminLang(t, k.inhalt.zeiten),
     adresse: await auftragLinkNeu(db, s.annahme, k),
-    weitere: weitere.length > 0,
+    weitere: (await nochWaehlbar(tx, s, u.jetzt)).length > 0,
     absender: absender(),
   });
   const kennung = `${terminKennung(s.annahme.id, t)}:kunde-frei`;
@@ -88,12 +103,28 @@ async function nichtFreiKunde(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: Lau
   await mailSenden(db, { anfrageId: s.anfrageId, art: "termin_vorschlaege", an: s.adresse, kennung, betreff, text }, u.transport);
 }
 
-async function nichtFreiMelden(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: LaufUmgebung): Promise<void> {
-  await nichtFreiKunde(db, tx, s, t, u);
+/** Was die Seite „Ihr Auftrag“ dem Kunden noch zur Wahl anbietet (dieselbe Regel: nicht gebucht, nicht vorbei, nicht vor der Frist) */
+async function nochWaehlbar(tx: Tx, s: AnnahmeStand, jetzt: Date): Promise<Termin[]> {
+  const versandId = s.annahme.versandId;
+  const [v] = await tx.select({ kundenart: versand.kundenart }).from(versand).where(eq(versand.id, versandId));
+  const verlangt = await tx
+    .select({ id: meldung.id })
+    .from(meldung)
+    .where(and(eq(meldung.versandId, versandId), eq(meldung.art, "sofort_beginnen")));
+  const a = {
+    art: v?.kundenart ?? "privat",
+    angenommenAm: s.annahme.angenommenAm.toISOString(),
+    sofort: s.annahme.sofortBeginnen === true || verlangt.length > 0,
+  };
+  return neueWaehlbar(await termineVon(tx as unknown as Db, versandId), a, heuteVon(jetzt));
+}
+
+async function nichtFreiMelden(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: LaufUmgebung, art: "termin_nicht_frei" | "wahl_ueberholt"): Promise<void> {
+  if (art === "termin_nicht_frei") await nichtFreiKunde(db, tx, s, t, u);
   if (!u.mail || !u.an) return;
   const k = await kontextLaden(tx, s.annahme);
   const text = meldungInhaberText({
-    art: "termin_nicht_frei",
+    art,
     name: s.annahme.name,
     nummer: k.inhalt.nummer,
     am: s.jetzt,
@@ -101,7 +132,7 @@ async function nichtFreiMelden(db: Db, tx: Tx, s: AnnahmeStand, t: Termin, u: La
     termin: terminLang(t, k.inhalt.zeiten),
     adresseInnen: adresseInnen(s.anfrageId),
   });
-  const betreff = meldungInhaberBetreff("termin_nicht_frei", k.inhalt.nummer);
+  const betreff = meldungInhaberBetreff(art, k.inhalt.nummer);
   await mailSenden(
     db,
     { anfrageId: s.anfrageId, art: "kunde_meldung", an: u.an, kennung: `${terminKennung(s.annahme.id, t)}:frei`, betreff, text },
@@ -143,10 +174,10 @@ async function buchungVerarbeiten(db: Db, annahmeId: string, u: LaufUmgebung): P
     if (ergebnis === "neu" || ergebnis === "schon") return (await terminMitteilen(db, tx, s, t, u)) || ergebnis === "neu";
     await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
     if (ergebnis === "storniert") return true;
-    await tx
-      .delete(terminvorschlag)
-      .where(and(eq(terminvorschlag.versandId, a.versandId), eq(terminvorschlag.datum, t.datum), eq(terminvorschlag.block, t.block)));
-    await nichtFreiMelden(db, tx, s, t, u);
+    // Überholt: Der Auftrag hat seinen Termin, offene Vorschläge gelten nicht mehr; sonst fällt nur der gewählte weg
+    const weg = ergebnis === "ueberholt" ? undefined : and(eq(terminvorschlag.datum, t.datum), eq(terminvorschlag.block, t.block));
+    await tx.delete(terminvorschlag).where(and(eq(terminvorschlag.versandId, a.versandId), weg));
+    await nichtFreiMelden(db, tx, s, t, u, ergebnis === "ueberholt" ? "wahl_ueberholt" : "termin_nicht_frei");
     return true;
   });
   return r === true;

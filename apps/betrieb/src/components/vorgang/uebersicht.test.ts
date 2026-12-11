@@ -235,10 +235,14 @@ describe("Reiter Angebot", () => {
     const fest = { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, warnung: null };
     const offen = reiter(mitEingang({}, { angebot: { ...fest, versand: null } }));
     expect(offen).toMatch(/Noch nicht verschickt.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Zum Versenden<\/a>/s);
-    const raus = reiter(mitEingang({}, { angebot: { ...fest, versand: { am: new Date("2026-12-10T13:32:00Z"), gescheitert: false } } }));
+    const raus = reiter(
+      mitEingang({}, { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), gescheitert: false, anlage: false } } }),
+    );
     expect(raus).toMatch(/Verschickt am 10\.12\.2026.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Versand ansehen<\/a>/s);
     expect(raus).not.toContain("btn-primary");
-    const gescheitert = reiter(mitEingang({}, { angebot: { ...fest, versand: { am: new Date("2026-12-10T13:32:00Z"), gescheitert: true } } }));
+    const gescheitert = reiter(
+      mitEingang({}, { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), gescheitert: true, anlage: false } } }),
+    );
     expect(gescheitert).toMatch(/status-warn[^"]*"><span class="status-label"><span class="status-text">Versand gescheitert<\/span>/);
     expect(gescheitert).not.toContain("Verschickt am");
     expect(reiter(mitEingang({}, { angebot: { ...fest, status: "entwurf", versand: null } }))).not.toContain("verschickt");

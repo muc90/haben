@@ -8,6 +8,7 @@ import type { Block, TagStatus } from "../../lib/plan/typen.ts";
 import type { Db } from "../db/index.ts";
 import { abwesenheit, auftrag, planeintrag, tagstatus } from "../db/schema-plan.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
+import { auftragTerminSpiegeln } from "../versand/termin-spiegel.ts";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -96,6 +97,7 @@ export async function auftragSperren(tx: Tx, auftragId: string) {
 /**
  * Status des Auftrags aus seinen Einsätzen: offen ohne, eingeplant mit (erledigt/storniert bleiben). Erst die Sperre des
  * Auftrags, dann zählen (eigene Abfrage, READ COMMITTED): Zwei Tage, die gleichzeitig je einen Teil entfernen, zählen so nacheinander.
+ * Kam der Auftrag über einen angenommenen Versand, folgt der Termin auf „Ihr Auftrag“ in derselben Transaktion (termin-spiegel.ts).
  */
 export async function auftragStatusNachziehen(tx: Tx, auftragId: string): Promise<void> {
   await auftragSperren(tx, auftragId);
@@ -108,6 +110,7 @@ export async function auftragStatusNachziehen(tx: Tx, auftragId: string): Promis
     .update(auftrag)
     .set({ status })
     .where(and(eq(auftrag.id, auftragId), inArray(auftrag.status, ["offen", "eingeplant"])));
+  await auftragTerminSpiegeln(tx, auftragId);
 }
 
 /** Der Eintrag, gesperrt samt seinem Tag (und weiteren Tagen); wirft, wenn es ihn nicht gibt oder er gerade umzog */

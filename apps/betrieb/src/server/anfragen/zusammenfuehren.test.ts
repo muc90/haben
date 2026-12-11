@@ -242,6 +242,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Anfragen zusammenführen", { ti
     expect(await holen(mitBes)).toBeDefined();
   });
 
+  it("lehnt eine Quelle mit verschicktem Angebot ab, mit eigenem Satz und vor allem anderen", async () => {
+    const quelle = await anlegen("Verschickt");
+    const ziel = await anlegen("Ziel");
+    const [g] = (await sql()`insert into innen.angebot (anfrage_id, status) values (${quelle}, 'ersetzt') returning id`) as unknown as [{ id: string }];
+    const [l] = (await sql()`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id, inhalt)
+      values (${crypto.randomUUID()}, 'angebot', now() + interval '400 days', ${quelle}, '{}'::jsonb) returning id`) as unknown as [{ id: string }];
+    await sql()`insert into kunde.versand (angebot_id, link_id, inhalt, pdf_datei, pdf_sha256, gueltig_bis)
+      values (${g.id}, ${l.id}, '{}'::jsonb, 'angebote/x.pdf', 'x', '2027-02-01')`;
+    await expect(merge(quelle, ziel)).rejects.toThrow("Diese Anfrage hat ein verschicktes Angebot und lässt sich nicht zusammenführen.");
+    expect(await holen(quelle)).toBeDefined();
+  });
+
   it("scheitert die Transaktion, bleibt keine Kopie zurück", async () => {
     const quelle = await anlegen("Quelle");
     const f = await fotoMit(quelle, "DATEN");

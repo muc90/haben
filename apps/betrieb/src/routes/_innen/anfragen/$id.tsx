@@ -8,12 +8,14 @@ import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
 import { RouterVerweis } from "../../../components/verweis.tsx";
 import { AngebotReiter } from "../../../components/vorgang/AngebotReiter.tsx";
+import { DokumenteReiter } from "../../../components/vorgang/DokumenteReiter.tsx";
 import { type Gespraech, GespraechDialoge, useGespraech } from "../../../components/vorgang/Gespraech.tsx";
 import { MehrMenue, zusammenfuehrbar } from "../../../components/vorgang/MehrMenue.tsx";
 import { NachrichtenReiter } from "../../../components/vorgang/NachrichtenReiter.tsx";
 import { REITER_INHALT_ID, Reiter, type ReiterVerweis } from "../../../components/vorgang/Reiter.tsx";
 import { type ReiterId, reiterAus } from "../../../components/vorgang/reiter.ts";
 import type { ReiterInhaltProps, VorgangSeite } from "../../../components/vorgang/typen.ts";
+import { TermineReiter } from "../../../components/vorgang/TermineReiter.tsx";
 import { Uebersicht } from "../../../components/vorgang/Uebersicht.tsx";
 import { VerlaufReiter } from "../../../components/vorgang/VerlaufReiter.tsx";
 import { type HauptAktionen, HauptKnopf, VorgangKopf } from "../../../components/vorgang/VorgangKopf.tsx";
@@ -277,6 +279,7 @@ function AnfrageSeite() {
           run={aktion.run}
           Verweis={ReiterLink}
           SeitenVerweis={RouterVerweis}
+          heute={heute(jetzt)}
         />
       </div>
       <ZusammenfuehrenDialog
@@ -297,7 +300,7 @@ function AnfrageSeite() {
 }
 
 type Seite = ReturnType<typeof useSeitenAktionen>;
-type InhaltProps = Omit<ReiterInhaltProps, "seite"> & { seite: Seite; stand: EingangStand; arbeit: EingangStand };
+type InhaltProps = Omit<ReiterInhaltProps, "seite"> & { seite: Seite; stand: EingangStand; arbeit: EingangStand; heute: string };
 
 function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
   switch (props.reiter) {
@@ -307,6 +310,10 @@ function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
       return <FotoReiter {...props} />;
     case "angebot":
       return <AngebotReiter a={props.a} seite={props.seite} busy={props.busy} Verweis={RouterVerweis} />;
+    case "termine":
+      return <TermineReiter a={props.a} busy={props.busy} heute={props.heute} />;
+    case "dokumente":
+      return <DokumenteReiter a={props.a} />;
     case "nachrichten":
       return (
         <NachrichtenReiter

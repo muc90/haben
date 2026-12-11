@@ -71,7 +71,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Seite der Anfrage", () => {
       await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('h-versand', 'angebot', now() + interval '1 day', ${ID}) returning id`;
     await sql`insert into kunde.versand (angebot_id, link_id, inhalt, pdf_datei, pdf_sha256, gueltig_bis) values (${a?.id}, ${l?.id}, '{}'::jsonb, 'a.pdf', 'x', '2027-01-31')`;
     await sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler) values (${ID}, 'angebot', 'k@example.org', false, 'Verbindung abgelehnt')`;
-    expect((await detail.anfrageDetail(db, ID))?.angebot?.versand).toEqual({ am: expect.any(Date), gescheitert: true });
+    expect((await detail.anfrageDetail(db, ID))?.angebot?.versand).toEqual({ id: expect.any(String), am: expect.any(Date), gescheitert: true, anlage: false });
     await sql`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${ID}, 'angebot', 'k@example.org', true)`;
     expect((await detail.anfrageDetail(db, ID))?.angebot?.versand?.gescheitert).toBe(false);
   });

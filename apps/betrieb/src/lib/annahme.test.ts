@@ -10,7 +10,6 @@ import {
   versandStand,
   waehlbareTermine,
   widerrufBis,
-  widerrufMoeglich,
   type AnnahmeEingabe,
   type Termin,
   type VersandInhalt,
@@ -46,22 +45,16 @@ describe("fruehesterTermin", () => {
   });
 });
 
-describe("widerrufMoeglich", () => {
-  // Angenommen am Montag, 4. Januar 2027, abends in Deutschland (UTC schon nach Mitternacht wäre ein anderer Tag)
-  const privat = { art: "privat" as const, angenommenAm: "2027-01-04T22:30:00Z" };
-
-  it("Privatkunde: am 14. Tag nach der Annahme noch, am 15. nicht mehr", () => {
-    expect(widerrufMoeglich(privat, "2027-01-04")).toBe(true);
-    expect(widerrufMoeglich(privat, "2027-01-18")).toBe(true);
-    expect(widerrufMoeglich(privat, "2027-01-19")).toBe(false);
+describe("widerrufBis", () => {
+  it("Privatkunde: der 14. Tag nach der Annahme ist der letzte", () => {
+    // Angenommen am Montag, 4. Januar 2027, abends in Deutschland (UTC schon nach Mitternacht wäre ein anderer Tag)
+    expect(widerrufBis("2027-01-04T22:30:00Z")).toBe("2027-01-18");
   });
 
   it("§ 193 BGB: fällt der letzte Tag auf Samstag, Sonntag oder Feiertag, endet die Frist am nächsten Werktag", () => {
     // 11.12.2026 + 14 = Fr 25.12. (1. Weihnachtstag), 26.12. (2. Weihnachtstag), So 27.12. → Mo 28.12.
     expect(widerrufBis("2026-12-11")).toBe("2026-12-28");
-    const privat = { art: "privat" as const, angenommenAm: "2026-12-11T09:00:00Z" };
-    expect(widerrufMoeglich(privat, "2026-12-28")).toBe(true);
-    expect(widerrufMoeglich(privat, "2026-12-29")).toBe(false);
+    expect(widerrufBis("2026-12-11T09:00:00Z")).toBe("2026-12-28");
     // Ostern 2027: 12.03. + 14 = Fr 26.03. (Karfreitag) → Sa, So, Mo 29.03. (Ostermontag) → Di 30.03.
     expect(widerrufBis("2027-03-12")).toBe("2027-03-30");
   });
@@ -69,10 +62,6 @@ describe("widerrufMoeglich", () => {
   it("rechnet mit dem Tag in Deutschland: 23:30 Uhr deutscher Zeit am 4. Januar zählt als 4. Januar", () => {
     expect(widerrufBis("2027-01-04T22:30:00Z")).toBe("2027-01-18");
     expect(widerrufBis("2027-01-04")).toBe("2027-01-18");
-  });
-
-  it("Firmenkunde: nie", () => {
-    expect(widerrufMoeglich({ ...privat, art: "firma" }, "2027-01-04")).toBe(false);
   });
 });
 

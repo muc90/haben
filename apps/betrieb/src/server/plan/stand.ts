@@ -57,6 +57,8 @@ export type EintragAnzeige = {
   /** Nur Einsatz: Aufbau + Putzen = dauerMinuten, Abbau aus den Einstellungen */
   aufteilung: { aufbau: number; putzen: number; abbau: number } | null;
   ort: Ort;
+  /** Einsatz eines per Versand angenommenen Auftrags: Verschieben fragt, ob der Kunde „Ihr neuer Termin“ bekommt */
+  kundenTermin?: boolean;
 };
 
 export type Kandidat = { anfrageId: string; kunde: string; ortText: string; wunschzeitraum: string | null; ort: Ort };
@@ -136,6 +138,7 @@ function anzeige(z: Zeile, a: AuftragAnzeige | undefined, f: { name: string; adr
     ortText: a?.ortText ?? (adresse ? adressText(adresse) : null),
     leistungen: a?.leistungen ?? [],
     aufteilung: z.art === "einsatz" ? { aufbau, putzen: z.dauerMinuten - aufbau, abbau } : null,
+    kundenTermin: a?.kundenTermin === true,
     adresse,
   };
 }

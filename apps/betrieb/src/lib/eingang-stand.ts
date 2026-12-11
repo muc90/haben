@@ -30,7 +30,8 @@ export type EingangFakten = {
 };
 
 export type EingangGruppe = "zutun" | "wartet" | "angenommen" | "archiv" | "aus";
-export type StatusAnzeige = { wort: string; ton: "neutral" | "ok" | "info" | "warn"; stufe?: "notice" | "urgent"; entwurf?: boolean };
+/** `danger`: aufgehoben (Storniert) oder ein Widerruf, der den Inhaber braucht (DESIGN.md › Status) */
+export type StatusAnzeige = { wort: string; ton: "neutral" | "ok" | "info" | "warn" | "danger"; stufe?: "notice" | "urgent"; entwurf?: boolean };
 export type NaechsterSchritt =
   | { art: "anrufen"; text: "Anrufen"; telefon: string }
   | { art: "zusammenfuehren"; text: "Zusammenführen …"; zielId: string }
