@@ -4,7 +4,25 @@ import { plusTage } from "./plan/datum.ts";
 
 export type Kundenart = "privat" | "firma";
 export type Termin = { datum: string; block: "vormittag" | "nachmittag" };
-export type VersandZeile = { nr: number; text: string; detail: string | null; bruttoCent: number; optional: boolean; arbeitskosten: boolean };
+/** `ustBp`: Steuersatz der Zeile in Basispunkten (1900 = 19 %); fehlt in Schnappschüssen, die vor der Annahmeseite entstanden */
+export type VersandZeile = {
+  nr: number;
+  text: string;
+  detail: string | null;
+  bruttoCent: number;
+  optional: boolean;
+  arbeitskosten: boolean;
+  ustBp?: number;
+};
+/** Beginn der Blöcke in Minuten nach Mitternacht und ihre Länge, aus den Einstellungen der Plantafel beim Versand */
+export type BlockZeiten = { vormittagAb: number; nachmittagAb: number; blockMinuten: number };
+/** Die Aufstellung der Mengen (Anlage) je Leistung, fertig formatiert wie im PDF */
+export type AnlageLeistung = {
+  titel: string;
+  gesamt: string;
+  bereiche: { name: string; ebene: string | null; notiz: string | null; positionen: { text: string; menge: string; mass: string | null }[] }[];
+};
+/** `zeiten` und `anlage` fehlen in Schnappschüssen, die vor der Annahmeseite entstanden; die Seite kommt dann ohne sie aus */
 export type VersandInhalt = {
   nummer: string;
   name: string;
@@ -14,6 +32,8 @@ export type VersandInhalt = {
   summeCent: number;
   dauerMinuten: number;
   rechtstexte: { agb: string; widerruf: string; datenschutz: string; geprueft: boolean };
+  zeiten?: BlockZeiten;
+  anlage?: AnlageLeistung[];
 };
 
 export const WIDERRUF_TAGE = 14;
@@ -22,7 +42,7 @@ export const WIDERRUF_TAGE = 14;
 export const fruehesterTermin = (ab: string): string => plusTage(ab, WIDERRUF_TAGE + 1);
 
 /** Summe des Angebots plus die gewählten optionalen Zeilen (ganze Cent) */
-export function summeMitOptionen(inhalt: VersandInhalt, optionen: number[]): number {
+export function summeMitOptionen(inhalt: Pick<VersandInhalt, "zeilen" | "summeCent">, optionen: number[]): number {
   const gewaehlt = inhalt.zeilen.filter((z) => z.optional && optionen.includes(z.nr));
   return gewaehlt.reduce((summe, z) => summe + z.bruttoCent, inhalt.summeCent);
 }
@@ -49,12 +69,34 @@ export function waehlbareTermine(vorschlaege: Termin[], gebucht: Termin[], k: { 
 
 export type AnnahmeEingabe = { name: string; unterschrift: string | null; sofortBeginnen: boolean | null; optionen: number[]; termin: Termin | null };
 
+export const NAME_FEHLT = "Bitte geben Sie Ihren vollen Namen an.";
+
 /** Prüft eine Annahme gegen den Versand; `null` = in Ordnung, sonst die deutsche Meldung für den Kunden */
 export function annahmeFehler(e: AnnahmeEingabe, v: { inhalt: VersandInhalt; art: Kundenart; termineSpaeter: boolean; waehlbar: Termin[] }): string | null {
-  if (!e.name.trim()) return "Bitte geben Sie Ihren vollen Namen an.";
+  if (!e.name.trim()) return NAME_FEHLT;
   if (!e.unterschrift) return "Bitte unterschreiben Sie im Feld.";
   const optionalNr = new Set(v.inhalt.zeilen.filter((z) => z.optional).map((z) => z.nr));
   if (e.optionen.some((nr) => !optionalNr.has(nr))) return "Diese Auswahl gibt es im Angebot nicht.";
   if (e.termin) return v.waehlbar.some((t) => gleich(t, e.termin as Termin)) ? null : "Dieser Termin ist nicht mehr frei.";
   return !v.termineSpaeter && v.waehlbar.length > 0 ? "Bitte wählen Sie einen Termin." : null;
 }
+
+/** Der Schnappschuss, wie der Kundenteil ihn zeigt: ohne die Dauer der Arbeit */
+export type KundenInhalt = Omit<VersandInhalt, "dauerMinuten">;
+/** Eine Annahme, wie der Kunde sie sieht: nie Unterschrift oder IP */
+export type AnnahmeKunde = { name: string; angenommenAm: string; sofortBeginnen: boolean | null; termin: Termin | null; optionen: number[] };
+/** Stand der Annahmeseite; `heute` und `fruehester` rechnet der Server (Europe/Berlin), `anlage`: Es gibt die Aufstellung als PDF */
+export type AngebotStandKunde = {
+  stand: VersandStand;
+  art: Kundenart;
+  inhalt: KundenInhalt;
+  gueltigBis: string;
+  termineSpaeter: boolean;
+  termine: Termin[];
+  annahme: AnnahmeKunde | null;
+  heute: string;
+  fruehester: string;
+  anlage: boolean;
+};
+/** Was die Seite bekommt: dazu die Telefonnummer des Betriebs für „Rufen Sie mich an“ (null, wenn keine eingestellt ist) */
+export type AngebotSeitenStand = AngebotStandKunde & { telefon: string | null };

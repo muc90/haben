@@ -1,0 +1,197 @@
+import { sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import type { AnnahmeEingabe } from "../../lib/annahme.ts";
+import { angebotTestumgebung, FRUEH, HEUTE, INHALT, SPAET, SPAETER, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
+import { angebotStand, annehmen } from "./angebot.ts";
+import { LINK_UNGUELTIG } from "./fotoseite.ts";
+
+const eingabe = (e: Partial<AnnahmeEingabe> = {}): AnnahmeEingabe => ({
+  name: "Maria Huber",
+  unterschrift: UNTERSCHRIFT,
+  sofortBeginnen: false,
+  optionen: [],
+  termin: SPAET,
+  ...e,
+});
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeout: 30_000 }, () => {
+  const u = angebotTestumgebung();
+  const annahmen = (versandId: string) =>
+    u.sql<{ name: string; ip: string; unterschrift: string; sofort_beginnen: boolean | null; optionen: number[]; datum: string; block: string; weg: string }[]>`
+      select name, ip, unterschrift, sofort_beginnen, optionen, datum::text as datum, block, weg from kunde.annahme where versand_id = ${versandId}`;
+  const buchungen = (versandId: string) => u.sql`select datum::text as datum, block from kunde.buchung where versand_id = ${versandId}`;
+
+  describe("angebotStand", () => {
+    it("unbekannter Token: 404 „Link ungültig“, als Fehlversuch markiert", async () => {
+      expect(await angebotStand(u.kunde, "x".repeat(43), HEUTE)).toEqual({ ok: false, status: 404, meldung: LINK_UNGUELTIG, linkUngueltig: true });
+    });
+
+    it("offen: Schnappschuss ohne Dauer, alle Vorschläge, Daten des Servers", async () => {
+      const { token } = await versandMitLink(u);
+      const r = await angebotStand(u.kunde, token, HEUTE);
+      if (!r.ok) throw new Error(r.meldung);
+      expect(r.wert).toMatchObject({
+        stand: "offen",
+        art: "privat",
+        gueltigBis: "2027-02-01",
+        termineSpaeter: false,
+        termine: [FRUEH, SPAET, SPAETER],
+        annahme: null,
+        heute: HEUTE,
+        fruehester: "2027-01-19",
+        anlage: true,
+      });
+      expect(r.wert.inhalt.zeilen).toEqual(INHALT.zeilen);
+      expect(r.wert.inhalt).not.toHaveProperty("dauerMinuten");
+    });
+
+    it("abgelaufen und ersetzt: der Stand sagt es, Termine gibt es dann nicht", async () => {
+      const alt = await versandMitLink(u, { gueltigBis: "2027-01-03" });
+      const ersetzt = await versandMitLink(u, { beendet: "ersetzt" });
+      const a = await angebotStand(u.kunde, alt.token, HEUTE);
+      const e = await angebotStand(u.kunde, ersetzt.token, HEUTE);
+      expect(a.ok && a.wert.stand).toBe("abgelaufen");
+      expect(e.ok && e.wert.stand).toBe("ersetzt");
+      expect(e.ok && e.wert.termine).toEqual([]);
+    });
+
+    it("ein von einem anderen Kunden gebuchter Termin fehlt in den Terminen", async () => {
+      const andere = await versandMitLink(u);
+      const { token } = await versandMitLink(u);
+      await u.sql`insert into kunde.buchung (datum, block, versand_id) values (${SPAET.datum}, ${SPAET.block}, ${andere.versandId})`;
+      const r = await angebotStand(u.kunde, token, HEUTE);
+      expect(r.ok && r.wert.termine).toEqual([FRUEH, SPAETER]);
+    });
+
+    it("Rechtstexte kommen aus dem Schnappschuss, nicht aus den heutigen Einstellungen", async () => {
+      const { token } = await versandMitLink(u);
+      await u.sql`update innen.rechtstext set agb = 'AGB von heute', geprueft = true`;
+      const r = await angebotStand(u.kunde, token, HEUTE);
+      expect(r.ok && r.wert.inhalt.rechtstexte).toEqual(INHALT.rechtstexte);
+    });
+  });
+
+  describe("annehmen", () => {
+    it("läuft als Rolle betrieb_kunde, nicht als Eigentümer", async () => {
+      const [rolle] = (await u.kunde.execute(sql`select current_user as rolle`)) as unknown as { rolle: string }[];
+      expect(rolle?.rolle).toBe("betrieb_kunde");
+    });
+
+    it("Erfolg schreibt Annahme mit IP und Unterschrift und die Buchung; doppelte Optionen einmal", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      const r = await annehmen(u.kunde, token, eingabe({ optionen: [3, 3], name: "  Maria Huber " }), "198.51.100.7", HEUTE);
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.wert.angenommenAm).toBeInstanceOf(Date);
+      expect(await annahmen(versandId)).toEqual([
+        {
+          name: "Maria Huber",
+          ip: "198.51.100.7",
+          unterschrift: UNTERSCHRIFT,
+          sofort_beginnen: false,
+          optionen: [3],
+          datum: SPAET.datum,
+          block: SPAET.block,
+          weg: "online",
+        },
+      ]);
+      expect(await buchungen(versandId)).toEqual([{ datum: SPAET.datum, block: SPAET.block }]);
+      const stand = await angebotStand(u.kunde, token, HEUTE);
+      if (!stand.ok) throw new Error(stand.meldung);
+      expect(stand.wert.stand).toBe("angenommen");
+      expect(stand.wert.annahme).toEqual({ name: "Maria Huber", angenommenAm: expect.any(String), sofortBeginnen: false, termin: SPAET, optionen: [3] });
+      expect(JSON.stringify(stand.wert)).not.toMatch(/unterschrift|198\.51/);
+    });
+
+    it("zwei gleichzeitige Annahmen zweier Versände auf denselben Block: genau eine gelingt, die andere 409 ohne Annahme", async () => {
+      const a = await versandMitLink(u);
+      const b = await versandMitLink(u);
+      // Beide haben geprüft, dass der Block frei ist, und stehen in ihrer Transaktion vor dem Eintrag
+      let warten = 2;
+      let los: () => void = () => {};
+      const schranke = new Promise<void>((r) => {
+        los = r;
+      });
+      const vorEintrag = async () => {
+        warten -= 1;
+        if (warten === 0) los();
+        await schranke;
+      };
+      const [ra, rb] = await Promise.all([
+        annehmen(u.kunde, a.token, eingabe(), "198.51.100.1", HEUTE, { vorEintrag }),
+        annehmen(u.kunde, b.token, eingabe(), "198.51.100.2", HEUTE, { vorEintrag }),
+      ]);
+      const ergebnisse = [ra, rb];
+      expect(ergebnisse.filter((r) => r.ok)).toHaveLength(1);
+      const verloren = ergebnisse.find((r) => !r.ok);
+      expect(verloren).toEqual({ ok: false, status: 409, meldung: "Dieser Termin wurde gerade vergeben.", termine: [FRUEH, SPAETER] });
+      const verlierer = ra.ok ? b : a;
+      expect(await annahmen(verlierer.versandId)).toEqual([]);
+      expect(await buchungen(verlierer.versandId)).toEqual([]);
+      expect(await u.sql`select 1 from kunde.annahme`).toHaveLength(1);
+    });
+
+    it("zweite Annahme desselben Versands: 409", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      expect((await annehmen(u.kunde, token, eingabe(), null, HEUTE)).ok).toBe(true);
+      const zweite = await annehmen(u.kunde, token, eingabe({ termin: SPAETER }), null, HEUTE);
+      expect(zweite).toMatchObject({ ok: false, status: 409, meldung: "Dieses Angebot wurde bereits angenommen." });
+      expect(await annahmen(versandId)).toHaveLength(1);
+    });
+
+    it("abgelaufener, ersetzter oder stornierter Versand: 409 und keine Zeile", async () => {
+      for (const o of [{ gueltigBis: "2027-01-03" }, { beendet: "ersetzt" as const }, { beendet: "storniert" as const }]) {
+        const { versandId, token } = await versandMitLink(u, o);
+        const r = await annehmen(u.kunde, token, eingabe(), null, HEUTE);
+        expect(r).toMatchObject({ ok: false, status: 409 });
+        expect(await annahmen(versandId)).toEqual([]);
+        expect(await buchungen(versandId)).toEqual([]);
+      }
+    });
+
+    it("Privatkunde ohne „Sofort beginnen“ mit Termin in der Frist: 400; mit Haken gelingt es", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      const r = await annehmen(u.kunde, token, eingabe({ termin: FRUEH }), null, HEUTE);
+      expect(r).toMatchObject({ ok: false, status: 400 });
+      expect(await annahmen(versandId)).toEqual([]);
+      expect((await annehmen(u.kunde, token, eingabe({ termin: FRUEH, sofortBeginnen: true }), null, HEUTE)).ok).toBe(true);
+    });
+
+    it("Firmenkunde: Termin in der Frist geht, „Sofort beginnen“ wird nicht gespeichert", async () => {
+      const { versandId, token } = await versandMitLink(u, { art: "firma" });
+      expect((await annehmen(u.kunde, token, eingabe({ termin: FRUEH, sofortBeginnen: true }), null, HEUTE)).ok).toBe(true);
+      expect((await annahmen(versandId))[0]?.sofort_beginnen).toBeNull();
+    });
+
+    it("Termin außerhalb der Vorschläge, fehlender Termin, falsche Option oder Unterschrift: 400 und keine Zeile", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      for (const falsch of [
+        eingabe({ termin: { datum: "2027-01-27", block: "vormittag" } }),
+        eingabe({ termin: null }),
+        eingabe({ optionen: [1] }),
+        eingabe({ unterschrift: "data:image/png;base64,AAAA" }),
+        eingabe({ unterschrift: `data:image/svg+xml;base64,iVBORw0KGgo${"A".repeat(601)}` }),
+        eingabe({ name: "   " }),
+      ]) {
+        expect(await annehmen(u.kunde, token, falsch, null, HEUTE)).toMatchObject({ ok: false, status: 400 });
+      }
+      expect(await annahmen(versandId)).toEqual([]);
+    });
+
+    it("alle Vorschläge vergeben: 409 ohne Termine, ohne Termin wird nicht angenommen", async () => {
+      const andere = await versandMitLink(u, { termine: [SPAET] });
+      const { versandId, token } = await versandMitLink(u, { termine: [SPAET] });
+      await u.sql`insert into kunde.buchung (datum, block, versand_id) values (${SPAET.datum}, ${SPAET.block}, ${andere.versandId})`;
+      for (const termin of [SPAET, null]) {
+        expect(await annehmen(u.kunde, token, eingabe({ termin }), null, HEUTE)).toMatchObject({ ok: false, status: 409, termine: [] });
+      }
+      expect(await annahmen(versandId)).toEqual([]);
+    });
+
+    it("Termine erst nach der Annahme: ohne Termin angenommen, ohne Buchung", async () => {
+      const { versandId, token } = await versandMitLink(u, { termine: [], termineSpaeter: true });
+      expect((await annehmen(u.kunde, token, eingabe({ termin: null }), null, HEUTE)).ok).toBe(true);
+      expect((await annahmen(versandId))[0]?.datum).toBeNull();
+      expect(await buchungen(versandId)).toEqual([]);
+    });
+  });
+});

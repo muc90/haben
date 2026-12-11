@@ -1,4 +1,5 @@
 import { istUuid } from "../fotos/ablage.ts";
+import { dateiname } from "../versand/ablage.ts";
 import type { Db } from "../db/index.ts";
 import { angebotPdf, PdfFehler } from "./festschreiben.ts";
 import { anlageMitNummer } from "../versand/anlage.ts";
@@ -19,9 +20,8 @@ export type PdfAbhaengigkeiten = {
 const text = (status: number, meldung: string) =>
   new Response(meldung, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
-/** Nur Buchstaben, Ziffern und Bindestrich; alles andere wird zu einem Bindestrich (kein Anführungszeichen, kein Zeilenumbruch im Header) */
-export const dateiname = (nummer: string, praefix = "Angebot") =>
-  `${praefix}-${nummer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "ohne-Nummer"}.pdf`;
+/** Liegt in versand/ablage.ts (auch für den Kundenteil); hier weiter erreichbar für die bisherigen Aufrufer */
+export { dateiname };
 
 /** PDF-Antwort nur mit Sitzung des Inhabers; inline, nie zwischengespeichert (Kundendaten) */
 export async function pdfAntwort(

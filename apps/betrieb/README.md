@@ -254,6 +254,7 @@ Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_ve
 | `ORS_API_KEY` | nur innen, optional | Schlüssel für openrouteservice (Orte, Fahrzeiten, km-Vorschlag der Plantafel); ohne ihn oder bei Ausfall schätzt Betrieb aus der Luftlinie (× 1,3 bei 50 km/h, „geschätzt“). Die Adressen der Kunden gehen dabei an openrouteservice. Geschätzte Fahrten werden nicht gespeichert |
 | `BETRIEB_FORMULAR_HERKUNFT` | nur kunde, optional | Erlaubte Origin des Website-Formulars (z. B. `https://tectovia.de`, ohne Pfad); ohne Angabe ist `/api/kunde/anfrage` aus (404) |
 | `BETRIEB_TURNSTILE_SECRET` | nur kunde | Cloudflare-Turnstile-Secret; Pflicht, sobald `BETRIEB_FORMULAR_HERKUNFT` gesetzt ist |
+| `BETRIEB_TELEFON` | nur kunde, optional | Telefonnummer für „Rufen Sie mich an“ auf den Kundenseiten (z. B. `08151 123456`); ohne sie verweisen die Seiten auf die E-Mail |
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
 Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET`, `ORS_API_KEY`, `BETRIEB_ANFRAGEN_LAUF` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer

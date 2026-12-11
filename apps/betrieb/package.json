@@ -31,6 +31,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "sharp": "^0.35.6",
+    "signature_pad": "^5.1.9",
     "zod": "^4.6.5"
   },
   "devDependencies": {

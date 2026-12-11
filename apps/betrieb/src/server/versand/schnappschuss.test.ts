@@ -5,7 +5,7 @@ import { schnappschuss } from "./schnappschuss.ts";
 describe.skipIf(!process.env.TEST_DATABASE_URL)("schnappschuss", () => {
   const u = versandTestumgebung();
 
-  it("Zeilen aus Haben (zwei und eine optionale), Summe aus Haben, Dauer aus der Kalkulation, Rechtstexte samt „geprüft“", async () => {
+  it("Zeilen aus Haben (zwei und eine optionale, mit Steuersatz), Summe aus Haben, Dauer aus der Kalkulation, Rechtstexte samt „geprüft“, Blockzeiten", async () => {
     const { angebotId } = await testAngebot(u, { minuten: 150 });
     // Betrieb rechnet hier anders als Haben: maßgeblich ist das Brutto, mit dem Haben festgeschrieben hat
     await u.sql`update innen.angebot set haben_brutto_cent = 32100 where id = ${angebotId}`;
@@ -16,13 +16,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("schnappschuss", () => {
       anrede: "Guten Tag Maria Huber",
       einsatzort: "Seestraße 12, 82319 Starnberg",
       zeilen: [
-        { nr: 1, text: "Fensterreinigung", detail: "12 Fenster innen und außen", bruttoCent: 25000, optional: false, arbeitskosten: true },
-        { nr: 2, text: "Anfahrt", detail: null, bruttoCent: 7100, optional: false, arbeitskosten: true },
-        { nr: 3, text: "Dachrinne leeren", detail: null, bruttoCent: 2800, optional: true, arbeitskosten: false },
+        { nr: 1, text: "Fensterreinigung", detail: "12 Fenster innen und außen", bruttoCent: 25000, optional: false, arbeitskosten: true, ustBp: 1900 },
+        { nr: 2, text: "Anfahrt", detail: null, bruttoCent: 7100, optional: false, arbeitskosten: true, ustBp: 1900 },
+        { nr: 3, text: "Dachrinne leeren", detail: null, bruttoCent: 2800, optional: true, arbeitskosten: false, ustBp: 1900 },
       ],
       summeCent: 32100,
       dauerMinuten: 150,
       rechtstexte: { agb: "AGB-Text", widerruf: "Widerruf-Text", datenschutz: "Datenschutz-Text", geprueft: true },
+      // Plantafel-Einstellungen der Testumgebung: 8 Uhr, 13 Uhr, 4 Stunden; das Testangebot hat keine Positionen im Rechner
+      zeiten: { vormittagAb: 480, nachmittagAb: 780, blockMinuten: 240 },
+      anlage: [],
     });
   });
 

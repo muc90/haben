@@ -1,0 +1,86 @@
+/**
+ * Gemeinsamer Aufbau der Tests von angebot.ts und angebot-antwort.ts: Versand-Testumgebung (Datenbank, Angebot), dazu eine
+ * Verbindung als Rolle betrieb_kunde wie im Kundenteil und Versände mit echtem Link. Nur aus Tests importieren.
+ */
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { beforeEach } from "vitest";
+import type { Kundenart, Termin, VersandInhalt } from "../../lib/annahme.ts";
+import type { Db } from "../db/index.ts";
+import * as schema from "../db/schema.ts";
+import { linkErzeugen } from "../links.ts";
+import { DATEIEN, testAngebot, type VersandUmgebung, versandTestumgebung } from "../versand/versand-testumgebung.ts";
+
+/** Montag, 4. Januar 2027: frühester Termin ohne „Sofort beginnen“ ist der 19. Januar */
+export const HEUTE = "2027-01-04";
+export const FRUEH: Termin = { datum: "2027-01-12", block: "vormittag" };
+export const SPAET: Termin = { datum: "2027-01-25", block: "vormittag" };
+export const SPAETER: Termin = { datum: "2027-01-26", block: "nachmittag" };
+/** Kleinstes gültiges PNG als Data-URL, mit Füllbytes auf über 500 Zeichen */
+export const UNTERSCHRIFT = `data:image/png;base64,iVBORw0KGgo${"A".repeat(601)}`;
+
+export const INHALT: VersandInhalt = {
+  nummer: "AN-2027-0001",
+  name: "Maria Huber",
+  anrede: "Guten Tag Maria Huber",
+  einsatzort: "Seestraße 12, 82319 Starnberg",
+  zeilen: [
+    { nr: 1, text: "Fensterreinigung", detail: "12 Fenster", bruttoCent: 25000, optional: false, arbeitskosten: true, ustBp: 1900 },
+    { nr: 2, text: "Anfahrt", detail: null, bruttoCent: 7100, optional: false, arbeitskosten: true, ustBp: 1900 },
+    { nr: 3, text: "Dachrinne leeren", detail: null, bruttoCent: 2800, optional: true, arbeitskosten: false, ustBp: 1900 },
+  ],
+  summeCent: 32100,
+  dauerMinuten: 150,
+  rechtstexte: { agb: "AGB beim Versand", widerruf: "Widerruf beim Versand", datenschutz: "Datenschutz beim Versand", geprueft: false },
+  zeiten: { vormittagAb: 480, nachmittagAb: 780, blockMinuten: 240 },
+};
+
+export type AngebotTestumgebung = VersandUmgebung & {
+  /** Als Rolle betrieb_kunde, wie im Kundenteil */
+  kunde: Db;
+  dateien: string;
+};
+
+export type VersandOptionen = {
+  art?: Kundenart;
+  termine?: Termin[];
+  gueltigBis?: string;
+  beendet?: "storniert" | "ersetzt";
+  termineSpaeter?: boolean;
+  inhalt?: VersandInhalt;
+  /** PDF und Anlage unter DATEIEN/angebote/ ablegen */
+  dateien?: boolean;
+};
+
+export function angebotTestumgebung(): AngebotTestumgebung {
+  const u = versandTestumgebung() as AngebotTestumgebung;
+  u.dateien = DATEIEN;
+  // Nach dem beforeEach der Versand-Umgebung (erst dort kommt die Datenbank an); eine Verbindungsgruppe je Rolle und Datei
+  beforeEach(() => {
+    u.kunde ??= drizzle(u.testDb.sql("kunde"), { schema }) as unknown as Db;
+  });
+  return u;
+}
+
+/** Ein verschickter Versand mit echtem Link (Token) und Vorschlägen, wie versenden.ts ihn anlegt */
+export async function versandMitLink(u: AngebotTestumgebung, o: VersandOptionen = {}): Promise<{ versandId: string; token: string }> {
+  const { angebotId, anfrageId } = await testAngebot(u);
+  const versandId = crypto.randomUUID();
+  const eigentuemer = drizzle(u.sql, { schema }) as unknown as Db;
+  const link = await linkErzeugen(eigentuemer, { anfrageId, zweck: "angebot", inhalt: { versandId }, gueltigTage: 400 });
+  const pdf = `angebote/${versandId}.pdf`;
+  const anlage = `angebote/${versandId}-anlage.pdf`;
+  await u.sql`insert into kunde.versand (id, angebot_id, link_id, kundenart, inhalt, pdf_datei, pdf_sha256, anlage_datei, gueltig_bis, termine_spaeter, beendet)
+    values (${versandId}, ${angebotId}, ${link.id}, ${o.art ?? "privat"}, ${JSON.stringify(o.inhalt ?? INHALT)}::jsonb, ${pdf}, 'x', ${anlage},
+      ${o.gueltigBis ?? "2027-02-01"}, ${o.termineSpaeter ?? false}, ${o.beendet ?? null})`;
+  for (const t of o.termine ?? [FRUEH, SPAET, SPAETER]) {
+    await u.sql`insert into kunde.terminvorschlag (versand_id, datum, block) values (${versandId}, ${t.datum}, ${t.block})`;
+  }
+  if (o.dateien) {
+    await mkdir(join(u.dateien, "angebote"), { recursive: true });
+    await writeFile(join(u.dateien, pdf), "%PDF-1.7 Angebot");
+    await writeFile(join(u.dateien, anlage), "%PDF-1.7 Anlage");
+  }
+  return { versandId, token: link.token };
+}

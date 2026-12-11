@@ -1,5 +1,5 @@
 // Schnappschuss eines festgeschriebenen Angebots für den Kundenteil: der kennt weder Haben noch das Schema `innen`. Zeilen und Summe
-// kommen aus Haben (maßgeblich), Einsatzort, Dauer und Rechtstexte aus Betrieb.
+// kommen aus Haben (maßgeblich), Einsatzort, Dauer, Rechtstexte, Blockzeiten und die Aufstellung der Mengen aus Betrieb.
 import { eq } from "drizzle-orm";
 import type { VersandInhalt, VersandZeile } from "../../lib/annahme.ts";
 import { leistungsort } from "../../lib/angebot-blatt.ts";
@@ -8,10 +8,12 @@ import { uuid } from "../angebote/eingabe.ts";
 import { habenFehlerText } from "../angebote/kunde.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, objekt } from "../db/schema.ts";
+import { planungLaden } from "../einstellungen/planung.ts";
 import { rechtstexteLaden } from "../einstellungen/rechtstexte.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type HabenAngebot, type HabenKontakt, habenClient } from "../haben/client.ts";
 import { kalkulationMinuten } from "../plan/auftraege.ts";
+import { anlageDaten } from "./anlage.ts";
 
 const angebotsId = uuid("Die Angebots-ID ist ungültig");
 export const NICHT_FEST = "Das Angebot ist noch nicht festgeschrieben.";
@@ -70,6 +72,7 @@ export function versandZeilen(q: HabenAngebot, summeCent: number): VersandZeile[
     bruttoCent: zeilenBetrag(l.quantity, l.unitPrice),
     optional: l.kind === "optional",
     arbeitskosten: l.arbeitskosten,
+    ustBp: l.taxRate,
   }));
   const summe = zeilen.filter((z) => !z.optional).reduce((s, z) => s + z.bruttoCent, 0);
   if (summe !== summeCent) throw new EingabeFehler("Die Positionen ergeben nicht die Summe aus Haben.");
@@ -87,7 +90,12 @@ export async function schnappschussAus(
   // Das Brutto, mit dem Haben festgeschrieben hat; Habens Antwort nur, falls Betrieb es (aus alten Zeiten) nicht kennt
   const summeCent = kopf.a.habenBruttoCent ?? q.gross;
   const zeilen = versandZeilen(q, summeCent);
-  const [minuten, rechtstexte] = await Promise.all([kalkulationMinuten(db, kopf.a.id), rechtstexteLaden(db)]);
+  const [minuten, rechtstexte, planung, anlage] = await Promise.all([
+    kalkulationMinuten(db, kopf.a.id),
+    rechtstexteLaden(db),
+    planungLaden(db),
+    anlageDaten(db, kopf.a.id),
+  ]);
   return {
     nummer: kopf.a.habenNummer,
     name,
@@ -97,6 +105,9 @@ export async function schnappschussAus(
     summeCent,
     dauerMinuten: minuten.gesamt,
     rechtstexte,
+    // Der Kundenteil kann die Einstellungen der Plantafel nicht lesen: Er zeigt die Blöcke („8–12 Uhr“) mit den Zeiten vom Versand
+    zeiten: { vormittagAb: planung.vormittagAb, nachmittagAb: planung.nachmittagAb, blockMinuten: planung.blockMinuten },
+    anlage: anlage.leistungen,
   };
 }
 

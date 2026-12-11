@@ -44,6 +44,17 @@ const faelle: [teil: "innen" | "kunde", pfad: string, erlaubt: boolean][] = [
   ["kunde", "/dateien/fotos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", false],
   ["kunde", "/dateien/anfragen/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/fotos", false],
   ["kunde", "/k/../dateien/fotos/x", false],
+  // Annahmeseite: Seite und Schnittstelle nur im Kundenteil
+  ["kunde", "/k/a/abc", true],
+  ["kunde", "/api/kunde/angebot/abc", true],
+  ["kunde", "/api/kunde/angebot/abc/annehmen", true],
+  ["kunde", "/api/kunde/angebot/abc/pdf", true],
+  ["kunde", "/api/kunde/angebot/abc/anlage", true],
+  ["innen", "/k/a/abc", false],
+  ["innen", "/api/kunde/angebot/abc", false],
+  ["innen", "/api/kunde/angebot/abc/annehmen", false],
+  ["innen", "/api/kunde/angebot/abc/pdf", false],
+  ["innen", "/api/kunde/angebot/abc/anlage", false],
 ];
 
 describe("pfadErlaubt", () => {

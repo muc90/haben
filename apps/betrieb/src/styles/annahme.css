@@ -1,0 +1,240 @@
+/* Annahmeseite und „Ihr Auftrag“ (/k/a/…), nach dem abgenommenen Entwurf tectovia/docs/entwuerfe/phase-6-annahme.html.
+   Lädt nach kunde.css (Rahmen, Farben, Schriften); alles hier gilt nur unter .annahme. Mobil zuerst, ab 1040 px zwei Spalten. */
+
+.kunde-inhalt.annahme {
+  --ink-2: #2c3e4b; --leise: #4a5d6a; --foehn-tief: #c88d45; --warn: #8a3f05; --warn-soft: #fbebdd; --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  max-width: 40rem; padding: 2rem 1.25rem 3rem; font-size: 1rem; line-height: 1.6; hyphens: auto; accent-color: var(--lake); caret-color: var(--lake);
+}
+.annahme h1 { font-size: 2rem; line-height: 1.12; margin: 0 0 0.75rem; }
+.annahme h2 { font: 700 1.2rem/1.25 var(--font-titel); letter-spacing: -0.01em; margin: 0 0 0.5rem; }
+.annahme .lead { font-size: 1.125rem; color: var(--ink-2); }
+.annahme .meta { font-size: 0.9rem; color: var(--leise); }
+.annahme a, .annahme .textlink { color: var(--lake); text-underline-offset: 0.18em; text-decoration-thickness: 0.06em; }
+.annahme .textlink { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; min-height: 2.75rem; }
+.annahme .betrag { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.annahme :focus-visible { outline: 2px solid var(--lake); outline-offset: 2px; box-shadow: none; }
+
+/* Knöpfe wie im Entwurf: etwas höher und kräftiger als die der Foto-Seite */
+.annahme .btn { min-height: 3.25rem; font: 700 1.05rem var(--font-sans); transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out); }
+.annahme .btn:active { transform: scale(0.97); }
+.annahme .btn:disabled { opacity: 0.7; cursor: progress; }
+.annahme .btn-leise { background: transparent; border: 0; box-shadow: inset 0 0 0 1.5px var(--lake); color: var(--lake); font-weight: 600; }
+.annahme .btn-klein { min-height: 2.75rem; padding: 0.4rem 1rem; font-size: 0.95rem; }
+@media (hover: hover) and (pointer: fine) {
+  .annahme .btn:hover { background: var(--foehn-tief); }
+  .annahme .btn-leise:hover { background: #eaf2f6; }
+}
+.annahme .knoepfe { display: grid; gap: 0.5rem; }
+
+/* Abschnitte: getrennt durch Abstand und eine Linie */
+.annahme .abschnitt { padding: 1.1rem 0; }
+.annahme .abschnitt h2 { font-size: 1.05rem; margin-bottom: 0.6rem; }
+.annahme .klein { font-size: 0.85rem; line-height: 1.45; color: var(--leise); margin: 0.55rem 0 0; }
+.annahme .karte { background: #fff; border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; }
+.annahme .zeile { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--mist); }
+.annahme .zeile:last-of-type { border-bottom: 0; }
+.annahme .zeile > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.annahme .zeile small { display: block; color: var(--leise); font-size: 0.85rem; }
+.annahme .zeile a { display: flex; align-items: center; min-height: 2.75rem; flex: 1; }
+.annahme .summe { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 0.75rem; margin-top: 0.25rem; border-top: 1px solid var(--line); font-weight: 600; }
+.annahme .summe .betrag { font: 700 1.15rem var(--font-sans); }
+.annahme .hinweis { border-radius: 0.75rem; padding: 0.9rem 1rem; margin-bottom: 1rem; background: var(--mist); }
+.annahme .hinweis.warn { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.annahme .hinweis a { font-weight: 600; white-space: nowrap; }
+.annahme .fehler { color: var(--warn); font-weight: 600; font-size: 0.9rem; margin: 0.5rem 0 0; }
+
+/* Kopf der Seite und das Angebot am Handy */
+.annahme .seitenkopf .meta { margin-bottom: 0.5rem; }
+.annahme .pdf-links { display: grid; margin: 0 0 0.5rem; }
+.annahme .pdf-links a { display: flex; align-items: center; min-height: 2.75rem; }
+.annahme .unten-hinweis { margin: 0; }
+.annahme .tun > .karte { margin: 1.25rem 0; }
+.annahme .wunsch-titel { font-weight: 600; color: var(--lake); margin: 1rem 0 0.1rem; font-size: 0.95rem; }
+.annahme .haken-zeile { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.65rem 0; border-bottom: 1px solid var(--mist); cursor: pointer; }
+.annahme .haken-zeile input { width: 1.3rem; height: 1.3rem; margin: 0.15rem 0 0; flex: none; }
+.annahme .haken-zeile > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.annahme .haken-zeile small { display: block; color: var(--leise); font-size: 0.85rem; }
+.annahme .haken-zeile + .summe { border-top: 0; margin-top: 0; }
+
+/* Auswahl als große, ganze Fläche */
+.annahme .wahlen { display: grid; gap: 0.5rem; }
+.annahme .wahl {
+  position: relative; display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.55rem 0.75rem; border: 1.5px solid #8496a3; border-radius: 0.75rem;
+  cursor: pointer; background: #fff; transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+.annahme .wahl:has(input:checked) { border-color: var(--lake); background: #f1f7fa; }
+.annahme .wahl:has(input:focus-visible) { outline: 2px solid var(--lake); outline-offset: 2px; }
+.annahme .wahl:active:not(.gesperrt) { transform: scale(0.99); }
+.annahme .wahl input { width: 1.3rem; height: 1.3rem; margin: 0.17rem 0 0; flex: none; }
+.annahme .wahl input:focus-visible { outline: 0; }
+.annahme .wahl > span { flex: 1; min-width: 0; }
+.annahme .wahl small { display: block; color: var(--leise); font-size: 0.85rem; line-height: 1.45; margin-top: 0.1rem; }
+@media (hover: hover) and (pointer: fine) {
+  .annahme .wahl:hover:not(.gesperrt):not(:has(input:checked)) { border-color: var(--water); }
+}
+.annahme .chips { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
+.annahme .chip { justify-content: center; text-align: center; font-weight: 600; line-height: 1.3; }
+.annahme .chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
+.annahme .chip:has(input:checked) { box-shadow: inset 0 0 0 1px var(--lake); }
+.annahme .chip small { font-weight: 400; }
+.annahme .chip.gesperrt { background: var(--snow); border-color: var(--line); color: var(--leise); cursor: not-allowed; }
+.annahme .chip .grund { color: var(--warn); font-size: 0.8rem; line-height: 1.3; margin-top: 0.15rem; }
+.annahme .vor-haken { margin: 0.75rem 0 0; }
+.annahme .sofort { margin-top: 0.6rem; transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 300ms var(--ease-out); }
+.annahme .sofort b { font-weight: 600; }
+.annahme .sofort small { font-size: 1rem; line-height: 1.5; color: var(--ink-2); margin-top: 0.25rem; }
+.annahme .sofort.zeig { border-color: var(--lake); box-shadow: 0 0 0 4px var(--mist); }
+
+/* Der Auftragsschein: eine Fläche als Gegenstück zum Blatt */
+.annahme .schein { background: #fff; border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.1rem 0; overflow: hidden; --rand: 1.1rem; }
+.annahme .schein-titel { font: 700 1.4rem/1.2 var(--font-titel); letter-spacing: -0.02em; margin: 0 0 1.1rem; }
+.annahme .schein h3 { font: 600 1rem/1.3 var(--font-sans); margin: 0 0 0.6rem; }
+.annahme .schein .abschnitt { padding: 0 0 1.4rem; scroll-margin-top: 1rem; }
+.annahme .schein .abschnitt + .abschnitt { border-top: 1px solid var(--line); padding-top: 1.4rem; }
+.annahme .feld-klein { display: block; font-size: 0.85rem; color: var(--leise); margin: 0.75rem 0 0.3rem; }
+/* 16 px Schrift: iOS zoomt sonst beim Antippen in das Feld */
+.annahme input[type="text"] {
+  width: 100%; min-height: 3rem; border: 1.5px solid #8496a3; border-radius: 0.75rem; padding: 0.6rem 0.75rem; font: inherit; font-size: 1rem; background: #fff; color: var(--ink);
+}
+.annahme input[aria-invalid="true"] { border-color: var(--warn); }
+
+/* Unterschrift: geschlossen lässt das Feld die Seite scrollen, offen gehört jede Bewegung dem Stift */
+.annahme .unterschrift {
+  position: relative; height: 6.5rem; border: 1.5px dashed var(--water); border-radius: 0.75rem; background: #fff; touch-action: pan-y; cursor: pointer;
+  transition: height 220ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+.annahme .unterschrift.offen { height: 11rem; border-style: solid; border-color: var(--lake); touch-action: none; cursor: crosshair; }
+.annahme .unterschrift::after { content: ""; position: absolute; left: 2.1rem; right: 1rem; bottom: 1.9rem; border-bottom: 1px solid var(--line); pointer-events: none; }
+.annahme .unterschrift canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; border-radius: 0.75rem; }
+.annahme .unterschrift .kreuz {
+  position: absolute; left: 1rem; bottom: 2.15rem; width: 0.7rem; height: 0.7rem; stroke: var(--leise); stroke-width: 1.4; stroke-linecap: round; fill: none; pointer-events: none;
+}
+.annahme .unterschrift .tipp {
+  position: absolute; inset: auto 0 0.45rem 0; padding: 0 0.75rem; text-align: center; color: var(--leise); font-size: 0.85rem; pointer-events: none;
+  transition: opacity 160ms var(--ease-out);
+}
+.annahme .unterschrift .tipp.weg { opacity: 0; }
+.annahme .unterschrift .sign-neu {
+  position: absolute; z-index: 2; top: 0; right: 0.25rem; min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: none; font: inherit; font-size: 0.9rem;
+  color: var(--lake); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer;
+}
+
+/* Zusammenfassung mit dem Knopf: der Preis steht direkt über dem Knopf (§ 312j BGB) */
+.annahme .abschluss { background: var(--mist); border-radius: 0; margin: 0 calc(var(--rand) * -1); padding: 1.25rem var(--rand) 1.4rem; }
+.annahme .abschluss .was { font-weight: 600; margin: 0 0 0.6rem; line-height: 1.35; overflow-wrap: anywhere; }
+.annahme .abschluss .was span { display: block; font-weight: 400; font-size: 0.9rem; color: var(--ink-2); }
+.annahme .abschluss dl { margin: 0 0 0.75rem; display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; font-size: 0.95rem; }
+.annahme .abschluss dt { color: var(--ink-2); }
+.annahme .abschluss dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.annahme .abschluss dd.offen { color: var(--warn); font-weight: 600; }
+.annahme .abschluss .preis {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; padding-top: 0.75rem; margin-bottom: 0.9rem;
+  border-top: 1.5px solid var(--ink); font-weight: 700;
+}
+.annahme .abschluss .preis b { font: 700 1.7rem/1 var(--font-titel); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.annahme .abschluss .klein { color: var(--ink-2); margin: 0.7rem 0 0; }
+.annahme .rechtslinks { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 1.1rem; padding-top: 0.35rem; border-top: 1px solid #b9cbd6; }
+.annahme .rechtslinks .textlink { min-height: 2.75rem; padding: 0; font-size: 0.95rem; display: inline-flex; align-items: center; }
+.annahme .frage { text-align: center; font-size: 0.9rem; color: var(--ink-2); margin: 1rem 0 0; }
+.annahme .frage a { font-weight: 600; white-space: nowrap; }
+.annahme .tel { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+/* Das Angebot als Blatt (nur am Desktop) */
+.annahme .blatt-spalte, .annahme .pdf-link { display: none; }
+.annahme .reiter { display: inline-flex; padding: 0.2rem; border-radius: 0.7rem; background: var(--mist); }
+.annahme .reiter button {
+  min-height: 2.75rem; padding: 0 0.9rem; border: 0; border-radius: 0.5rem; background: transparent; font: 600 0.9rem var(--font-sans); color: var(--ink-2); cursor: pointer;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.annahme .reiter button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(19, 34, 46, 0.12); }
+.annahme .blatt {
+  background: #fff; border-radius: 0.35rem; box-shadow: 0 1px 2px rgba(19, 34, 46, 0.08), 0 12px 32px -12px rgba(19, 34, 46, 0.28); padding: 2.5rem 2.75rem;
+  font-size: 0.82rem; line-height: 1.5; color: #1c2a35; aspect-ratio: 210 / 297; hyphens: manual;
+}
+.annahme .blatt .absender { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2.25rem; }
+.annahme .blatt .absender b { font: 700 1.2rem var(--font-titel); letter-spacing: -0.02em; }
+.annahme .blatt h3 { font: 700 1.15rem var(--font-titel); margin: 1.75rem 0 0.75rem; }
+.annahme .blatt table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+.annahme .blatt th { text-align: left; font-weight: 600; border-bottom: 1.5px solid #1c2a35; padding: 0.3rem 0; }
+.annahme .blatt td { padding: 0.4rem 0; border-bottom: 1px solid #e3e9ed; vertical-align: top; }
+.annahme .blatt td:first-child { padding-right: 0.75rem; }
+.annahme .blatt td small { color: var(--leise); display: block; }
+.annahme .blatt .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.annahme .blatt tfoot td { border: 0; border-top: 1.5px solid #1c2a35; font-weight: 700; padding-top: 0.6rem; }
+.annahme .blatt .leise { color: var(--leise); }
+.annahme .blatt .wunsch-kopf td { border-bottom: 0; padding: 1.1rem 0 0.2rem; font-weight: 600; color: var(--lake); }
+.annahme .blatt .wunsch tr:not(.wunsch-kopf) td { transition: background-color 160ms var(--ease-out); }
+.annahme .blatt .wunsch tr.an td { background: #f1f7fa; }
+.annahme .blatt .wunsch tr:not(.an):not(.wunsch-kopf) td.r { color: var(--leise); }
+.annahme .blatt .wunsch td:first-child { padding-left: 0.4rem; }
+.annahme .blatt .wunsch td:last-child { padding-right: 0.4rem; }
+.annahme .blatt-wahl { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; min-height: 2.75rem; }
+.annahme .blatt-wahl input { width: 1.15rem; height: 1.15rem; margin: 0.1rem 0 0; flex: none; }
+.annahme .blatt .gross { font: 700 1.25rem var(--font-titel); }
+
+/* Lesefenster der Rechtstexte: Kopf mit „Schließen“ bleibt stehen, der Text scrollt */
+.annahme dialog.lesen {
+  padding: 0; overflow: hidden; border: 0; border-radius: 1rem; width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: #fff;
+  color: var(--ink); box-shadow: 0 24px 60px -20px rgba(19, 34, 46, 0.5);
+}
+.annahme dialog.lesen[open] { display: flex; flex-direction: column; }
+.annahme dialog.lesen::backdrop { background: rgba(19, 34, 46, 0.55); }
+.annahme .lesen-kopf { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+.annahme .lesen-kopf h2 { margin: 0; min-width: 0; }
+.annahme .lesen-text { overflow: auto; overscroll-behavior: contain; padding: 1rem 1.25rem; white-space: pre-line; }
+.annahme .lesen-fuss { display: none; padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.annahme .rechts-entwurf {
+  font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 1rem; background: var(--warn-soft); color: var(--warn); white-space: nowrap;
+}
+
+/* Ihr Auftrag */
+.annahme .karte-titel { font: 600 0.9rem var(--font-sans); color: var(--leise); margin-bottom: 0.35rem; }
+.annahme .termin-gross { font: 700 1.6rem/1.15 var(--font-titel); letter-spacing: -0.02em; margin: 0 0 0.35rem; text-wrap: balance; }
+.annahme .auftrag-termin { margin-bottom: 1rem; }
+.annahme .auftrag-termin .meta { margin: 0; }
+.annahme .auftrag-unterlagen { padding-top: 0; }
+.annahme .auftrag-unterlagen .meta { margin-bottom: 0.25rem; }
+.annahme .auftrag-unterlagen .zeile { padding: 0; align-items: center; }
+
+/* Handy: Lesbarkeit (Hinweise mindestens 15 px), Tippziele, Termine als volle Zeilen, Rechtstexte als Blatt von unten */
+@media (max-width: 699px) {
+  .annahme .klein, .annahme .meta, .annahme .feld-klein, .annahme .frage, .annahme .unterschrift .tipp, .annahme .unterschrift .sign-neu { font-size: 0.9375rem; }
+  .annahme .schein .chips { grid-template-columns: 1fr; }
+  .annahme .schein .chip { justify-content: flex-start; text-align: left; min-height: 3.25rem; padding: 0.6rem 0.85rem 0.6rem 2.9rem; align-items: center; }
+  .annahme .schein .chip::before {
+    content: ""; box-sizing: border-box; position: absolute; left: 0.9rem; top: 50%; width: 1.25rem; height: 1.25rem; margin-top: -0.625rem; border-radius: 50%;
+    border: 1.5px solid #8496a3; background: #fff;
+  }
+  .annahme .schein .chip:has(input:checked)::before { border: 0.4rem solid var(--lake); }
+  .annahme .schein .chip.gesperrt::before { background: var(--snow); border-color: var(--line); }
+  .annahme .schein .chip > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; }
+  .annahme .schein .chip small { display: inline; font-size: 0.95rem; }
+  .annahme .schein .chip .grund { flex-basis: 100%; font-size: 0.9375rem; }
+  .annahme dialog.lesen { margin: auto 0 0; width: 100vw; max-width: 100vw; max-height: calc(100dvh - 2rem); border-radius: 1rem 1rem 0 0; }
+  .annahme .lesen-kopf .btn { display: none; }
+  .annahme .lesen-fuss { display: block; }
+}
+
+@media (min-width: 700px) {
+  .annahme h1 { font-size: 2.5rem; }
+  .annahme .knoepfe { grid-template-columns: 1fr 1fr; }
+  .annahme .schein { padding: 1.5rem 1.5rem 0; --rand: 1.5rem; }
+}
+
+/* Desktop: links das Angebot als Blatt, rechts annehmen; Kopf über die ganze Breite. Keine festen Spalten, kein eigenes Scrollen. */
+@media (min-width: 1040px) {
+  .kunde-inhalt.annahme { max-width: 76rem; padding: 2.5rem 2rem 4rem; }
+  .annahme-raster { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; column-gap: 3.5rem; row-gap: 1.25rem; align-items: start; }
+  .annahme .seitenkopf { grid-column: 1 / -1; }
+  .annahme .seitenkopf .lead { max-width: 44rem; }
+  .annahme .blatt-spalte { display: block; grid-column: 1; }
+  .annahme .blatt-kopf { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+  .annahme .pdf-link { display: inline-block; font-size: 0.9rem; }
+  .annahme .tun { grid-column: 2; }
+  .annahme .nur-handy { display: none; }
+  .annahme .unterschrift, .annahme .unterschrift.offen { height: 11rem; }
+  .kunde-inhalt.annahme.auftrag { max-width: 64rem; padding-top: 3rem; }
+  .auftrag-raster { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 1.5rem 3rem; align-items: start; }
+  .auftrag-raster .auftrag-dank { grid-column: 1 / -1; }
+}
+.kunde-inhalt.annahme.auskunft { max-width: 40rem; }

@@ -6,9 +6,7 @@ import { PdfFehler } from "../angebote/festschreiben.ts";
 import { type PdfAbhaengigkeiten, pdfAntwort } from "../angebote/pdf-antwort.ts";
 import { versand } from "../db/schema-versand.ts";
 import { env } from "../env.ts";
-
-/** Nur Pfade, wie versenden.ts sie anlegt (aus der Versand-ID) */
-const PFAD = /^angebote\/[0-9a-f-]{36}(-anlage)?\.pdf$/;
+import { VERSAND_PFAD } from "./ablage.ts";
 
 /** GET-Antwort mit dem abgelegten Angebot bzw. der Anlage; nur mit Sitzung des Inhabers */
 export function versandDateiAntwort(
@@ -23,7 +21,7 @@ export function versandDateiAntwort(
       .from(versand)
       .where(eq(versand.id, versandId));
     const datei = art === "angebot" ? v?.pdf : v?.anlage;
-    if (!v || !datei || !PFAD.test(datei)) throw new PdfFehler("Diesen Versand gibt es nicht", 404);
+    if (!v || !datei || !VERSAND_PFAD.test(datei)) throw new PdfFehler("Diesen Versand gibt es nicht", 404);
     try {
       const bytes = new Uint8Array(await readFile(join(env().dateien, datei)));
       return { name: v.inhalt.nummer, bytes, praefix: art === "angebot" ? "Angebot" : "Anlage" };

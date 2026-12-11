@@ -24,9 +24,11 @@ import { Route as InnenEinstellungenIndexRouteImport } from './routes/_innen/ein
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiKundeAnfrageRouteImport } from './routes/api/kunde/anfrage'
 import { Route as DateienFotosIdRouteImport } from './routes/dateien/fotos/$id'
+import { Route as KATokenRouteImport } from './routes/k/a/$token'
 import { Route as KFTokenRouteImport } from './routes/k/f/$token'
 import { Route as InnenAnfragenIdAngebotRouteImport } from './routes/_innen/anfragen/$id_.angebot'
 import { Route as InnenEinstellungenLeistungenSchluesselRouteImport } from './routes/_innen/einstellungen/leistungen.$schluessel'
+import { Route as ApiKundeAngebotTokenRouteImport } from './routes/api/kunde/angebot/$token'
 import { Route as ApiKundeFotosTokenRouteImport } from './routes/api/kunde/fotos/$token'
 import { Route as DateienAnfragenIdFotosRouteImport } from './routes/dateien/anfragen/$id.fotos'
 import { Route as DateienAngeboteIdAnlageRouteImport } from './routes/dateien/angebote/$id.anlage'
@@ -36,6 +38,9 @@ import { Route as DateienVersandIdAnlageRouteImport } from './routes/dateien/ver
 import { Route as DateienVersandIdPdfRouteImport } from './routes/dateien/versand/$id.pdf'
 import { Route as InnenAnfragenIdAngebotHabenRouteImport } from './routes/_innen/anfragen/$id_.angebot_.haben'
 import { Route as InnenAnfragenIdAngebotKundeRouteImport } from './routes/_innen/anfragen/$id_.angebot_.kunde'
+import { Route as ApiKundeAngebotTokenAnlageRouteImport } from './routes/api/kunde/angebot/$token.anlage'
+import { Route as ApiKundeAngebotTokenAnnehmenRouteImport } from './routes/api/kunde/angebot/$token.annehmen'
+import { Route as ApiKundeAngebotTokenPdfRouteImport } from './routes/api/kunde/angebot/$token.pdf'
 import { Route as ApiKundeFotosTokenAbschickenRouteImport } from './routes/api/kunde/fotos/$token.abschicken'
 import { Route as ApiKundeFotosTokenAngabenRouteImport } from './routes/api/kunde/fotos/$token.angaben'
 import { Route as ApiKundeFotosTokenFotoRouteImport } from './routes/api/kunde/fotos/$token.foto'
@@ -116,6 +121,11 @@ const DateienFotosIdRoute = DateienFotosIdRouteImport.update({
   path: '/dateien/fotos/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KATokenRoute = KATokenRouteImport.update({
+  id: '/k/a/$token',
+  path: '/k/a/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const KFTokenRoute = KFTokenRouteImport.update({
   id: '/k/f/$token',
   path: '/k/f/$token',
@@ -132,6 +142,11 @@ const InnenEinstellungenLeistungenSchluesselRoute =
     path: '/einstellungen/leistungen/$schluessel',
     getParentRoute: () => InnenRoute,
   } as any)
+const ApiKundeAngebotTokenRoute = ApiKundeAngebotTokenRouteImport.update({
+  id: '/api/kunde/angebot/$token',
+  path: '/api/kunde/angebot/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiKundeFotosTokenRoute = ApiKundeFotosTokenRouteImport.update({
   id: '/api/kunde/fotos/$token',
   path: '/api/kunde/fotos/$token',
@@ -180,6 +195,23 @@ const InnenAnfragenIdAngebotKundeRoute =
     path: '/anfragen/$id/angebot/kunde',
     getParentRoute: () => InnenRoute,
   } as any)
+const ApiKundeAngebotTokenAnlageRoute =
+  ApiKundeAngebotTokenAnlageRouteImport.update({
+    id: '/anlage',
+    path: '/anlage',
+    getParentRoute: () => ApiKundeAngebotTokenRoute,
+  } as any)
+const ApiKundeAngebotTokenAnnehmenRoute =
+  ApiKundeAngebotTokenAnnehmenRouteImport.update({
+    id: '/annehmen',
+    path: '/annehmen',
+    getParentRoute: () => ApiKundeAngebotTokenRoute,
+  } as any)
+const ApiKundeAngebotTokenPdfRoute = ApiKundeAngebotTokenPdfRouteImport.update({
+  id: '/pdf',
+  path: '/pdf',
+  getParentRoute: () => ApiKundeAngebotTokenRoute,
+} as any)
 const ApiKundeFotosTokenAbschickenRoute =
   ApiKundeFotosTokenAbschickenRouteImport.update({
     id: '/abschicken',
@@ -224,10 +256,12 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/dateien/fotos/$id': typeof DateienFotosIdRoute
+  '/k/a/$token': typeof KATokenRoute
   '/k/f/$token': typeof KFTokenRoute
   '/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/anfragen/$id/angebot': typeof InnenAnfragenIdAngebotRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
+  '/api/kunde/angebot/$token': typeof ApiKundeAngebotTokenRouteWithChildren
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
   '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
   '/dateien/angebote/$id/anlage': typeof DateienAngeboteIdAnlageRoute
@@ -237,6 +271,9 @@ export interface FileRoutesByFullPath {
   '/dateien/versand/$id/pdf': typeof DateienVersandIdPdfRoute
   '/anfragen/$id/angebot/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/anfragen/$id/angebot/kunde': typeof InnenAnfragenIdAngebotKundeRoute
+  '/api/kunde/angebot/$token/anlage': typeof ApiKundeAngebotTokenAnlageRoute
+  '/api/kunde/angebot/$token/annehmen': typeof ApiKundeAngebotTokenAnnehmenRoute
+  '/api/kunde/angebot/$token/pdf': typeof ApiKundeAngebotTokenPdfRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
   '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
   '/api/kunde/fotos/$token/foto': typeof ApiKundeFotosTokenFotoRouteWithChildren
@@ -257,10 +294,12 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/dateien/fotos/$id': typeof DateienFotosIdRoute
+  '/k/a/$token': typeof KATokenRoute
   '/k/f/$token': typeof KFTokenRoute
   '/einstellungen': typeof InnenEinstellungenIndexRoute
   '/anfragen/$id/angebot': typeof InnenAnfragenIdAngebotRoute
   '/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
+  '/api/kunde/angebot/$token': typeof ApiKundeAngebotTokenRouteWithChildren
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
   '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
   '/dateien/angebote/$id/anlage': typeof DateienAngeboteIdAnlageRoute
@@ -270,6 +309,9 @@ export interface FileRoutesByTo {
   '/dateien/versand/$id/pdf': typeof DateienVersandIdPdfRoute
   '/anfragen/$id/angebot/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/anfragen/$id/angebot/kunde': typeof InnenAnfragenIdAngebotKundeRoute
+  '/api/kunde/angebot/$token/anlage': typeof ApiKundeAngebotTokenAnlageRoute
+  '/api/kunde/angebot/$token/annehmen': typeof ApiKundeAngebotTokenAnnehmenRoute
+  '/api/kunde/angebot/$token/pdf': typeof ApiKundeAngebotTokenPdfRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
   '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
   '/api/kunde/fotos/$token/foto': typeof ApiKundeFotosTokenFotoRouteWithChildren
@@ -292,10 +334,12 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/kunde/anfrage': typeof ApiKundeAnfrageRoute
   '/dateien/fotos/$id': typeof DateienFotosIdRoute
+  '/k/a/$token': typeof KATokenRoute
   '/k/f/$token': typeof KFTokenRoute
   '/_innen/einstellungen/': typeof InnenEinstellungenIndexRoute
   '/_innen/anfragen/$id_/angebot': typeof InnenAnfragenIdAngebotRoute
   '/_innen/einstellungen/leistungen/$schluessel': typeof InnenEinstellungenLeistungenSchluesselRoute
+  '/api/kunde/angebot/$token': typeof ApiKundeAngebotTokenRouteWithChildren
   '/api/kunde/fotos/$token': typeof ApiKundeFotosTokenRouteWithChildren
   '/dateien/anfragen/$id/fotos': typeof DateienAnfragenIdFotosRoute
   '/dateien/angebote/$id/anlage': typeof DateienAngeboteIdAnlageRoute
@@ -305,6 +349,9 @@ export interface FileRoutesById {
   '/dateien/versand/$id/pdf': typeof DateienVersandIdPdfRoute
   '/_innen/anfragen/$id_/angebot_/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/_innen/anfragen/$id_/angebot_/kunde': typeof InnenAnfragenIdAngebotKundeRoute
+  '/api/kunde/angebot/$token/anlage': typeof ApiKundeAngebotTokenAnlageRoute
+  '/api/kunde/angebot/$token/annehmen': typeof ApiKundeAngebotTokenAnnehmenRoute
+  '/api/kunde/angebot/$token/pdf': typeof ApiKundeAngebotTokenPdfRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
   '/api/kunde/fotos/$token/angaben': typeof ApiKundeFotosTokenAngabenRoute
   '/api/kunde/fotos/$token/foto': typeof ApiKundeFotosTokenFotoRouteWithChildren
@@ -327,10 +374,12 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/kunde/anfrage'
     | '/dateien/fotos/$id'
+    | '/k/a/$token'
     | '/k/f/$token'
     | '/einstellungen/'
     | '/anfragen/$id/angebot'
     | '/einstellungen/leistungen/$schluessel'
+    | '/api/kunde/angebot/$token'
     | '/api/kunde/fotos/$token'
     | '/dateien/anfragen/$id/fotos'
     | '/dateien/angebote/$id/anlage'
@@ -340,6 +389,9 @@ export interface FileRouteTypes {
     | '/dateien/versand/$id/pdf'
     | '/anfragen/$id/angebot/haben'
     | '/anfragen/$id/angebot/kunde'
+    | '/api/kunde/angebot/$token/anlage'
+    | '/api/kunde/angebot/$token/annehmen'
+    | '/api/kunde/angebot/$token/pdf'
     | '/api/kunde/fotos/$token/abschicken'
     | '/api/kunde/fotos/$token/angaben'
     | '/api/kunde/fotos/$token/foto'
@@ -360,10 +412,12 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/kunde/anfrage'
     | '/dateien/fotos/$id'
+    | '/k/a/$token'
     | '/k/f/$token'
     | '/einstellungen'
     | '/anfragen/$id/angebot'
     | '/einstellungen/leistungen/$schluessel'
+    | '/api/kunde/angebot/$token'
     | '/api/kunde/fotos/$token'
     | '/dateien/anfragen/$id/fotos'
     | '/dateien/angebote/$id/anlage'
@@ -373,6 +427,9 @@ export interface FileRouteTypes {
     | '/dateien/versand/$id/pdf'
     | '/anfragen/$id/angebot/haben'
     | '/anfragen/$id/angebot/kunde'
+    | '/api/kunde/angebot/$token/anlage'
+    | '/api/kunde/angebot/$token/annehmen'
+    | '/api/kunde/angebot/$token/pdf'
     | '/api/kunde/fotos/$token/abschicken'
     | '/api/kunde/fotos/$token/angaben'
     | '/api/kunde/fotos/$token/foto'
@@ -394,10 +451,12 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/kunde/anfrage'
     | '/dateien/fotos/$id'
+    | '/k/a/$token'
     | '/k/f/$token'
     | '/_innen/einstellungen/'
     | '/_innen/anfragen/$id_/angebot'
     | '/_innen/einstellungen/leistungen/$schluessel'
+    | '/api/kunde/angebot/$token'
     | '/api/kunde/fotos/$token'
     | '/dateien/anfragen/$id/fotos'
     | '/dateien/angebote/$id/anlage'
@@ -407,6 +466,9 @@ export interface FileRouteTypes {
     | '/dateien/versand/$id/pdf'
     | '/_innen/anfragen/$id_/angebot_/haben'
     | '/_innen/anfragen/$id_/angebot_/kunde'
+    | '/api/kunde/angebot/$token/anlage'
+    | '/api/kunde/angebot/$token/annehmen'
+    | '/api/kunde/angebot/$token/pdf'
     | '/api/kunde/fotos/$token/abschicken'
     | '/api/kunde/fotos/$token/angaben'
     | '/api/kunde/fotos/$token/foto'
@@ -423,7 +485,9 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiKundeAnfrageRoute: typeof ApiKundeAnfrageRoute
   DateienFotosIdRoute: typeof DateienFotosIdRoute
+  KATokenRoute: typeof KATokenRoute
   KFTokenRoute: typeof KFTokenRoute
+  ApiKundeAngebotTokenRoute: typeof ApiKundeAngebotTokenRouteWithChildren
   ApiKundeFotosTokenRoute: typeof ApiKundeFotosTokenRouteWithChildren
   DateienAnfragenIdFotosRoute: typeof DateienAnfragenIdFotosRoute
   DateienAngeboteIdAnlageRoute: typeof DateienAngeboteIdAnlageRoute
@@ -540,6 +604,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DateienFotosIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/k/a/$token': {
+      id: '/k/a/$token'
+      path: '/k/a/$token'
+      fullPath: '/k/a/$token'
+      preLoaderRoute: typeof KATokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/k/f/$token': {
       id: '/k/f/$token'
       path: '/k/f/$token'
@@ -560,6 +631,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/einstellungen/leistungen/$schluessel'
       preLoaderRoute: typeof InnenEinstellungenLeistungenSchluesselRouteImport
       parentRoute: typeof InnenRoute
+    }
+    '/api/kunde/angebot/$token': {
+      id: '/api/kunde/angebot/$token'
+      path: '/api/kunde/angebot/$token'
+      fullPath: '/api/kunde/angebot/$token'
+      preLoaderRoute: typeof ApiKundeAngebotTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/kunde/fotos/$token': {
       id: '/api/kunde/fotos/$token'
@@ -623,6 +701,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/anfragen/$id/angebot/kunde'
       preLoaderRoute: typeof InnenAnfragenIdAngebotKundeRouteImport
       parentRoute: typeof InnenRoute
+    }
+    '/api/kunde/angebot/$token/anlage': {
+      id: '/api/kunde/angebot/$token/anlage'
+      path: '/anlage'
+      fullPath: '/api/kunde/angebot/$token/anlage'
+      preLoaderRoute: typeof ApiKundeAngebotTokenAnlageRouteImport
+      parentRoute: typeof ApiKundeAngebotTokenRoute
+    }
+    '/api/kunde/angebot/$token/annehmen': {
+      id: '/api/kunde/angebot/$token/annehmen'
+      path: '/annehmen'
+      fullPath: '/api/kunde/angebot/$token/annehmen'
+      preLoaderRoute: typeof ApiKundeAngebotTokenAnnehmenRouteImport
+      parentRoute: typeof ApiKundeAngebotTokenRoute
+    }
+    '/api/kunde/angebot/$token/pdf': {
+      id: '/api/kunde/angebot/$token/pdf'
+      path: '/pdf'
+      fullPath: '/api/kunde/angebot/$token/pdf'
+      preLoaderRoute: typeof ApiKundeAngebotTokenPdfRouteImport
+      parentRoute: typeof ApiKundeAngebotTokenRoute
     }
     '/api/kunde/fotos/$token/abschicken': {
       id: '/api/kunde/fotos/$token/abschicken'
@@ -693,6 +792,21 @@ const InnenRouteChildren: InnenRouteChildren = {
 
 const InnenRouteWithChildren = InnenRoute._addFileChildren(InnenRouteChildren)
 
+interface ApiKundeAngebotTokenRouteChildren {
+  ApiKundeAngebotTokenAnlageRoute: typeof ApiKundeAngebotTokenAnlageRoute
+  ApiKundeAngebotTokenAnnehmenRoute: typeof ApiKundeAngebotTokenAnnehmenRoute
+  ApiKundeAngebotTokenPdfRoute: typeof ApiKundeAngebotTokenPdfRoute
+}
+
+const ApiKundeAngebotTokenRouteChildren: ApiKundeAngebotTokenRouteChildren = {
+  ApiKundeAngebotTokenAnlageRoute: ApiKundeAngebotTokenAnlageRoute,
+  ApiKundeAngebotTokenAnnehmenRoute: ApiKundeAngebotTokenAnnehmenRoute,
+  ApiKundeAngebotTokenPdfRoute: ApiKundeAngebotTokenPdfRoute,
+}
+
+const ApiKundeAngebotTokenRouteWithChildren =
+  ApiKundeAngebotTokenRoute._addFileChildren(ApiKundeAngebotTokenRouteChildren)
+
 interface ApiKundeFotosTokenFotoRouteChildren {
   ApiKundeFotosTokenFotoIdRoute: typeof ApiKundeFotosTokenFotoIdRoute
 }
@@ -733,7 +847,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiKundeAnfrageRoute: ApiKundeAnfrageRoute,
   DateienFotosIdRoute: DateienFotosIdRoute,
+  KATokenRoute: KATokenRoute,
   KFTokenRoute: KFTokenRoute,
+  ApiKundeAngebotTokenRoute: ApiKundeAngebotTokenRouteWithChildren,
   ApiKundeFotosTokenRoute: ApiKundeFotosTokenRouteWithChildren,
   DateienAnfragenIdFotosRoute: DateienAnfragenIdFotosRoute,
   DateienAngeboteIdAnlageRoute: DateienAngeboteIdAnlageRoute,

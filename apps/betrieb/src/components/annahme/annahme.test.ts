@@ -1,0 +1,182 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { AngebotSeitenStand, AnnahmeKunde, Termin } from "../../lib/annahme.ts";
+import { AnnahmeSeite } from "./AnnahmeSeite.tsx";
+import { AuftragSeite } from "./AuftragSeite.tsx";
+import { Auskunft } from "./Auskunft.tsx";
+import { Rechtstexte } from "./Rechtstexte.tsx";
+import { Termine } from "./Termine.tsx";
+
+const TOKEN = "t".repeat(43);
+const FRUEH: Termin = { datum: "2027-01-12", block: "vormittag" };
+const SPAET: Termin = { datum: "2027-01-25", block: "nachmittag" };
+const ZEITEN = { vormittagAb: 480, nachmittagAb: 780, blockMinuten: 240 };
+
+const stand = (o: Partial<AngebotSeitenStand> = {}): AngebotSeitenStand => ({
+  stand: "offen",
+  art: "privat",
+  inhalt: {
+    nummer: "AN-2027-0001",
+    name: "Maria Huber",
+    anrede: "Guten Tag Maria Huber",
+    einsatzort: "Seestraße 12, 82319 Starnberg",
+    zeilen: [
+      { nr: 1, text: "Fensterreinigung", detail: "12 Fenster", bruttoCent: 25000, optional: false, arbeitskosten: true, ustBp: 1900 },
+      { nr: 2, text: "Anfahrt", detail: null, bruttoCent: 7100, optional: false, arbeitskosten: true, ustBp: 1900 },
+      { nr: 3, text: "Dachrinne leeren", detail: "ca. 6 m", bruttoCent: 2800, optional: true, arbeitskosten: false, ustBp: 1900 },
+    ],
+    summeCent: 32100,
+    rechtstexte: { agb: "AGB <script>alert(1)</script>", widerruf: "Widerrufstext", datenschutz: "Datenschutztext", geprueft: false },
+    zeiten: ZEITEN,
+  },
+  gueltigBis: "2027-02-01",
+  termineSpaeter: false,
+  termine: [FRUEH, SPAET],
+  annahme: null,
+  heute: "2027-01-04",
+  fruehester: "2027-01-19",
+  anlage: true,
+  telefon: "08151 123456",
+  ...o,
+});
+const seite = (s: AngebotSeitenStand) => renderToStaticMarkup(createElement(AnnahmeSeite, { token: TOKEN, stand: s }));
+const termine = (sofort: boolean) =>
+  renderToStaticMarkup(
+    createElement(Termine, {
+      termine: [FRUEH, SPAET],
+      zeiten: ZEITEN,
+      art: "privat",
+      sofort,
+      fruehester: "2027-01-19",
+      gewaehlt: null,
+      onWahl: () => {},
+      onGesperrt: () => {},
+    }),
+  );
+/** Das <label> eines Termins im Markup */
+const chip = (html: string, text: string) => html.match(new RegExp(`<label[^>]*>(?:(?!</label>).)*${text}(?:(?!</label>).)*</label>`))?.[0] ?? "";
+
+describe("Annahmeseite", () => {
+  it("Privatkunde: Haken „Sofort beginnen“ mit dem Datum vom Server und Knopf „Zahlungspflichtig beauftragen“", () => {
+    const html = seite(stand());
+    expect(html).toContain("Sie haben 14 Tage Widerrufsrecht. Termine vor dem 19.01. gehen nur, wenn Sie „Sofort beginnen“ ankreuzen.");
+    expect(html).toMatch(/<input type="checkbox"[^>]*>(<span>)?<b>Sofort beginnen, auch vor dem 19\.01\.<\/b>/);
+    expect(html).toContain("Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen.");
+    expect(html).toContain("Zahlungspflichtig beauftragen");
+    expect(html).not.toContain("Verbindlich annehmen");
+    expect(html).toContain("Widerrufsbelehrung");
+  });
+
+  it("Firmenkunde: kein Haken, kein Widerruf, Knopf „Verbindlich annehmen“", () => {
+    const html = seite(stand({ art: "firma" }));
+    expect(html).not.toContain("Sofort beginnen");
+    expect(html).not.toContain("Widerruf");
+    expect(html).toContain("Verbindlich annehmen");
+    expect(html).not.toContain("Zahlungspflichtig beauftragen");
+  });
+
+  it("der Preis steht direkt über dem Knopf, mit Umsatzsteuer; der Knopf ist aktiv", () => {
+    const html = seite(stand());
+    expect(html).toMatch(/<div class="preis"><span>Festpreis inkl\. 19 % USt<\/span><b>321,00 €<\/b><\/div><button type="button" class="btn btn-breit"/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Zahlungspflichtig/);
+    expect(html).toContain("Im Betrag enthalten: 51,25 € Umsatzsteuer.");
+  });
+
+  it("optionale Positionen zum Ankreuzen im Blatt und in der Handy-Liste; Name vorbelegt", () => {
+    const html = seite(stand());
+    expect(html.match(/<input type="checkbox"[^>]*\/?>(<span>)?Dachrinne leeren/g)).toHaveLength(2);
+    expect(html).toMatch(/<label class="feld-klein" for="[^"]+">Vor- und Nachname<\/label><input type="text" id="[^"]+"[^>]*value="Maria Huber"/);
+    expect(html).toContain('href="/api/kunde/angebot/tttt');
+    expect(html).toContain("Aufstellung der Mengen");
+  });
+
+  it("zeigt Blöcke als Zeitspanne und die Telefonnummer als Link", () => {
+    const html = seite(stand());
+    expect(html).toContain("13–17 Uhr");
+    expect(html).toContain('href="tel:08151123456"');
+    expect(seite(stand({ telefon: null }))).toContain("antworten Sie einfach auf meine E-Mail");
+  });
+
+  it("alle Termine vergeben (ohne „Termine später“): Hinweis statt Annehmen", () => {
+    const html = seite(stand({ termine: [] }));
+    expect(html).toContain("Die vorgeschlagenen Termine sind inzwischen alle vergeben.");
+    expect(html).toContain("Bitte rufen Sie mich an");
+    expect(html).not.toContain("Zahlungspflichtig beauftragen");
+  });
+
+  it("Termine erst nach der Annahme: annehmen ohne Termin", () => {
+    const html = seite(stand({ termine: [], termineSpaeter: true }));
+    expect(html).toContain("Zahlungspflichtig beauftragen");
+    expect(html).toContain("Mit „Sofort beginnen“ dürfen die Termine auch vor dem 19.01. liegen.");
+  });
+
+  it("spricht den Kunden mit Sie an", () => {
+    expect(seite(stand())).not.toMatch(/\b(du|dich|dir|dein\w*)\b/i);
+  });
+});
+
+describe("Termine", () => {
+  it("gesperrter Termin bleibt erreichbar: aria-disabled und der Grund; mit Haken frei", () => {
+    const ohne = termine(false);
+    expect(chip(ohne, "12.01.")).toContain('aria-disabled="true"');
+    expect(chip(ohne, "12.01.")).toContain("nur mit „Sofort beginnen“");
+    expect(chip(ohne, "12.01.")).toContain("gesperrt");
+    expect(chip(ohne, "12.01.")).not.toContain('disabled=""');
+    expect(chip(ohne, "25.01.")).not.toContain('aria-disabled="true"');
+    const mit = termine(true);
+    expect(mit).not.toContain('aria-disabled="true"');
+    expect(mit).not.toContain("nur mit „Sofort beginnen“");
+  });
+});
+
+describe("Rechtstexte", () => {
+  const html = (geprueft: boolean, art: "privat" | "firma" = "privat") =>
+    renderToStaticMarkup(createElement(Rechtstexte, { texte: { agb: "AGB <b>fett</b>", widerruf: "W", datenschutz: "D", geprueft }, art }));
+
+  it("tragen „Entwurf, noch nicht rechtlich geprüft“, solange sie nicht geprüft sind", () => {
+    expect(html(false).match(/Entwurf, noch nicht rechtlich geprüft/g)).toHaveLength(3);
+    expect(html(true)).not.toContain("Entwurf");
+  });
+
+  it("Text nur als Text, „Schließen“ in jedem Fenster; Firmenkunden ohne Widerrufsbelehrung", () => {
+    expect(html(true)).toContain("AGB &lt;b&gt;fett&lt;/b&gt;");
+    expect(html(true).match(/>Schließen</g)?.length).toBeGreaterThanOrEqual(3);
+    expect(html(true, "firma")).not.toContain("Widerrufsbelehrung");
+  });
+});
+
+describe("Ihr Auftrag", () => {
+  const annahme: AnnahmeKunde = { name: "Maria Huber", angenommenAm: "2027-01-04T10:00:00Z", sofortBeginnen: false, termin: SPAET, optionen: [3] };
+  const auftrag = (a = annahme) => renderToStaticMarkup(createElement(AuftragSeite, { token: TOKEN, stand: stand({ stand: "angenommen", annahme: a }) }));
+
+  it("bestätigt, zeigt den Termin groß mit der Zeitspanne und den Ort, verlinkt die PDFs", () => {
+    const html = auftrag();
+    expect(html).toContain("Ihr Auftrag");
+    expect(html).toContain("Vielen Dank, Maria Huber. Sie haben das Angebot AN-2027-0001 am 4.\u00a0Januar 2027 angenommen.");
+    expect(html).toContain("Montag, 25.\u00a0Januar, nachmittags");
+    expect(html).toContain("Wir sind zwischen 13 und 17 Uhr bei Ihnen · Seestraße 12, 82319 Starnberg");
+    expect(html).toContain("349,00 €");
+    expect(html).toContain(`href="/api/kunde/angebot/${TOKEN}/pdf"`);
+  });
+
+  it("ohne Termin: „Termin folgt“", () => {
+    expect(auftrag({ ...annahme, termin: null })).toContain("Termin folgt");
+  });
+});
+
+describe("Auskunft", () => {
+  const html = (s: AngebotSeitenStand["stand"]) => renderToStaticMarkup(createElement(Auskunft, { stand: stand({ stand: s }) }));
+
+  it("abgelaufen: bis wann es galt und wie es weitergeht", () => {
+    expect(html("abgelaufen")).toContain("Dieses Angebot ist abgelaufen");
+    expect(html("abgelaufen")).toContain("Das Angebot AN-2027-0001 war bis zum 1.\u00a0Februar 2027 gültig");
+    expect(html("abgelaufen")).toContain('href="tel:08151123456"');
+  });
+
+  it("ersetzt: klare Auskunft wie beim ungültigen Link, nichts zum Annehmen", () => {
+    expect(html("ersetzt")).toContain("durch einen neuen ersetzt");
+    expect(html("ersetzt")).not.toContain("beauftragen");
+    expect(html("storniert")).toContain("storniert");
+  });
+});

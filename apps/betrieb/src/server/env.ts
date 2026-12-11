@@ -36,6 +36,8 @@ export type BetriebEnv =
       formularHerkunft?: string;
       /** Geheimnis für die Turnstile-Prüfung; Pflicht, sobald formularHerkunft gesetzt ist */
       turnstileSecret?: string;
+      /** Telefonnummer des Betriebs für „Rufen Sie mich an“ auf den Kundenseiten; ohne sie verweisen sie auf die E-Mail */
+      telefon?: string;
     };
 
 export type SmtpEinstellung = { host: string; port: number; sicherheit: "tls" | "starttls" | "keine"; benutzer?: string; passwort?: string };
@@ -44,6 +46,7 @@ const SMTP_NAMEN = ["BETRIEB_SMTP_HOST", "BETRIEB_SMTP_PORT", "BETRIEB_SMTP_SICH
 const STANDARD_PORT = { tls: 465, starttls: 587, keine: 25 } as const;
 
 const adresse = z.string().url();
+const TELEFON = z.string().regex(/^\+?[0-9][0-9 ()/-]{4,28}[0-9]$/, "Ziffern mit Leerzeichen, /, - oder Klammern, etwa 08151 123456");
 const webAdresse = z
   .string()
   .url()
@@ -120,7 +123,8 @@ export function parseEnv(eingabe: Record<string, string | undefined>): BetriebEn
     if (SMTP_NAMEN.some((name) => raw[name] !== undefined)) throw new Error("Der Kundenteil darf keinen SMTP-Zugang haben");
     const formularHerkunft = raw.BETRIEB_FORMULAR_HERKUNFT === undefined ? undefined : herkunft(raw, "BETRIEB_FORMULAR_HERKUNFT");
     const turnstileSecret = formularHerkunft === undefined ? raw.BETRIEB_TURNSTILE_SECRET : pflicht(raw, "BETRIEB_TURNSTILE_SECRET");
-    return { teil, databaseUrl, authUrl, dateien, formularHerkunft, turnstileSecret };
+    const telefon = raw.BETRIEB_TELEFON === undefined ? undefined : pflicht(raw, "BETRIEB_TELEFON", TELEFON);
+    return { teil, databaseUrl, authUrl, dateien, formularHerkunft, turnstileSecret, telefon };
   }
   const smtp = smtpLesen(raw);
   if (smtp && raw.BETRIEB_MAIL_ABSENDER === undefined) {
