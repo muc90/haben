@@ -276,7 +276,7 @@ Unterschrift zeichnet `signature_pad` im Browser.
 `auftrag` und `mail_versand`, Rechte der Kundenrolle, Trigger) gehen mit dem Code zusammen raus: Der Kundenteil schreibt genau die
 freigegebenen Spalten, und die Trigger lassen ihn nur Foto-Links anlegen, nur einen offenen, heute gültigen Versand online mit
 Unterschrift und IP annehmen und Meldungen und Terminwahlen nur zu einem nicht beendeten Versand eintragen (Meldungen nur nach der
-Annahme). Die Unterschrift nimmt der Server nur als PNG bis 2000 × 1000 Pixel (RGBA, 8 Bit) an.
+Annahme). Die Unterschrift nimmt der Server nur als PNG bis 2000 × 1000 Pixel (RGBA, 8 Bit) mit einer festen Liste von Abschnitten an.
 
 ## Token-Rechte in Haben
 

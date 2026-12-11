@@ -82,7 +82,9 @@ Was beim Bauen für dich entschieden wurde, jeweils mit dem Preis, falls es fals
   ihn aus den Daten sieht (etwa keine Arbeitszeit in der Kalkulation), sonst „Betrieb versucht es weiter“, und bietet „Jetzt noch einmal
   versuchen“. Im Eingang heißt der Schritt „Annahme prüfen“. Betrieb speichert dafür keinen eigenen Fehler.
 - **Unterschrift:** nur ein PNG bis 2000 × 1000 Pixel mit 8 Bit RGBA (was das Feld liefert; größere Felder verkleinert die Seite vor
-  dem Senden). Eine Annahme ohne erkennbare IP nimmt die Seite nicht an.
+  dem Senden), nur mit den Abschnitten IHDR, IDAT und IEND (so schreibt Chrome sie) und kleinen Angaben zu Farbe und Auflösung (sRGB,
+  gAMA, cHRM, pHYs, ein Farbprofil bis 4 KB). Preis: Schriebe ein anderer Browser weitere Abschnitte, lehnte der Server seine
+  Unterschrift ab; geprüft ist nur Chrome. Eine Annahme ohne erkennbare IP nimmt die Seite nicht an.
 
 ## Aufgaben für den Inhaber
 - **Rechtstexte:** AGB, Widerrufsbelehrung und Datenschutz vom Anwalt schreiben oder prüfen lassen, unter Einstellungen › Rechtstexte
@@ -135,10 +137,15 @@ Geprüft gegen den Code beim Abschluss; was später behoben wurde, steht nicht m
   Handy oder iPhone, nur in Chrome mit nachgestellter Größe (auch 150 und 200 % Schrift).
 - Nach „Erledigt, Auftrag bleibt“ erfährt der Kunde nicht, was aus seinem Widerruf wurde. Der Wortlaut wäre eine rechtliche Aussage: erst
   nach der Prüfung durch den Anwalt.
-- Bei 200 % Schrift am Handy brechen lange Wörter ohne Trennstrich (Chrome ohne deutsches Silbentrennungs-Wörterbuch); abgeschnitten
-  wird nichts.
+- Große Schrift: geprüft nur in Chrome mit 150 und 200 % auf 390 px (Annahmeseite, „Ihr Auftrag“, Dialoge Widerruf und
+  Widerrufsbelehrung). Ist die Seite im Verhältnis zur Schrift schmal, rücken Abstände zusammen; ein einzelnes Wort, das länger ist als
+  die Zeile, bräche weiter ohne Trennstrich (Chrome unter Linux trennt nicht nach Silben). Andere Seiten und Breiten sind nicht geprüft.
 
 ### Sicherheit
+- Eine Annahme ohne erkennbare IP lehnt die Seite ab. Ob die IP ankommt, hängt vom Proxy ab (`client-ip.ts` nimmt den letzten Eintrag
+  von X-Forwarded-For aus einem privaten Netz): beim Aufsetzen des Servers einmal online annehmen und die IP im Nachweis prüfen.
+- Als Kundenrolle nimmt die Datenbank auch eine leere Unterschrift oder IP (`''`) an (0037 prüft nur auf NULL), und eine Buchung zu
+  einem abgelaufenen, nie angenommenen Versand belegt den Block; die Seiten schicken beides nie.
 - Die Kundenrolle liest alle Schnappschüsse (`versand`); enger ginge es über eine Funktion, die nur mit dem Token liefert.
 - Buchungen für Versände, die nie angenommen werden, altern nicht aus.
 - Den Nachweis liefert jeder gültige Link des Versands aus (auch der zusätzliche aus der Bestätigung einer Zusage).
@@ -161,6 +168,11 @@ Geprüft gegen den Code beim Abschluss; was später behoben wurde, steht nicht m
   Angebot).
 
 ### Lauf und Mails
+- Eine stornierte Annahme ohne Bestätigung oder ohne Meldung an Haben bleibt Kandidat des Laufs (jede Minute einige Abfragen), auch wenn
+  dort nichts mehr zu tun ist.
+- Hängt eine Annahme, weil die Kalkulation keine Arbeitszeit hat, nennt die Karte den Grund, aber keinen Ausweg: Die Kalkulation eines
+  festgeschriebenen Angebots ist gesperrt, „Jetzt noch einmal versuchen“ scheitert dann immer (nur bei Altdaten möglich, Senden und
+  Zusage verlangen Arbeitszeit).
 - Wartezeiten von Schritt 1 und Haben und „Haben lehnt die Absage ab“ liegen nur im Speicher des Prozesses; nach einem Neustart steht bis
   zum nächsten Versuch „Haben noch nicht informiert“.
 - Ein dauerhaft scheiternder Schritt 1 wird stündlich ohne Ende versucht (mit einer Logzeile je Versuch); du hast den Hinweis.
@@ -174,6 +186,8 @@ Geprüft gegen den Code beim Abschluss; was später behoben wurde, steht nicht m
 - Betrieb nennt jeden Fehler beim Lesen des Angebots aus Haben „Angebote lesen“, auch wenn ein anderer Teil scheiterte.
 
 ### Seite der Anfrage
+- Meldet der Kunde einen Terminwunsch, bevor der Auftrag angelegt ist (Lauf hängt), zeigt der Kopf „Termin passt nicht“ mit „Vorschläge
+  schicken“; im Reiter Termine geht das noch nicht, und „Annahme prüfen“ mit dem Grund ist verdeckt.
 - Ein Storno ohne Auftrag (Widerruf, während der Auftrag noch nicht angelegt ist) gibt es nicht; der Reiter Termine zeigt die Meldung mit
   „Erledigt“, storniert wird, sobald der Auftrag steht.
 - Kleine Angaben (12 px) in der Karte „Auftrag“ und im Terminraster sind am Handy knapp lesbar.
@@ -187,6 +201,8 @@ Geprüft gegen den Code beim Abschluss; was später behoben wurde, steht nicht m
   stimmten Betrieb, Kundenseite und Haben beim Abschluss auf den Cent.
 
 ### Technik
+- Über der Längenregel: `rechte.test.ts` (rund 690 Zeilen), `annahme.test.ts` (über 400), und schon vorher lange Funktionen, die mit Phase
+  6 länger wurden (`AnnahmeKarte`, `VersandStand`, `AnfrageSeite`, `anfrageDetail`, `VorschlaegeInhalt`).
 - Einige Exporte nutzen nur Tests (`terminGeaendertMelden`, `stornoHabenMelden`, `versandTerminAusTafel`, `nachweisFuerAnnahme`,
   `ortsname` und andere); sie bleiben, sind aber nicht als Testnaht gekennzeichnet.
 - Die Trigger aus 0037 vergleichen die Uhr der Datenbank (Tag in Berlin) mit `gueltig_bis`; Tests, die als Kundenrolle annehmen, brauchen
