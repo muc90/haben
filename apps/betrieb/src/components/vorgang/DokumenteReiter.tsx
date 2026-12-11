@@ -23,12 +23,8 @@ export function dokumenteDesVersands(v: AngebotVersand): Dokument[] {
     { href: `/dateien/versand/${v.versandId}/pdf`, text: "Angebot, wie verschickt (PDF)", neben: `vom ${formatDatum(v.verschicktAm)}` },
   ];
   if (v.anlage) liste.push({ href: `/dateien/versand/${v.versandId}/anlage`, text: "Anlage zum Angebot (PDF)", neben: null });
-  if (v.annahme?.nachweis)
-    liste.push({
-      href: `/dateien/annahme/${v.annahme.id}/nachweis`,
-      text: "Nachweis der Annahme (PDF)",
-      neben: `angenommen am ${formatDatum(v.annahme.am)} (${WEG_KURZ[v.annahme.weg]})`,
-    });
+  // Wann und wie angenommen, steht schon beim Stand der Gruppe
+  if (v.annahme?.nachweis) liste.push({ href: `/dateien/annahme/${v.annahme.id}/nachweis`, text: "Nachweis der Annahme (PDF)", neben: null });
   return liste;
 }
 

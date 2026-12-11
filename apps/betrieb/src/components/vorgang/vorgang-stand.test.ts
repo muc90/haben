@@ -106,6 +106,8 @@ describe("Anfrage-Seite ab dem Versand", () => {
       const n = naechstesAus(standOhneWiedervorlage(l.fakten, jetzt), seiteZu(l.fakten));
       expect(n.titel, l.name).not.toBe("");
       expect(n.text, l.name).not.toBe("");
+      // Datumsangaben wie „11.12.“ enden schon mit einem Punkt; kein zweiter dahinter
+      expect(n.text, l.name).not.toMatch(/\.\./);
       expect(karte(seiteZu(l.fakten)), l.name).not.toContain("btn-primary");
     }
   });

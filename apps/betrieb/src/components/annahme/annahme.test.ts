@@ -199,6 +199,14 @@ describe("Ihr Auftrag", () => {
     expect(auftrag({ a: { weg: "telefon" } })).toContain("am 4. Januar 2027 telefonisch angenommen.");
   });
 
+  it("verspricht bei einer Terminänderung keine E-Mail: Die Seite weiß nicht, ob der Kunde eine Adresse hat (Zusage am Telefon)", () => {
+    for (const weg of ["online", "telefon"] as const) {
+      const html = auftrag({ a: { weg } });
+      expect(html).toContain("Ändert sich der Termin, sage ich Ihnen Bescheid.");
+      expect(html).not.toContain("bekommen Sie von mir eine E-Mail");
+    }
+  });
+
   it("ohne Termin: „Termin folgt“, kein „passt nicht“", () => {
     const html = auftrag({ a: { termin: null } });
     expect(html).toContain("Termin folgt");

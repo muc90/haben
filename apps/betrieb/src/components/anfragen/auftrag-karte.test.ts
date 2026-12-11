@@ -210,7 +210,6 @@ describe("Reiter Dokumente und Meldungen nach einer Aktion", () => {
       "/dateien/versand/v1/anlage",
       "/dateien/annahme/n1/nachweis",
     ]);
-    expect(gruppen[1]?.dokumente[2]?.neben).toBe("angenommen am 04.01.2027 (online)");
     expect(dokumenteVon(vorgangFakten())).toEqual([]);
   });
 

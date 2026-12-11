@@ -103,7 +103,7 @@ function TerminKarte(props: { z: AuftragZustand; annahme: AnnahmeKunde }) {
         {[a.termin ? ankunftSatz(a.termin.block, inhalt.zeiten) : "Ich melde mich mit einem Termin bei Ihnen.", ort].filter(Boolean).join(" · ")}
       </p>
       {a.gewaehlt ? <p className="klein">Die Bestätigung folgt in Kürze.</p> : null}
-      {a.termin && !a.gewaehlt && !auftrag.widerrufOffen ? <p className="klein">Ändert sich der Termin, bekommen Sie von mir eine E-Mail.</p> : null}
+      {a.termin && !a.gewaehlt && !auftrag.widerrufOffen ? <p className="klein">Ändert sich der Termin, sage ich Ihnen Bescheid.</p> : null}
       <Frueher z={z} annahme={annahme} />
       {a.termin && !auftrag.widerrufOffen ? <PasstNicht z={z} /> : null}
     </section>

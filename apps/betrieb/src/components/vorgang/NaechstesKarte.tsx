@@ -135,7 +135,8 @@ function vorDemAngebot(k: VorDemAngebot, stand: EingangStand, a: Fakten): Naechs
         ? { titel: "Anrufen", text: "Die Anfrage ist neu. Kläre am Telefon, was der Kunde braucht, und ob Fotos reichen oder eine Besichtigung nötig ist." }
         : { titel: "Antworten", text: "Die Anfrage hat keine Telefonnummer. Schreib dem Kunden eine E-Mail oder sende ihm einen Foto-Link." };
     case "neu_doppelt":
-      return { titel: "Zusammenführen", text: `Diese Anfrage ${stand.detail}. Führe beide zusammen, damit nichts doppelt läuft.` };
+      // Das Detail endet mit dem Datum („… vom 28.11.“), dessen Punkt den Satz schließt
+      return { titel: "Zusammenführen", text: `Diese Anfrage ${stand.detail} Führe beide zusammen, damit nichts doppelt läuft.` };
     case "besichtigung":
       return { titel: "Zur Besichtigung", text: `Die Besichtigung ist eingeplant: ${stand.detail}. Danach kalkulierst du das Angebot.` };
     case "besichtigung_noetig":
