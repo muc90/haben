@@ -102,6 +102,10 @@ export const annahme = kunde.table(
     verarbeitetAm: timestamp("verarbeitet_am", { withTimezone: true }),
     habenGemeldetAm: timestamp("haben_gemeldet_am", { withTimezone: true }),
     bestaetigtAm: timestamp("bestaetigt_am", { withTimezone: true }),
+    /** Ausgang von Schritt 1 für den gewählten Termin: true belegt, false eingeplant, null ohne Termin (oder noch nicht verarbeitet) */
+    terminBelegt: boolean("termin_belegt"),
+    /** Bei einer Zusage von Hand die Adresse der Bestätigung, wie der Inhaber sie im Dialog sah; online null */
+    bestaetigungAn: text("bestaetigung_an"),
   },
   (t) => [
     check("annahme_weg", sql`${t.weg} in ('online', 'telefon', 'email', 'persoenlich')`),

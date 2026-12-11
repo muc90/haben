@@ -208,15 +208,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("annahmeVerarbeiten", () => {
     expect(zweites.anKunde()).toHaveLength(0);
   });
 
-  it("belegter Block, Bestätigung erst bei einer Wiederholung: kein „vergeben“ ohne sicheres Wissen, der Termin folgt", async () => {
+  it("belegter Block, Bestätigung erst bei einer Wiederholung: der gespeicherte Ausgang von Schritt 1 sagt „vergeben“", async () => {
     const t = await testAnnahme(u, { termin: VORMITTAG });
     await einplanen(u.db, { auftragId: await testAuftrag(u, "Andere Kundin", 230), datum: MO, block: "vormittag" });
     await annahmeVerarbeiten(u.db, t.annahmeId, postfach({ kundeKaputt: true }).transport, JETZT);
     await fehlversucheAltern();
     const p = postfach();
     await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
-    expect(p.anKunde()[0]?.text).not.toContain("vergeben");
-    expect(p.anKunde()[0]?.text).toContain("Einen Termin schlage ich Ihnen in den nächsten Tagen vor.");
+    expect(p.anKunde()[0]?.text).toContain("ist leider doch schon vergeben");
+    expect((await u.sql`select termin_belegt from kunde.annahme where id = ${t.annahmeId}`)[0]?.termin_belegt).toBe(true);
+  });
+
+  it("termin_belegt: false, wenn der Einsatz steht; null ohne gewählten Termin", async () => {
+    const mit = await testAnnahme(u, { termin: VORMITTAG });
+    const ohne = await testAnnahme(u);
+    for (const t of [mit, ohne]) await annahmeVerarbeiten(u.db, t.annahmeId, postfach().transport, JETZT);
+    const belegt = async (id: string) => (await u.sql`select termin_belegt from kunde.annahme where id = ${id}`)[0]?.termin_belegt;
+    expect(await belegt(mit.annahmeId)).toBe(false);
+    expect(await belegt(ohne.annahmeId)).toBeNull();
   });
 
   it("ohne E-Mail-Adresse der Kundin: kein Versuch, kein Fehler im Protokoll; der Inhaber erfährt es", async () => {
@@ -288,14 +297,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("annahmeVerarbeiten", () => {
     expect(p.anInhaber()).toHaveLength(1);
   });
 
-  it("Zusage von Hand, Schritt 1 in der Anfrage des Inhabers, Block belegt: keine Mail an ihn (er sieht es im Dialog)", async () => {
+  it("Zusage von Hand, Block belegt: scheitert die Mail an den Inhaber, holt ein späterer Lauf sie nach, genau einmal", async () => {
     const t = await testAnnahme(u, { termin: VORMITTAG, sofort: null });
     await u.sql`update kunde.annahme set weg = 'telefon', unterschrift = null, ip = null where id = ${t.annahmeId}`;
     await einplanen(u.db, { auftragId: await testAuftrag(u, "Andere Kundin", 230), datum: MO, block: "vormittag" });
+    const inhaberKaputt = {
+      sendMail: async (m: MailNachricht) => {
+        if (m.to === "chef@tectovia.de") throw new Error("Server weg");
+      },
+    };
+    await annahmeVerarbeiten(u.db, t.annahmeId, inhaberKaputt, JETZT);
+    await fehlversucheAltern();
     const p = postfach();
-    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT, { vomInhaber: true });
-    expect(p.anInhaber()).toHaveLength(0);
-    expect(p.anKunde()).toHaveLength(1);
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    expect(p.anInhaber().map((m) => m.text.includes("bitte neue Terminvorschläge schicken"))).toEqual([true]);
   });
 
   it("Adresse der Bestätigung: nur die Angebotsmail dieses Versands zählt, nicht ältere oder spätere der Anfrage", async () => {

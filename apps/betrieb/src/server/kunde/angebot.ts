@@ -27,7 +27,7 @@ import type { Db } from "../db/index.ts";
 import { annahme, buchung, terminvorschlag, versand } from "../db/schema-versand.ts";
 import { istUuid } from "../fotos/ablage.ts";
 import { linkLesen } from "../links.ts";
-import { dateiname, VERSAND_PFAD } from "../versand/ablage.ts";
+import { dateiname, VERSAND_PFAD, versandBeendet } from "../versand/ablage.ts";
 import { benutzt, type Ergebnis, type Fehler, fehler, LINK_UNGUELTIG } from "./fotoseite.ts";
 
 export type { AngebotStandKunde, AnnahmeKunde };
@@ -210,6 +210,9 @@ export async function annehmen(
     });
     return { ok: true, wert: { angenommenAm } };
   } catch (error) {
+    // Der Inhaber hat den Versand eben storniert oder ersetzt (die Annahme wartete auf seine Sperre): nichts gespeichert
+    const beendet = versandBeendet(error);
+    if (beendet) return fehler(409, STAND_MELDUNG[beendet]);
     const schluessel = verletzterSchluessel(error);
     if (schluessel === "buchung_datum_block_pk") {
       const jetzt = await termineVon(db, versandId);

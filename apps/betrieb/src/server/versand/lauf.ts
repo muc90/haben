@@ -17,7 +17,7 @@ const GRENZE = 20;
 export type VersandLaufErgebnis = { annahmen: number; meldungen: number; vorschlaege: number };
 
 /**
- * Annahmen, bei denen noch etwas fehlt: eine Marke oder (nur online) die Mail „Angebot angenommen“ an den Inhaber. Die ohne Auftrag zuerst, dann
+ * Annahmen, bei denen noch etwas fehlt: eine Marke oder (online, von Hand nur bei belegtem Block) die Mail „Angebot angenommen“ an den Inhaber. Die ohne Auftrag zuerst, dann
  * die älteste. Was davon jetzt dran ist, entscheidet `wasIstDran`: Wer nur auf etwas wartet, das jetzt nicht geht (Wartezeit nach einem
  * Fehlschlag, keine Adresse, kein E-Mail-Zugang, Bestätigung eingestellt), nimmt keinem anderen den Platz.
  */
@@ -36,8 +36,8 @@ async function dran(db: Db, jetzt: Date): Promise<string[]> {
         isNull(annahme.verarbeitetAm),
         isNull(annahme.habenGemeldetAm),
         isNull(annahme.bestaetigtAm),
-        // Zusagen von Hand bekommen keine Mail „Angebot angenommen“ an den Inhaber (lauf-stand.ts)
-        and(eq(annahme.weg, "online"), ohneInhaberMail),
+        // Zusagen von Hand bekommen die Mail „Angebot angenommen“ an den Inhaber nur bei belegtem Block (lauf-stand.ts)
+        and(or(eq(annahme.weg, "online"), eq(annahme.terminBelegt, true)), ohneInhaberMail),
       ),
     )
     .orderBy(desc(sql`${annahme.verarbeitetAm} is null`), asc(annahme.angenommenAm), asc(annahme.id));

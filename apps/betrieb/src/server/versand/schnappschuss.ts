@@ -33,7 +33,7 @@ export async function ausHaben<T>(arbeit: () => Promise<T>): Promise<T> {
 export async function festesAngebot(db: Db, angebotId: string) {
   pruefe(angebotsId, angebotId);
   const [kopf] = await db
-    .select({ a: angebot, anfrageName: anfrage.name, objekt })
+    .select({ a: angebot, anfrageName: anfrage.name, anfrageEmail: anfrage.email, objekt })
     .from(angebot)
     .innerJoin(anfrage, eq(anfrage.id, angebot.anfrageId))
     .leftJoin(objekt, eq(objekt.id, angebot.objektId))

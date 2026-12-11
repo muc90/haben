@@ -9,3 +9,15 @@ export const VERSAND_PFAD = /^angebote\/[0-9a-f-]{36}(-anlage)?\.pdf$/;
  */
 export const dateiname = (nummer: string, praefix = "Angebot") =>
   `${praefix}-${nummer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "ohne-Nummer"}.pdf`;
+
+/**
+ * Hat die Datenbank eine Annahme abgelehnt, weil der Versand inzwischen beendet ist (Trigger aus Migration 0034, Code BE001)? Dann der
+ * Stand („storniert“, „ersetzt“), sonst null. Sucht auch in `cause` (Drizzle verpackt den Fehler des Treibers).
+ */
+export function versandBeendet(error: unknown): "storniert" | "ersetzt" | null {
+  for (let e: unknown = error, i = 0; e && i < 5; e = (e as { cause?: unknown }).cause, i += 1) {
+    const f = e as { code?: string; message?: string };
+    if (f.code === "BE001") return /versand_beendet:ersetzt/.test(f.message ?? "") ? "ersetzt" : "storniert";
+  }
+  return null;
+}

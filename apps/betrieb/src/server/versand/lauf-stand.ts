@@ -67,6 +67,7 @@ async function mailStand(db: Lesend, anfrageId: string, art: "annahme_bestaetigu
  */
 export const bestaetigungAn = (k: { kontakt?: string | null; frueher?: string | null; angebot?: string | null; anfrage?: string | null }): string =>
   [k.kontakt, k.frueher, k.angebot, k.anfrage].map((x) => x?.trim() ?? "").find((x) => x !== "") ?? "";
+// Bei einer Zusage von Hand ist der Kontakt in Haben die gespeicherte `annahme.bestaetigung_an` (was der Inhaber im Dialog sah)
 
 /** Die Mail mit dem Angebot dieses Versands: die erste gelungene seit `verschickt_am` (ältere gehören zu früheren Angeboten der Anfrage) */
 export async function angebotMailAn(db: Lesend, anfrageId: string, verschicktAm: Date): Promise<string | null> {
@@ -91,8 +92,8 @@ async function frueherAn(db: Lesend, anfrageId: string, a: Annahme): Promise<str
   return m?.an ?? null;
 }
 
-/** Der Stand einer (schon gelesenen, unter Sperre: frischen) Annahme; `kontakt`: E-Mail des Kontakts in Haben, wenn bekannt */
-export async function annahmeStand(db: Lesend, a: Annahme, kontakt?: string): Promise<AnnahmeStand> {
+/** Der Stand einer (schon gelesenen, unter Sperre: frischen) Annahme */
+export async function annahmeStand(db: Lesend, a: Annahme): Promise<AnnahmeStand> {
   const [k] = await db
     .select({ anfrageId: angebot.anfrageId, email: anfrage.email, verschicktAm: versand.verschicktAm })
     .from(versand)
@@ -113,7 +114,7 @@ export async function annahmeStand(db: Lesend, a: Annahme, kontakt?: string): Pr
     annahme: a,
     anfrageId: k.anfrageId,
     jetzt: angenommen.jetzt,
-    adresse: bestaetigungAn({ kontakt, frueher, angebot: angebotAn, anfrage: k.email }),
+    adresse: bestaetigungAn({ kontakt: a.bestaetigungAn, frueher, angebot: angebotAn, anfrage: k.email }),
     bestaetigung: bestaetigung?.stand ?? OHNE_MAIL,
     inhaber: { angenommen: angenommen.stand, "haengt:auftrag": haengtAuftrag.stand, "haengt:bestaetigung": haengtBestaetigung.stand },
   };
@@ -140,8 +141,14 @@ export function wasIstDran(s: AnnahmeStand, jetzt: Date, o: { mail: boolean; inh
   return {
     auftrag: !a.verarbeitetAm && versuchFaellig("auftrag", a.id, jetzt),
     haengtAuftrag: anInhaber && haengtAuftragFaellig({ ...a, hinweis: s.inhaber["haengt:auftrag"] }, s.jetzt),
-    // Eine Zusage von Hand hat der Inhaber selbst eingetragen: keine Mail „Angebot angenommen“ an ihn
-    inhaber: anInhaber && a.weg === "online" && a.verarbeitetAm !== null && !s.inhaber.angenommen.ok && wiederFaellig(s.inhaber.angenommen, s.jetzt),
+    // Eine Zusage von Hand hat der Inhaber selbst eingetragen: keine Mail „Angebot angenommen“ an ihn, außer ihr Block war belegt
+    // (dann mit der Bitte um neue Termine, bis sie einmal ankam)
+    inhaber:
+      anInhaber &&
+      (a.weg === "online" || a.terminBelegt === true) &&
+      a.verarbeitetAm !== null &&
+      !s.inhaber.angenommen.ok &&
+      wiederFaellig(s.inhaber.angenommen, s.jetzt),
     haben: a.verarbeitetAm !== null && !a.habenGemeldetAm && versuchFaellig("haben", a.id, jetzt),
     bestaetigung: lage === "markieren" || (lage === "senden" && o.mail) ? lage : null,
     haengtBestaetigung: anInhaber && offen && haengtBestaetigungFaellig({ bestaetigung: s.bestaetigung, hinweis: s.inhaber["haengt:bestaetigung"] }, s.jetzt),

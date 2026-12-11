@@ -65,6 +65,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("mailSenden", () => {
     expect(zeilen.find((x) => x.an === "ok@example.org")?.ok).toBe(true);
   });
 
+  it("Kennung (Mails an den Inhaber) steht in eigener Spalte; `fehler` trägt nur den Grund", async () => {
+    umgebung(true);
+    versand = await import("./versand.ts");
+    const k = "annahme:00000000-0000-4000-8000-000000000001:angenommen";
+    await versand.mailSenden(db, { ...basis, art: "kunde_meldung", an: "chef1@example.org", kennung: k }, { sendMail: async () => {} });
+    const kaputt = { sendMail: async () => Promise.reject(new Error("Verbindung abgelehnt")) };
+    await versand.mailSenden(db, { ...basis, art: "kunde_meldung", an: "chef2@example.org", kennung: k }, kaputt);
+    const zeilen = await db.select().from(schema.mailVersand);
+    expect(zeilen.find((x) => x.an === "chef1@example.org")).toMatchObject({ ok: true, kennung: k, fehler: null });
+    expect(zeilen.find((x) => x.an === "chef2@example.org")).toMatchObject({ ok: false, kennung: k, fehler: "Verbindung abgelehnt" });
+  });
+
   it("Anhänge gehen als PDF an den Transport", async () => {
     umgebung(true);
     versand = await import("./versand.ts");

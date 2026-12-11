@@ -16,6 +16,8 @@ import { istUuid } from "../fotos/ablage.ts";
 import type { MailTransport } from "../mail/versand.ts";
 import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { KEINE_ARBEITSZEIT, festesAngebot } from "./schnappschuss.ts";
+import { versandBeendet } from "./ablage.ts";
+import { angebotMailAn, bestaetigungAn } from "./lauf-stand.ts";
 import { annahmeVerarbeiten } from "./verarbeiten.ts";
 import { SCHON_ANGENOMMEN, type Tx, angebotSperren, bisherigerVersand, habenLesen, versandAnlegen } from "./versenden.ts";
 import { freieTermine } from "./vorschlaege.ts";
@@ -46,6 +48,11 @@ export const zusageEingabe = z.object({
 });
 
 export const OPTION_UNBEKANNT = "Diese Auswahl gibt es im Angebot nicht.";
+/** Der Versand wurde beendet, während die Zusage eingetragen wurde (Trigger der Datenbank) */
+const BEENDET = {
+  storniert: "Der Auftrag zu diesem Angebot ist storniert.",
+  ersetzt: "Das Angebot wurde ersetzt. Verschicke das neue Angebot.",
+} as const;
 
 const nichtFrei = (t: Termin) => `${terminText(t)} ist nicht frei. Wähle einen anderen Termin oder „Termin später festlegen“.`;
 
@@ -61,7 +68,10 @@ async function terminPruefen(db: Db, e: ZusageEingabe, t: Termin, jetzt: Date): 
  * In der Transaktion unter der Sperre des Angebots: Buchung des Blocks (wie die Annahmeseite; wer zuerst bucht, hat ihn), Annahme
  * ohne Unterschrift und IP, Kundenart an Versand und Angebot. Gibt die ID der Annahme zurück.
  */
-async function annahmeSchreiben(tx: Tx, e: ZusageEingabe, versandId: string, inhalt: VersandInhalt, jetzt: Date): Promise<string> {
+type Schreiben = { versandId: string; inhalt: VersandInhalt; jetzt: Date; bestaetigungAn: string | null };
+
+async function annahmeSchreiben(tx: Tx, e: ZusageEingabe, w: Schreiben): Promise<string> {
+  const { versandId, inhalt, jetzt } = w;
   const optional = new Set(inhalt.zeilen.filter((z) => z.optional).map((z) => z.nr));
   if (e.optionen.some((nr) => !optional.has(nr))) throw new EingabeFehler(OPTION_UNBEKANNT);
   const t = e.termin;
@@ -90,6 +100,8 @@ async function annahmeSchreiben(tx: Tx, e: ZusageEingabe, versandId: string, inh
       block: t?.block ?? null,
       // Die Uhr, mit der auch der Termin geprüft wurde: Daraus rechnet Schritt 1 den frühesten Tag des Auftrags
       angenommenAm: jetzt,
+      // Was der Dialog dem Inhaber als Empfänger zeigte; der Lauf schickt dorthin (lauf-stand.ts `bestaetigungAn`)
+      bestaetigungAn: w.bestaetigungAn,
     })
     .returning({ id: annahme.id });
   await tx.update(versand).set({ kundenart: e.kundenart }).where(eq(versand.id, versandId));
@@ -99,13 +111,13 @@ async function annahmeSchreiben(tx: Tx, e: ZusageEingabe, versandId: string, inh
 }
 
 /** Zum schon bestehenden Versand: unter der Sperre noch einmal prüfen, ob er inzwischen angenommen ist */
-function zumVersand(db: Db, e: ZusageEingabe, jetzt: Date): Promise<string> {
+function zumVersand(db: Db, e: ZusageEingabe, w: Omit<Schreiben, "versandId" | "inhalt">): Promise<string> {
   return db.transaction(async (tx) => {
     await angebotSperren(tx, e.angebotId);
     const v = await bisherigerVersand(tx as unknown as Db, e.angebotId);
     const [z] = v ? await tx.select({ inhalt: versand.inhalt }).from(versand).where(eq(versand.id, v.id)) : [];
     if (!v || !z) throw new EingabeFehler("Der Versand zu diesem Angebot fehlt. Lade die Seite neu.");
-    return annahmeSchreiben(tx, e, v.id, z.inhalt, jetzt);
+    return annahmeSchreiben(tx, e, { ...w, versandId: v.id, inhalt: z.inhalt });
   });
 }
 
@@ -131,22 +143,25 @@ export async function zusageEintragen(db: Db, eingabe: ZusageEingabe, transport?
   const bisher = await bisherigerVersand(db, a.id);
   if (e.termin) await terminPruefen(db, e, e.termin, jetzt);
   const haben = await habenLesen(a);
+  const angebotAn = bisher ? await angebotMailAn(db, a.anfrageId, bisher.verschicktAm) : null;
+  const w = { jetzt, bestaetigungAn: bestaetigungAn({ kontakt: haben.kontakt?.email, angebot: angebotAn, anfrage: kopf.anfrageEmail }) || null };
   let annahmeId: string;
   try {
     annahmeId = bisher
-      ? await zumVersand(db, e, jetzt)
+      ? await zumVersand(db, e, w)
       : (
           await versandAnlegen(
             db,
             { kopf, haben, bisher: null, e: { kundenart: e.kundenart, termine: [], termineSpaeter: true, wunsch: null } },
-            (tx, id, inhalt) => annahmeSchreiben(tx, e, id, inhalt, jetzt),
+            (tx, id, inhalt) => annahmeSchreiben(tx, e, { ...w, versandId: id, inhalt }),
           )
         ).danach;
   } catch (error) {
+    const beendet = versandBeendet(error);
+    if (beendet) throw new EingabeFehler(BEENDET[beendet]);
     throw doppelt(error) ? new EingabeFehler(SCHON_ANGENOMMEN) : error;
   }
-  const kontakt = haben.kontakt?.email.trim() || undefined;
-  const r = await annahmeVerarbeiten(db, annahmeId, transport, jetzt, { kontakt, vomInhaber: true });
+  const r = await annahmeVerarbeiten(db, annahmeId, transport, jetzt);
   const [z] = await db
     .select({ auftragId: auftrag.id, bestaetigtAm: annahme.bestaetigtAm, verarbeitetAm: annahme.verarbeitetAm })
     .from(annahme)

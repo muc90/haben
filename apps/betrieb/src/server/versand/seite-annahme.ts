@@ -33,7 +33,7 @@ export type AnnahmeAnzeige = {
   termin: Termin | null;
   /** Der Termin, den der Kunde gewählt bzw. der Inhaber eingetragen hat */
   gewaehlt: Termin | null;
-  /** Gewählt, aber nach dem Anlegen des Auftrags steht kein Einsatz auf der Tafel (der Block war belegt), gleich auf welchem Weg */
+  /** Der gewählte Block war beim Anlegen des Auftrags belegt (`termin_belegt`) und es steht noch kein Einsatz auf der Tafel */
   belegt: boolean;
   /** Nach dem Ablauf des Angebots zum alten Preis angenommen (Zusage von Hand mit Zustimmung des Inhabers) */
   nachAblauf: boolean;
@@ -83,7 +83,8 @@ export async function annahmeAnzeige(db: Db, versandId: string): Promise<Annahme
     angenommenAm: a.angenommenAm,
     termin: plan ?? (!a.verarbeitetAm ? gewaehlt : null),
     gewaehlt,
-    belegt: a.verarbeitetAm !== null && gewaehlt !== null && plan === null,
+    // Der gespeicherte Ausgang von Schritt 1, nicht der heutige Stand der Tafel (ein später entfernter Einsatz ist kein Belegt)
+    belegt: a.terminBelegt === true && plan === null,
     nachAblauf: heute(a.angenommenAm) > z.gueltigBis,
     verarbeitet: a.verarbeitetAm !== null,
     habenGemeldet: a.habenGemeldetAm !== null,

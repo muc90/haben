@@ -98,6 +98,52 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("zusageEintragen", () => {
     expect(mail?.text).toContain("Widerruf-Text");
     expect(mail?.attachments?.map((x) => x.filename)).toEqual(["Angebot-AN-2027-0001.pdf", "Nachweis-AN-2027-0001.pdf"]);
     expect(a?.nachweis_datei).toBeTruthy();
+    const [gespeichert] = await u.sql`select termin_belegt, bestaetigung_an from kunde.annahme where versand_id = ${v?.id}`;
+    expect(gespeichert).toEqual({ termin_belegt: false, bestaetigung_an: "maria@example.org" });
+    // Nimmt der Inhaber den Einsatz später von der Tafel, war der Termin trotzdem nicht belegt
+    await u.sql`delete from innen.planeintrag where auftrag_id = ${a?.id}`;
+    const { annahmeAnzeige } = await import("./seite-annahme.ts");
+    expect((await annahmeAnzeige(u.db, v?.id as string))?.belegt).toBe(false);
+  });
+
+  it("der Lauf schickt an die Adresse, die der Inhaber beim Eintragen sah, auch wenn die Anfrage inzwischen eine andere hat", async () => {
+    const { angebotId, anfrageId } = await testAngebot(u);
+    const kaputt = { sendMail: async () => Promise.reject(new Error("Verbindung abgelehnt")) };
+    await zusageEintragen(u.db, zusage(angebotId), kaputt, JETZT);
+    await u.sql`delete from innen.mail_versand where anfrage_id = ${anfrageId}`;
+    await u.sql`update kunde.anfrage set email = 'anders@example.org' where id = ${anfrageId}`;
+    const [z] = await u.sql`select a.id from kunde.annahme a join kunde.versand v on v.id = a.versand_id where v.angebot_id = ${angebotId}`;
+    const p = postfach();
+    await annahmeVerarbeiten(u.db, z?.id as string, p.transport, JETZT);
+    expect(p.mails.map((m) => m.to)).toEqual(["maria@example.org"]);
+  });
+
+  it("Versand inzwischen ersetzt: abgelehnt, keine Annahme", async () => {
+    const { angebotId } = await testAngebot(u);
+    await angebotVersenden(u.db, { angebotId, kundenart: "privat", termine: [], termineSpaeter: true, wunsch: null }, postfach().transport, JETZT);
+    await u.sql`update kunde.versand set beendet = 'ersetzt' where angebot_id = ${angebotId}`;
+    await expect(zusageEintragen(u.db, zusage(angebotId), postfach().transport, JETZT)).rejects.toThrow("Das Angebot wurde ersetzt.");
+    expect(await annahme(angebotId)).toBeUndefined();
+  });
+
+  it("fünf gescheiterte Versuche der Bestätigung: ein einziger Link zu „Ihr Auftrag“, in jeder Mail derselbe", async () => {
+    const { angebotId } = await testAngebot(u);
+    const versuche: string[] = [];
+    const kaputt = {
+      sendMail: async (m: MailNachricht) => {
+        versuche.push(m.text.match(/\/k\/a\/([A-Za-z0-9_-]{43})/)?.[1] ?? "");
+        throw new Error("Verbindung abgelehnt");
+      },
+    };
+    await zusageEintragen(u.db, zusage(angebotId), kaputt, JETZT);
+    const { bestaetigungErneutSenden } = await import("./bestaetigung-hand.ts");
+    for (let i = 0; i < 4; i += 1) await bestaetigungErneutSenden(u.db, angebotId, kaputt);
+    expect(versuche).toHaveLength(5);
+    expect(new Set(versuche).size).toBe(1);
+    const v = await versand(angebotId);
+    const links = await u.sql`select id from kunde.link where inhalt->>'versandId' = ${v?.id as string}`;
+    // Der Link des Versands und der eine zu „Ihr Auftrag“
+    expect(links).toHaveLength(2);
   });
 
   it("der Link in der Bestätigung führt zum Versand (Seite „Ihr Auftrag“)", async () => {
@@ -221,7 +267,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("zusageEintragen", () => {
     expect(gesehen).not.toBe("nicht geprüft");
   });
 
-  it("gewählter Block beim Anlegen des Auftrags doch belegt: angenommen, belegt gemeldet, keine Mail an den Inhaber (er sieht es im Dialog)", async () => {
+  it("gewählter Block beim Anlegen des Auftrags doch belegt: angenommen, belegt gemeldet und gespeichert, der Inhaber bekommt die Erinnerung", async () => {
     const { angebotId } = await testAngebot(u);
     const { freieTermine: echt } = await vi.importActual<typeof import("./vorschlaege.ts")>("./vorschlaege.ts");
     vi.mocked(vorschlaege.freieTermine)
@@ -230,9 +276,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("zusageEintragen", () => {
     const p = postfach();
     const r = await zusageEintragen(u.db, zusage(angebotId, { kundenart: "firma", termin: { datum: MORGEN, block: "vormittag" } }), p.transport, JETZT);
     expect(r).toMatchObject({ belegt: true, bestaetigung: "verschickt" });
+    expect((await u.sql`select termin_belegt from kunde.annahme a join kunde.versand v on v.id = a.versand_id where v.angebot_id = ${angebotId}`)[0]).toEqual({
+      termin_belegt: true,
+    });
     expect(r.auftragId).toBe((await auftrag(angebotId))?.id);
     expect(await einsaetze(angebotId)).toEqual([]);
-    expect(p.mails.filter((m) => m.to === "chef@tectovia.de")).toHaveLength(0);
+    // Auch wenn der Inhaber es im Dialog sah: die Erinnerung, neue Termine zu schicken, kommt schriftlich (der Lauf holt sie sonst nach)
+    expect(p.mails.filter((m) => m.to === "chef@tectovia.de").map((m) => m.text.includes("bitte neue Terminvorschläge schicken"))).toEqual([true]);
     expect(p.anKunde()[0]?.text).toContain("schon vergeben");
   });
 

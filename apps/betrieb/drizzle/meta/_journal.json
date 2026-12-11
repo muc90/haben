@@ -232,6 +232,20 @@
       "when": 1796957890285,
       "tag": "0032_rechte_versand_knapp",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796971650910,
+      "tag": "0033_annahme_ausgang",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796971651990,
+      "tag": "0034_rechte_link_annahme",
+      "breakpoints": true
     }
   ]
 }

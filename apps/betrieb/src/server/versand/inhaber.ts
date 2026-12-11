@@ -10,10 +10,10 @@ import type { Tx } from "../plan/sperre.ts";
 import { kontextLaden, PRUEFSUMME_FALSCH, sofortText, terminLage, VORBEREITUNG_FEHLT } from "./bestaetigung.ts";
 import { type AnnahmeStand, type InhaberMail, kennung } from "./lauf-stand.ts";
 
-async function angenommenText(tx: Tx, s: AnnahmeStand, belegt: boolean | undefined) {
+async function angenommenText(tx: Tx, s: AnnahmeStand) {
   const a = s.annahme;
   const k = await kontextLaden(tx, a);
-  const termin = await terminLage(tx, a, k, belegt);
+  const termin = await terminLage(tx, a, k);
   return {
     betreff: annahmeInhaberBetreff(k.inhalt.nummer),
     text: annahmeInhaberText({
@@ -44,16 +44,9 @@ async function haengtMail(tx: Tx, s: AnnahmeStand, schritt: "auftrag" | "bestaet
 
 /**
  * Schickt die Mail `was` an den Inhaber (`an`); ob sie dran ist, hat der Aufrufer unter der Sperre entschieden (lauf-regeln.ts). Ein
- * Fehlschlag steht mit der Kennung im Protokoll und wird mit Abstand wiederholt. `belegt`: Ergebnis von Schritt 1 im selben Aufruf.
+ * Fehlschlag steht mit der Kennung im Protokoll und wird mit Abstand wiederholt.
  */
-export async function inhaberMailSenden(
-  db: Db,
-  tx: Tx,
-  s: AnnahmeStand,
-  m: { was: InhaberMail; an: string; belegt?: boolean },
-  transport?: MailTransport,
-): Promise<void> {
-  const inhalt =
-    m.was === "angenommen" ? await angenommenText(tx, s, m.belegt) : await haengtMail(tx, s, m.was === "haengt:auftrag" ? "auftrag" : "bestaetigung");
+export async function inhaberMailSenden(db: Db, tx: Tx, s: AnnahmeStand, m: { was: InhaberMail; an: string }, transport?: MailTransport): Promise<void> {
+  const inhalt = m.was === "angenommen" ? await angenommenText(tx, s) : await haengtMail(tx, s, m.was === "haengt:auftrag" ? "auftrag" : "bestaetigung");
   await mailSenden(db, { anfrageId: s.anfrageId, art: "kunde_meldung", an: m.an, kennung: kennung(s.annahme.id, m.was), ...inhalt }, transport);
 }

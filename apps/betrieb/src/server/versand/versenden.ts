@@ -64,7 +64,7 @@ async function termineFrei(db: Db, e: VersandEingabe, jetzt: Date): Promise<void
 /** Der Versand des Angebots, falls es ihn gibt; wirft, wenn er angenommen oder storniert ist */
 export async function bisherigerVersand(db: Db, angebotId: string) {
   const [v] = await db
-    .select({ id: versand.id, linkId: versand.linkId, beendet: versand.beendet, annahmeId: annahme.id })
+    .select({ id: versand.id, linkId: versand.linkId, beendet: versand.beendet, verschicktAm: versand.verschicktAm, annahmeId: annahme.id })
     .from(versand)
     .leftJoin(annahme, eq(annahme.versandId, versand.id))
     .where(eq(versand.angebotId, angebotId));

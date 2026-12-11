@@ -85,6 +85,19 @@ export async function linkErzeugen(
 }
 
 /**
+ * Ein Link mit vorgegebenem Token, höchstens einmal: Gibt es ihn schon (gleicher Hash), bleibt er, wie er ist. Für Links, deren Token
+ * sich aus einem Geheimnis des Innenteils ableitet (Seite „Ihr Auftrag“ je Annahme, versand/bestaetigung.ts).
+ */
+export async function linkMitToken(db: Db, token: string, { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: LinkOptionen): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("Token in unerwarteter Form");
+  const { werte } = neueWerte(inhalt, gueltigTage);
+  await db
+    .insert(link)
+    .values({ anfrageId, zweck, ...werte, tokenHash: hashVon(token) })
+    .onConflictDoNothing({ target: link.tokenHash });
+}
+
+/**
  * Für den Kundenteil: ein einfaches INSERT. Die Rolle betrieb_kunde darf kunde.link nur lesen, anlegen und zwei Spalten ändern;
  * ON CONFLICT DO UPDATE verlangt das Änderungsrecht auf alle Spalten, auch wenn kein Konflikt entsteht. Gibt es den Link schon,
  * schlägt das mit einem Fehler fehl (Unique), und der alte Link bleibt unberührt.

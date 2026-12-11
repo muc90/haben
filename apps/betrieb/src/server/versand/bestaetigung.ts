@@ -1,7 +1,7 @@
 // Schritt 3 der Verarbeitung einer Annahme (verarbeiten.ts): Nachweis ablegen, Bestätigung an den Kunden mit dem angenommenen
 // Angebots-PDF und dem Nachweis (bei einer Zusage von Hand mit eigenem Text), dann `bestaetigt_am`. Unter der Sperre der Annahme.
 // Dazu, was auch die Mails an den Inhaber brauchen (inhaber.ts): Versand, Anfrage und Auftrag, der Termin.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -13,7 +13,7 @@ import { angebot } from "../db/schema.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
 import { annahme, versand } from "../db/schema-versand.ts";
 import { env } from "../env.ts";
-import { angebotLinkTage, linkAdresse, linkErzeugen } from "../links.ts";
+import { angebotLinkTage, linkAdresse, linkMitToken } from "../links.ts";
 import { annahmeBestaetigungText, annahmeBetreff, type TerminLage, zusageBestaetigungText } from "../mail/texte.ts";
 import { absenderName, fehlversuchProtokollieren, type MailAnhang, type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
 import type { Tx } from "../plan/sperre.ts";
@@ -79,18 +79,17 @@ function nachweisDaten(a: Annahme, k: Kontext, link: string | null): NachweisDat
 export const mitAuftragLink = (a: Annahme): boolean => a.weg !== "online" && a.sofortBeginnen !== null;
 
 /**
- * Ein zusätzlicher Link zur Seite „Ihr Auftrag“ (in der Datenbank steht nur der Hash; den Token des Links aus der Angebotsmail kennt
- * Betrieb nicht mehr). Eigene Anweisung außerhalb der Transaktion des Schritts: Er steht fest, bevor ein Token hinausgeht, und wird nie
- * gelöscht oder umgehängt; der Link des Versands (`versand.link_id`) bleibt, wie er ist. Gibt die Adresse zurück.
+ * Der Link zur Seite „Ihr Auftrag“ für diese Annahme, zusätzlich zum Link des Versands (`versand.link_id` bleibt, wie er ist; den Token
+ * der Angebotsmail kennt Betrieb nicht mehr). Einer je Annahme: Der Token leitet sich aus BETRIEB_AUTH_SECRET und der ID der Annahme ab,
+ * so tragen alle Versuche der Bestätigung und der gedruckte Nachweis denselben, und die Zeile entsteht nur beim ersten. Eigene Anweisung
+ * außerhalb der Transaktion des Schritts: Der Link steht fest, bevor ein Token hinausgeht; gelöscht wird er nie. Gibt die Adresse zurück.
  */
 export async function auftragLinkNeu(db: Db, a: Annahme, k: Kontext): Promise<string> {
-  const neu = await linkErzeugen(db, {
-    anfrageId: k.anfrageId,
-    zweck: "angebot",
-    inhalt: { versandId: a.versandId },
-    gueltigTage: angebotLinkTage(k.gueltigBis),
-  });
-  return linkAdresse(neu.token, "angebot");
+  const umgebung = env();
+  if (umgebung.teil !== "innen") throw new Error("Links zu „Ihr Auftrag“ legt nur der Innenteil an");
+  const token = createHmac("sha256", umgebung.authSecret).update(`auftrag:${a.id}`).digest("base64url");
+  await linkMitToken(db, token, { anfrageId: k.anfrageId, zweck: "angebot", inhalt: { versandId: a.versandId }, gueltigTage: angebotLinkTage(k.gueltigBis) });
+  return linkAdresse(token, "angebot");
 }
 
 /**
@@ -116,11 +115,10 @@ export async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag, link?: ()
 }
 
 /**
- * Der Termin für die Mails. Steht ein Einsatz des Auftrags auf der Tafel, dieser. Sonst: Dass der gewählte Block belegt war, weiß nur
- * Schritt 1 sicher (`belegt`, im selben Aufruf); ohne Einsatz kann ihn auch der Inhaber zurückgenommen haben. Der Kunde liest „vergeben“
- * darum nur, wenn es sicher ist, sonst „folgt“; der Inhaber bekommt ohne Einsatz bei gewähltem Termin immer die Bitte um neue Vorschläge.
+ * Der Termin für die Mails. Steht ein Einsatz des Auftrags auf der Tafel, dieser. Sonst sagt der gespeicherte Ausgang von Schritt 1
+ * (`termin_belegt`), ob der gewählte Block belegt war; ohne ihn (der Inhaber nahm den Einsatz wieder von der Tafel) folgt der Termin.
  */
-export async function terminLage(tx: Tx, a: Annahme, k: Kontext, belegt: boolean | undefined): Promise<{ kunde: TerminLage; inhaber: TerminLage }> {
+export async function terminLage(tx: Tx, a: Annahme, k: Kontext): Promise<{ kunde: TerminLage; inhaber: TerminLage }> {
   const [e] = k.auftragId
     ? await tx
         .select({ datum: planeintrag.datum, block: planeintrag.block })
@@ -134,12 +132,9 @@ export async function terminLage(tx: Tx, a: Annahme, k: Kontext, belegt: boolean
     const t: Termin = { datum: e.datum, block: e.block ?? "vormittag" };
     return { kunde: { art: "eingeplant", text: terminLang(t, zeiten) }, inhaber: { art: "eingeplant", text: terminText(t, zeiten) } };
   }
-  if (!a.datum || !a.block) return { kunde: { art: "folgt" }, inhaber: { art: "folgt" } };
+  if (!a.datum || !a.block || a.terminBelegt !== true) return { kunde: { art: "folgt" }, inhaber: { art: "folgt" } };
   const gewaehlt: Termin = { datum: a.datum, block: a.block };
-  return {
-    kunde: belegt === true ? { art: "belegt", text: terminLang(gewaehlt, zeiten) } : { art: "folgt" },
-    inhaber: { art: "belegt", text: terminText(gewaehlt, zeiten) },
-  };
+  return { kunde: { art: "belegt", text: terminLang(gewaehlt, zeiten) }, inhaber: { art: "belegt", text: terminText(gewaehlt, zeiten) } };
 }
 
 /** „Ja“ oder „Nein, frühestens ab 19.01.2027“; null bei Firmenkunden */
@@ -178,7 +173,7 @@ function mailText(a: Annahme, k: MitAuftrag, termin: TerminLage, adresse: string
 }
 
 /** Anhänge und Text; null, wenn die abgelegte Angebotsdatei nicht zur Prüfsumme passt. Wirft, wenn Datei oder Nachweis fehlen */
-async function vorbereiten(db: Db, tx: Tx, a: Annahme, belegt: boolean | undefined): Promise<Vorbereitet | null> {
+async function vorbereiten(db: Db, tx: Tx, a: Annahme): Promise<Vorbereitet | null> {
   const k = await kontextLaden(tx, a);
   if (!k.auftragId) throw new Error("Auftrag zur verarbeiteten Annahme fehlt");
   const mitAuftrag = { ...k, auftragId: k.auftragId };
@@ -187,7 +182,7 @@ async function vorbereiten(db: Db, tx: Tx, a: Annahme, belegt: boolean | undefin
   // Vor der Mail und für sich geschrieben: Der Token in der Mail gilt auch, wenn der Schritt danach nicht durchkommt
   const adresse = mitAuftragLink(a) ? await auftragLinkNeu(db, a, k) : null;
   const nachweis = await nachweisHolen(tx, a, mitAuftrag, async () => adresse);
-  const termin = await terminLage(tx, a, k, belegt);
+  const termin = await terminLage(tx, a, k);
   const anhaenge = [
     { name: dateiname(k.inhalt.nummer), inhalt: angebotPdf, typ: "application/pdf" as const },
     { name: dateiname(k.inhalt.nummer, "Nachweis"), inhalt: nachweis, typ: "application/pdf" as const },
@@ -201,12 +196,12 @@ async function vorbereiten(db: Db, tx: Tx, a: Annahme, belegt: boolean | undefin
  * Nachweis nicht bauen, geht nichts hinaus; der Versuch steht mit Grund im Protokoll (er zählt wie ein gescheiterter, nach dreien hört
  * der Inhaber davon). Gelingt die Mail, `bestaetigt_am`.
  */
-export async function annahmeBestaetigen(db: Db, tx: Tx, s: AnnahmeStand, belegt: boolean | undefined, transport?: MailTransport): Promise<MailErgebnis> {
+export async function annahmeBestaetigen(db: Db, tx: Tx, s: AnnahmeStand, transport?: MailTransport): Promise<MailErgebnis> {
   const a = s.annahme;
   const protokoll = { anfrageId: s.anfrageId, art: bestaetigungArt(a.weg), an: s.adresse };
   let mail: Vorbereitet | null;
   try {
-    mail = await vorbereiten(db, tx, a, belegt);
+    mail = await vorbereiten(db, tx, a);
   } catch (error) {
     // Nur Kennung und Art des Fehlers: Pfade und Meldungen von Typst können Daten des Kunden enthalten
     console.error("Versand-Lauf: Bestätigung ließ sich nicht vorbereiten", { annahmeId: a.id, fehler: error instanceof Error ? error.name : typeof error });

@@ -89,6 +89,38 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       expect(rolle?.rolle).toBe("betrieb_kunde");
     });
 
+    it("Inhaber storniert gerade (hält die Zeile des Versands): die Annahme wartet, scheitert dann mit 409 und hinterlässt nichts", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      let freigeben: () => void = () => {};
+      const gehalten = new Promise<void>((r) => {
+        freigeben = r;
+      });
+      let gesperrt: () => void = () => {};
+      const bereit = new Promise<void>((r) => {
+        gesperrt = r;
+      });
+      const inhaber = u.sql.begin(async (tx) => {
+        await tx`update kunde.versand set beendet = 'storniert' where id = ${versandId}`;
+        gesperrt();
+        await gehalten;
+      });
+      await bereit;
+      const annahme = annehmen(u.kunde, token, eingabe(), "198.51.100.7", HEUTE);
+      await new Promise((r) => setTimeout(r, 400));
+      freigeben();
+      await inhaber;
+      expect(await annahme).toEqual({ ok: false, status: 409, meldung: "Dieser Auftrag wurde storniert." });
+      expect(await annahmen(versandId)).toHaveLength(0);
+      expect(await buchungen(versandId)).toHaveLength(0);
+    });
+
+    it("Annahme zuerst festgeschrieben, dann das Storno: der Inhaber findet danach die Annahme vor", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      expect((await annehmen(u.kunde, token, eingabe(), "198.51.100.7", HEUTE)).ok).toBe(true);
+      await u.sql`update kunde.versand set beendet = 'storniert' where id = ${versandId}`;
+      expect(await annahmen(versandId)).toHaveLength(1);
+    });
+
     it("Erfolg schreibt Annahme mit IP und Unterschrift und die Buchung; doppelte Optionen einmal", async () => {
       const { versandId, token } = await versandMitLink(u);
       const r = await annehmen(u.kunde, token, eingabe({ optionen: [3, 3], name: "  Maria Huber " }), "198.51.100.7", HEUTE);

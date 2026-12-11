@@ -78,7 +78,7 @@ export async function bestaetigungErneutSenden(db: Db, angebotId: string, transp
     if (a.bestaetigtAm) return { ok: true };
     const s = await annahmeStand(tx, a);
     if (!s.adresse) throw new EingabeFehler("Der Kunde hat keine E-Mail-Adresse. Drucke die Bestätigung und übergib sie.");
-    return annahmeBestaetigen(db, tx, s, undefined, transport);
+    return annahmeBestaetigen(db, tx, s, transport);
   });
   if (!r) throw new EingabeFehler(GESPERRT);
   return r;
