@@ -1,6 +1,6 @@
 # Anfrage als Vorgang: Abweichungen und offene Punkte
 
-Grundlage: `docs/entwuerfe/phase-6-anfrage.html` und `2026-12-10-anfrage-ansicht.md`. Die Seite einer Anfrage ist die Akte des Vorgangs: Kopf mit einem Hauptknopf, Weg in acht Schritten, Reiter Übersicht, Fotos, Angebot, Nachrichten, Verlauf, dazu Telefonnotizen, Wiedervorlage und Hinweise zum Objekt.
+Grundlage: `docs/entwuerfe/anfrage-ansicht.html` und `2026-12-10-anfrage-ansicht.md`. Die Seite einer Anfrage ist die Akte des Vorgangs: Kopf mit einem Hauptknopf, Weg in acht Schritten, Reiter Übersicht, Fotos, Angebot, Nachrichten, Verlauf, dazu Telefonnotizen, Wiedervorlage und Hinweise zum Objekt.
 
 ## Abweichungen vom Entwurf
 - Die Kopf-Knöpfe „Angebot kalkulieren“ und „Angebot ansehen“ stehen nur im Kopf, wenn das der nächste Schritt ist. Sonst liegen sie im Reiter Angebot.

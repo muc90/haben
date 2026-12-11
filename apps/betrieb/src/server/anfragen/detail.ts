@@ -117,6 +117,18 @@ function fotosGruppieren(schritte: Schritte, fotos: { id: string; schritt: strin
   return gruppen;
 }
 
+/** Stand des Foto-Links für die Seite */
+function linkDetail(l: typeof link.$inferSelect): LinkDetail {
+  return {
+    stand: linkStandAus(l),
+    erstelltAm: l.erstelltAm,
+    gueltigBis: l.gueltigBis,
+    zuletztBenutztAm: l.zuletztBenutztAm,
+    erledigtAm: l.erledigtAm,
+    gesperrtAm: l.gesperrtAm,
+  };
+}
+
 /**
  * Alles für die Seite einer Anfrage, null wenn es sie nicht gibt. Ohne Nebenwirkung: Der Router lädt die Seite schon beim
  * Überfahren eines Eintrags im Eingang vor. Als gelesen markiert erst alsGelesen, wenn die Seite wirklich offen ist.
@@ -189,16 +201,7 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
     hinweise: angaben.find((x) => x.schluessel === "hinweise")?.text ?? null,
     fotoSchritte: fotoGruppen,
     fotoAnzahl: fotos.length,
-    link: l
-      ? {
-          stand: linkStandAus(l),
-          erstelltAm: l.erstelltAm,
-          gueltigBis: l.gueltigBis,
-          zuletztBenutztAm: l.zuletztBenutztAm,
-          erledigtAm: l.erledigtAm,
-          gesperrtAm: l.gesperrtAm,
-        }
-      : null,
+    link: l ? linkDetail(l) : null,
     mails,
     notizen,
     wiedervorlageAm: a.wiedervorlageAm,
