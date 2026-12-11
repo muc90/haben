@@ -5,7 +5,7 @@ type KontaktDaten = Pick<AnfrageDetail, "name" | "telefon" | "email" | "strasse"
 
 /**
  * Kontakt des Kunden als Zeilen Name → Wert, Telefon und E-Mail als Links. Am Handy stehen darüber zwei große Knöpfe „Anrufen“ und
- * „E-Mail schreiben“. Darunter (`children`) der Hinweis auf den passenden Kunden in Haben.
+ * „E-Mail schreiben“, beide schlicht: Der eine Hauptknopf der Seite ist der nächste Schritt (VorgangKopf). Darunter (`children`) der Hinweis auf den passenden Kunden in Haben.
  */
 export function Kontakt({ anfrage: a, children }: { anfrage: KontaktDaten; children?: ReactNode }) {
   const tel = a.telefon ? `tel:${a.telefon.replace(/[^\d+]/g, "")}` : null;
@@ -16,7 +16,7 @@ export function Kontakt({ anfrage: a, children }: { anfrage: KontaktDaten; child
       {tel || a.email ? (
         <div className="kontakt-knoepfe">
           {tel ? (
-            <a className="btn btn-primary" href={tel}>
+            <a className="btn" href={tel}>
               Anrufen
             </a>
           ) : null}

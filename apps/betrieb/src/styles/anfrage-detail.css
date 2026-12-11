@@ -10,12 +10,10 @@
 .card.seitenfeld { gap: 0; padding: 0; }
 .seitenfeld > .anfrage-teil { padding: 16px 20px; }
 .seitenfeld > .anfrage-teil + .anfrage-teil { border-top: 1px solid var(--line); }
-.kopf-zeile { overflow-wrap: anywhere; }
 .vorformatiert { white-space: pre-line; overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .fehler-text { color: var(--danger-ink); }
 .anfrage-teil h3 { margin: 0; font-size: 14px; font-weight: 600; }
-.kopf-menue-handy { display: none; }
 
 /* Zeilen Name → Wert (Kontakt, Wunsch, Angebot) */
 .anfrage-fakten { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0; }
@@ -67,7 +65,6 @@
   .anfrage-link { order: 6; }
   .anfrage-notiz { order: 7; }
   .kontakt-knoepfe { display: grid; }
-  .kopf-menue-handy { display: block; align-self: flex-start; }
   .angaben-raster { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -87,10 +84,6 @@
 .foto-hochladen { display: flex; align-items: center; gap: 8px; }
 .foto-hochladen label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .foto-hochladen .gesperrt { opacity: 0.55; cursor: not-allowed; }
-
-/* Status-Aktionen am Ende (Handy): Knöpfe füllen die Breite */
-.anfrage-status .actions { flex-direction: column; }
-.anfrage-status .btn { width: 100%; }
 
 /* Bildansicht: Foto groß auf dunkler Fläche, Kopf mit Titel und Schließen, Fuß mit Blättern */
 .bildansicht { width: min(1200px, calc(100vw - 32px)); height: calc(100dvh - 32px); max-width: none; max-height: none; padding: 0; border: 0; border-radius: 12px; background: #111; color: #f4f4f5; overflow: hidden; }

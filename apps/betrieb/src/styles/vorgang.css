@@ -1,0 +1,43 @@
+/* Seite einer Anfrage als Vorgang (Entwurf „Anfrage als Vorgang“): Kopf mit Name, Status, „Mehr …“ und einem Hauptknopf; darunter
+   der Weg in acht Schritten und die Reiter. Handy (≤ 860 px, wie die ActionBar): der Hauptknopf steht unten, der Weg rollt waagrecht. */
+
+/* Kopf: Name und Unterzeile brechen um, statt seitlich überzulaufen; „Mehr …“ und Hauptknopf rechts unten nebeneinander */
+.page-head.vorgang-kopf { column-gap: 8px; }
+.page-head.vorgang-kopf > .kopf-titel { flex: 1 1 320px; }
+.vorgang-name { overflow-wrap: anywhere; hyphens: auto; }
+.kopf-zeile { overflow-wrap: anywhere; }
+.vorgang-kopf > .vorgang-mehr { align-self: flex-end; }
+
+/* Weg: eine Linie je Schritt; erledigt mit Haken in der Akzentfarbe gedämpft, der aktuelle in der Akzentfarbe, was kommt grau */
+.vorgang-weg { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.vorgang-weg li { display: flex; flex-direction: column; min-width: 0; padding-top: 8px; border-top: 4px solid var(--line-strong); font-size: 12px; line-height: 16px; color: var(--muted); }
+.vorgang-weg b { display: flex; align-items: center; gap: 4px; overflow: hidden; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink-2); white-space: nowrap; text-overflow: ellipsis; }
+.vorgang-weg .weg-detail { overflow-wrap: anywhere; }
+.vorgang-weg .weg-fertig { border-top-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); }
+.vorgang-weg .weg-fertig b { color: var(--ink); }
+.vorgang-weg .weg-fertig b svg { flex: none; color: var(--accent-ink); }
+.vorgang-weg .weg-jetzt { border-top-color: var(--accent); }
+.vorgang-weg .weg-jetzt b { color: var(--accent-ink); }
+
+/* Reiter wie in Haben (.tabs): Links mit Linie unter dem gewählten; am Handy füllen sie ihre Zeile */
+.vorgang-reiter { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.vorgang-reiter-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: -1px; padding: 0 12px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.vorgang-reiter-link:hover { color: var(--ink); }
+.vorgang-reiter-link[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--ink); }
+.vorgang-reiter-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.reiter-zahl { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Inhalt der Reiter außer der Übersicht: Karten untereinander, Abschnitte in einer Karte mit Trennlinie */
+.vorgang-stapel { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.card.vorgang-karte { gap: 0; }
+.vorgang-karte > .anfrage-teil + .anfrage-teil { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.vorgang-leer { margin: 0; color: var(--muted); }
+.vorgang-karte .actions { margin-top: 12px; }
+
+@media (max-width: 860px) {
+  .vorgang-weg { grid-template-columns: repeat(8, 104px); overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 520px) {
+  .vorgang-reiter { gap: 0; }
+  .vorgang-reiter-link { flex: 1 1 auto; justify-content: center; padding: 0 4px; font-size: 13px; }
+}

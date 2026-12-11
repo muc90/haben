@@ -15,9 +15,12 @@ const VERZOEGERUNG_MS = 200;
 
 const kanaeleText = (kanaele: string[]) => kanaele.map((k) => KANAL_TEXT[k] ?? k).join(", ");
 
+/** Was der Dialog von der Quelle zeigt; im Eingang eine Zeile, auf der Seite der Anfrage deren Kopf */
+export type ZusammenfuehrenQuelle = Pick<EingangZeile, "id" | "name" | "kanaele" | "eingangAm">;
+
 export type ZusammenfuehrenProps = {
   /** Die Anfrage, die in einer anderen aufgehen soll; null: geschlossen */
-  quelle: EingangZeile | null;
+  quelle: ZusammenfuehrenQuelle | null;
   /** Vorgeschlagenes Ziel (gleiche Nummer), vorgewählt, wenn es unter den Kandidaten steht */
   vorschlagId: string | null;
   jetzt?: Date;
@@ -62,7 +65,7 @@ function useKandidaten(quelleId: string, suche: string) {
   return { kandidaten, fehler };
 }
 
-function OffenerDialog(props: ZusammenfuehrenProps & { quelle: EingangZeile }) {
+function OffenerDialog(props: ZusammenfuehrenProps & { quelle: ZusammenfuehrenQuelle }) {
   const { quelle, onZiel } = props;
   const titelId = useId();
   const dialog = useRef<HTMLDialogElement>(null);

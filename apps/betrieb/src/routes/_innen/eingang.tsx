@@ -2,7 +2,7 @@ import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-r
 import { useEffect, useRef, useState } from "react";
 import { EingangListe } from "../../components/anfragen/EingangListe.tsx";
 import type { ZeilenAktionen } from "../../components/anfragen/EingangZeile.tsx";
-import { AbsagenDialog } from "../../components/anfragen/StatusAktionen.tsx";
+import { AbsagenDialog } from "../../components/anfragen/AbsagenDialog.tsx";
 import { ZusammenfuehrenDialog } from "../../components/anfragen/ZusammenfuehrenDialog.tsx";
 import { MeldungBanner } from "../../components/MeldungBanner.tsx";
 import { RouterVerweis } from "../../components/verweis.tsx";
