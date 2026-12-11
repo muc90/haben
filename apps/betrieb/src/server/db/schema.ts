@@ -20,6 +20,7 @@ import type { BereichArt } from "../../lib/rechner/typen.ts";
 export * from "./schema-rechner.ts"; // Rechner, freie Zeilen des Angebots, Plantafel, Gesprächsnotizen und Mailprotokoll (schema.ts ist voll)
 export * from "./schema-plan.ts";
 export * from "./schema-vorgang.ts";
+export * from "./schema-versand.ts";
 /** Nur der Innenteil (Rolle betrieb_innen) darf hier lesen und schreiben */
 export const innen = pgSchema("innen");
 /** Beide Teile (Rollen betrieb_innen und betrieb_kunde) */
@@ -334,6 +335,7 @@ export const angebot = innen.table(
     status: text("status").notNull().default("entwurf"),
     habenNummer: text("haben_nummer"),
     gueltigBis: date("gueltig_bis"),
+    kundenart: text("kundenart").$type<"privat" | "firma">().notNull().default("privat"),
     /** Entfernung für die Anfahrt */
     km: integer("km"),
     /** Schnappschuss der Anfahrtsregel (inklusiveKm, pauschaleCent, centJeKmDarueber) zum Zeitpunkt, an dem km gesetzt wurde */
@@ -350,6 +352,7 @@ export const angebot = innen.table(
   },
   (t) => [
     check("angebot_status", sql`${t.status} in ('entwurf', 'festgeschrieben', 'ersetzt')`),
+    check("angebot_kundenart", sql`${t.kundenart} in ('privat', 'firma')`),
     uniqueIndex("angebot_ein_entwurf").on(t.anfrageId).where(sql`${t.status} = 'entwurf'`),
   ],
 );

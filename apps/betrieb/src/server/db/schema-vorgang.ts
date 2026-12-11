@@ -25,6 +25,20 @@ export const gespraechsnotiz = innen.table(
   ],
 );
 
+const MAIL_ARTEN = [
+  "foto_link",
+  "neue_anfrage",
+  "fotos_da",
+  "angebot",
+  "annahme_bestaetigung",
+  "zusage_bestaetigung",
+  "termin_neu",
+  "termin_vorschlaege",
+  "widerruf_eingang",
+  "storno",
+  "kunde_meldung",
+] as const;
+
 /** Protokoll jedes Mailversuchs des Innenteils, auch der gescheiterten */
 export const mailVersand = innen.table(
   "mail_versand",
@@ -37,5 +51,8 @@ export const mailVersand = innen.table(
     fehler: text("fehler"),
     erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
+  (t) => [
+    index("mail_versand_anfrage_idx").on(t.anfrageId),
+    check("mail_versand_art", sql`${t.art} in (${sql.raw(MAIL_ARTEN.map((a) => `'${a}'`).join(", "))})`),
+  ],
 );

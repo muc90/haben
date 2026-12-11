@@ -67,6 +67,7 @@ export const NAV_GRUPPEN: readonly NavGruppe[] = [
       { to: "/einstellungen?bereich=hoehe", label: "Höhe", bereich: "hoehe" },
       { to: "/einstellungen?bereich=planung", label: "Planung", bereich: "planung" },
       { to: "/einstellungen?bereich=anfahrt", label: "Anfahrt", bereich: "anfahrt" },
+      { to: "/einstellungen?bereich=rechtstexte", label: "Rechtstexte", bereich: "rechtstexte" },
       { to: "/einstellungen?bereich=konto", label: "Konto", bereich: "konto" },
     ],
   },

@@ -5,6 +5,7 @@ import { grundAus } from "../haben/grund.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
 import { db } from "../db/index.ts";
 import { type PlanungEingabe, planungLaden, planungSpeichern } from "../einstellungen/planung.ts";
+import { type Rechtstexte, rechtstexteLaden, rechtstexteSpeichern } from "../einstellungen/rechtstexte.ts";
 import { type Hoehen, favoritenLaden, favoritSetzen, hoehenLaden, hoeheSpeichern } from "../einstellungen/hoehen.ts";
 import { type Anfahrt, anfahrtLaden, anfahrtSpeichern } from "../einstellungen/anfahrt.ts";
 import {
@@ -38,12 +39,24 @@ const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware];
 /** Prüfung und Fehlermeldungen liegen in der Logik (einstellungen/); die Server Functions reichen die Eingabe nur durch */
 const durchreichen = <T>(daten: T) => daten;
 
-/** Übersicht: Verbindung zu Haben, Anfahrt, Höhe, Planung. Ist Haben nicht erreichbar, bleibt die Seite benutzbar. Die Leistungen stehen in den Stammdaten. */
+/** Übersicht: Verbindung zu Haben, Anfahrt, Höhe, Planung, Rechtstexte. Ist Haben nicht erreichbar, bleibt die Seite benutzbar. Die Leistungen stehen in den Stammdaten. */
 export const einstellungenUebersicht = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)
   .handler(async () => {
-    const [haben, anfahrt, hoehen, planung] = await Promise.all([habenClient().pruefen(), anfahrtLaden(), hoehenLaden(db), planungLaden(db)]);
-    return { haben, anfahrt, hoehen, planung } satisfies { haben: unknown; anfahrt: Anfahrt; hoehen: Hoehen; planung: PlanungEingabe };
+    const [haben, anfahrt, hoehen, planung, rechtstexte] = await Promise.all([
+      habenClient().pruefen(),
+      anfahrtLaden(),
+      hoehenLaden(db),
+      planungLaden(db),
+      rechtstexteLaden(db),
+    ]);
+    return { haben, anfahrt, hoehen, planung, rechtstexte } satisfies {
+      haben: unknown;
+      anfahrt: Anfahrt;
+      hoehen: Hoehen;
+      planung: PlanungEingabe;
+      rechtstexte: Rechtstexte;
+    };
   });
 
 /** Stammdaten: alle Leistungen mit Arten und Zuschlägen, dazu die Artikel aus Haben zur Auswahl; `artikelListe` ist null, wenn Haben nicht antwortet */
@@ -138,6 +151,15 @@ export const planungSpeichernFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(durchreichen<PlanungEingabe>)
   .handler(async ({ data }) => planungSpeichern(db, data));
+
+export const rechtstexteFn = createServerFn({ method: "GET" })
+  .middleware(MIDDLEWARE)
+  .handler(async () => rechtstexteLaden(db));
+
+export const rechtstexteSpeichernFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(durchreichen<Omit<Rechtstexte, "geprueft"> & { geprueft?: boolean }>)
+  .handler(async ({ data }) => rechtstexteSpeichern(db, data));
 
 export const favoritenFn = createServerFn({ method: "GET" })
   .middleware(MIDDLEWARE)

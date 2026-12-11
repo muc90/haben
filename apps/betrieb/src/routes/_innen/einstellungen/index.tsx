@@ -6,11 +6,12 @@ import { habenMeldung } from "../../../lib/haben-grund.ts";
 import { type BereichId, Bereiche, STANDARD_BEREICH, bereichAus } from "../../../components/einstellungen/bereiche.tsx";
 import { HoehenKarte } from "../../../components/einstellungen/HoehenKarte.tsx";
 import { PlanungKarte } from "../../../components/einstellungen/PlanungKarte.tsx";
+import { RechtstexteKarte } from "../../../components/einstellungen/RechtstexteKarte.tsx";
 import { KontoBereich } from "../../../components/konto/KontoBereich.tsx";
 import { einstellungenUebersicht } from "../../../server/functions/einstellungen.ts";
 
 export const Route = createFileRoute("/_innen/einstellungen/")({
-  // `?bereich=leistungen|hoehe|planung|anfahrt|verbindung|konto`; ohne Angabe zeigt der Desktop die Höhe (STANDARD_BEREICH), das Handy die Liste der Bereiche
+  // `?bereich=leistungen|hoehe|planung|anfahrt|verbindung|rechtstexte|konto`; ohne Angabe zeigt der Desktop die Höhe (STANDARD_BEREICH), das Handy die Liste der Bereiche
   validateSearch: (search: Record<string, unknown>): { bereich?: BereichId } => {
     const bereich = bereichAus(search.bereich);
     return bereich ? { bereich } : {};
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_innen/einstellungen/")({
 });
 
 function Uebersicht() {
-  const { haben, anfahrt, hoehen, planung } = Route.useLoaderData();
+  const { haben, anfahrt, hoehen, planung, rechtstexte } = Route.useLoaderData();
   const { bereich } = Route.useSearch();
   const aktiv = bereich ?? STANDARD_BEREICH;
   return (
@@ -43,6 +44,7 @@ function Uebersicht() {
         {aktiv === "anfahrt" ? <AnfahrtFormular anfahrt={anfahrt} /> : null}
         {aktiv === "hoehe" ? <HoehenKarte hoehen={hoehen} /> : null}
         {aktiv === "planung" ? <PlanungKarte planung={planung} /> : null}
+        {aktiv === "rechtstexte" ? <RechtstexteKarte rechtstexte={rechtstexte} /> : null}
         {aktiv === "konto" ? <KontoBereich /> : null}
       </Bereiche>
     </div>

@@ -5,7 +5,7 @@ import type { Db } from "./db/index.ts";
 import { link } from "./db/schema.ts";
 import { env } from "./env.ts";
 
-export type LinkZweck = "fotos";
+export type LinkZweck = "fotos" | "angebot";
 
 /**
  * `fenstertypen`: die aktiven Typen bei der Erstellung, der Kundenteil kann `innen` nicht lesen. Fehlt es, gelten alle Typen.
@@ -13,11 +13,29 @@ export type LinkZweck = "fotos";
  * „inhaber“ ein Link, den der Inhaber selbst erstellt oder erneuert hat. Nachgefasst wird nur bei „website“; ältere Links ohne
  * Angabe gelten als vom Inhaber.
  */
-export type LinkInhalt = { anrede: string; leistungen: KundenLeistung[]; fenstertypen?: string[]; quelle?: "website" | "inhaber" };
+export type FotoLinkInhalt = { anrede: string; leistungen: KundenLeistung[]; fenstertypen?: string[]; quelle?: "website" | "inhaber" };
+/** Der Link zum Angebot zeigt auf den Versand; alles Weitere steht dort */
+export type AngebotLinkInhalt = { versandId: string };
+type InhaltJeZweck = { fotos: FotoLinkInhalt; angebot: AngebotLinkInhalt };
+export type LinkInhalt = InhaltJeZweck[LinkZweck];
 
-export type GueltigerLink = { id: string; anfrageId: string | null; inhalt: LinkInhalt; gueltigBis: Date; erledigtAm: Date | null };
+export type GueltigerLink<Z extends LinkZweck = "fotos"> = {
+  id: string;
+  anfrageId: string | null;
+  inhalt: InhaltJeZweck[Z];
+  gueltigBis: Date;
+  erledigtAm: Date | null;
+};
 
 export const GUELTIGKEIT_FOTOS_TAGE = 30;
+/** Die Seite „Ihr Auftrag“ muss nach der Annahme erreichbar bleiben; ob angenommen werden darf, entscheidet `gueltig_bis` des Versands */
+export const NACHLAUF_ANGEBOT_TAGE = 400;
+
+/** Gültigkeit des Angebots-Links in Tagen ab `heute`: bis `gueltig_bis` des Angebots (YYYY-MM-DD) plus Nachlauf */
+export function angebotLinkTage(gueltigBis: string, heute: Date = new Date()): number {
+  const tage = Math.ceil((Date.parse(`${gueltigBis}T00:00:00Z`) - Date.UTC(heute.getUTCFullYear(), heute.getUTCMonth(), heute.getUTCDate())) / 86_400_000);
+  return Math.max(tage, 0) + NACHLAUF_ANGEBOT_TAGE;
+}
 
 function neuesToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
@@ -28,7 +46,7 @@ function hashVon(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-type LinkOptionen = { anfrageId: string; zweck: LinkZweck; inhalt: LinkInhalt; gueltigTage?: number };
+type LinkOptionen = { [Z in LinkZweck]: { anfrageId: string; zweck: Z; inhalt: InhaltJeZweck[Z]; gueltigTage?: number } }[LinkZweck];
 
 function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
   if (!Number.isInteger(gueltigTage) || gueltigTage < 1) throw new Error("gueltigTage muss eine positive ganze Zahl sein");
@@ -76,14 +94,14 @@ export async function linkNeu(
  * Gewollt: Ein gesperrter Link ist für den Kunden „ungültig“, auch wenn er schon abgeschickt hatte; im Eingang und auf der Seite
  * der Anfrage geht „abgeschickt“ dagegen vor „gesperrt“ (eingang.ts, linkStandAus).
  */
-export async function linkLesen(db: Db, token: string, zweck: LinkZweck): Promise<GueltigerLink | null> {
+export async function linkLesen<Z extends LinkZweck>(db: Db, token: string, zweck: Z): Promise<GueltigerLink<Z> | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const [zeile] = await db
     .select()
     .from(link)
     .where(and(eq(link.tokenHash, hashVon(token)), eq(link.zweck, zweck)));
   if (!zeile || zeile.gesperrtAm || zeile.gueltigBis.getTime() <= Date.now()) return null;
-  return { id: zeile.id, anfrageId: zeile.anfrageId, inhalt: zeile.inhalt as LinkInhalt, gueltigBis: zeile.gueltigBis, erledigtAm: zeile.erledigtAm };
+  return { id: zeile.id, anfrageId: zeile.anfrageId, inhalt: zeile.inhalt as InhaltJeZweck[Z], gueltigBis: zeile.gueltigBis, erledigtAm: zeile.erledigtAm };
 }
 
 export async function linkSperren(db: Db, anfrageId: string, zweck: LinkZweck): Promise<void> {
