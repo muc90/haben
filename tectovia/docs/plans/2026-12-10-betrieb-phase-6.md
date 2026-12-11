@@ -75,9 +75,9 @@ Ein klickbarer Entwurf wie `phase-3-fotoseite.html` (eine Datei, ohne Server) mi
 
 - [ ] **Step 1:** Kundenseiten bauen: Annahmeseite Privatkunde (Zeilen, optionale Positionen zum Ankreuzen mit laufender Summe, PDF-Link, AGB und Widerrufsbelehrung aufklappbar mit Marke „Entwurf“, ein Haken „Sofort beginnen“ mit dem vollen Wortlaut des Verlangens (ohne Haken gilt „nach Ablauf der 14 Tage“), Termine, Unterschriftsfeld, voller Name (vorbelegt), Knopf „Zahlungspflichtig beauftragen“ mit Preis darüber), Annahmeseite Firmenkunde (ohne Widerruf, Knopf „Verbindlich annehmen“), „Termin gerade vergeben“, „Alle Termine vergeben“, „Ihr Auftrag“ nach der Annahme (Termin, „Termin passt nicht“, „Vertrag widerrufen“, „Bitte schon vor Ablauf der 14 Tage beginnen“), „Neue Termine wählen“, „Angebot abgelaufen“, „Link ungültig“.
 - [ ] **Step 2:** Innenseiten bauen: Karte „Versenden“ auf der Seite „Angebot in Haben“ (Kundenart, drei Terminvorschläge aus freien Blöcken, Wunschzeitraum daneben mit „berücksichtigt“ / „nicht möglich“, „Termine erst nach der Annahme“, Vorschau der Mail, „Angebot senden“), Dialog „Kunde hat zugesagt“, Karte „Auftrag“ mit „Stornieren“ und „Neue Terminvorschläge schicken“.
-- [ ] **Step 3:** Bei 390 und 1280 px, hell und dunkel durchklicken; Bildschirmfotos dem Inhaber zeigen.
-- [ ] **Step 4:** **Halt.** Erst nach der Abnahme durch den Inhaber weiter mit den Tasks 3, 4, 6, 7 und 8 (Oberfläche). Tasks 1, 2 und 5 hängen nicht davon ab.
-- [ ] **Step 5:** Commit `docs(betrieb): Entwurf Annahme und Versand`.
+- [x] **Step 3:** Bei 390 und 1280 px, hell und dunkel durchklicken; Bildschirmfotos dem Inhaber zeigen.
+- [x] **Step 4:** **Halt.** Erst nach der Abnahme durch den Inhaber weiter mit den Tasks 3, 4, 6, 7 und 8 (Oberfläche). Tasks 1, 2 und 5 hängen nicht davon ab.
+- [x] **Step 5:** Commit `docs(betrieb): Entwurf Annahme und Versand`.
 
 ---
 
@@ -351,5 +351,5 @@ Regeln: Storno nur bei Status `offen` oder `eingeplant`; ein erledigter Auftrag 
 - [x] **Step 2:** `…-phase-6-offen.md`: Abweichungen vom Plan, Aufgaben für den Inhaber (Rechtstexte eintragen und nach der Prüfung „geprüft“ setzen; Kundenart je Angebot prüfen), Zurückgestelltes.
 - [x] **Step 3:** Ganze Vitest-Suite von `apps/betrieb` einmal, `lint`, `typecheck`, `build` für `BETRIEB_TEIL=innen` und `kunde`; übersprungene Tests nennen.
 - [x] **Step 4:** Einmal von Hand den ganzen Weg: versenden, online annehmen, Termin, „Termin passt nicht“, neue Vorschläge, Widerruf, Storno; und einmal die Zusage am Telefon. Bildschirmfotos (Skill `pr-screenshots`). Testdaten in Betrieb und Haben löschen.
-- [ ] **Step 5:** Unabhängige Prüfungen durch getrennte Subagenten, parallel: `tdd-review`, `doku-pruefen`, `sicherheit-pruefen` (neue Eingänge von außen, Rechte, neue Abhängigkeit).
-- [ ] **Step 6:** Commit `docs(betrieb): Phase 6 abgeschlossen`. Dem Inhaber melden: Ergebnis, offene Punkte, Frage nach dem Merge.
+- [x] **Step 5:** Unabhängige Prüfungen durch getrennte Subagenten, parallel: `tdd-review`, `doku-pruefen`, `sicherheit-pruefen` (neue Eingänge von außen, Rechte, neue Abhängigkeit).
+- [x] **Step 6:** Commit `docs(betrieb): Phase 6 abgeschlossen`. Dem Inhaber melden: Ergebnis, offene Punkte, Frage nach dem Merge.
