@@ -40,14 +40,16 @@ export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: P
       </a>
     );
   }
+  // Auf der Seite gilt die eigene Beschriftung, wo der Eingang eine andere braucht („Widerruf bearbeiten“ statt „Auftrag öffnen“)
+  const text = (schritt.art === "seite" && schritt.textSeite) || schritt.text;
   const knopf = (onClick: () => void) => (
     <button type="button" className="btn btn-primary" disabled={busy} onClick={onClick}>
-      {schritt.text}
+      {text}
     </button>
   );
   const verweis = (to: string) => (
     <Verweis to={to} className="btn btn-primary">
-      {schritt.text}
+      {text}
     </Verweis>
   );
   if (schritt.art === "zusammenfuehren") return knopf(() => aktionen.onZusammenfuehren(schritt.zielId));

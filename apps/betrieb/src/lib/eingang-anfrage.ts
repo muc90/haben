@@ -10,6 +10,7 @@ const BLOCK = { vormittag: "Vormittag", nachmittag: "Nachmittag" } as const;
 function vorDenFotos(f: EingangFakten): Teil | null {
   if (f.angebot) {
     return {
+      kennung: "entwurf",
       gruppe: "zutun",
       status: { wort: "Angebot in Arbeit", ton: "neutral", entwurf: true },
       detail: `zuletzt ${formatTagMonat(f.angebot.geaendertAm)}`,
@@ -18,6 +19,7 @@ function vorDenFotos(f: EingangFakten): Teil | null {
   }
   if (!f.gelesen && f.doppeltVon) {
     return {
+      kennung: "neu_doppelt",
       gruppe: "zutun",
       kundeWartet: true,
       status: { wort: "Neu", ton: "info" },
@@ -27,6 +29,7 @@ function vorDenFotos(f: EingangFakten): Teil | null {
   }
   if (!f.gelesen) {
     return {
+      kennung: "neu",
       gruppe: "zutun",
       kundeWartet: true,
       status: { wort: "Neu", ton: "info" },
@@ -36,10 +39,17 @@ function vorDenFotos(f: EingangFakten): Teil | null {
   }
   if (f.status === "besichtigung" && f.besichtigung) {
     const b = f.besichtigung;
-    return { gruppe: "wartet", status: { wort: "Besichtigung", ton: "neutral" }, detail: `${tagKurz(b.datum)}, ${BLOCK[b.block]}`, schritt: null };
+    return {
+      kennung: "besichtigung",
+      gruppe: "wartet",
+      status: { wort: "Besichtigung", ton: "neutral" },
+      detail: `${tagKurz(b.datum)}, ${BLOCK[b.block]}`,
+      schritt: null,
+    };
   }
   if (f.status === "besichtigung") {
     return {
+      kennung: "besichtigung_noetig",
       gruppe: "zutun",
       status: { wort: "Besichtigung nötig", ton: "neutral" },
       detail: "noch nicht eingeplant",
@@ -53,11 +63,18 @@ function vorDenFotos(f: EingangFakten): Teil | null {
 function fotoStand(f: EingangFakten): Teil {
   const { fotos, link } = f;
   if (link.stand === "erledigt" || fotos.inhaber > 0) {
-    return { gruppe: "zutun", status: { wort: "Fotos da", ton: "neutral" }, detail: fotosText(fotos.alle), schritt: seite("Kalkulieren", "angebot") };
+    return {
+      kennung: "fotos_da",
+      gruppe: "zutun",
+      status: { wort: "Fotos da", ton: "neutral" },
+      detail: fotosText(fotos.alle),
+      schritt: seite("Kalkulieren", "angebot"),
+    };
   }
   if (link.stand === "offen") {
     const bis = link.gueltigBis ? `gilt bis ${formatTagMonat(link.gueltigBis)}` : null;
     return {
+      kennung: "link_offen",
       gruppe: "wartet",
       status: { wort: "Foto-Link offen", ton: "neutral" },
       detail: punkt(fotos.alle > 0 && fotosText(fotos.alle), bis),
@@ -67,6 +84,7 @@ function fotoStand(f: EingangFakten): Teil {
   if (link.stand === "abgelaufen") {
     const seit = link.gueltigBis ? `seit ${formatTagMonat(link.gueltigBis)}` : null;
     return {
+      kennung: "link_abgelaufen",
       gruppe: "zutun",
       status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" },
       detail: punkt(seit, fotos.alle > 0 && fotosText(fotos.alle)),
@@ -74,6 +92,7 @@ function fotoStand(f: EingangFakten): Teil {
     };
   }
   return {
+    kennung: "ohne_fotos",
     gruppe: "zutun",
     status: { wort: "Ohne Fotos", ton: "neutral" },
     detail: link.stand === "gesperrt" ? "Link gesperrt" : "Foto-Link oder Besichtigung",

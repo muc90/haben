@@ -161,7 +161,12 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
   // Aufsteigend nach erstelltAm sortiert: das jeweils letzte (jüngste) gewinnt
   const angebotJe = new Map(angebote.filter((g) => g.status !== "ersetzt").map((g) => [g.anfrageId, g]));
   const hatAngebot = new Set(angebote.map((g) => g.anfrageId));
-  const auftragJe = new Map(auftraege.map((t) => [t.anfrageId, t]));
+  // Der Auftrag des aktuellen Angebots; ein stornierter Auftrag eines ersetzten Angebots ist Geschichte, kein Stand
+  const auftragZu = new Map(auftraege.map((t) => [t.angebotId, t]));
+  const auftragVon = (anfrageId: string) => {
+    const g = angebotJe.get(anfrageId);
+    return g ? auftragZu.get(g.id) : undefined;
+  };
   // Früheste Besichtigung ab heute: nach Datum, am selben Tag Vormittag vor Nachmittag
   const { hatBesichtigung, besichtigungJe, einsatzJe } = planOrdnen(plan, heute);
   const hatAuftrag = new Set(auftraege.map((t) => t.anfrageId));
@@ -170,12 +175,12 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
   const zusammenfuehrbar = (a: AnfrageZeileDb) =>
     (a.status === "offen" || a.status === "besichtigung") && !hatAngebot.has(a.id) && !hatAuftrag.has(a.id) && !hatBesichtigung.has(a.id);
   // Wie die Gruppen in eingang-stand.ts: offen oder Besichtigung, ohne Auftrag, der schon eingeplant, erledigt oder storniert ist
-  const sichtbar = (a: AnfrageZeileDb) => (a.status === "offen" || a.status === "besichtigung") && (auftragJe.get(a.id)?.status ?? "offen") === "offen";
+  const sichtbar = (a: AnfrageZeileDb) => (a.status === "offen" || a.status === "besichtigung") && (auftragVon(a.id)?.status ?? "offen") === "offen";
   const doppeltVon = doppelteFinder(kontext, sichtbar, zusammenfuehrbar);
 
   const faktenVon = (a: AnfrageZeileDb): EingangFakten => {
     const g = angebotJe.get(a.id);
-    const t = auftragJe.get(a.id);
+    const t = auftragVon(a.id);
     return {
       status: a.status as EingangFakten["status"],
       gelesen: a.gelesenAm !== null,
@@ -230,7 +235,8 @@ const FERN = Number.POSITIVE_INFINITY;
 function reihenfolge(a: EingangZeile, b: EingangZeile): number {
   const g = (GRUPPEN_RANG[a.stand.gruppe] ?? 9) - (GRUPPEN_RANG[b.stand.gruppe] ?? 9);
   if (g) return g;
-  if (a.stand.gruppe === "zutun") return Number(b.stand.kundeWartet) - Number(a.stand.kundeWartet) || zeit(a) - zeit(b);
+  // In „Zu tun“: erst wartende Kunden, dann die Dringlichkeit des Stands (Widerruf vor Terminproblemen), dann die älteste Bewegung
+  if (a.stand.gruppe === "zutun") return Number(b.stand.kundeWartet) - Number(a.stand.kundeWartet) || a.stand.rang - b.stand.rang || zeit(a) - zeit(b);
   if (a.stand.gruppe === "angenommen") {
     const x = a.stand.beginn?.getTime() ?? FERN;
     const y = b.stand.beginn?.getTime() ?? FERN;

@@ -2,7 +2,7 @@
 // die den Inhaber braucht, der Versand des Angebots und der Auftrag. `eingangStand` (eingang-stand.ts) setzt die Rangfolge zusammen.
 import { STORNO_GRUND_TEXT } from "./auftrag-stand.ts";
 import { formatTagMonat } from "./datum.ts";
-import type { AnnahmeWeg, EingangFakten, KundenMeldung, StatusAnzeige } from "./eingang-stand.ts";
+import type { AnnahmeWeg, EingangFakten, KundenMeldung, StandKennung, StatusAnzeige } from "./eingang-stand.ts";
 import { berlinMitternacht, dauerKurz, punkt, seite, type Teil, terminText } from "./eingang-text.ts";
 import { centKurz } from "./geld.ts";
 import { heute, plusTage } from "./plan/datum.ts";
@@ -26,23 +26,23 @@ export function stornoStand(f: EingangFakten): Teil | null {
   const haben = s?.haben === "offen" ? "Haben noch nicht informiert" : s?.haben === "lehnt_ab" ? "Haben lehnt ab" : null;
   const detail = punkt(s?.grund && STORNO_GRUND_TEXT[s.grund], s && `am ${formatTagMonat(s.am)}`, haben);
   const status: StatusAnzeige = { wort: "Storniert", ton: "danger" };
-  if (s?.haben === "lehnt_ab") return { gruppe: "zutun", status, detail, schritt: seite("Auftrag öffnen", "termine") };
-  return { gruppe: "archiv", status, detail, schritt: null };
+  if (s?.haben === "lehnt_ab") return { kennung: "storniert_haben", gruppe: "zutun", status, detail, schritt: seite("Auftrag öffnen", "termine") };
+  return { kennung: "storniert", gruppe: "archiv", status, detail, schritt: null };
 }
 
 const meldung = (f: EingangFakten, art: KundenMeldung) => f.meldungen.find((m) => m.art === art) ?? null;
 
 /** Der Kunde braucht einen anderen Termin: gemeldet, ausgefallen, oder sein gewählter war belegt (und noch keine neuen Vorschläge) */
-function terminWunsch(f: EingangFakten): { wort: string; detail: string } | null {
+function terminWunsch(f: EingangFakten): { kennung: StandKennung; wort: string; detail: string } | null {
   const passt = meldung(f, "termin_passt_nicht");
-  if (passt) return { wort: "Termin passt nicht", detail: `am ${formatTagMonat(passt.am)}` };
+  if (passt) return { kennung: "termin_passt_nicht", wort: "Termin passt nicht", detail: `am ${formatTagMonat(passt.am)}` };
   const neu = meldung(f, "neue_termine");
-  if (neu) return { wort: "Neue Termine gewünscht", detail: `am ${formatTagMonat(neu.am)}` };
+  if (neu) return { kennung: "neue_termine", wort: "Neue Termine", detail: `gewünscht am ${formatTagMonat(neu.am)}` };
   const t = f.auftrag;
   if (t?.status !== "offen" || (f.versand?.termineOffen ?? 0) > 0) return null;
-  if (t.ausgefallenAm) return { wort: "Termin ausgefallen", detail: `${formatTagMonat(t.ausgefallenAm)} fiel aus` };
+  if (t.ausgefallenAm) return { kennung: "termin_ausgefallen", wort: "Termin ausgefallen", detail: `${formatTagMonat(t.ausgefallenAm)} fiel aus` };
   const belegt = f.versand?.annahme?.belegt;
-  return belegt ? { wort: "Termin belegt", detail: `${terminText(belegt)} war belegt` } : null;
+  return belegt ? { kennung: "termin_belegt", wort: "Termin belegt", detail: `${terminText(belegt)} war belegt` } : null;
 }
 
 /** Die Annahme braucht den Inhaber: Der Auftrag ist nicht angelegt, oder die Bestätigung kommt ohne ihn nicht an */
@@ -62,16 +62,19 @@ export function kundeStand(f: EingangFakten, jetzt: Date): Teil | null {
   const widerruf = meldung(f, "widerruf");
   if (widerruf) {
     return {
+      kennung: "widerruf",
       gruppe: "zutun",
       kundeWartet: true,
       status: { wort: "Widerruf", ton: "warn", stufe: "urgent" },
       detail: `am ${formatTagMonat(widerruf.am)}`,
-      schritt: seite("Auftrag öffnen", "termine"),
+      // Auf der Seite ist der Auftrag schon offen: dort heißt der Schritt nach dem, was zu tun ist
+      schritt: { ...seite("Auftrag öffnen", "termine"), textSeite: "Widerruf bearbeiten" },
     };
   }
   const termin = terminWunsch(f);
   if (termin) {
     return {
+      kennung: termin.kennung,
       gruppe: "zutun",
       kundeWartet: true,
       status: { wort: termin.wort, ton: "warn", stufe: "notice" },
@@ -82,6 +85,7 @@ export function kundeStand(f: EingangFakten, jetzt: Date): Teil | null {
   const offen = bestaetigungOffen(f, jetzt);
   if (!offen) return null;
   return {
+    kennung: "bestaetigung_offen",
     gruppe: "zutun",
     status: { wort: "Bestätigung offen", ton: "warn", stufe: "notice" },
     detail: offen,
@@ -97,7 +101,13 @@ export function angebotStand(f: EingangFakten, jetzt: Date): Teil | null {
   const brutto = g.bruttoCent != null && centKurz(g.bruttoCent);
   if (!v) {
     const am = `am ${formatTagMonat(g.festgeschriebenAm ?? g.geaendertAm)}`;
-    return { gruppe: "zutun", status: { wort: "Festgeschrieben", ton: "ok" }, detail: punkt(am, brutto), schritt: seite("Angebot senden", "versand") };
+    return {
+      kennung: "festgeschrieben",
+      gruppe: "zutun",
+      status: { wort: "Festgeschrieben", ton: "ok" },
+      detail: punkt(am, brutto),
+      schritt: seite("Angebot senden", "versand"),
+    };
   }
   if (v.annahme) return null;
   const tag = heute(jetzt);
@@ -105,6 +115,7 @@ export function angebotStand(f: EingangFakten, jetzt: Date): Teil | null {
   // Abgelaufen erst am Tag nach dem letzten gültigen
   if (tag > v.gueltigBis) {
     return {
+      kennung: "abgelaufen",
       gruppe: "zutun",
       status: { wort: "Abgelaufen", ton: "warn", stufe: "notice" },
       detail: punkt(bis, brutto),
@@ -113,11 +124,23 @@ export function angebotStand(f: EingangFakten, jetzt: Date): Teil | null {
   }
   const verschickt = `am ${formatTagMonat(v.verschicktAm)}`;
   if (v.gescheitert)
-    return { gruppe: "zutun", status: { wort: "Versand gescheitert", ton: "danger" }, detail: verschickt, schritt: seite("Erneut senden", "versand") };
+    return {
+      kennung: "versand_gescheitert",
+      gruppe: "zutun",
+      status: { wort: "Versand gescheitert", ton: "danger" },
+      detail: verschickt,
+      schritt: seite("Erneut senden", "versand"),
+    };
   if (plusTage(tag, LAEUFT_AB_TAGE) >= v.gueltigBis) {
-    return { gruppe: "wartet", status: { wort: "Läuft ab", ton: "warn", stufe: "notice" }, detail: `am ${formatTagMonat(v.gueltigBis)}`, schritt: null };
+    return {
+      kennung: "laeuft_ab",
+      gruppe: "wartet",
+      status: { wort: "Läuft ab", ton: "warn", stufe: "notice" },
+      detail: `am ${formatTagMonat(v.gueltigBis)}`,
+      schritt: null,
+    };
   }
-  return { gruppe: "wartet", status: { wort: "Angebot verschickt", ton: "info" }, detail: punkt(verschickt, bis), schritt: null };
+  return { kennung: "verschickt", gruppe: "wartet", status: { wort: "Angebot verschickt", ton: "info" }, detail: punkt(verschickt, bis), schritt: null };
 }
 
 /** Angenommen und noch ohne Auftrag (der Lauf legt ihn gleich an), offen zum Einplanen, neue Vorschläge beim Kunden, eingeplant */
@@ -127,21 +150,34 @@ export function auftragStand(f: EingangFakten, jetzt: Date): Teil | null {
   if (!t) {
     const a = v?.annahme;
     return a
-      ? { gruppe: "wartet", status: { wort: "Angenommen", ton: "ok" }, detail: punkt(`am ${formatTagMonat(a.am)}`, WEG_KURZ[a.weg]), schritt: null }
+      ? {
+          kennung: "angenommen_lauf",
+          gruppe: "wartet",
+          status: { wort: "Angenommen", ton: "ok" },
+          detail: punkt(`am ${formatTagMonat(a.am)}`, WEG_KURZ[a.weg]),
+          schritt: null,
+        }
       : null;
   }
   if (t.status === "eingeplant") {
-    return { gruppe: "aus", status: { wort: "Eingeplant", ton: "ok" }, detail: t.termin ? terminText(t.termin) : "auf der Plantafel", schritt: null };
+    return {
+      kennung: "eingeplant",
+      gruppe: "aus",
+      status: { wort: "Eingeplant", ton: "ok" },
+      detail: t.termin ? terminText(t.termin) : "auf der Plantafel",
+      schritt: null,
+    };
   }
-  if (t.status !== "offen") return { gruppe: "aus", status: KEIN_STATUS, detail: "", schritt: null };
+  if (t.status !== "offen") return { kennung: "auftrag_erledigt", gruppe: "aus", status: KEIN_STATUS, detail: "", schritt: null };
   const zurWahl = v?.termineOffen ?? 0;
   if (zurWahl > 0) {
     const termine = `${zurWahl} ${zurWahl === 1 ? "Termin" : "Termine"} zur Wahl`;
-    return { gruppe: "wartet", status: { wort: "Vorschläge verschickt", ton: "info" }, detail: termine, schritt: null };
+    return { kennung: "vorschlaege_verschickt", gruppe: "wartet", status: { wort: "Vorschläge verschickt", ton: "info" }, detail: termine, schritt: null };
   }
   const beginn = t.sofortBeginnen ? jetzt : t.fruehestens ? berlinMitternacht(t.fruehestens) : t.erstelltAm;
   const ab = t.sofortBeginnen ? "ab sofort" : t.fruehestens ? `ab ${formatTagMonat(beginn)}` : null;
   return {
+    kennung: "angenommen",
     gruppe: "angenommen",
     status: { wort: "Angenommen", ton: "ok" },
     detail: punkt(`am ${formatTagMonat(t.erstelltAm)}`, dauerKurz(t.dauerMinuten), ab),

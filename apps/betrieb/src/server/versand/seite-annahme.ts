@@ -16,7 +16,8 @@ import { annahmeStand, bestaetigungArt } from "./lauf-stand.ts";
  * - `unterwegs`: der Lauf ist noch dran (vor dem Auftrag, oder nach einem Fehlschlag wartet er; `fehler` sagt warum)
  * - `ohne_adresse`: keine E-Mail-Adresse, der Inhaber übergibt sie selbst
  * - `aufgegeben`: 24 Stunden nach dem Hinweis „hängt“ versucht der Lauf es nicht mehr
- * - `entfallen`: der Auftrag wurde storniert, bevor eine Bestätigung per Mail hinausging (der Lauf setzt dann nur die Marke)
+ * - `entfallen`: der Auftrag wurde storniert, bevor eine Bestätigung hinausging (keine per Mail, keine vorher von Hand übergeben; der
+ *   Lauf setzt dann nur die Marke)
  */
 export type BestaetigungAnzeige = {
   stand: "zugestellt" | "unterwegs" | "ohne_adresse" | "aufgegeben" | "entfallen";
@@ -75,7 +76,11 @@ export async function annahmeAnzeige(db: Db, versandId: string): Promise<Annahme
   if (!z) return null;
   const a = z.a;
   const s = await annahmeStand(db, a);
-  const [plan, mail] = await Promise.all([einsatz(db, z.angebotId), a.bestaetigtAm ? zugestellt(db, s.anfrageId, bestaetigungArt(a.weg)) : null]);
+  const [plan, mail, [storno]] = await Promise.all([
+    einsatz(db, z.angebotId),
+    a.bestaetigtAm ? zugestellt(db, s.anfrageId, bestaetigungArt(a.weg)) : null,
+    db.select({ am: auftrag.storniertAm }).from(auftrag).where(eq(auftrag.angebotId, z.angebotId)),
+  ]);
   const gewaehlt: Termin | null = a.datum && a.block ? { datum: a.datum, block: a.block } : null;
   return {
     id: a.id,
@@ -89,14 +94,22 @@ export async function annahmeAnzeige(db: Db, versandId: string): Promise<Annahme
     nachAblauf: heute(a.angenommenAm) > z.gueltigBis,
     verarbeitet: a.verarbeitetAm !== null,
     habenGemeldet: a.habenGemeldetAm !== null,
-    bestaetigung: bestaetigungAnzeige(s, mail),
+    bestaetigung: bestaetigungAnzeige(s, mail, storno?.am ?? null),
   };
 }
 
-/** Wo die Bestätigung steht; `mail`: die erfolgreiche im Protokoll, falls es eine gibt */
-export function bestaetigungAnzeige(s: Awaited<ReturnType<typeof annahmeStand>>, mail: { an: string; am: Date } | null): BestaetigungAnzeige {
+/**
+ * Wo die Bestätigung steht; `mail`: die erfolgreiche im Protokoll, falls es eine gibt; `storniertAm`: Storno des Auftrags. Entfallen ist
+ * sie nur, wenn keine Mail ankam und sie nicht schon vor dem Storno übergeben war (die Marke danach setzt der Lauf beim Storno).
+ */
+export function bestaetigungAnzeige(
+  s: Awaited<ReturnType<typeof annahmeStand>>,
+  mail: { an: string; am: Date } | null,
+  storniertAm: Date | null = null,
+): BestaetigungAnzeige {
   const a = s.annahme;
-  if (s.beendet === "storniert" && !s.bestaetigung.ok) return { stand: "entfallen", am: null, an: null, fehler: null };
+  const vorherUebergeben = a.bestaetigtAm !== null && storniertAm !== null && a.bestaetigtAm < storniertAm;
+  if (s.beendet === "storniert" && !s.bestaetigung.ok && !vorherUebergeben) return { stand: "entfallen", am: null, an: null, fehler: null };
   if (a.bestaetigtAm) return { stand: "zugestellt", am: mail?.am ?? a.bestaetigtAm, an: mail?.an ?? null, fehler: null };
   const fehler = s.bestaetigung.letzterGrund;
   if (!a.verarbeitetAm) return { stand: "unterwegs", am: null, an: null, fehler: null };

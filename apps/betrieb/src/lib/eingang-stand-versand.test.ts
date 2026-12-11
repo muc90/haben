@@ -32,7 +32,7 @@ describe("eingangStand ab dem Versand", () => {
     });
     const geplant = auftragAusAnnahme({ auftrag: { status: "eingeplant", termin } });
     expect(eingangStand(mitMeldung("termin_passt_nicht", geplant), jetzt)).toMatchObject(erwartet("Termin passt nicht", "am 10.12."));
-    expect(eingangStand(mitMeldung("neue_termine"), jetzt)).toMatchObject(erwartet("Neue Termine gewünscht", "am 10.12."));
+    expect(eingangStand(mitMeldung("neue_termine"), jetzt)).toMatchObject(erwartet("Neue Termine", "gewünscht am 10.12."));
     expect(eingangStand(fakten(auftragAusAnnahme({ auftrag: { ausgefallenAm: "2026-12-09" } })), jetzt)).toMatchObject(
       erwartet("Termin ausgefallen", "09.12. fiel aus"),
     );
@@ -182,5 +182,49 @@ describe("eingangStand ab dem Versand", () => {
       expect(s.status.wort, l.name).not.toBe("");
       if (s.gruppe !== "zutun" || l.fakten.gelesen) expect(s.detail, l.name).not.toBe("");
     }
+  });
+
+  it("ein angenommenes Angebot ist nie „Abgelaufen“, mit oder ohne Auftrag", () => {
+    const alt = { gueltigBis: "2026-12-01" };
+    expect(eingangStand(fakten(auftragAusAnnahme({ versand: alt })), jetzt).status.wort).toBe("Angenommen");
+    const ohneAuftrag = fakten({ angebot: festgeschrieben, versand: verschickt({ ...alt, annahme: angenommen({ verarbeitet: false, am: jetzt }) }) });
+    expect(eingangStand(ohneAuftrag, jetzt).status.wort).toBe("Angenommen");
+  });
+
+  it("„Bestätigung offen“ geht einer fälligen Wiedervorlage vor", () => {
+    const f = fakten({ ...auftragAusAnnahme({ annahme: { bestaetigung: "ohne_adresse" } }), wiedervorlage: "2026-12-09" });
+    expect(eingangStand(f, jetzt).kennung).toBe("bestaetigung_offen");
+  });
+
+  it("„Termin passt nicht“, während neue Vorschläge schon draußen sind: die Meldung gilt (das Senden der Vorschläge erledigt sie)", () => {
+    const f = fakten({ ...auftragAusAnnahme({ versand: { termineOffen: 2 } }), meldungen: [{ art: "termin_passt_nicht", am: tag("2026-12-10") }] });
+    expect(eingangStand(f, jetzt)).toMatchObject({ kennung: "termin_passt_nicht", gruppe: "zutun", kundeWartet: true });
+  });
+
+  it("jeder Stand hat eine Kennung; Wort und Kennung gehören eindeutig zusammen", () => {
+    const paare = new Map<string, string>();
+    for (const l of FAKTENLAGEN) {
+      const s = eingangStand(l.fakten, jetzt);
+      expect(s.kennung, l.name).toBeTruthy();
+      const wort = paare.get(s.kennung);
+      if (wort !== undefined) expect(s.status.wort, l.name).toBe(wort);
+      paare.set(s.kennung, s.status.wort);
+    }
+  });
+
+  it("Rang: Widerruf vor Terminproblemen vor allem anderen", () => {
+    const rang = (f: EingangFakten) => eingangStand(f, jetzt).rang;
+    expect(rang(mitMeldung("widerruf"))).toBeLessThan(rang(mitMeldung("termin_passt_nicht")));
+    expect(rang(fakten(auftragAusAnnahme({ auftrag: { ausgefallenAm: "2026-12-09" } })))).toBe(rang(mitMeldung("neue_termine")));
+    expect(rang(mitMeldung("neue_termine"))).toBeLessThan(rang(fakten({ angebot: festgeschrieben, versand: verschickt({ gescheitert: true }) })));
+  });
+
+  it("auf der Seite heißt der Schritt beim Widerruf „Widerruf bearbeiten“, im Eingang „Auftrag öffnen“", () => {
+    expect(eingangStand(mitMeldung("widerruf"), jetzt).schritt).toEqual({
+      art: "seite",
+      text: "Auftrag öffnen",
+      textSeite: "Widerruf bearbeiten",
+      ziel: "termine",
+    });
   });
 });

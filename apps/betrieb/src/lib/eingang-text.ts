@@ -4,14 +4,15 @@ import type { EingangStand, EingangTermin, NaechsterSchritt } from "./eingang-st
 import { wochentag } from "./plan/datum.ts";
 
 /** Was eine Regel liefert; `zuletzt` setzt `eingangStand`, `kundeWartet` und `beginn` sind meist leer */
-export type Teil = Omit<EingangStand, "zuletzt" | "beginn" | "kundeWartet"> & { kundeWartet?: boolean; beginn?: Date | null };
+export type Teil = Omit<EingangStand, "zuletzt" | "beginn" | "kundeWartet" | "rang"> & { kundeWartet?: boolean; beginn?: Date | null };
 
 const WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 /** Teile der Auskunft mit „ · “, leere fallen weg */
 export const punkt = (...teile: (string | null | undefined | false)[]) => teile.filter(Boolean).join(" · ");
 
-export const seite = (text: string, ziel: Extract<NaechsterSchritt, { art: "seite" }>["ziel"]): NaechsterSchritt => ({ art: "seite", text, ziel });
+type SeitenSchritt = Extract<NaechsterSchritt, { art: "seite" }>;
+export const seite = (text: string, ziel: SeitenSchritt["ziel"]): SeitenSchritt => ({ art: "seite", text, ziel });
 
 export const fotosText = (n: number) => `${n} ${n === 1 ? "Foto" : "Fotos"}`;
 

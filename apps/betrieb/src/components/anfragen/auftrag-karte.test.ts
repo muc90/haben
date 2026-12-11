@@ -191,7 +191,7 @@ describe("Reiter Dokumente und Meldungen nach einer Aktion", () => {
         nummer: "AN-2027-0001",
         summeCent: 34900,
         warnung: null,
-        versand: { id: "v1", am: new Date(), gescheitert: false, anlage: true },
+        versand: { id: "v1", am: new Date(), anlage: true },
       },
       mailEingerichtet: true,
     };

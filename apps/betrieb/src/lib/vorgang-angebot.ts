@@ -85,19 +85,22 @@ export function summenHinweis(positionen: readonly AngebotPosition[], summeCent:
 }
 
 /** Wo das festgeschriebene Angebot beim Kunden steht: storniert, angenommen oder verschickt, als Status mit Auskunft (Tag, Weg, Grund) */
-export function angebotBeimKunden(e: EingangFakten): { status: StatusAnzeige; detail: string; satz: string } | null {
+export function angebotBeimKunden(
+  e: EingangFakten,
+): { art: "storniert" | "angenommen" | "gescheitert" | "verschickt"; status: StatusAnzeige; detail: string; satz: string } | null {
   const s = e.auftrag?.storno;
   if (e.auftrag?.status === "storniert") {
     const detail = `am ${formatDatum(s?.am ?? e.auftrag.erstelltAm)}${s?.grund ? ` (${STORNO_GRUND_TEXT[s.grund]})` : ""}`;
-    return { status: { wort: "Storniert", ton: "danger" }, detail, satz: `storniert ${detail}` };
+    return { art: "storniert", status: { wort: "Storniert", ton: "danger" }, detail, satz: `storniert ${detail}` };
   }
   const v = e.versand;
   if (v?.annahme) {
     const detail = `am ${formatDatum(v.annahme.am)} (${WEG_KURZ[v.annahme.weg]})`;
-    return { status: { wort: "Angenommen", ton: "ok" }, detail, satz: `angenommen ${detail}` };
+    return { art: "angenommen", status: { wort: "Angenommen", ton: "ok" }, detail, satz: `angenommen ${detail}` };
   }
   if (!v) return null;
   const detail = `am ${formatDatum(v.verschicktAm)}`;
-  if (v.gescheitert) return { status: { wort: "Versand gescheitert", ton: "danger" }, detail, satz: `verschickt ${detail}, Mail kam nicht an` };
-  return { status: { wort: "Verschickt", ton: "info" }, detail, satz: `verschickt ${detail}` };
+  if (v.gescheitert)
+    return { art: "gescheitert", status: { wort: "Versand gescheitert", ton: "danger" }, detail, satz: `verschickt ${detail}, Mail kam nicht an` };
+  return { art: "verschickt", status: { wort: "Verschickt", ton: "info" }, detail, satz: `verschickt ${detail}` };
 }

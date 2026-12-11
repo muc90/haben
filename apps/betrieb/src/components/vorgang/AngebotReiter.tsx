@@ -20,11 +20,12 @@ const statusVon = (status: string): StatusAnzeige => ANGEBOT_STATUS[status] ?? {
 
 /** Stand beim Kunden als Punkt, Wort und Auskunft: noch nicht verschickt, verschickt am …, Mail kam nicht an, angenommen, storniert */
 function versandStatus(a: VorgangAnfrage): { status: StatusAnzeige; detail?: string } {
+  // Ob die Mail ankam, wissen nur die Fakten des Eingangs (eine Quelle für Eingang, Kopf und Reiter)
   const beim = angebotBeimKunden(a.eingang);
-  if (beim && (beim.status.wort === "Angenommen" || beim.status.wort === "Storniert")) return beim;
+  if (beim && beim.art !== "verschickt") return beim;
   const v = a.angebot?.versand;
   if (!v) return { status: { wort: "Noch nicht verschickt", ton: "neutral" } };
-  return { status: v.gescheitert ? { wort: "Versand gescheitert", ton: "danger" } : { wort: `Verschickt am ${formatDatum(v.am)}`, ton: "info" } };
+  return { status: { wort: `Verschickt am ${formatDatum(v.am)}`, ton: "info" } };
 }
 
 /** Die Fassung, die `angebot` im Detail meint: der Entwurf, sonst die jüngste (wie `angebotStand`) */

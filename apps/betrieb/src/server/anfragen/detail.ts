@@ -1,5 +1,5 @@
 /** Seite einer Anfrage im Innenteil: alles zum Anzeigen, Status und Notiz */
-import { and, asc, desc, eq, gte, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type AngabeEinheit, schritteFuer } from "../../lib/foto-schritte.ts";
 import type { KundenLeistung } from "../../lib/katalog.ts";
@@ -88,8 +88,8 @@ export type AnfrageDetail = {
     nummer: string | null;
     summeCent: number;
     warnung: string | null;
-    /** Versand an den Kunden; `gescheitert`, wenn die letzte Mail dazu nicht ankam; `anlage`: mit Anlage (Reiter Dokumente) */
-    versand: { id: string; am: Date; gescheitert: boolean; anlage: boolean } | null;
+    /** Versand an den Kunden; `anlage`: mit Anlage (Reiter Dokumente). Ob die Mail ankam: `eingang.versand.gescheitert` */
+    versand: { id: string; am: Date; anlage: boolean } | null;
   } | null;
   /** Der geplante Besichtigungstermin auf der Plantafel; null, solange keiner eingeplant ist */
   besichtigung: BesichtigungTermin | null;
@@ -219,7 +219,7 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
     objekt,
     frueher,
     angebote,
-    angebot: ang ? await angebotKurz(db, ang, id) : null,
+    angebot: ang ? await angebotKurz(db, ang) : null,
     besichtigung: await besichtigungTermin(db, id),
     auftrag: await auftragKarte(db, id, jetzt),
   };
@@ -229,25 +229,14 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
  * Stand, Nummer, Summe und der Versand (wann, ob die Mail ankam), für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn
  * Betrieb anders rechnete)
  */
-async function angebotKurz(
-  db: Db,
-  ang: { id: string; status: string; nummer: string | null },
-  anfrageId: string,
-): Promise<NonNullable<AnfrageDetail["angebot"]>> {
+async function angebotKurz(db: Db, ang: { id: string; status: string; nummer: string | null }): Promise<NonNullable<AnfrageDetail["angebot"]>> {
   const [summe, [v]] = await Promise.all([
     angebotSumme(db, ang),
     db.select({ id: versand.id, am: versand.verschicktAm, anlage: versand.anlageDatei }).from(versand).where(eq(versand.angebotId, ang.id)),
   ]);
   const kurz = { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung };
-  if (!v) return { ...kurz, versand: null };
-  // Die letzte Angebotsmail seit dem Versand (dieselbe Uhr: beide stehen mit now() der Datenbank)
-  const [mail] = await db
-    .select({ ok: mailVersand.ok })
-    .from(mailVersand)
-    .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, "angebot"), gte(mailVersand.erstelltAm, v.am)))
-    .orderBy(desc(mailVersand.erstelltAm))
-    .limit(1);
-  return { ...kurz, versand: { id: v.id, am: v.am, gescheitert: mail ? !mail.ok : false, anlage: v.anlage !== null } };
+  // Ob die Mail ankam, steht in `eingang.versand.gescheitert` (eine Quelle für Eingang und Seite)
+  return { ...kurz, versand: v ? { id: v.id, am: v.am, anlage: v.anlage !== null } : null };
 }
 
 /** Was der Inhaber auf der Seite setzen kann; „erledigt“ entsteht später mit dem Auftrag */

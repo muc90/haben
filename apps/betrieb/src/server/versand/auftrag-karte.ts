@@ -1,7 +1,7 @@
 // Lesemodell der Karte „Auftrag“ im Reiter Termine einer Anfrage (und der Links im Reiter Dokumente): der Auftrag aus einem
 // angenommenen Angebot mit Stand, Termin auf der Tafel, neuen Vorschlägen und gewähltem Termin, den Meldungen des Kunden, Storno und
 // ob Haben davon weiß, dazu die Adresse für Mails. Ohne Annahme (Auftrag von Hand) gibt es keine Karte. Dazu „Erledigt“ an einer Meldung.
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { type BlockZeiten, type Kundenart, type MeldungArt, summeMitOptionen, type Termin, widerrufBis } from "../../lib/annahme.ts";
 import type { StornoGrund } from "../../lib/auftrag-stand.ts";
 import { heute as heuteVon, plusTage } from "../../lib/plan/datum.ts";
@@ -87,15 +87,23 @@ async function stornoMailVon(db: Db, anfrageId: string, versandId: string) {
   return m ?? null;
 }
 
-/** Die Karte zum jüngsten Auftrag der Anfrage, der aus einer Annahme kam; null ohne */
+/**
+ * Die Karte zum Auftrag des aktuellen Angebots (das jüngste nicht ersetzte, wie im Eingang), wenn er aus einer Annahme kam; null ohne.
+ * Ein stornierter Auftrag eines ersetzten Angebots gehört zur Geschichte der Anfrage, nicht auf die Karte.
+ */
 export async function auftragKarte(db: Db, anfrageId: string, jetzt: Date = new Date()): Promise<AuftragKarteDaten | null> {
+  const aktuell = db
+    .select({ id: angebot.id })
+    .from(angebot)
+    .where(and(eq(angebot.anfrageId, anfrageId), ne(angebot.status, "ersetzt")))
+    .orderBy(desc(angebot.erstelltAm))
+    .limit(1);
   const [k] = await db
     .select({ auftrag, versand, a: annahme })
     .from(auftrag)
     .innerJoin(versand, eq(versand.angebotId, auftrag.angebotId))
     .innerJoin(annahme, eq(annahme.versandId, versand.id))
-    .where(eq(auftrag.anfrageId, anfrageId))
-    .orderBy(desc(auftrag.erstelltAm))
+    .where(and(eq(auftrag.anfrageId, anfrageId), eq(auftrag.angebotId, sql`(${aktuell})`)))
     .limit(1);
   if (!k) return null;
   const { auftrag: o, versand: v, a } = k;

@@ -207,7 +207,7 @@ export const FAKTENLAGEN: Faktenlage[] = [
     text: "Vorschläge schicken",
   },
   {
-    name: "Neue Termine gewünscht",
+    name: "Neue Termine",
     fakten: fakten({ ...auftragAusAnnahme(), meldungen: [{ art: "neue_termine", am: tag("2026-12-10") }] }),
     schritt: "seite:termine",
     weg: "termin",
@@ -289,5 +289,16 @@ export const FAKTENLAGEN: Faktenlage[] = [
     fakten: fakten(auftragAusAnnahme({ auftrag: { status: "eingeplant", termin: { datum: "2026-12-16", block: "vormittag" } } })),
     schritt: null,
     weg: "einsatz",
+  },
+
+  // Nach einem Storno ein neues Angebot (eingang.ts nimmt nur den Auftrag des aktuellen Angebots; der stornierte gehört zur Geschichte)
+  { name: "nach Storno: neuer Entwurf", fakten: fakten({ angebot: entwurf }), schritt: "seite:angebot", weg: "angebot" },
+  { name: "nach Storno: neues Angebot verschickt", fakten: fakten({ angebot: festgeschrieben, versand: verschickt() }), schritt: null, weg: "annahme" },
+  {
+    name: "nach Storno: neues Angebot angenommen, Auftrag hängt",
+    fakten: fakten({ angebot: festgeschrieben, versand: verschickt({ annahme: angenommen({ verarbeitet: false }) }) }),
+    schritt: "seite:versand",
+    weg: "annahme",
+    text: "Bestätigung zustellen",
   },
 ];

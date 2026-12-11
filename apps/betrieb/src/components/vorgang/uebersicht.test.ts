@@ -2,6 +2,7 @@ import { type AnchorHTMLAttributes, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { type EingangFakten, eingangStand, standOhneWiedervorlage } from "../../lib/eingang-stand.ts";
+import { festgeschrieben, verschickt } from "../../lib/eingang-faktenlagen.ts";
 import { mitEingang, tag } from "../../lib/vorgang-testdaten.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import { EinfacherVerweis } from "../verweis.tsx";
@@ -235,13 +236,14 @@ describe("Reiter Angebot", () => {
     const fest = { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, warnung: null };
     const offen = reiter(mitEingang({}, { angebot: { ...fest, versand: null } }));
     expect(offen).toMatch(/Noch nicht verschickt.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Zum Versenden<\/a>/s);
-    const raus = reiter(
-      mitEingang({}, { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), gescheitert: false, anlage: false } } }),
-    );
+    const raus = reiter(mitEingang({}, { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), anlage: false } } }));
     expect(raus).toMatch(/Verschickt am 10\.12\.2026.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Versand ansehen<\/a>/s);
     expect(raus).not.toContain("btn-primary");
     const gescheitert = reiter(
-      mitEingang({}, { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), gescheitert: true, anlage: false } } }),
+      mitEingang(
+        { angebot: festgeschrieben, versand: verschickt({ gescheitert: true }) },
+        { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), anlage: false } } },
+      ),
     );
     expect(gescheitert).toMatch(/status-danger[^"]*"><span class="status-label"><span class="status-text">Versand gescheitert<\/span>/);
     expect(gescheitert).not.toContain("Verschickt am");

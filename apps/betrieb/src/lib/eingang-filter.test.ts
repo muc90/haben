@@ -5,6 +5,8 @@ import { FAKTENLAGEN, fakten } from "./eingang-faktenlagen.ts";
 import { gruppieren, passtZurSuche, zaehlerText } from "./eingang-filter.ts";
 
 const stand = (gruppe: EingangStand["gruppe"], kundeWartet = false): EingangStand => ({
+  kennung: "neu",
+  rang: 9,
   gruppe,
   kundeWartet,
   status: { wort: "Neu", ton: "info" },
@@ -116,7 +118,7 @@ describe("gruppieren", () => {
     const zeilen = FAKTENLAGEN.map((l) => zeile({ id: l.name, stand: eingangStand(l.fakten, jetzt) }));
     const g = gruppieren(zeilen);
     const ids = (l: EingangZeile[]) => l.map((z) => z.id);
-    for (const name of ["Widerruf offen", "Termin passt nicht", "Neue Termine gewünscht", "Termin ausgefallen", "gewählter Termin war belegt"]) {
+    for (const name of ["Widerruf offen", "Termin passt nicht", "Neue Termine", "Termin ausgefallen", "gewählter Termin war belegt"]) {
       expect(ids(g.zutun.kundeWartet), name).toContain(name);
     }
     for (const name of ["Angebot abgelaufen", "Versand gescheitert", "angenommen ohne Adresse für die Bestätigung", "Auftrag storniert, Haben lehnt ab"]) {

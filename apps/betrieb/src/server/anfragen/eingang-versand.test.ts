@@ -35,28 +35,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang ab dem Versand", () => 
     await eig`delete from innen.mail_versand`;
   });
 
-  type Versand = { gueltigBis?: string; verschickt?: string; email?: string | null };
-  /** Anfrage mit festgeschriebenem und verschicktem Angebot; gibt die IDs zurück */
-  async function verschickt(name: string, v: Versand = {}) {
+  /** `mail: false`: keine Mail mit dem Angebot im Protokoll (Zusage von Hand, oder Absturz zwischen Versand und Mail) */
+  type Versand = { gueltigBis?: string; verschickt?: string; email?: string | null; mail?: boolean };
+  async function anfrageAnlegen(name: string, email: string | null = "kunde@example.org") {
     const anfrageId = crypto.randomUUID();
     await eig`insert into kunde.anfrage (id, kanal, status, name, email, ort, leistungen, gelesen_am, erstellt_am)
-      values (${anfrageId}, 'website', 'offen', ${name}, ${v.email === undefined ? "kunde@example.org" : v.email}, 'Bonn', ${["fenster"]}, now(), '2026-12-01T10:00:00Z')`;
+      values (${anfrageId}, 'website', 'offen', ${name}, ${email}, 'Bonn', ${["fenster"]}, now(), '2026-12-01T10:00:00Z')`;
+    return anfrageId;
+  }
+  /** Ein festgeschriebenes Angebot der Anfrage, verschickt (mit gelungener Mail, außer `mail: false`) */
+  async function angebotVerschicken(anfrageId: string, v: Versand = {}) {
     const [g] = await eig`insert into innen.angebot (anfrage_id, status, haben_brutto_cent, festgeschrieben_am)
       values (${anfrageId}, 'festgeschrieben', 32100, '2026-12-02T10:00:00Z') returning id`;
     const angebotId = g?.id as string;
     const [l] =
       await eig`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values (${crypto.randomUUID()}, 'angebot', '2027-01-31', ${anfrageId}) returning id`;
+    const am = v.verschickt ?? "2026-12-03T10:00:00Z";
     const [s] = await eig`insert into kunde.versand (angebot_id, link_id, inhalt, pdf_datei, pdf_sha256, gueltig_bis, verschickt_am, kundenart)
-      values (${angebotId}, ${l?.id as string}, '{}'::jsonb, 'a.pdf', 'x', ${v.gueltigBis ?? "2026-12-24"}, ${v.verschickt ?? "2026-12-03T10:00:00Z"}, 'privat') returning id`;
+      values (${angebotId}, ${l?.id as string}, '{}'::jsonb, 'a.pdf', 'x', ${v.gueltigBis ?? "2026-12-24"}, ${am}, 'privat') returning id`;
+    if (v.mail !== false) await mail(anfrageId, "angebot", true, new Date(new Date(am).getTime() + 1000).toISOString());
     return { anfrageId, angebotId, versandId: s?.id as string };
+  }
+  /** Anfrage mit festgeschriebenem und verschicktem Angebot; gibt die IDs zurück */
+  async function verschickt(name: string, v: Versand = {}) {
+    return angebotVerschicken(await anfrageAnlegen(name, v.email === undefined ? "kunde@example.org" : v.email), v);
   }
   type Annahme = { verarbeitet?: boolean; bestaetigt?: boolean; belegt?: boolean; am?: string };
   /** Angenommen (online); verarbeitet heißt mit offenem Auftrag */
   async function angenommen(name: string, a: Annahme = {}, v: Versand = {}) {
     const ids = await verschickt(name, v);
     const verarbeitet = a.verarbeitet === false ? null : "2026-12-09T10:01:00Z";
-    const [n] = await eig`insert into kunde.annahme (versand_id, weg, name, angenommen_am, verarbeitet_am, bestaetigt_am, termin_belegt, datum, block)
-      values (${ids.versandId}, 'online', ${name}, ${a.am ?? "2026-12-09T10:00:00Z"}, ${verarbeitet}, ${a.bestaetigt === false ? null : "2026-12-09T10:02:00Z"},
+    const [n] =
+      await eig`insert into kunde.annahme (versand_id, weg, name, sofort_beginnen, angenommen_am, verarbeitet_am, bestaetigt_am, termin_belegt, datum, block)
+      values (${ids.versandId}, 'online', ${name}, true, ${a.am ?? "2026-12-09T10:00:00Z"}, ${verarbeitet}, ${a.bestaetigt === false ? null : "2026-12-09T10:02:00Z"},
         ${a.belegt ?? null}, ${a.belegt ? "2026-12-16" : null}, ${a.belegt ? "vormittag" : null}) returning id`;
     let auftragId: string | null = null;
     if (verarbeitet) {
@@ -75,7 +86,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang ab dem Versand", () => 
   it("liest Versand, Annahme, Meldungen, Mails und den Termin der Plantafel und leitet daraus den Stand ab", async () => {
     const raus = await verschickt("Verschickt");
     const ab = await verschickt("Abgelaufen", { gueltigBis: "2026-12-09" });
-    const kaputt = await verschickt("Gescheitert");
+    const kaputt = await verschickt("Gescheitert", { mail: false });
     await mail(kaputt.anfrageId, "angebot", false, "2026-12-03T10:00:01Z");
     const vorher = await verschickt("Mail vor dem Versand gescheitert");
     await mail(vorher.anfrageId, "angebot", false, "2026-12-02T10:00:00Z");
@@ -96,7 +107,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang ab dem Versand", () => 
       ('einsatz', '2026-12-16', 'vormittag', 120, ${geplant.auftragId}), ('einsatz', '2026-12-18', 'vormittag', 120, ${geplant.auftragId})`;
     const storniert = await angenommen("Storniert");
     await eig`update innen.auftrag set status = 'storniert', storniert_am = '2026-12-08T10:00:00Z', storno_grund = 'absage_kunde' where id = ${storniert.auftragId}`;
-    const ohneAdresse = await angenommen("Ohne Adresse", { bestaetigt: false }, { email: null });
+    const ohneAdresse = await angenommen("Ohne Adresse", { bestaetigt: false }, { email: null, mail: false });
     const haengt = await angenommen("Hängt", { verarbeitet: false, bestaetigt: false });
     const eben = await angenommen("Eben", { verarbeitet: false, bestaetigt: false, am: "2026-12-10T09:59:30Z" });
 
@@ -168,5 +179,59 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang ab dem Versand", () => 
     }
     expect(await zaehlen()).toBe(wenige);
     expect(wenige).toBe(9);
+  });
+
+  it("nach Storno und neuem Angebot zählt nur das aktuelle Angebot; der stornierte Auftrag ist Geschichte", async () => {
+    const alt = await angenommen("Neu nach Storno");
+    await eig`update innen.auftrag set status = 'storniert', storniert_am = '2026-12-05T10:00:00Z', storno_grund = 'absage_kunde' where id = ${alt.auftragId}`;
+    await eig`update innen.angebot set status = 'ersetzt' where id = ${alt.angebotId}`;
+    const [e] =
+      await eig`insert into innen.angebot (anfrage_id, status, geaendert_am) values (${alt.anfrageId}, 'entwurf', '2026-12-06T10:00:00Z') returning id`;
+    const stand = async () => zeile(await eingang.eingangLaden(db, jetzt), alt.anfrageId);
+    expect(await stand()).toMatchObject({ gruppe: "zutun", kennung: "entwurf", schritt: { text: "Weiterrechnen" } });
+    await eig`delete from innen.angebot where id = ${e?.id as string}`;
+    const neu = await angebotVerschicken(alt.anfrageId, { verschickt: "2026-12-07T10:00:00Z" });
+    expect(await stand()).toMatchObject({ gruppe: "wartet", kennung: "verschickt" });
+    await eig`insert into kunde.annahme (versand_id, weg, name, angenommen_am) values (${neu.versandId}, 'online', 'Neu', '2026-12-09T10:00:00Z')`;
+    expect(await stand()).toMatchObject({ gruppe: "zutun", kennung: "bestaetigung_offen", detail: "Auftrag nicht angelegt" });
+    // Die Karte „Auftrag“ (Reiter Termine) gehört zum aktuellen Angebot: Es hat noch keinen Auftrag
+    const { auftragKarte } = await import("../versand/auftrag-karte.ts");
+    expect(await auftragKarte(db, alt.anfrageId, jetzt)).toBeNull();
+  });
+
+  it("abgelaufene oder von anderen gebuchte Vorschläge zählen nicht: ohne wählbare fällt der Stand zurück", async () => {
+    const a = await angenommen("Vorschläge vorbei");
+    await eig`insert into kunde.terminvorschlag (versand_id, datum, block) values (${a.versandId}, '2026-12-05', 'vormittag'), (${a.versandId}, '2026-12-09', 'nachmittag')`;
+    const stand = async () => zeile(await eingang.eingangLaden(db, jetzt), a.anfrageId);
+    expect(await stand()).toMatchObject({ kennung: "angenommen", schritt: { text: "Einplanen" } });
+    await eig`update innen.auftrag set ausgefallen_am = '2026-12-08' where id = ${a.auftragId}`;
+    expect((await stand())?.kennung).toBe("termin_ausgefallen");
+    // Ein künftiger, aber schon von einem anderen Kunden gebuchter Vorschlag zählt auch nicht
+    const b = await verschickt("Anderer Kunde");
+    await eig`insert into kunde.terminvorschlag (versand_id, datum, block) values (${a.versandId}, '2026-12-21', 'vormittag')`;
+    expect(await stand()).toMatchObject({ kennung: "vorschlaege_verschickt", detail: "1 Termin zur Wahl" });
+    await eig`insert into kunde.buchung (datum, block, versand_id) values ('2026-12-21', 'vormittag', ${b.versandId})`;
+    expect((await stand())?.kennung).toBe("termin_ausgefallen");
+  });
+
+  it("ohne gelungene Mail mit dem Angebot ist es nicht verschickt (nach zwei Minuten); eine Zusage von Hand ohne Mail ist angenommen", async () => {
+    const alt = await verschickt("Absturz nach dem Versand", { mail: false });
+    const eben = await verschickt("Mail unterwegs", { mail: false, verschickt: "2026-12-10T09:59:30Z" });
+    const zusage = await angenommen("Zusage am Telefon", {}, { mail: false });
+    const d = await eingang.eingangLaden(db, jetzt);
+    expect(zeile(d, alt.anfrageId)).toMatchObject({ kennung: "versand_gescheitert", schritt: { text: "Erneut senden" } });
+    expect(zeile(d, eben.anfrageId)?.kennung).toBe("verschickt");
+    expect(zeile(d, zusage.anfrageId)?.kennung).toBe("angenommen");
+  });
+
+  it("in „Kunde wartet auf Antwort“ steht der Widerruf vor den Terminproblemen, auch wenn er jünger ist", async () => {
+    const ausgefallen = await angenommen("Ausgefallen");
+    await eig`update innen.auftrag set ausgefallen_am = '2026-12-01' where id = ${ausgefallen.auftragId}`;
+    const passt = await angenommen("Passt nicht");
+    await eig`insert into kunde.meldung (versand_id, art, erstellt_am) values (${passt.versandId}, 'termin_passt_nicht', '2026-12-09T11:00:00Z')`;
+    const w = await angenommen("Widerruf");
+    await eig`insert into kunde.meldung (versand_id, art, name, erstellt_am) values (${w.versandId}, 'widerruf', 'W', '2026-12-10T09:00:00Z')`;
+    const d = await eingang.eingangLaden(db, jetzt);
+    expect(d.offen.filter((z) => z.stand.kundeWartet).map((z) => z.name)).toEqual(["Widerruf", "Ausgefallen", "Passt nicht"]);
   });
 });

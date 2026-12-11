@@ -84,12 +84,14 @@ describe("Anfrage-Seite ab dem Versand", () => {
       const arbeit = standOhneWiedervorlage(l.fakten, jetzt).schritt;
       // Im Kopf und in der ActionBar derselbe; hier nur der Kopf und die Übersicht
       expect(primaer(html).length, l.name).toBe(arbeit ? 1 : 0);
-      if (arbeit && arbeit.art !== "anrufen") expect(primaer(html), l.name).toEqual([arbeit.text]);
+      // Auf der Seite gilt die eigene Beschriftung des Schritts, wo es eine gibt („Widerruf bearbeiten“)
+      if (arbeit && arbeit.art !== "anrufen") expect(primaer(html), l.name).toEqual([(arbeit.art === "seite" && arbeit.textSeite) || arbeit.text]);
     }
   });
 
-  it("Widerruf: „Auftrag öffnen“ führt in den Reiter Termine; „Bestätigung zustellen“ und „Nachfassen“ auf „Angebot in Haben“", () => {
-    expect(href(kopf(meldung("widerruf")), "Auftrag öffnen")).toBe("/anfragen/a1?reiter=termine");
+  it("Widerruf: „Widerruf bearbeiten“ führt in den Reiter Termine; „Bestätigung zustellen“ und „Nachfassen“ auf „Angebot in Haben“", () => {
+    expect(href(kopf(meldung("widerruf")), "Widerruf bearbeiten")).toBe("/anfragen/a1?reiter=termine");
+    expect(kopf(meldung("widerruf"))).not.toContain("Auftrag öffnen");
     expect(href(kopf(meldung("termin_passt_nicht")), "Vorschläge schicken")).toBe("/anfragen/a1?reiter=termine");
     const ohneAdresse = mitEingang(auftragAusAnnahme({ annahme: { bestaetigung: "ohne_adresse" } }));
     expect(href(kopf(ohneAdresse), "Bestätigung zustellen")).toBe("/anfragen/a1/angebot/haben");
@@ -119,6 +121,9 @@ describe("Anfrage-Seite ab dem Versand", () => {
     expect(satz(meldung("termin_passt_nicht"))).toContain(
       "Als Nächstes: Neue Termine vorschlagen Der Kunde hat am 10.12. gemeldet, dass der Termin nicht passt.",
     );
+    expect(satz(meldung("neue_termine"))).toContain(
+      "Als Nächstes: Neue Termine vorschlagen Keiner der vorgeschlagenen Termine passt dem Kunden (gemeldet am 10.12.). Schick ihm neue Vorschläge.",
+    );
     expect(satz(mitEingang({ angebot: festgeschrieben, versand: verschickt() }))).toContain(
       "Als Nächstes: Auf die Annahme warten Du hast das Angebot am 03.12. verschickt; es gilt bis 17.12.",
     );
@@ -129,7 +134,7 @@ describe("Anfrage-Seite ab dem Versand", () => {
 });
 
 describe("Angebot: verschickt, angenommen, storniert", () => {
-  const versandt = { id: "v1", am: new Date("2026-12-03T10:00:00Z"), gescheitert: false, anlage: false };
+  const versandt = { id: "v1", am: new Date("2026-12-03T10:00:00Z"), anlage: false };
   const mit = (teil: Partial<EingangFakten>) => mitEingang(teil, { angebot: { ...FEST, versand: versandt } });
   const kurz = (a: AnfrageDetail) =>
     renderToStaticMarkup(createElement(AngebotKarte, { angebot: a.angebot as NonNullable<AnfrageDetail["angebot"]>, eingang: a.eingang }));
@@ -154,17 +159,18 @@ describe("Angebot: verschickt, angenommen, storniert", () => {
     const storniert = mit(auftragAusAnnahme({ auftrag: { status: "storniert", storno: { am: tag("2026-12-10"), grund: "widerruf", haben: "informiert" } } }));
     expect(reiter(storniert)).toMatch(/status-danger[^"]*"><span class="status-label"><span class="status-text">Storniert<\/span>/);
     expect(reiter(storniert)).toContain("am 10.12.2026 (Widerruf des Kunden)");
-    const gescheitert = mitEingang({}, { angebot: { ...FEST, versand: { ...versandt, gescheitert: true } } });
+    // Eine Quelle: der Versand aus den Fakten des Eingangs
+    const gescheitert = mitEingang({ angebot: festgeschrieben, versand: verschickt({ gescheitert: true }) }, { angebot: { ...FEST, versand: versandt } });
     expect(reiter(gescheitert)).toMatch(/status-danger[^"]*"><span class="status-label"><span class="status-text">Versand gescheitert<\/span>/);
   });
 });
 
 describe("Foto-Link einer abgesagten Anfrage", () => {
   const ABGESAGT = "Die Anfrage ist abgesagt. Öffne sie wieder, um einen Foto-Link zu senden.";
-  const linkKarte = (status: string, ohneFotos: boolean) =>
+  const linkKarte = (status: string, ohneFotos: boolean, teil: Partial<EingangFakten> = {}) =>
     renderToStaticMarkup(
       createElement(FotoLinkKarte, {
-        anfrage: { ...mitEingang({ status: status as EingangFakten["status"] }), status, mailEingerichtet: true },
+        anfrage: { ...mitEingang({ status: status as EingangFakten["status"], ...teil }), status, mailEingerichtet: true },
         neu: null,
         busy: false,
         onSenden: nichts,
@@ -180,6 +186,16 @@ describe("Foto-Link einer abgesagten Anfrage", () => {
     const reiter = linkKarte("abgesagt", true);
     expect(reiter).toContain(ABGESAGT);
     expect(reiter).not.toMatch(/<button/);
+  });
+
+  it("mit Auftrag (auch storniert) kein Foto-Link mehr: die Fotos sind fürs Angebot", () => {
+    for (const status of ["offen", "eingeplant", "storniert"] as const) {
+      for (const ohneFotos of [true, false]) {
+        const html = linkKarte("offen", ohneFotos, auftragAusAnnahme({ auftrag: { status } }));
+        expect(html, status).not.toMatch(/<button/);
+        expect(html, status).toContain(status === "storniert" ? "Der Auftrag ist storniert" : "Der Kunde hat angenommen");
+      }
+    }
   });
 
   it("wieder geöffnet ist alles wieder da", () => {

@@ -69,14 +69,52 @@ export type EingangFakten = {
 };
 
 export type EingangGruppe = "zutun" | "wartet" | "angenommen" | "archiv" | "aus";
+/** Welcher Stand es ist, unabhängig vom Wort: Danach richten sich „Als Nächstes“ und der Rang, nie nach dem angezeigten Wort */
+export type StandKennung =
+  | "abgesagt"
+  | "erledigt"
+  | "storniert"
+  | "storniert_haben"
+  | "widerruf"
+  | "termin_passt_nicht"
+  | "neue_termine"
+  | "termin_ausgefallen"
+  | "termin_belegt"
+  | "bestaetigung_offen"
+  | "wiedervorlage"
+  | "eingeplant"
+  | "auftrag_erledigt"
+  | "vorschlaege_verschickt"
+  | "angenommen"
+  | "angenommen_lauf"
+  | "festgeschrieben"
+  | "abgelaufen"
+  | "versand_gescheitert"
+  | "laeuft_ab"
+  | "verschickt"
+  | "entwurf"
+  | "neu_doppelt"
+  | "neu"
+  | "besichtigung"
+  | "besichtigung_noetig"
+  | "fotos_da"
+  | "link_offen"
+  | "link_abgelaufen"
+  | "ohne_fotos";
 /** `danger`: aufgehoben (Storniert) oder ein Widerruf, der den Inhaber braucht (DESIGN.md › Status) */
 export type StatusAnzeige = { wort: string; ton: "neutral" | "ok" | "info" | "warn" | "danger"; stufe?: "notice" | "urgent"; entwurf?: boolean };
 export type NaechsterSchritt =
   | { art: "anrufen"; text: "Anrufen"; telefon: string }
   | { art: "zusammenfuehren"; text: "Zusammenführen …"; zielId: string }
-  /** `termine`: Reiter Termine der Anfrage (Auftrag), `versand`: Seite „Angebot in Haben“ (Versand, Annahme, Bestätigung) */
-  | { art: "seite"; text: string; ziel: "anfrage" | "foto-link" | "angebot" | "besichtigung" | "plantafel" | "termine" | "versand" };
+  /**
+   * `termine`: Reiter Termine der Anfrage (Auftrag), `versand`: Seite „Angebot in Haben“ (Versand, Annahme, Bestätigung). `textSeite`:
+   * eigene Beschriftung auf der Seite der Anfrage, wo die des Eingangs dort nicht passt
+   */
+  | { art: "seite"; text: string; textSeite?: string; ziel: "anfrage" | "foto-link" | "angebot" | "besichtigung" | "plantafel" | "termine" | "versand" };
 export type EingangStand = {
+  kennung: StandKennung;
+  /** Dringlichkeit innerhalb von „Zu tun“ (kleiner zuerst): Widerruf, dann Terminprobleme, dann der Rest */
+  rang: number;
   gruppe: EingangGruppe;
   kundeWartet: boolean;
   status: StatusAnzeige;
@@ -84,6 +122,15 @@ export type EingangStand = {
   schritt: NaechsterSchritt | null;
   zuletzt: Date;
   beginn: Date | null;
+};
+
+const RANG_SONST = 9;
+const RANG: Partial<Record<StandKennung, number>> = {
+  widerruf: 0,
+  termin_passt_nicht: 1,
+  neue_termine: 1,
+  termin_ausgefallen: 1,
+  termin_belegt: 1,
 };
 
 function spaetestes(f: EingangFakten): Date {
@@ -109,13 +156,15 @@ function spaetestes(f: EingangFakten): Date {
 function regel(f: EingangFakten, jetzt: Date, zuletzt: Date): Teil {
   const datum = formatTagMonat(zuletzt);
 
-  if (f.status === "abgesagt") return { gruppe: "archiv", status: { wort: "Abgesagt", ton: "neutral" }, detail: `am ${datum}`, schritt: null };
-  if (f.status === "erledigt") return { gruppe: "archiv", status: { wort: "Erledigt", ton: "ok" }, detail: `am ${datum}`, schritt: null };
+  if (f.status === "abgesagt")
+    return { kennung: "abgesagt", gruppe: "archiv", status: { wort: "Abgesagt", ton: "neutral" }, detail: `am ${datum}`, schritt: null };
+  if (f.status === "erledigt") return { kennung: "erledigt", gruppe: "archiv", status: { wort: "Erledigt", ton: "ok" }, detail: `am ${datum}`, schritt: null };
   // Ein Widerruf oder Terminwunsch des Kunden geht einer selbst gesetzten Wiedervorlage vor: Sie darf ihn nicht verdecken
   const vorrang = stornoStand(f) ?? kundeStand(f, jetzt);
   if (vorrang) return vorrang;
   if (f.wiedervorlage && f.wiedervorlage <= heute(jetzt)) {
     return {
+      kennung: "wiedervorlage",
       gruppe: "zutun",
       status: { wort: "Wiedervorlage", ton: "warn", stufe: "notice" },
       detail: f.wiedervorlage === heute(jetzt) ? "heute fällig" : `fällig seit ${formatTagMonat(f.wiedervorlage)}`,
@@ -140,7 +189,7 @@ function arbeitsStand(f: EingangFakten, jetzt: Date): Teil {
 export function eingangStand(f: EingangFakten, jetzt: Date): EingangStand {
   const zuletzt = spaetestes(f);
   const { kundeWartet = false, beginn = null, ...rest } = regel(f, jetzt, zuletzt);
-  return { ...rest, kundeWartet, zuletzt, beginn };
+  return { ...rest, rang: RANG[rest.kennung] ?? RANG_SONST, kundeWartet, zuletzt, beginn };
 }
 
 /**

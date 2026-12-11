@@ -2,15 +2,21 @@
 // Anfragen mit je einer Abfrage (Versand mit Annahme, Meldungen, Mails). Ob die Bestätigung einer Annahme den Inhaber braucht, rechnet
 // dieselbe Regel wie der Lauf (`bestaetigungLage`), nur aus den schon geladenen Zeilen des Mailprotokolls.
 import { and, asc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import type { Termin } from "../../lib/annahme.ts";
+import { gleicherTermin } from "../../lib/annahme-anzeige.ts";
+import { deutscherTag } from "../../lib/datum.ts";
 import type { EingangFakten, KundenMeldung, VersandFakten } from "../../lib/eingang-stand.ts";
 import type { Db } from "../db/index.ts";
 import { angebot, mailVersand } from "../db/schema.ts";
 import { annahme, meldung, versand } from "../db/schema-versand.ts";
 import { bestaetigungLage, type MailStand, OHNE_MAIL } from "../versand/lauf-regeln.ts";
+import { neueWaehlbar } from "../kunde/auftrag.ts";
 import { bestaetigungAn, bestaetigungArt, kennung } from "../versand/lauf-stand.ts";
 
 const MELDUNGEN: KundenMeldung[] = ["termin_passt_nicht", "neue_termine", "widerruf"];
 const MAIL_ARTEN = ["angebot", "annahme_bestaetigung", "zusage_bestaetigung"];
+/** So lange nach dem Versand darf die Mail mit dem Angebot noch fehlen, ohne dass es als gescheitert gilt */
+const MAIL_UNTERWEGS_MS = 2 * 60_000;
 
 type MailZeile = { anfrageId: string | null; art: string; an: string; ok: boolean; fehler: string | null; kennung: string | null; erstelltAm: Date };
 type VersandZeile = Awaited<ReturnType<typeof versandZeilen>>[number];
@@ -23,7 +29,13 @@ const versandZeilen = (db: Db, ids: string[]) =>
       verschicktAm: versand.verschicktAm,
       gueltigBis: versand.gueltigBis,
       beendet: versand.beendet,
-      termineOffen: sql<number>`(select count(*) from kunde.terminvorschlag t where t.versand_id = ${versand.id})::int`,
+      kundenart: versand.kundenart,
+      // Vorschläge des Versands und welche davon jemand gebucht hat (wie termineVon auf der Seite des Kunden), dazu „früher beginnen“
+      vorschlaege: sql<Termin[]>`(select coalesce(json_agg(json_build_object('datum', t.datum, 'block', t.block)), '[]'::json)
+        from kunde.terminvorschlag t where t.versand_id = ${versand.id})`,
+      gebucht: sql<Termin[]>`(select coalesce(json_agg(json_build_object('datum', b.datum, 'block', b.block)), '[]'::json)
+        from kunde.buchung b join kunde.terminvorschlag t on t.datum = b.datum and t.block = b.block where t.versand_id = ${versand.id})`,
+      frueherVerlangt: sql<boolean>`exists (select 1 from kunde.meldung m where m.versand_id = ${versand.id} and m.art = 'sofort_beginnen')`,
       a: annahme,
     })
     .from(versand)
@@ -89,15 +101,33 @@ function bestaetigung(v: VersandZeile, mails: MailZeile[], email: string | null,
   return lage === "ohne_adresse" ? "ohne_adresse" : lage === "eingestellt" ? "aufgegeben" : "ok";
 }
 
+/**
+ * Kam die Mail mit dem Angebot nicht an? Gezählt wird nur seit diesem Versand (ältere gehören zu früheren Angeboten). Ohne gelungene
+ * Mail ist es gescheitert, auch ganz ohne Versuch im Protokoll (Absturz zwischen Versand und Mail), außer in den ersten zwei Minuten:
+ * Dann ist die Mail noch unterwegs. Eine Zusage von Hand legt einen Versand ohne Mail an; sie ist angenommen und nie „verschickt“.
+ */
+function mailGescheitert(v: VersandZeile, mails: MailZeile[], jetzt: Date): boolean {
+  const seit = mails.filter((m) => m.art === "angebot" && m.erstelltAm >= v.verschicktAm);
+  if (seit.some((m) => m.ok)) return false;
+  return seit.length > 0 || jetzt.getTime() - v.verschicktAm.getTime() > MAIL_UNTERWEGS_MS;
+}
+
+/** Neue Vorschläge, die der Kunde jetzt noch wählen kann: dieselbe Regel wie seine Seite (`neueWaehlbar`) */
+function zurWahl(v: VersandZeile, jetzt: Date): number {
+  const heute = deutscherTag(jetzt);
+  const a = v.a;
+  if (!a) return v.vorschlaege.filter((t) => t.datum >= heute && !v.gebucht.some((g) => gleicherTermin(g, t))).length;
+  const sofort = a.sofortBeginnen === true || v.frueherVerlangt;
+  return neueWaehlbar(v, { art: v.kundenart ?? "privat", angenommenAm: a.angenommenAm.toISOString(), sofort }, heute).length;
+}
+
 function versandFakten(v: VersandZeile, mails: MailZeile[], email: string | null, jetzt: Date): VersandFakten {
   const a = v.a;
-  // Die letzte Mail mit dem Angebot seit diesem Versand; ältere gehören zu früheren Angeboten der Anfrage
-  const letzte = mails.filter((m) => m.art === "angebot" && m.erstelltAm >= v.verschicktAm).at(-1);
   return {
     verschicktAm: v.verschicktAm,
     gueltigBis: v.gueltigBis,
-    termineOffen: v.termineOffen,
-    gescheitert: letzte ? !letzte.ok : false,
+    termineOffen: zurWahl(v, jetzt),
+    gescheitert: mailGescheitert(v, mails, jetzt),
     annahme: a
       ? {
           am: a.angenommenAm,

@@ -7,6 +7,8 @@ import { EingangListe, type EingangListeProps } from "./EingangListe.tsx";
 
 const jetzt = new Date("2026-12-08T10:00:00Z");
 const stand = (gruppe: EingangStand["gruppe"], wort: string, mehr: Partial<EingangStand> = {}): EingangStand => ({
+  kennung: "neu",
+  rang: 9,
   gruppe,
   kundeWartet: false,
   status: { wort, ton: "neutral" },

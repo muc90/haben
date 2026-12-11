@@ -52,6 +52,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Storno und der Lauf", { timeout
     expect((await annahmeAnzeige(u.db, versandId))?.bestaetigung).toMatchObject({ stand: "entfallen", an: null });
   });
 
+  it("von Hand übergeben, dann storniert: die Karte sagt weiter „übergeben“, nicht „nicht verschickt“", async () => {
+    const t = await testAnnahme(u, { termin: { datum: MO, block: "vormittag" } });
+    await versandLauf(u.db, JETZT, postfach({ kundeKaputt: true }).transport);
+    // Übergeben vor dem Storno (ohne Mail im Protokoll), wie „Übergeben“ es einträgt
+    await u.sql`update kunde.annahme set bestaetigt_am = now() - interval '1 hour' where id = ${t.annahmeId}`;
+    await auftragStornieren(u.db, { auftragId: await auftragZu(t.angebotId), grund: "absage_kunde" }, postfach().transport);
+    const versandId = (await u.sql`select versand_id from kunde.annahme where id = ${t.annahmeId}`)[0]?.versand_id as string;
+    expect((await annahmeAnzeige(u.db, versandId))?.bestaetigung).toMatchObject({ stand: "zugestellt", an: null });
+  });
+
   it("Haben bekam „angenommen“ nie, dann Storno: Haben erfährt nur „abgelehnt“; die Marke der Annahme steht ohne Aufruf", async () => {
     const t = await testAnnahme(u, { termin: { datum: MO, block: "vormittag" } });
     u.haben.kaputt = true;
