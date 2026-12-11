@@ -185,7 +185,7 @@ Widerrufsrecht und:
   **„Nach Ablauf der 14 Tage“**,
 - die Terminvorschläge. Termine innerhalb der Widerrufsfrist sind nur mit „Sofort beginnen“ wählbar.
 - die Unterschrift (mit Finger oder Maus) und den vollen Namen,
-- den Knopf „Verbindlich annehmen“.
+- den Knopf „Verbindlich annehmen“ (Firmenkunden; Privatkunden siehe unten).
 
 **Termine, wer zuerst wählt:**
 - Die Seite zeigt nur Termine, die beim Laden frei sind.
@@ -456,6 +456,10 @@ Einstellungen änderbar werden sie in einem späteren Plan.
     Festpreis, Termin, SHA-256 des Angebots-PDF, Unterschrift.
   - AGB, Widerrufsbelehrung und Datenschutz sind Platzhalter (Einstellungen › Rechtstexte); erst nach der Prüfung setzt der
     Inhaber dort „Vom Anwalt geprüft“, dann fällt die Marke „Entwurf“ weg.
+  - Nach einer Annahme mit „Sofort beginnen“ sagt „Ihr Auftrag“: „Sie können … bis zum <Tag> widerrufen“, ohne den Hinweis,
+    dass das Widerrufsrecht mit vollständiger Leistung endet. Muss der Hinweis dort stehen, und in welchem Wortlaut?
+  - Nach „Erledigt, Auftrag bleibt“ an einem Widerruf erfährt der Kunde auf der Seite nichts darüber. Was darf oder muss man ihm
+    sagen (die Aussage wäre eine rechtliche)?
 
 Bis zur Prüfung sind alle Rechtstexte Platzhalter und deutlich als Entwurf gekennzeichnet.
 

@@ -213,12 +213,15 @@ Ein festgeschriebenes Angebot verschickt der Inhaber auf „Angebot in Haben“ 
   „nicht möglich“. Rechts steht, was rausgeht: Mail, Angebot als PDF aus Haben und die Anlage (Mengen und Maße ohne Preise). Bei
   Privatkunden steht unter der Auswahl, wie viele Vorschläge in der Widerrufsfrist liegen; die kann der Kunde nur mit „Sofort beginnen“
   wählen. Ohne Arbeitszeit in der Kalkulation, ohne Bruttopreise in Haben oder ohne E-Mail-Adresse des Kontakts geht nichts raus, die
-  Seite nennt den Grund. Kommt die Mail nicht an, stehen „Mail nicht angekommen“, der Grund und „Erneut senden“; erneut senden macht den
-  alten Link ungültig.
+  Seite nennt den Grund. Solange die Rechtstexte nicht als geprüft markiert sind, steht ein Hinweis darüber (Senden bleibt möglich).
+  Kommt die Mail nicht an, stehen „Mail nicht angekommen“, der Grund und „Erneut senden“; erneut senden macht den alten Link ungültig.
+  Ist das Angebot schon angenommen, lehnt erneutes Senden ab, auch wenn die Annahme im selben Augenblick entsteht.
 - **Annahmeseite** (`/k/a/<token>`, ein Link je Versand): das Angebot, optionale Positionen zum Ankreuzen, der Festpreis mit
   Umsatzsteuer, Termin, Unterschrift, Name und der Knopf „Zahlungspflichtig beauftragen“ (Firmenkunden: „Verbindlich annehmen“, ohne
   Widerruf). AGB, Widerrufsbelehrung und Datenschutz kommen aus Einstellungen › Rechtstexte und tragen „Entwurf“, bis dort „Vom Anwalt
-  geprüft“ gesetzt ist. Wählen zwei Kunden denselben Block, bekommt ihn einer; der andere sieht die noch freien.
+  geprüft“ gesetzt ist; ändert der Inhaber einen Text, setzt er den Haken neu. Wählen zwei Kunden denselben Block, bekommt ihn einer; der
+  andere sieht die noch freien. Ein ersetztes Angebot zeigt „Es gibt ein neueres Angebot“ (ohne Link dorthin), ein storniertes
+  „storniert“ mit den Unterlagen.
 - **Zusage ohne Annahmeseite:** „Kunde hat zugesagt …“ für Telefon, E-Mail oder persönlich, mit Kundenart, Optionen und Termin oder
   „Termin später“. Bei Privatkunden geht der Termin erst ab dem Tag nach der Widerrufsfrist; früher nur, wenn der Kunde es auf „Ihr
   Auftrag“ verlangt. Ohne E-Mail-Adresse druckt der Inhaber die Bestätigung (der Nachweis, mit dem Link zu „Ihr Auftrag“) und trägt
@@ -240,22 +243,26 @@ Ein festgeschriebenes Angebot verschickt der Inhaber auf „Angebot in Haben“ 
   beginnen“ nach der Frist). Der bisherige Termin geht zurück nach „Noch einzuplanen“. Wählt der Kunde, trägt der Lauf den Termin ein und
   schickt „Ihr Termin“. Ein Vorschlag für heute ist nicht mehr wählbar, auch nicht im Eingang und auf der Karte.
 - **Plantafel:** Verschiebt der Inhaber den Einsatz eines angenommenen Auftrags oder plant ihn ein, fragt die Tafel „Kunde über den neuen
-  Termin informieren?“; „Informieren“ schickt „Ihr neuer Termin“. „Ihr Auftrag“ zeigt den neuen Termin in jedem Fall.
+  Termin informieren?“; „Informieren“ schickt „Ihr neuer Termin“. „Ihr Auftrag“ zeigt den neuen Termin in jedem Fall. Liegt der Termin
+  in der Widerrufsfrist und der Kunde hat „Sofort beginnen“ nicht verlangt, zeigt die Tafel dort kein „passt“, und die Frage warnt;
+  „Abbrechen“ ist vorgewählt, einplanen bleibt möglich.
 - **Reiter der Anfrage:** Termine mit der Karte „Auftrag“ (Stand, Termin, Meldungen des Kunden mit „Erledigt“, Storno, neue Vorschläge) und
   Dokumente: je Angebot, auch für frühere, ersetzte oder stornierte, das Angebot und die Anlage wie verschickt und der Nachweis der
   Annahme. „Frühere Fassungen“ im Reiter Angebot verlinkt dieselben Dateien; der Verlauf nennt Versand, Annahme und Storno jedes Angebots.
-- **Eingang:** Angebot verschickt, läuft ab (in höchstens drei Tagen), abgelaufen, Mail nicht angekommen, Auftrag wird angelegt,
-  Bestätigung offen, Vorschläge verschickt, eingeplant. Unter „Kunde wartet auf Antwort“: Widerruf, Termin passt nicht, neue Termine
-  gewünscht, Termin ausgefallen, Termin belegt. Stornierte Aufträge stehen im Archiv. Ob die Mail mit dem Angebot ankam, beurteilen Eingang
-  und „Angebot in Haben“ gleich: angekommen, sobald eine Mail seit dem letzten Senden ankam.
+- **Eingang und Kopf der Anfrage:** die Stände ab dem Versand stehen unter „Eingang und Schnellsuche“; die Karte „Auftrag“ nennt dasselbe
+  Statuswort. Ist der Auftrag zwei Minuten nach der Annahme nicht angelegt, heißt der Schritt „Annahme prüfen“: Die Karte „Annahme“ sagt,
+  woran es liegt (soweit Betrieb es sieht), und bietet „Jetzt noch einmal versuchen“; Meldungen des Kunden stehen dann im Reiter Termine
+  mit „Erledigt“.
 
-**Versand-Lauf** (`src/server/versand/lauf.ts`): im Innenteil jede Minute, immer an. Er legt aus einer Annahme den Auftrag an (mit dem
+**Versand-Lauf** (`src/server/versand/lauf.ts`, läuft wie unter „Hintergrundlauf“ beschrieben): Er legt aus einer Annahme den Auftrag an (mit dem
 gewählten Termin gleich auf der Plantafel; ist der Block inzwischen belegt, bleibt der Auftrag unter „Noch einzuplanen“, und der Inhaber
 erfährt es), meldet „angenommen“ mit den gewählten Optionen an Haben, schickt dem Kunden die Bestätigung mit Angebot und Nachweis und
 dem Inhaber eine Mail. Dazu kommen die Eingangsbestätigung eines Widerrufs, die Mails zu Meldungen des Kunden, das Eintragen eines neu
 gewählten Termins und das Nachmelden eines Stornos an Haben. Kommt eine Annahme nicht weiter (kein Auftrag nach 10 Minuten, Bestätigung
-dreimal gescheitert), schreibt er dem Inhaber „Eine Annahme hängt“. Die Bestätigung versucht er danach stündlich, nach 24 Stunden nicht
-mehr (dann „Erneut senden“ oder drucken und „Übergeben“); Haben fragt er mit wachsendem Abstand ohne Ende.
+dreimal gescheitert), schreibt er dem Inhaber „Eine Annahme hängt“. Eine gescheiterte Mail versucht er nach 5 Minuten wieder, ab einer
+Stunde nach dem ersten Fehlschlag stündlich; die Bestätigung nach dem Hinweis stündlich und 24 Stunden nach diesem Hinweis nicht mehr
+(dann „Erneut senden“ oder drucken und „Übergeben“), die Mail „angenommen“ an den Inhaber und „Ihr Termin“ 24 Stunden nach dem ersten
+Fehlschlag nicht mehr. Nach einem Storno geht keine Bestätigung mehr hinaus. Haben fragt er mit wachsendem Abstand ohne Ende.
 
 **Dateien:** Unter `BETRIEB_DATEIEN` liegen `angebote/<Versand-ID>.pdf` (das Angebot, wie es rausging; sein SHA-256 steht im Nachweis),
 `angebote/<Versand-ID>-anlage.pdf` und `nachweise/<Annahme-ID>.pdf`. Sie belegen die Annahme: zusammen mit der Datenbank sichern und nie
@@ -265,9 +272,11 @@ einzeln löschen. Eine Annahme lässt sich nicht löschen, das verhindert die Da
 läuft, muss das Paket mit dem Teil für die Plattform installiert sein (linux-x64); der Build bündelt es nicht (`vite.config.ts`). Die
 Unterschrift zeichnet `signature_pad` im Browser.
 
-**Ausrollen:** Die Migrationen 0029 bis 0036 (Tabellen für Versand, Vorschläge, Buchung, Annahme, Meldung und Rechtstexte, Spalten an
+**Ausrollen:** Die Migrationen 0029 bis 0037 (Tabellen für Versand, Vorschläge, Buchung, Annahme, Meldung und Rechtstexte, Spalten an
 `auftrag` und `mail_versand`, Rechte der Kundenrolle, Trigger) gehen mit dem Code zusammen raus: Der Kundenteil schreibt genau die
-freigegebenen Spalten, und die Trigger lassen ihn nur Foto-Links anlegen und nur einen offenen Versand annehmen.
+freigegebenen Spalten, und die Trigger lassen ihn nur Foto-Links anlegen, nur einen offenen, heute gültigen Versand online mit
+Unterschrift und IP annehmen und Meldungen und Terminwahlen nur zu einem nicht beendeten Versand eintragen (Meldungen nur nach der
+Annahme). Die Unterschrift nimmt der Server nur als PNG bis 2000 × 1000 Pixel (RGBA, 8 Bit) an.
 
 ## Token-Rechte in Haben
 
@@ -340,7 +349,7 @@ sich nur entfernen, solange es ein Passwort gibt; das prüft der Server (`src/se
 
 ## Eingang und Schnellsuche
 
-Der Eingang (`/eingang`) hat drei Gruppen nach „Wer ist dran?“: Zu tun, Wartet (Kunde wartet auf Antwort) und Angenommen, noch einzuplanen. Jede Zeile nennt Status und nächsten Schritt; Gruppe, Status und Schritt leitet die reine Funktion `src/lib/eingang-stand.ts` aus den Fakten ab, die der Server in `eingang.ts` sammelt (eine Abfrage je Tabelle für alle Anfragen). Ab dem Versand zählen auch das verschickte Angebot (verschickt, läuft ab, abgelaufen, Mail gescheitert), die Annahme und was der Kunde meldet: Ein Widerruf und ein Terminwunsch („Termin passt nicht“, neue Termine gewünscht, Termin ausgefallen oder belegt) stehen unter „Kunde wartet auf Antwort“, eine Bestätigung ohne Adresse oder ohne Erfolg unter „Zu tun“, stornierte Aufträge im Archiv. Dazu kommen Filter mit Zähler, die Suche in der Liste (Name, Ort, E-Mail, Leistungen, Telefon) und „Zusammenführen“ doppelter Anfragen (eine Transaktion; die Quelle wird gelöscht, es gibt kein Rückgängig). Die Zahl am Link „Eingang“ in der Navigation sind die Anfragen, bei denen der Kunde wartet (`kundeWartetZahlFn`, geladen in `routes/_innen.tsx`, nach Aktionen über `router.invalidate()` aktualisiert).
+Der Eingang (`/eingang`) hat drei Gruppen nach „Wer ist dran?“: Zu tun (darin „Kunde wartet auf Antwort“), Wartet und Angenommen. Jede Zeile nennt Status und nächsten Schritt; Gruppe, Status und Schritt leitet die reine Funktion `src/lib/eingang-stand.ts` aus den Fakten ab, die der Server in `eingang.ts` sammelt (eine Abfrage je Tabelle für alle Anfragen). Ab dem Versand zählen auch das verschickte Angebot (verschickt, läuft ab in höchstens drei Tagen, abgelaufen, Versand gescheitert; „Abgelaufen“ geht vor „Versand gescheitert“), die Annahme („Angenommen“, bis zwei Minuten danach auch, solange der Auftrag noch angelegt wird) und was der Kunde meldet: Ein Widerruf und ein Terminwunsch („Termin passt nicht“, neue Termine gewünscht, Termin ausgefallen oder belegt) stehen unter „Kunde wartet auf Antwort“, „Bestätigung offen“ (keine Adresse, Mail kam nicht an, oder der Auftrag ist nicht angelegt: Schritt „Annahme prüfen“) unter „Zu tun“, dann Vorschläge verschickt und eingeplant, stornierte Aufträge im Archiv. Ob die Mail mit dem Angebot ankam, beurteilen Eingang und „Angebot in Haben“ gleich: angekommen, sobald eine Mail seit dem letzten Senden ankam. Dazu kommen Filter mit Zähler, die Suche in der Liste (Name, Ort, E-Mail, Leistungen, Telefon) und „Zusammenführen“ doppelter Anfragen (eine Transaktion; die Quelle wird gelöscht, es gibt kein Rückgängig). Die Zahl am Link „Eingang“ in der Navigation sind die Anfragen, bei denen der Kunde wartet (`kundeWartetZahlFn`, geladen in `routes/_innen.tsx`, nach Aktionen über `router.invalidate()` aktualisiert).
 
 Die Seite einer Anfrage (`/anfragen/$id`) ist die Akte des Vorgangs. Oben stehen Name, Status und höchstens ein Hauptknopf, der nächste Schritt aus `eingang-stand.ts`; ist der Kunde dran oder die Anfrage abgesagt, gibt es keinen. Eine fällige Wiedervorlage verdrängt ihn hier nicht, sie steht in „Als Nächstes“; alles andere (Status ändern, zusammenführen, Telefonnotiz, Wiedervorlage, absagen) liegt unter „Mehr …“. Darunter zeigt der Weg in acht Schritten, wo die Anfrage steht (`src/lib/vorgang-weg.ts`). Der Kopf nennt denselben Status wie der Eingang; Widerruf und Terminwünsche führen in den Reiter Termine, Versand und Bestätigung auf „Angebot in Haben“. Einer abgesagten Anfrage bietet die Seite keinen Foto-Link an (der Server lehnt ihn ab, der Lauf erneuert keinen); „Wieder öffnen“ gibt ihn frei. Die Reiter Übersicht, Fotos, Angebot, Termine, Dokumente, Nachrichten und Verlauf stehen in der Adresse (`?reiter=fotos`); die Übersicht hat keinen Parameter, Unbekanntes zeigt sie auch.
 

@@ -1,5 +1,7 @@
 # Angebotsversand, Annahme und Terminwahl – Bauplan (Phase 6)
 
+**Abweichungen vom Plan:** `2026-12-10-betrieb-phase-6-offen.md` (gebaut ist, was dort steht, wo es diesem Plan widerspricht).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Der Inhaber verschickt ein festgeschriebenes Angebot mit Terminvorschlägen; der Kunde nimmt es online an (oder sagt am Telefon zu), wählt einen Termin, und daraus entsteht ein Auftrag auf der Plantafel. Dazu „Termin passt nicht“, Widerruf per Link und Storno.
@@ -64,7 +66,7 @@ Stand: `tectovia/docs/entwuerfe/phase-6-annahme.html` ist die Vorlage für Ausse
 
 Noch nicht gezeichnet und beim Bau wie im Text der Tasks zu lösen: kein freier Termin, Kunde ohne E-Mail-Adresse, Versand gescheitert, Haben nicht erreichbar.
 
-Die alten Schritte dieses Tasks (zur Nachvollziehbarkeit):
+Die alten Schritte dieses Tasks, nur noch zur Nachvollziehbarkeit (erledigt mit dem Entwurf; die Kästchen bleiben leer):
 
 **Files:**
 - Create: `tectovia/docs/entwuerfe/phase-6-annahme.html`
