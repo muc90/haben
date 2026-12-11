@@ -11,7 +11,9 @@ describe("VerlaufReiter", () => {
   });
 
   it("mit Einträgen steht die Liste", () => {
-    const html = renderToStaticMarkup(createElement(VerlaufReiter, { eintraege: [{ am: new Date("2026-12-03T10:00:00Z"), text: "Anfrage eingegangen", vomKunden: true }] }));
+    const html = renderToStaticMarkup(
+      createElement(VerlaufReiter, { eintraege: [{ am: new Date("2026-12-03T10:00:00Z"), text: "Anfrage eingegangen", vomKunden: true }] }),
+    );
     expect(html).toContain("<ol");
     expect(html).not.toContain("Noch kein Verlauf.");
   });
