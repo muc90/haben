@@ -4,6 +4,7 @@ import { and, desc, eq, gte } from "drizzle-orm";
 import { fruehesterTermin, type Kundenart, type Termin, type VersandStand, versandStand } from "../../lib/annahme.ts";
 import { heute as heuteVon, plusTage } from "../../lib/plan/datum.ts";
 import { montagVon } from "../../lib/plan/woche.ts";
+import { ersterMontag } from "../../lib/termin-auswahl.ts";
 import { habenFehlerText } from "../angebote/kunde.ts";
 import { dateiname } from "../angebote/pdf-antwort.ts";
 import type { Db } from "../db/index.ts";
@@ -15,10 +16,12 @@ import { angebotBetreff, angebotMailText } from "../mail/texte.ts";
 import { absenderName } from "../mail/versand.ts";
 import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
-import { festesAngebot } from "./schnappschuss.ts";
+import { EingabeFehler } from "../einstellungen/schema.ts";
+import { festesAngebot, versandZeilen } from "./schnappschuss.ts";
 import { type AusschnittTag, freieTermine, terminAusschnitt, VORAUS_TAGE } from "./vorschlaege.ts";
 
 export type VersandErfolgt = {
+  id: string;
   verschicktAm: Date;
   kundenart: Kundenart;
   termine: Termin[];
@@ -44,6 +47,8 @@ export type VersandSeite = {
   /** E-Mail des Kontakts in Haben; null ohne Adresse oder wenn Haben nicht antwortet */
   email: string | null;
   habenFehler: string | null;
+  /** Das Angebot in Haben lässt sich so nicht verschicken (keine Bruttopreise, eine Alternative, Summe passt nicht) */
+  angebotFehler: string | null;
   vorschau: { betreff: string; mitTerminen: string; ohneTermine: string; anhaenge: string[] };
   /** Erster Montag des Wochenausschnitts und die Grenzen zum Blättern */
   montag: string;
@@ -76,6 +81,7 @@ async function versandLesen(db: Db, angebotId: string, anfrageId: string, heute:
       .limit(1),
   ]);
   return {
+    id: v.v.id,
     verschicktAm: v.v.verschicktAm,
     kundenart: v.v.kundenart ?? "privat",
     termine,
@@ -87,14 +93,23 @@ async function versandLesen(db: Db, angebotId: string, anfrageId: string, heute:
   };
 }
 
-/** E-Mail und Name des Kontakts aus Haben; ein Fehler von Haben wird zum Satz für die Seite */
-async function kontaktLesen(id: string | null): Promise<{ email: string | null; name: string | null; habenFehler: string | null }> {
-  if (!id) return { email: null, name: null, habenFehler: null };
+type HabenStand = { email: string | null; name: string | null; habenFehler: string | null; angebotFehler: string | null };
+
+/** E-Mail und Name des Kontakts und ob sich das Angebot so verschicken lässt; ein Fehler von Haben wird zum Satz für die Seite */
+async function habenLesen(kopf: Awaited<ReturnType<typeof festesAngebot>>): Promise<HabenStand> {
+  const { habenKontaktId, habenAngebotId, habenBruttoCent } = kopf.a;
   try {
-    const k = await habenClient().kontakte.lesen(id);
-    return { email: k?.email.trim() || null, name: k?.name.trim() || null, habenFehler: null };
+    const [k, q] = await Promise.all([habenKontaktId ? habenClient().kontakte.lesen(habenKontaktId) : null, habenClient().angebote.lesen(habenAngebotId)]);
+    let angebotFehler: string | null = q ? null : "Das Angebot gibt es in Haben nicht mehr.";
+    try {
+      if (q) versandZeilen(q, habenBruttoCent ?? q.gross);
+    } catch (error) {
+      if (!(error instanceof EingabeFehler)) throw error;
+      angebotFehler = error.message;
+    }
+    return { email: k?.email.trim() || null, name: k?.name.trim() || null, habenFehler: null, angebotFehler };
   } catch (error) {
-    return { email: null, name: null, habenFehler: habenFehlerText(error, "Kontakte lesen") };
+    return { email: null, name: null, habenFehler: habenFehlerText(error, "Angebote lesen"), angebotFehler: null };
   }
 }
 
@@ -113,20 +128,20 @@ function vorschau(a: { nummer: string; summeCent: number; gueltigBis: string; na
   };
 }
 
-/** Alles für die Karte „Versenden“ eines festgeschriebenen Angebots; der Wochenausschnitt beginnt mit dieser Woche */
+/** Alles für die Karte „Versenden“ eines festgeschriebenen Angebots; der Wochenausschnitt beginnt mit `ersterMontag` */
 export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new Date()): Promise<VersandSeite> {
   const kopf = await festesAngebot(db, angebotId);
   const { a } = kopf;
   const heute = heuteVon(jetzt);
   const [kontakt, [f], minuten, planung, frei, erfolgt] = await Promise.all([
-    kontaktLesen(a.habenKontaktId),
+    habenLesen(kopf),
     db.select({ wunsch: anfrage.wunschzeitraum }).from(anfrage).where(eq(anfrage.id, a.anfrageId)),
     kalkulationMinuten(db, a.id),
     planungLaden(db),
     freieTermine(db, a.id, heute, plusTage(heute, VORAUS_TAGE), jetzt),
     versandLesen(db, a.id, a.anfrageId, heute),
   ]);
-  const erste = montagVon(heute);
+  const erste = ersterMontag(heute);
   // Ist in den ersten zwei Wochen nichts frei, beginnt der Ausschnitt mit der Woche des ersten freien Blocks
   const erster = frei[0]?.datum;
   const montag = erster && erster > plusTage(erste, 13) ? montagVon(erster) : erste;
@@ -141,6 +156,7 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
     dauerMinuten: minuten.gesamt + planung.abbauMinuten,
     email: kontakt.email,
     habenFehler: kontakt.habenFehler,
+    angebotFehler: kontakt.angebotFehler,
     vorschau: vorschau({
       nummer: a.habenNummer,
       summeCent: a.habenBruttoCent ?? 0,

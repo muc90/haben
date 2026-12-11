@@ -36,10 +36,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Freie Termine und Vorschläge",
     expect(await freieTermine(u.db, lang, DI, DI, JETZT)).toEqual([]);
   });
 
-  it("freieTermine: höchstens 60 Tage voraus, nichts in der Vergangenheit", async () => {
+  it("freieTermine: frühestens morgen (heute geht keine Mail mehr rechtzeitig), höchstens 60 Tage voraus", async () => {
     const { angebotId } = await testAngebot(u, { minuten: 60 });
     const frei = await freieTermine(u.db, angebotId, "2026-12-01", "2027-06-30", JETZT);
-    expect(frei[0]?.datum).toBe("2027-01-04");
+    expect(frei[0]?.datum).toBe("2027-01-05");
     expect(frei.at(-1)?.datum).toBe("2027-03-05");
   });
 
@@ -76,6 +76,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Freie Termine und Vorschläge",
     // KW 3 = 18. bis 24. Januar; frühester Termin ohne „Sofort beginnen“ ab 4.1.: 19.1.
     expect(tage.find((t) => t.datum === "2027-01-18")?.bloecke.vormittag).toEqual({ frei: true, ort: null, wunsch: true, inFrist: true });
     expect(tage.find((t) => t.datum === "2027-01-19")?.bloecke.vormittag).toEqual({ frei: true, ort: null, wunsch: true, inFrist: false });
+  });
+
+  it("terminAusschnitt: Tage bis heute sind nicht frei", async () => {
+    const { angebotId } = await testAngebot(u);
+    const mittwoch = new Date("2027-01-13T07:00:00Z");
+    const { tage } = await terminAusschnitt(u.db, angebotId, MO, mittwoch);
+    expect(tage.slice(0, 4).map((t) => [t.datum, t.bloecke.vormittag.frei, t.bloecke.nachmittag.frei])).toEqual([
+      ["2027-01-11", false, false],
+      ["2027-01-12", false, false],
+      ["2027-01-13", false, false],
+      ["2027-01-14", true, true],
+    ]);
   });
 
   it("terminAusschnitt: ein Feiertag ist gesperrt mit Namen, kein Block frei", async () => {

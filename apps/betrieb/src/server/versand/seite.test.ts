@@ -19,6 +19,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandSeite", () => {
       dauerMinuten: 200,
       email: "maria@example.org",
       habenFehler: null,
+      angebotFehler: null,
       montag: "2027-01-04",
       montagVon: "2027-01-04",
       montagBis: "2027-03-01",
@@ -41,6 +42,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandSeite", () => {
     expect(s.vorschau.mitTerminen).toContain("Guten Tag Maria Huber,");
   });
 
+  it("Angebot in Haben ohne Bruttopreise: die Seite sagt es, statt zu senden", async () => {
+    const { angebotId } = await testAngebot(u);
+    u.haben.quote = { ...u.haben.quote, priceMode: "netto" };
+    const s = await versandSeite(u.db, angebotId, JETZT);
+    expect(s.angebotFehler).toBe("Dieses Angebot ist in Haben nicht mit Bruttopreisen angelegt. Lege es über „Neues Angebot daraus“ neu an.");
+    expect(s.habenFehler).toBeNull();
+  });
+
+  it("ab Freitag beginnt der Ausschnitt mit der nächsten Woche", async () => {
+    const { angebotId } = await testAngebot(u);
+    const s = await versandSeite(u.db, angebotId, new Date("2027-01-08T07:00:00Z"));
+    expect(s).toMatchObject({ montag: "2027-01-11", montagVon: "2027-01-11" });
+  });
+
   it("nach dem Versand mit gescheiterter Mail: Stand, Vorschläge und der Fehler der Mail", async () => {
     const { angebotId } = await testAngebot(u);
     const termine = [
@@ -52,6 +67,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandSeite", () => {
     const s = await versandSeite(u.db, angebotId, JETZT);
     expect(s.kundenart).toBe("firma");
     expect(s.versand).toMatchObject({
+      id: expect.any(String),
       kundenart: "firma",
       termine,
       termineSpaeter: false,

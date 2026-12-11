@@ -6,7 +6,9 @@ import type { Kundenart, Termin } from "../../lib/annahme.ts";
 import { dauerText, plusTage } from "../../lib/plan/datum.ts";
 import { tagKurz } from "../../lib/plan/woche.ts";
 import { fristHinweis, MAX_VORSCHLAEGE, terminText, vorschlagUmschalten } from "../../lib/termin-auswahl.ts";
+import { fehlerText } from "../../lib/anfrage-seite.ts";
 import { angebotVersendenFn, freieTermineFn } from "../../server/functions/versand.ts";
+import type { MailErgebnis } from "../../server/mail/versand.ts";
 import type { VersandSeite } from "../../server/versand/seite.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Icon } from "../Icon.tsx";
@@ -56,7 +58,7 @@ function useAusschnitt(s: VersandSeite) {
 }
 
 /** Das Formular: Kundenart, Wunsch, Wochenausschnitt, Auswahl; rechts die Mail */
-function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: () => void; onAbbrechen: (() => void) | null }) {
+function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: (r: MailErgebnis) => void; onAbbrechen: (() => void) | null }) {
   const { s } = p;
   const vorher = s.versand;
   const [art, setArt] = useState<Kundenart>(s.kundenart);
@@ -77,14 +79,21 @@ function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: () =
     setVoll(r.voll);
     if (r.auswahl.length > 0) setFehler(null);
   };
+  const [sendeFehler, setSendeFehler] = useState<string | null>(null);
   const senden = () =>
     void p.run(async () => {
-      await angebotVersendenFn({
-        data: { angebotId: s.angebotId, kundenart: art, termine: spaeter ? [] : auswahl, termineSpaeter: spaeter, wunsch: s.wunschText ? wunsch : null },
-      });
-      await p.onGeaendert();
-      // Auch wenn die Mail scheiterte (`ok: false`): Der Versand steht, die Karte zeigt den Fehler mit „Erneut senden“
-      p.onFertig();
+      setSendeFehler(null);
+      try {
+        const r = await angebotVersendenFn({
+          data: { angebotId: s.angebotId, kundenart: art, termine: spaeter ? [] : auswahl, termineSpaeter: spaeter, wunsch: s.wunschText ? wunsch : null },
+        });
+        await p.onGeaendert();
+        // Auch wenn die Mail scheiterte (`ok: false`): Der Versand steht, die Karte zeigt dieses Ergebnis mit „Erneut senden“
+        p.onFertig(r);
+      } catch (error) {
+        // Am Knopf statt oben auf der Seite: Dort sieht man es auch am Handy
+        setSendeFehler(fehlerText(error));
+      }
     });
   const pruefen = () => {
     if (!spaeter && auswahl.length === 0) {
@@ -113,7 +122,7 @@ function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: () =
               <span className="vs-label">Wunsch des Kunden</span>
               <p>„{s.wunschText}“</p>
             </div>
-            <Segmented label="Wunsch des Kunden" options={WUNSCH} value={wunsch ?? ("" as Wunsch)} onChange={setWunsch} />
+            <Segmented label="Wunsch des Kunden" options={WUNSCH} value={wunsch} onChange={setWunsch} />
           </div>
         ) : null}
         <div ref={wahlRef}>
@@ -200,6 +209,7 @@ function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: () =
         onAbbrechen={p.onAbbrechen}
         onSenden={pruefen}
         fehlerId={fehler ? fehlerId : undefined}
+        sendeFehler={sendeFehler}
       />
       <ConfirmDialog open={frage} title="Angebot erneut senden?" confirmLabel="Erneut senden" onConfirm={senden} onClose={() => setFrage(false)}>
         <p>Der Kunde bekommt eine neue Mail mit neuem Link. Der Link aus der früheren Mail gilt danach nicht mehr, und die Vorschläge werden ersetzt.</p>
@@ -211,6 +221,12 @@ function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: () =
 /** Vor dem Versand das Formular, danach der Stand; „Erneut senden …“ öffnet das Formular mit den bisherigen Angaben */
 export function VersendenKarte(p: VersendenProps) {
   const [neu, setNeu] = useState(false);
-  if (p.s.versand && !neu) return <VersandStand {...p} onErneut={() => setNeu(true)} />;
-  return <VersendenFormular {...p} erneut={Boolean(p.s.versand)} onFertig={() => setNeu(false)} onAbbrechen={p.s.versand ? () => setNeu(false) : null} />;
+  // Das Ergebnis des letzten Sendens auf dieser Seite, so wie der Server es meldete
+  const [ergebnis, setErgebnis] = useState<MailErgebnis | null>(null);
+  const fertig = (r: MailErgebnis) => {
+    setErgebnis(r);
+    setNeu(false);
+  };
+  if (p.s.versand && !neu) return <VersandStand {...p} ergebnis={ergebnis} onErgebnis={setErgebnis} onErneut={() => setNeu(true)} />;
+  return <VersendenFormular {...p} erneut={Boolean(p.s.versand)} onFertig={fertig} onAbbrechen={p.s.versand ? () => setNeu(false) : null} />;
 }

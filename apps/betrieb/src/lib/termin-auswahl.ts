@@ -1,7 +1,8 @@
 // Terminvorschläge beim Versand eines Angebots: höchstens drei, in der Reihenfolge des Wählens nummeriert, und wie viele davon bei
 // Privatkunden in die Widerrufsfrist fallen. Rein, ohne Server-Importe (läuft im Browser).
 import { fruehesterTermin, type Kundenart, type Termin } from "./annahme.ts";
-import { tagKurz } from "./plan/woche.ts";
+import { plusTage, wochentag } from "./plan/datum.ts";
+import { montagVon, tagKurz } from "./plan/woche.ts";
 
 export const MAX_VORSCHLAEGE = 3;
 
@@ -39,3 +40,6 @@ export function fristHinweis(auswahl: Termin[], art: Kundenart, heute: string): 
   const [liegt, geht] = frueh === 1 ? ["liegt", "geht"] : ["liegen", "gehen"];
   return `${frueh} von ${von} ${liegt} vor dem ${tagMonat(ab)} und ${geht} nur, wenn der Kunde „Sofort beginnen“ ankreuzt.`;
 }
+
+/** Erster Montag des Wochenausschnitts: diese Woche, ab Freitag die nächste (vorgeschlagen wird erst ab morgen, Sa und So selten) */
+export const ersterMontag = (heute: string): string => (wochentag(heute) >= 4 ? plusTage(montagVon(heute), 7) : montagVon(heute));

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { neuesAngebotDaraus } from "../angebote/festschreiben.ts";
@@ -135,6 +135,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("angebotVersenden", () => {
     expect(await linkLesen(u.db, tokenAus(p.mails[1]?.text ?? ""), "angebot")).toMatchObject({ inhalt: { versandId: erster.id } });
     expect(await vorschlaegeVon(u, erster.id)).toEqual([`${DI} vormittag`]);
     expect((await u.sql`select count(*)::int as n from kunde.link where zweck = 'angebot'`)[0]?.n).toBe(1);
+  });
+
+  it("zweimal „Erneut senden“ zugleich: eine Mail, das zweite abgelehnt; Datei passt zum Hash, keine Zwischendateien", async () => {
+    const { angebotId } = await testAngebot(u);
+    const p = postfach();
+    await angebotVersenden(u.db, eingabe(angebotId), p.transport, JETZT);
+    let los = () => {};
+    u.haben.pdfSperre = new Promise<void>((r) => {
+      los = r;
+    });
+    const beide = Promise.allSettled([
+      angebotVersenden(u.db, eingabe(angebotId), p.transport, JETZT),
+      angebotVersenden(u.db, eingabe(angebotId), p.transport, JETZT),
+    ]);
+    while (u.haben.aufrufe.filter((a) => a === "pdf").length < 3) await new Promise((r) => setTimeout(r, 10));
+    los();
+    const ergebnisse = await beide;
+    expect(ergebnisse.flatMap((e) => (e.status === "rejected" ? [(e.reason as Error).message] : []))).toEqual(["Das Angebot wird gerade verschickt."]);
+    expect(p.mails).toHaveLength(2);
+    const v = await versand(angebotId);
+    const datei = await readFile(join(DATEIEN, v?.pdf_datei));
+    expect(createHash("sha256").update(datei).digest("hex")).toBe(v?.pdf_sha256);
+    expect((await readdir(join(DATEIEN, "angebote"))).sort()).toEqual([`${v?.id}-anlage.pdf`, `${v?.id}.pdf`]);
   });
 
   it("schon angenommen: erneutes Senden abgelehnt", async () => {

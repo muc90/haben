@@ -1,13 +1,16 @@
 // Karte „Versand“ nach dem Versenden (Entwurf: „Verschickt, wartet auf Kunde“): wann an wen, Kundenart, Vorschläge, gültig bis,
-// Anhänge und der Stand. Ist die Mail nicht angekommen, steht der Grund da und „Erneut senden“ schickt sie mit denselben Angaben.
-import { useId } from "react";
+// Anhänge (die abgelegten Dateien) und der Stand. Ist die Mail nicht angekommen, steht der Grund da und „Erneut senden“ schickt sie
+// mit denselben Angaben. Abgelaufen, angenommen, ersetzt oder storniert: kein erneutes Senden.
+import { useId, useState } from "react";
 import type { VersandStand as Stand } from "../../lib/annahme.ts";
 import { formatDatum, formatDatumZeit } from "../../lib/datum.ts";
 import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { terminText } from "../../lib/termin-auswahl.ts";
+import { fehlerText } from "../../lib/anfrage-seite.ts";
 import { angebotVersendenFn } from "../../server/functions/versand.ts";
+import type { MailErgebnis } from "../../server/mail/versand.ts";
 import { Status } from "../StatusAnzeige.tsx";
-import { Anhaenge } from "./DasGehtRaus.tsx";
+import { Anhaenge, SendeFehler } from "./DasGehtRaus.tsx";
 import type { VersendenProps } from "./VersendenKarte.tsx";
 
 const STAND: Record<Stand, StatusAnzeige> = {
@@ -20,19 +23,35 @@ const STAND: Record<Stand, StatusAnzeige> = {
 
 const MAIL_FEHLT: StatusAnzeige = { wort: "Mail nicht angekommen", ton: "warn", stufe: "urgent" };
 
-export function VersandStand(p: VersendenProps & { onErneut: () => void }) {
+type Props = VersendenProps & {
+  /** Was das Senden auf dieser Seite gerade zurückgab; sonst gilt der letzte Versuch aus dem Protokoll */
+  ergebnis: MailErgebnis | null;
+  onErgebnis: (r: MailErgebnis) => void;
+  onErneut: () => void;
+};
+
+export function VersandStand(p: Props) {
   const { s } = p;
   const v = s.versand;
   const titelId = useId();
+  const [sendeFehler, setSendeFehler] = useState<string | null>(null);
   if (!v) return null;
-  const gescheitert = v.mail && !v.mail.ok;
-  const aenderbar = v.stand === "offen" || v.stand === "abgelaufen";
+  const an = v.mail?.an ?? s.email ?? "";
+  const mail = p.ergebnis ? (p.ergebnis.ok ? { ok: true, fehler: null, an } : { ok: false, fehler: p.ergebnis.grund, an }) : v.mail;
+  const gescheitert = mail !== null && !mail.ok;
+  const offen = v.stand === "offen";
   const nochmal = () =>
     void p.run(async () => {
-      await angebotVersendenFn({
-        data: { angebotId: s.angebotId, kundenart: v.kundenart, termine: v.termine, termineSpaeter: v.termineSpaeter, wunsch: v.wunsch },
-      });
-      await p.onGeaendert();
+      setSendeFehler(null);
+      try {
+        const r = await angebotVersendenFn({
+          data: { angebotId: s.angebotId, kundenart: v.kundenart, termine: v.termine, termineSpaeter: v.termineSpaeter, wunsch: v.wunsch },
+        });
+        await p.onGeaendert();
+        p.onErgebnis(r);
+      } catch (error) {
+        setSendeFehler(fehlerText(error));
+      }
     });
   const vorschlaege = v.termineSpaeter
     ? "Termine erst nach der Annahme"
@@ -43,18 +62,22 @@ export function VersandStand(p: VersendenProps & { onErneut: () => void }) {
     <section className="card vs-stand" aria-labelledby={titelId}>
       <div className="vorgang-karte-kopf">
         <h2 id={titelId}>Versand</h2>
-        <Status status={gescheitert && v.stand === "offen" ? MAIL_FEHLT : STAND[v.stand]} />
+        <Status status={gescheitert && offen ? MAIL_FEHLT : STAND[v.stand]} />
       </div>
       {gescheitert ? (
         <p className="banner banner-danger" role="alert">
-          Die Mail an {v.mail?.an} ist nicht angekommen: {v.mail?.fehler ?? "unbekannter Fehler"}. Der Kunde hat das Angebot noch nicht.
+          Die Mail an {mail.an} ist nicht angekommen: {mail.fehler ?? "unbekannter Fehler"}. Der Kunde hat das Angebot noch nicht.
+        </p>
+      ) : p.ergebnis?.ok ? (
+        <p className="banner banner-ok" role="status">
+          Das Angebot ist an {mail?.an} verschickt.
         </p>
       ) : null}
       <dl className="vs-fakten">
         <dt>{gescheitert ? "Versucht" : "Verschickt"}</dt>
         <dd>
           {formatDatumZeit(v.verschicktAm)}
-          {v.mail?.ok ? ` an ${v.mail.an}` : ""}
+          {mail?.ok ? ` an ${mail.an}` : ""}
         </dd>
         <dt>Kunde</dt>
         <dd>{v.kundenart === "firma" ? "Firmenkunde" : "Privatkunde"}</dd>
@@ -70,13 +93,15 @@ export function VersandStand(p: VersendenProps & { onErneut: () => void }) {
         <dd>{formatDatum(v.gueltigBis)}</dd>
         <dt>Anhänge</dt>
         <dd>
-          <Anhaenge s={s} />
+          <Anhaenge namen={s.vorschau.anhaenge} basis={`/dateien/versand/${v.id}`} />
         </dd>
       </dl>
-      {aenderbar && !gescheitert ? (
+      {v.stand === "abgelaufen" ? <p className="small muted">Das Angebot ist abgelaufen. Ein neues legst du unten mit „Neues Angebot daraus“ an.</p> : null}
+      {offen && !gescheitert ? (
         <p className="small muted">„Erneut senden …“ schickt eine neue Mail mit neuem Link und fragt vorher nach. Der alte Link gilt danach nicht mehr.</p>
       ) : null}
-      {aenderbar ? (
+      {offen ? <SendeFehler text={sendeFehler} /> : null}
+      {offen ? (
         <div className="actions vs-knoepfe">
           <button type="button" className="btn" disabled={p.busy} onClick={p.onErneut}>
             {gescheitert ? "Ändern und erneut senden …" : "Erneut senden …"}

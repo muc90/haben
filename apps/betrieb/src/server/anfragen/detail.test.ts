@@ -64,18 +64,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Seite der Anfrage", () => {
     expect(d?.link?.stand).toBe("gesperrt");
   });
 
+  it("Versand des Angebots: wann, und gescheitert, wenn die letzte Angebotsmail danach nicht ankam", async () => {
+    const sql = testDb.sql("eigentuemer");
+    const [a] = await sql`insert into innen.angebot (anfrage_id, status, haben_nummer) values (${ID}, 'festgeschrieben', 'AN-1') returning id`;
+    const [l] =
+      await sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('h-versand', 'angebot', now() + interval '1 day', ${ID}) returning id`;
+    await sql`insert into kunde.versand (angebot_id, link_id, inhalt, pdf_datei, pdf_sha256, gueltig_bis) values (${a?.id}, ${l?.id}, '{}'::jsonb, 'a.pdf', 'x', '2027-01-31')`;
+    await sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler) values (${ID}, 'angebot', 'k@example.org', false, 'Verbindung abgelehnt')`;
+    expect((await detail.anfrageDetail(db, ID))?.angebot?.versand).toEqual({ am: expect.any(Date), gescheitert: true });
+    await sql`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${ID}, 'angebot', 'k@example.org', true)`;
+    expect((await detail.anfrageDetail(db, ID))?.angebot?.versand?.gescheitert).toBe(false);
+  });
+
   it("Angebot zur Anfrage: keins, dann der Entwurf; nach dem Festschreiben das festgeschriebene", async () => {
     const sql = testDb.sql("eigentuemer");
     expect((await detail.anfrageDetail(db, ID))?.angebot).toBeNull();
     await sql`insert into innen.angebot (anfrage_id) values (${ID})`;
-    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "entwurf", nummer: null, summeCent: 0, warnung: null, verschicktAm: null });
+    expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({ status: "entwurf", nummer: null, summeCent: 0, warnung: null, versand: null });
     await sql`update innen.angebot set status = 'festgeschrieben', haben_nummer = 'AN-1' where anfrage_id = ${ID}`;
     expect((await detail.anfrageDetail(db, ID))?.angebot).toEqual({
       status: "festgeschrieben",
       nummer: "AN-1",
       summeCent: 0,
       warnung: null,
-      verschicktAm: null,
+      versand: null,
     });
   });
 

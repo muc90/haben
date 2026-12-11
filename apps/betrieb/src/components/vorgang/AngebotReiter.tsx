@@ -18,6 +18,12 @@ const ANGEBOT_STATUS: Record<string, StatusAnzeige> = {
 };
 const statusVon = (status: string): StatusAnzeige => ANGEBOT_STATUS[status] ?? { wort: status, ton: "neutral" };
 
+/** Stand des Versands als Punkt und Wort: noch nicht, verschickt am …, oder die Mail kam nicht an */
+function versandStatus(v: NonNullable<VorgangAnfrage["angebot"]>["versand"]): StatusAnzeige {
+  if (!v) return { wort: "Noch nicht verschickt", ton: "neutral" };
+  return v.gescheitert ? { wort: "Versand gescheitert", ton: "warn", stufe: "notice" } : { wort: `Verschickt am ${formatDatum(v.am)}`, ton: "info" };
+}
+
 /** Die Fassung, die `angebot` im Detail meint: der Entwurf, sonst die jüngste (wie `angebotStand`) */
 const aktuelleFassung = (fassungen: AngebotFassung[]) => fassungen.find((f) => f.status === "entwurf") ?? fassungen[0];
 
@@ -128,14 +134,8 @@ export function AngebotReiter(props: Props) {
         ) : null}
         {angebot.status === "festgeschrieben" ? (
           <div className="vorgang-verweise">
-            <Status
-              status={
-                angebot.verschicktAm
-                  ? { wort: `Verschickt am ${formatDatum(angebot.verschicktAm)}`, ton: "info" }
-                  : { wort: "Noch nicht verschickt", ton: "neutral" }
-              }
-            />
-            <Verweis to={`/anfragen/${a.id}/angebot/haben`}>{angebot.verschicktAm ? "Versand ansehen" : "Zum Versenden"}</Verweis>
+            <Status status={versandStatus(angebot.versand)} />
+            <Verweis to={`/anfragen/${a.id}/angebot/haben`}>{angebot.versand ? "Versand ansehen" : "Zum Versenden"}</Verweis>
           </div>
         ) : null}
         <div className="vorgang-verweise">

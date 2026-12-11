@@ -9,6 +9,7 @@ const s = (teil: Partial<VersandSeite>) =>
     angebotId: "a1",
     email: "maria@example.org",
     habenFehler: null,
+    angebotFehler: null,
     vorschau: {
       betreff: "Ihr Angebot AN-1 von Tectovia",
       mitTerminen: "mit Terminen",
@@ -29,6 +30,27 @@ describe("Das geht raus", () => {
     expect(h).toContain('href="/dateien/angebote/a1/anlage"');
     expect(h.match(/btn-primary/g)).toHaveLength(1);
     expect(h).toMatch(/btn-primary[^>]*>Angebot senden<\/button>/);
+  });
+
+  it("Angebot in Haben nicht zu verschicken: der Grund als Alarm, kein Knopf", () => {
+    const h = html({ angebotFehler: "Die Positionen ergeben nicht die Summe aus Haben." });
+    expect(h).toMatch(/role="alert">Die Positionen ergeben nicht die Summe aus Haben\./);
+    expect(h).not.toContain("btn-primary");
+  });
+
+  it("ein Fehler beim Senden steht direkt über dem Knopf", () => {
+    const h = renderToStaticMarkup(
+      createElement(DasGehtRaus, {
+        s: s({}),
+        mitTerminen: true,
+        busy: false,
+        erneut: false,
+        onAbbrechen: null,
+        onSenden: () => {},
+        sendeFehler: "Mi 16.12. vorm. ist nicht mehr frei.",
+      }),
+    );
+    expect(h).toMatch(/role="alert">Mi 16\.12\. vorm\. ist nicht mehr frei\.<\/p><div class="actions vs-knoepfe">.*Angebot senden/);
   });
 
   it("ohne E-Mail-Adresse: Satz statt Knopf", () => {

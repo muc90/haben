@@ -1,6 +1,6 @@
 // Freie Termine für ein Angebot (Spec §5 „Für Kunden“, §6.3): Blöcke der Plantafel, in die der Auftrag samt Abbau und Anfahrt passt,
 // höchstens 60 Tage voraus. Daraus der Wochenausschnitt der Seite „Versenden“ und der Abgleich offener Vorschläge mit der Tafel.
-import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lte } from "drizzle-orm";
 import { fruehesterTermin, type Termin } from "../../lib/annahme.ts";
 import { heute as heuteVon, jetztHier, plusTage, wochentag } from "../../lib/plan/datum.ts";
 import { freieBloecke } from "../../lib/plan/frei.ts";
@@ -60,25 +60,30 @@ async function gebuchteBloecke(db: Db, von: string, bis: string): Promise<Set<st
   return new Set(zeilen.map(schluessel));
 }
 
-/** Freie Blöcke auf einer schon geladenen Tafel: nicht vorbei, nicht gebucht, höchstens `grenze` */
+/**
+ * Freie Blöcke auf einer schon geladenen Tafel: ab morgen (ein Vorschlag für heute erreicht den Kunden nicht rechtzeitig), nicht
+ * gebucht, höchstens `grenze`
+ */
 function freiAuf(stand: PlanStand, b: Bedarf, gebucht: Set<string>, jetzt: Date, grenze: string): Termin[] {
   const planung = alsPlanung(stand.planung);
   const dauer = b.zeitMinuten + planung.abbauMinuten;
-  const tage: TagErgebnis[] = stand.tage.filter((t) => t.datum <= grenze);
+  const heute = heuteVon(jetzt);
+  const tage: TagErgebnis[] = stand.tage.filter((t) => t.datum > heute && t.datum <= grenze);
   return freieBloecke(tage, dauer, b.ort, geschaetzt, { ...jetztHier(jetzt), planung }).filter((t) => !gebucht.has(schluessel(t)));
 }
 
-/** Zeitraum ab heute bis höchstens 60 Tage voraus; null, wenn nichts übrig bleibt */
+/** Zeitraum ab morgen bis höchstens 60 Tage voraus; null, wenn nichts übrig bleibt */
 function zeitraum(von: string, bis: string, jetzt: Date): { von: string; bis: string; grenze: string } | null {
   if (!DATUM.test(von) || !DATUM.test(bis)) throw new EingabeFehler("Das Datum ist ungültig");
   const heute = heuteVon(jetzt);
   const grenze = plusTage(heute, VORAUS_TAGE);
-  const a = von < heute ? heute : von;
+  const morgen = plusTage(heute, 1);
+  const a = von < morgen ? morgen : von;
   const e = bis > grenze ? grenze : bis;
   return a <= e ? { von: a, bis: e, grenze } : null;
 }
 
-/** Freie Blöcke für die Dauer des Angebots plus Abbau am Einsatzort (mit Anfahrt), von … bis …, höchstens 60 Tage voraus */
+/** Freie Blöcke für die Dauer des Angebots plus Abbau am Einsatzort (mit Anfahrt), von … bis …, ab morgen, höchstens 60 Tage voraus */
 export async function freieTermine(db: Db, angebotId: string, von: string, bis: string, jetzt: Date = new Date()): Promise<Termin[]> {
   const b = await bedarfLaden(db, angebotId);
   const z = zeitraum(von, bis, jetzt);
@@ -137,7 +142,7 @@ export async function terminAusschnitt(db: Db, angebotId: string, montag: string
 
 /**
  * Löscht Vorschläge offener Versände (nicht beendet, nicht angenommen, nicht abgelaufen), deren Block nicht mehr frei ist, etwa nach
- * einem Eintrag auf der Tafel; gibt die Zahl zurück. Vorschläge in der Vergangenheit bleiben: Wählen kann der Kunde sie ohnehin nicht.
+ * einem Eintrag auf der Tafel; gibt die Zahl zurück. Vorschläge bis heute bleiben: Wählen kann der Kunde sie ohnehin nicht mehr.
  */
 export async function vorschlaegeAbgleichen(db: Db, jetzt: Date = new Date()): Promise<number> {
   const heute = heuteVon(jetzt);
@@ -146,7 +151,7 @@ export async function vorschlaegeAbgleichen(db: Db, jetzt: Date = new Date()): P
     .from(terminvorschlag)
     .innerJoin(versand, eq(versand.id, terminvorschlag.versandId))
     .leftJoin(annahme, eq(annahme.versandId, versand.id))
-    .where(and(isNull(versand.beendet), isNull(annahme.id), gte(versand.gueltigBis, heute), gte(terminvorschlag.datum, heute)))
+    .where(and(isNull(versand.beendet), isNull(annahme.id), gte(versand.gueltigBis, heute), gt(terminvorschlag.datum, heute)))
     .orderBy(asc(terminvorschlag.datum));
   if (offen.length === 0) return 0;
   const z = zeitraum(heute, offen.at(-1)?.datum ?? heute, jetzt);

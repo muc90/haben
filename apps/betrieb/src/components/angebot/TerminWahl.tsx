@@ -13,7 +13,7 @@ type Props = {
   /** „Termine erst nach der Annahme“: nichts wählbar, keine Nummern */
   gesperrt: boolean;
   onWahl: (t: Termin) => void;
-  /** Tage davor sind vorbei: leer, ohne Ort */
+  /** Tage bis einschließlich heute sind nicht wählbar: leer, ohne Ort */
   heute?: string;
 };
 
@@ -28,13 +28,19 @@ function wochen(tage: AusschnittTag[]): AusschnittTag[][] {
 
 function Zelle({ tag, block, p }: { tag: AusschnittTag; block: Block; p: Props }) {
   const b = tag.bloecke[block];
-  if (p.heute && tag.datum < p.heute)
+  // Bis heute nicht vorzuschlagen: sichtbar gesperrt, per Tab erreichbar, der Name sagt warum (ein Klick tut nichts)
+  if (p.heute && tag.datum <= p.heute)
     return (
-      <span className="tw-zelle tw-zu">
-        <span className="visually-hidden">{`${terminText({ datum: tag.datum, block })}, vorbei`}</span>
+      <button type="button" className="tw-zelle tw-zu" aria-disabled="true">
+        <span className="visually-hidden">{`${terminText({ datum: tag.datum, block })}, ${tag.datum < p.heute ? "vorbei" : "heute, nicht mehr vorzuschlagen"}`}</span>
+      </button>
+    );
+  if (tag.gesperrt)
+    return (
+      <span className="tw-zelle tw-zu" title={tag.gesperrt}>
+        {block === "vormittag" ? tag.gesperrt : ""}
       </span>
     );
-  if (tag.gesperrt) return <span className="tw-zelle tw-zu">{block === "vormittag" ? tag.gesperrt : ""}</span>;
   if (!b.frei)
     return b.ort ? (
       <span className="tw-zelle tw-belegt" title={`belegt: ${b.ort}`}>

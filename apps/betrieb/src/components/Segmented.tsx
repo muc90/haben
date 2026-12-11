@@ -10,7 +10,8 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   options: readonly { value: T; label: string }[];
-  value: T;
+  /** null: noch nichts gewählt, kein Knopf gedrückt */
+  value: T | null;
   onChange: (value: T) => void;
   disabled?: boolean;
   describedBy?: string;

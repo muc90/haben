@@ -42,6 +42,8 @@
   --warn-dot: #c2610c;
   --info-ink: #1d4e89;
   --info-soft: #e6eef8;
+  /* „Passt zum Wunsch“ in der Terminwahl (versenden.css): ein ruhiges Grün */
+  --wunsch-soft: #e3f2ea;
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
   --hover: var(--line-soft);
   --fade: 0.15s ease;
@@ -61,7 +63,7 @@
     --link: var(--accent-ink); --link-hover: var(--ink);
     --danger-ink: #f2a8a8; --danger-soft: #371d1e;
     --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
-    --info-ink: #a3c4ee; --info-soft: #1a2536;
+    --info-ink: #a3c4ee; --info-soft: #1a2536; --wunsch-soft: #17291f;
     --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 @media (prefers-color-scheme: dark) {
@@ -74,7 +76,7 @@
     --link: var(--accent-ink); --link-hover: var(--ink);
     --danger-ink: #f2a8a8; --danger-soft: #371d1e;
     --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
-    --info-ink: #a3c4ee; --info-soft: #1a2536;
+    --info-ink: #a3c4ee; --info-soft: #1a2536; --wunsch-soft: #17291f;
     --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
   }
 }

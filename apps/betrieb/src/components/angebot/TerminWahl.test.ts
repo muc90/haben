@@ -82,10 +82,14 @@ describe("TerminWahl", () => {
     expect(h).toMatch(/<button[^>]*disabled=""/);
   });
 
-  it("Tage vor heute sind vorbei: leer gestrichelt, kein Knopf", () => {
+  it("Tage bis heute sind nicht wählbar: sichtbar gesperrt, aria-disabled, der Name sagt warum", () => {
     const h = html({ heute: "2027-01-12" });
-    expect(h).toMatch(/<span class="tw-zelle tw-zu"><span class="visually-hidden">Mo 11\.1\. vorm\., vorbei<\/span><\/span>/);
+    expect(h).toMatch(
+      /<button type="button" class="tw-zelle tw-zu" aria-disabled="true"[^>]*><span class="visually-hidden">Mo 11\.1\. vorm\., vorbei<\/span><\/button>/,
+    );
+    expect(h).toMatch(/aria-disabled="true"[^>]*><span class="visually-hidden">Di 12\.1\. vorm\., heute, nicht mehr vorzuschlagen<\/span>/);
     expect(h).not.toContain("Tutzing</span>");
+    expect(h).not.toMatch(/tw-wunsch[^>]*>[^<]*<span class="visually-hidden">Di 12\.1\./);
   });
 
   it("kein freier Block in den zwei Wochen: sagt es in einem Satz", () => {

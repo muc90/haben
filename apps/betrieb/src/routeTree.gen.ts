@@ -32,6 +32,8 @@ import { Route as DateienAnfragenIdFotosRouteImport } from './routes/dateien/anf
 import { Route as DateienAngeboteIdAnlageRouteImport } from './routes/dateien/angebote/$id.anlage'
 import { Route as DateienAngeboteIdPdfRouteImport } from './routes/dateien/angebote/$id.pdf'
 import { Route as DateienAngeboteIdVorschauRouteImport } from './routes/dateien/angebote/$id.vorschau'
+import { Route as DateienVersandIdAnlageRouteImport } from './routes/dateien/versand/$id.anlage'
+import { Route as DateienVersandIdPdfRouteImport } from './routes/dateien/versand/$id.pdf'
 import { Route as InnenAnfragenIdAngebotHabenRouteImport } from './routes/_innen/anfragen/$id_.angebot_.haben'
 import { Route as InnenAnfragenIdAngebotKundeRouteImport } from './routes/_innen/anfragen/$id_.angebot_.kunde'
 import { Route as ApiKundeFotosTokenAbschickenRouteImport } from './routes/api/kunde/fotos/$token.abschicken'
@@ -156,6 +158,16 @@ const DateienAngeboteIdVorschauRoute =
     path: '/dateien/angebote/$id/vorschau',
     getParentRoute: () => rootRouteImport,
   } as any)
+const DateienVersandIdAnlageRoute = DateienVersandIdAnlageRouteImport.update({
+  id: '/dateien/versand/$id/anlage',
+  path: '/dateien/versand/$id/anlage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DateienVersandIdPdfRoute = DateienVersandIdPdfRouteImport.update({
+  id: '/dateien/versand/$id/pdf',
+  path: '/dateien/versand/$id/pdf',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InnenAnfragenIdAngebotHabenRoute =
   InnenAnfragenIdAngebotHabenRouteImport.update({
     id: '/anfragen/$id_/angebot_/haben',
@@ -221,6 +233,8 @@ export interface FileRoutesByFullPath {
   '/dateien/angebote/$id/anlage': typeof DateienAngeboteIdAnlageRoute
   '/dateien/angebote/$id/pdf': typeof DateienAngeboteIdPdfRoute
   '/dateien/angebote/$id/vorschau': typeof DateienAngeboteIdVorschauRoute
+  '/dateien/versand/$id/anlage': typeof DateienVersandIdAnlageRoute
+  '/dateien/versand/$id/pdf': typeof DateienVersandIdPdfRoute
   '/anfragen/$id/angebot/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/anfragen/$id/angebot/kunde': typeof InnenAnfragenIdAngebotKundeRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
@@ -252,6 +266,8 @@ export interface FileRoutesByTo {
   '/dateien/angebote/$id/anlage': typeof DateienAngeboteIdAnlageRoute
   '/dateien/angebote/$id/pdf': typeof DateienAngeboteIdPdfRoute
   '/dateien/angebote/$id/vorschau': typeof DateienAngeboteIdVorschauRoute
+  '/dateien/versand/$id/anlage': typeof DateienVersandIdAnlageRoute
+  '/dateien/versand/$id/pdf': typeof DateienVersandIdPdfRoute
   '/anfragen/$id/angebot/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/anfragen/$id/angebot/kunde': typeof InnenAnfragenIdAngebotKundeRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
@@ -285,6 +301,8 @@ export interface FileRoutesById {
   '/dateien/angebote/$id/anlage': typeof DateienAngeboteIdAnlageRoute
   '/dateien/angebote/$id/pdf': typeof DateienAngeboteIdPdfRoute
   '/dateien/angebote/$id/vorschau': typeof DateienAngeboteIdVorschauRoute
+  '/dateien/versand/$id/anlage': typeof DateienVersandIdAnlageRoute
+  '/dateien/versand/$id/pdf': typeof DateienVersandIdPdfRoute
   '/_innen/anfragen/$id_/angebot_/haben': typeof InnenAnfragenIdAngebotHabenRoute
   '/_innen/anfragen/$id_/angebot_/kunde': typeof InnenAnfragenIdAngebotKundeRoute
   '/api/kunde/fotos/$token/abschicken': typeof ApiKundeFotosTokenAbschickenRoute
@@ -318,6 +336,8 @@ export interface FileRouteTypes {
     | '/dateien/angebote/$id/anlage'
     | '/dateien/angebote/$id/pdf'
     | '/dateien/angebote/$id/vorschau'
+    | '/dateien/versand/$id/anlage'
+    | '/dateien/versand/$id/pdf'
     | '/anfragen/$id/angebot/haben'
     | '/anfragen/$id/angebot/kunde'
     | '/api/kunde/fotos/$token/abschicken'
@@ -349,6 +369,8 @@ export interface FileRouteTypes {
     | '/dateien/angebote/$id/anlage'
     | '/dateien/angebote/$id/pdf'
     | '/dateien/angebote/$id/vorschau'
+    | '/dateien/versand/$id/anlage'
+    | '/dateien/versand/$id/pdf'
     | '/anfragen/$id/angebot/haben'
     | '/anfragen/$id/angebot/kunde'
     | '/api/kunde/fotos/$token/abschicken'
@@ -381,6 +403,8 @@ export interface FileRouteTypes {
     | '/dateien/angebote/$id/anlage'
     | '/dateien/angebote/$id/pdf'
     | '/dateien/angebote/$id/vorschau'
+    | '/dateien/versand/$id/anlage'
+    | '/dateien/versand/$id/pdf'
     | '/_innen/anfragen/$id_/angebot_/haben'
     | '/_innen/anfragen/$id_/angebot_/kunde'
     | '/api/kunde/fotos/$token/abschicken'
@@ -405,6 +429,8 @@ export interface RootRouteChildren {
   DateienAngeboteIdAnlageRoute: typeof DateienAngeboteIdAnlageRoute
   DateienAngeboteIdPdfRoute: typeof DateienAngeboteIdPdfRoute
   DateienAngeboteIdVorschauRoute: typeof DateienAngeboteIdVorschauRoute
+  DateienVersandIdAnlageRoute: typeof DateienVersandIdAnlageRoute
+  DateienVersandIdPdfRoute: typeof DateienVersandIdPdfRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -570,6 +596,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DateienAngeboteIdVorschauRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dateien/versand/$id/anlage': {
+      id: '/dateien/versand/$id/anlage'
+      path: '/dateien/versand/$id/anlage'
+      fullPath: '/dateien/versand/$id/anlage'
+      preLoaderRoute: typeof DateienVersandIdAnlageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dateien/versand/$id/pdf': {
+      id: '/dateien/versand/$id/pdf'
+      path: '/dateien/versand/$id/pdf'
+      fullPath: '/dateien/versand/$id/pdf'
+      preLoaderRoute: typeof DateienVersandIdPdfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_innen/anfragen/$id_/angebot_/haben': {
       id: '/_innen/anfragen/$id_/angebot_/haben'
       path: '/anfragen/$id/angebot/haben'
@@ -699,6 +739,8 @@ const rootRouteChildren: RootRouteChildren = {
   DateienAngeboteIdAnlageRoute: DateienAngeboteIdAnlageRoute,
   DateienAngeboteIdPdfRoute: DateienAngeboteIdPdfRoute,
   DateienAngeboteIdVorschauRoute: DateienAngeboteIdVorschauRoute,
+  DateienVersandIdAnlageRoute: DateienVersandIdAnlageRoute,
+  DateienVersandIdPdfRoute: DateienVersandIdPdfRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

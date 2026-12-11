@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Termin } from "./annahme.ts";
-import { fristHinweis, MAX_VORSCHLAEGE, terminText, vorschlagNummer, vorschlagUmschalten } from "./termin-auswahl.ts";
+import { ersterMontag, fristHinweis, MAX_VORSCHLAEGE, terminText, vorschlagNummer, vorschlagUmschalten } from "./termin-auswahl.ts";
 
 const t = (datum: string, block: Termin["block"] = "vormittag"): Termin => ({ datum, block });
 
@@ -60,5 +60,14 @@ describe("terminText", () => {
   it("kurz mit Wochentag und Block", () => {
     expect(terminText(t("2026-12-15"))).toBe("Di 15.12. vorm.");
     expect(terminText(t("2027-01-06", "nachmittag"))).toBe("Mi 6.1. nachm.");
+  });
+});
+
+describe("ersterMontag", () => {
+  it("Montag bis Donnerstag: diese Woche; ab Freitag liegt die Woche (ohne heute) hinter uns: die nächste", () => {
+    expect(ersterMontag("2026-12-07")).toBe("2026-12-07");
+    expect(ersterMontag("2026-12-10")).toBe("2026-12-07");
+    expect(ersterMontag("2026-12-11")).toBe("2026-12-14");
+    expect(ersterMontag("2026-12-13")).toBe("2026-12-14");
   });
 });

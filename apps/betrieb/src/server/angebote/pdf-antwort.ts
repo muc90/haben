@@ -24,7 +24,12 @@ export const dateiname = (nummer: string, praefix = "Angebot") =>
   `${praefix}-${nummer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "ohne-Nummer"}.pdf`;
 
 /** PDF-Antwort nur mit Sitzung des Inhabers; inline, nie zwischengespeichert (Kundendaten) */
-async function pdfAntwort(request: Request, id: string, a: PdfAbhaengigkeiten, holen: () => Promise<{ name: string; bytes: Uint8Array; praefix?: string }>) {
+export async function pdfAntwort(
+  request: Request,
+  id: string,
+  a: PdfAbhaengigkeiten,
+  holen: () => Promise<{ name: string; bytes: Uint8Array; praefix?: string }>,
+) {
   if (!(await a.sitzung(request))) return text(401, "Nicht angemeldet. Bitte melde dich an.");
   if (!istUuid(id)) return text(404, "Nicht gefunden");
   try {

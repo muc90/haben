@@ -1,9 +1,9 @@
 // „Angebot senden“: PDF aus Haben und Anlage ablegen, Schnappschuss, Link und Vorschläge in `kunde` schreiben, dann die Mail.
 // Der Kundenteil liest nur, was hier entsteht; er kennt weder Haben noch SMTP.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Kundenart, Termin } from "../../lib/annahme.ts";
 import { heute as heuteVon } from "../../lib/plan/datum.ts";
@@ -72,16 +72,34 @@ async function bisherigerVersand(db: Db, angebotId: string) {
   return v ?? null;
 }
 
-/** Angebot und Anlage unter BETRIEB_DATEIEN/angebote/; Pfade nur aus der Versand-ID (UUID) */
+export const GERADE_VERSCHICKT = "Das Angebot wird gerade verschickt.";
+
+/**
+ * Angebot und Anlage unter BETRIEB_DATEIEN/angebote/ (Pfade nur aus der Versand-ID, einer UUID). Erst unter vorläufigem Namen;
+ * `uebernehmen` benennt sie nach der Transaktion um, `verwerfen` löscht sie, wenn sie scheitert. So passt die Datei auf der Platte
+ * immer zu `pdf_sha256` des Versands, auch wenn ein zweiter Klick abgelehnt wird.
+ */
 async function dateienAblegen(versandId: string, pdf: Uint8Array, anlage: Uint8Array) {
   if (!istUuid(versandId)) throw new Error("Versand-Pfad nur aus einer UUID");
-  const e = env();
+  const ordner = env().dateien;
   const pdfDatei = `angebote/${versandId}.pdf`;
   const anlageDatei = `angebote/${versandId}-anlage.pdf`;
-  await mkdir(join(e.dateien, "angebote"), { recursive: true });
-  await writeFile(join(e.dateien, pdfDatei), pdf);
-  await writeFile(join(e.dateien, anlageDatei), anlage);
-  return { pdfDatei, anlageDatei, pdfSha256: createHash("sha256").update(pdf).digest("hex") };
+  const vorlaeufig = `.${randomUUID()}.neu`;
+  const paare = [
+    [join(ordner, pdfDatei + vorlaeufig), join(ordner, pdfDatei), pdf],
+    [join(ordner, anlageDatei + vorlaeufig), join(ordner, anlageDatei), anlage],
+  ] as const;
+  await mkdir(join(ordner, "angebote"), { recursive: true });
+  for (const [neu, , inhalt] of paare) await writeFile(neu, inhalt);
+  return {
+    werte: { pdfDatei, anlageDatei, pdfSha256: createHash("sha256").update(pdf).digest("hex") },
+    uebernehmen: async () => {
+      for (const [neu, ziel] of paare) await rename(neu, ziel);
+    },
+    verwerfen: async () => {
+      for (const [neu] of paare) await rm(neu, { force: true });
+    },
+  };
 }
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -92,14 +110,15 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  */
 async function versandSchreiben(
   tx: Tx,
-  k: { anfrageId: string; angebotId: string; versandId: string; bisherId: string | null; gueltigBis: string },
+  k: { anfrageId: string; angebotId: string; versandId: string; bisher: { id: string; linkId: string } | null; gueltigBis: string },
   werte: Omit<typeof versand.$inferInsert, "id" | "angebotId" | "linkId"> & { kundenart: Kundenart },
   termine: Termin[],
 ): Promise<string> {
   await tx.select({ id: angebot.id }).from(angebot).where(eq(angebot.id, k.angebotId)).for("update");
-  // Unter der Sperre noch einmal: angenommen oder storniert inzwischen? Hat ein zweiter Klick den Versand gerade angelegt?
+  // Unter der Sperre noch einmal: angenommen oder storniert inzwischen? Hat ein zweiter Klick den Versand gerade angelegt oder
+  // schon neu verschickt (dann ist der Link ein anderer als vorhin gelesen)?
   const jetzt = await bisherigerVersand(tx as unknown as Db, k.angebotId);
-  if ((jetzt?.id ?? null) !== k.bisherId) throw new EingabeFehler("Das Angebot wird gerade schon verschickt. Lade die Seite neu.");
+  if ((jetzt?.id ?? null) !== (k.bisher?.id ?? null) || (jetzt && jetzt.linkId !== k.bisher?.linkId)) throw new EingabeFehler(GERADE_VERSCHICKT);
   const neu = await linkErzeugen(tx as unknown as Db, {
     anfrageId: k.anfrageId,
     zweck: "angebot",
@@ -109,7 +128,8 @@ async function versandSchreiben(
   if (jetzt) {
     await tx
       .update(versand)
-      .set({ ...werte, linkId: neu.id, verschicktAm: new Date() })
+      // Uhr der Datenbank, wie beim Anlegen und im Protokoll der Mail: die Seite vergleicht beides
+      .set({ ...werte, linkId: neu.id, verschicktAm: sql`now()` })
       .where(eq(versand.id, k.versandId));
     // Erst nach dem Umhängen: Der Versand hängt mit „on delete cascade“ am Link
     await tx.delete(link).where(eq(link.id, jetzt.linkId));
@@ -147,10 +167,24 @@ export async function angebotVersenden(db: Db, eingabe: VersandEingabe, transpor
   const anlage = await anlagePdf(db, a.id);
   const versandId = bisher?.id ?? randomUUID();
   const dateien = await dateienAblegen(versandId, pdf, anlage);
-  const werte = { kundenart: e.kundenart, inhalt, ...dateien, gueltigBis: a.gueltigBis, termineSpaeter: e.termineSpaeter, wunsch: e.wunsch, beendet: null };
-  const token = await db.transaction((tx) =>
-    versandSchreiben(tx, { anfrageId: a.anfrageId, angebotId: a.id, versandId, bisherId: bisher?.id ?? null, gueltigBis: a.gueltigBis }, werte, e.termine),
-  );
+  const werte = {
+    kundenart: e.kundenart,
+    inhalt,
+    ...dateien.werte,
+    gueltigBis: a.gueltigBis,
+    termineSpaeter: e.termineSpaeter,
+    wunsch: e.wunsch,
+    beendet: null,
+  };
+  const k = { anfrageId: a.anfrageId, angebotId: a.id, versandId, bisher: bisher && { id: bisher.id, linkId: bisher.linkId }, gueltigBis: a.gueltigBis };
+  let token: string;
+  try {
+    token = await db.transaction((tx) => versandSchreiben(tx, k, werte, e.termine));
+  } catch (error) {
+    await dateien.verwerfen();
+    throw error;
+  }
+  await dateien.uebernehmen();
 
   const umgebung = env();
   const absender = umgebung.teil === "innen" && umgebung.mailAbsender ? absenderName(umgebung.mailAbsender) : "";

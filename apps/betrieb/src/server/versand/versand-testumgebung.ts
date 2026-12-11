@@ -34,12 +34,29 @@ export const PDF = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3])
 /** Montag, 4. Januar 2027, 8 Uhr in Deutschland: Heilige Drei Könige (6.1.) und die Woche ab 11.1. liegen in den 60 Tagen */
 export const JETZT = new Date("2027-01-04T07:00:00Z");
 
-export type FakeHaben = { client: HabenClient; email: string; aufrufe: string[]; kaputt: boolean; quote: HabenAngebot };
+/** `pdfSperre`: hält jeden PDF-Abruf an, bis sie sich löst (zwei Versände gleichzeitig); jedes PDF trägt eine laufende Nummer */
+export type FakeHaben = {
+  client: HabenClient;
+  email: string;
+  aufrufe: string[];
+  kaputt: boolean;
+  quote: HabenAngebot;
+  pdfSperre: Promise<void> | null;
+  pdfZahl: number;
+};
 
 const LINIE = { itemNumber: "", heading: "", subtotalAfter: false, hidePrice: false, taxRate: 1900, net: 0 };
 
 export function fakeHaben(): FakeHaben {
-  const f: FakeHaben = { client: {} as HabenClient, email: "maria@example.org", aufrufe: [], kaputt: false, quote: {} as HabenAngebot };
+  const f: FakeHaben = {
+    client: {} as HabenClient,
+    email: "maria@example.org",
+    aufrufe: [],
+    kaputt: false,
+    quote: {} as HabenAngebot,
+    pdfSperre: null,
+    pdfZahl: 0,
+  };
   const pruefen = (art: string) => {
     f.aufrufe.push(art);
     if (f.kaputt) throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar (Zeitüberschreitung)");
@@ -112,7 +129,9 @@ export function fakeHaben(): FakeHaben {
       festschreiben: nicht,
       pdf: async () => {
         pruefen("pdf");
-        return PDF;
+        await f.pdfSperre;
+        f.pdfZahl += 1;
+        return f.pdfZahl === 1 ? PDF : new Uint8Array([...PDF, f.pdfZahl]);
       },
       vorschau: nicht,
       gliederung: nicht,

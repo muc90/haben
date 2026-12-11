@@ -26,12 +26,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("schnappschuss", () => {
     });
   });
 
-  it("Preise netto in Haben: der Zeilenbetrag wird mit dem Steuersatz der Zeile brutto", async () => {
+  it("Preise netto in Haben: abgelehnt, statt Beträge umzurechnen", async () => {
     const { angebotId } = await testAngebot(u);
     u.haben.quote = { ...u.haben.quote, priceMode: "netto" };
-    const { zeilen } = await schnappschuss(u.db, angebotId);
-    // 250,00 + 19 % = 297,50; 71,00 + 19 % = 84,49; 2 × 14,00 + 19 % = 33,32
-    expect(zeilen.map((z) => z.bruttoCent)).toEqual([29750, 8449, 3332]);
+    await expect(schnappschuss(u.db, angebotId)).rejects.toThrow(
+      "Dieses Angebot ist in Haben nicht mit Bruttopreisen angelegt. Lege es über „Neues Angebot daraus“ neu an.",
+    );
+  });
+
+  it.each([
+    ["eine Alternative", { kind: "alternative" }, "Alternative"],
+    ["ein ausgeblendeter Preis", { hidePrice: true }, "Preis ausgeblendet"],
+  ])("%s: abgelehnt mit dem Grund", async (_name, teil, grund) => {
+    const { angebotId } = await testAngebot(u);
+    const lines = u.haben.quote.lines.map((l, i) => (i === 2 ? { ...l, ...teil } : l));
+    u.haben.quote = { ...u.haben.quote, lines } as typeof u.haben.quote;
+    await expect(schnappschuss(u.db, angebotId)).rejects.toThrow(
+      `Dieses Angebot enthält in Haben eine Position, die Betrieb nicht verschicken kann (Pos. 3: ${grund}). Ändere es in Haben oder lege es neu an.`,
+    );
+  });
+
+  it("Positionen ohne die optionalen ergeben genau die Summe; sonst (etwa ein Rabatt in Haben) abgelehnt", async () => {
+    const { angebotId } = await testAngebot(u);
+    const inhalt = await schnappschuss(u.db, angebotId);
+    expect(inhalt.zeilen.filter((z) => !z.optional).reduce((s, z) => s + z.bruttoCent, 0)).toBe(inhalt.summeCent);
+    await u.sql`update innen.angebot set haben_brutto_cent = 30000 where id = ${angebotId}`;
+    await expect(schnappschuss(u.db, angebotId)).rejects.toThrow("Die Positionen ergeben nicht die Summe aus Haben.");
   });
 
   it("ungeprüfte Rechtstexte bleiben als ungeprüft im Schnappschuss", async () => {

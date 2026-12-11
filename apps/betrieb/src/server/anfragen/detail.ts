@@ -1,5 +1,5 @@
 /** Seite einer Anfrage im Innenteil: alles zum Anzeigen, Status und Notiz */
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type AngabeEinheit, schritteFuer } from "../../lib/foto-schritte.ts";
 import type { KundenLeistung } from "../../lib/katalog.ts";
@@ -82,7 +82,14 @@ export type AnfrageDetail = {
   /** Alle Fassungen des Angebots, neueste zuerst */
   angebote: AngebotFassung[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
-  angebot: { status: string; nummer: string | null; summeCent: number; warnung: string | null; verschicktAm: Date | null } | null;
+  angebot: {
+    status: string;
+    nummer: string | null;
+    summeCent: number;
+    warnung: string | null;
+    /** Versand an den Kunden; `gescheitert`, wenn die letzte Mail dazu nicht ankam */
+    versand: { am: Date; gescheitert: boolean } | null;
+  } | null;
   /** Der geplante Besichtigungstermin auf der Plantafel; null, solange keiner eingeplant ist */
   besichtigung: BesichtigungTermin | null;
 };
@@ -209,21 +216,31 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
     objekt,
     frueher,
     angebote,
-    angebot: ang ? await angebotKurz(db, ang) : null,
+    angebot: ang ? await angebotKurz(db, ang, id) : null,
     besichtigung: await besichtigungTermin(db, id),
   };
 }
 
 /**
- * Stand, Nummer, Summe und wann es verschickt wurde, für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn
+ * Stand, Nummer, Summe und der Versand (wann, ob die Mail ankam), für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn
  * Betrieb anders rechnete)
  */
-async function angebotKurz(db: Db, ang: { id: string; status: string; nummer: string | null }): Promise<NonNullable<AnfrageDetail["angebot"]>> {
-  const [summe, [v]] = await Promise.all([
-    angebotSumme(db, ang),
-    db.select({ verschicktAm: versand.verschicktAm }).from(versand).where(eq(versand.angebotId, ang.id)),
-  ]);
-  return { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung, verschicktAm: v?.verschicktAm ?? null };
+async function angebotKurz(
+  db: Db,
+  ang: { id: string; status: string; nummer: string | null },
+  anfrageId: string,
+): Promise<NonNullable<AnfrageDetail["angebot"]>> {
+  const [summe, [v]] = await Promise.all([angebotSumme(db, ang), db.select({ am: versand.verschicktAm }).from(versand).where(eq(versand.angebotId, ang.id))]);
+  const kurz = { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung };
+  if (!v) return { ...kurz, versand: null };
+  // Die letzte Angebotsmail seit dem Versand (dieselbe Uhr: beide stehen mit now() der Datenbank)
+  const [mail] = await db
+    .select({ ok: mailVersand.ok })
+    .from(mailVersand)
+    .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, "angebot"), gte(mailVersand.erstelltAm, v.am)))
+    .orderBy(desc(mailVersand.erstelltAm))
+    .limit(1);
+  return { ...kurz, versand: { am: v.am, gescheitert: mail ? !mail.ok : false } };
 }
 
 /** Was der Inhaber auf der Seite setzen kann; „erledigt“ entsteht später mit dem Auftrag */
