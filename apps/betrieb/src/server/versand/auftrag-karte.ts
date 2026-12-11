@@ -13,6 +13,7 @@ import { EingabeFehler } from "../einstellungen/schema.ts";
 import { neueTermineAb } from "../kunde/auftrag.ts";
 import type { Tx } from "../plan/sperre.ts";
 import { type Annahme, annahmeStand } from "./lauf-stand.ts";
+import { type HabenFehler, stornoHabenFehler } from "./storno.ts";
 import { auftragTermin } from "./termin-spiegel.ts";
 
 export type AuftragMeldung = { id: string; art: MeldungArt; erstelltAm: Date; name: string | null; text: string | null; bearbeitetAm: Date | null };
@@ -56,6 +57,8 @@ export type AuftragKarteDaten = {
   stornoMail: { ok: boolean; fehler: string | null; an: string; am: Date } | null;
   /** Erster Tag, den neue Vorschläge haben dürfen (ab morgen, bei Privatkunden ohne „sofort“ nach der Frist) */
   vorschlaegeAb: string;
+  /** Nach dem Storno: Haben weiß es noch nicht, weil es nicht erreichbar ist oder die Änderung ablehnt (storno.ts) */
+  habenFehler: HabenFehler | null;
 };
 
 async function versandTeile(db: Db, versandId: string) {
@@ -132,6 +135,7 @@ export async function auftragKarte(db: Db, anfrageId: string, jetzt: Date = new 
     kundeMail: s.adresse || null,
     stornoMail,
     vorschlaegeAb: ab,
+    habenFehler: o.status === "storniert" && o.habenAbgelehntAm === null ? stornoHabenFehler(o.id) : null,
   };
 }
 

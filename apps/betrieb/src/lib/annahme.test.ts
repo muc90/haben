@@ -74,7 +74,7 @@ describe("frueherMoeglich", () => {
     expect(frueherMoeglich({ ...s, sofortBeginnen: true })).toBe(false);
     expect(frueherMoeglich({ ...s, art: "firma", sofortBeginnen: null, auftrag: auftragNeu("firma", "2027-01-04T10:00:00Z") })).toBe(false);
     expect(frueherMoeglich({ ...s, heute: "2027-01-19" })).toBe(false);
-    expect(frueherMoeglich({ ...s, auftrag: { ...auftrag, widerruf: "2027-01-05T10:00:00Z" } })).toBe(false);
+    expect(frueherMoeglich({ ...s, auftrag: { ...auftrag, widerruf: "2027-01-05T10:00:00Z", widerrufOffen: true } })).toBe(false);
     expect(frueherMoeglich({ ...s, auftrag: { ...auftrag, frueherVerlangt: "2027-01-05T10:00:00Z" } })).toBe(false);
   });
 });

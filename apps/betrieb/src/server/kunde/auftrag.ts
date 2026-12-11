@@ -79,16 +79,19 @@ export async function auftragLesen(db: Db, versandId: string, a: AnnahmeFuerAuft
       .where(eq(meldung.versandId, versandId))
       .orderBy(asc(meldung.erstelltAm)),
   ]);
-  const widerruf = eingang(zeilen, "widerruf", false);
+  // Der letzte Widerruf; offen, solange der Inhaber ihn weder storniert noch erledigt hat
+  const widerruf = zeilen.filter((m) => m.art === "widerruf").at(-1) ?? null;
+  const widerrufOffen = widerruf !== null && widerruf.bearbeitetAm === null;
   const frueherVerlangt = eingang(zeilen, "sofort_beginnen", false);
   const gewaehlt = b ? { datum: b.datum, block: b.block } : null;
   const sofort = a.sofortBeginnen === true || frueherVerlangt !== null;
-  const neueTermine = gewaehlt || widerruf ? [] : neueWaehlbar(await termineVon(db, versandId), { ...a, sofort }, heute);
+  const neueTermine = gewaehlt || widerrufOffen ? [] : neueWaehlbar(await termineVon(db, versandId), { ...a, sofort }, heute);
   return {
     gewaehlt,
     neueTermine,
     widerrufBis: a.art === "privat" ? widerrufBis(a.angenommenAm) : null,
-    widerruf,
+    widerruf: widerruf ? widerruf.erstelltAm.toISOString() : null,
+    widerrufOffen,
     frueherVerlangt,
     terminPasstNicht: eingang(zeilen, "termin_passt_nicht", true),
     keinerPasst: eingang(zeilen, "neue_termine", true),

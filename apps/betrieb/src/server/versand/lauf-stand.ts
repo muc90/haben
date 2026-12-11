@@ -39,6 +39,8 @@ export type AnnahmeStand = {
   adresse: string;
   bestaetigung: MailStand;
   inhaber: Record<InhaberMail, MailStand>;
+  /** Der Versand ist beendet (Storno): Bestätigung und Hinweise „hängt“ gehen dann nicht mehr hinaus */
+  beendet: "storniert" | "ersetzt" | null;
 };
 
 /** Stand einer Mail der Anfrage (Art und Bedingung, etwa eine Kennung) im Protokoll, mit der Uhr der Datenbank */
@@ -99,7 +101,7 @@ async function frueherAn(db: Lesend, anfrageId: string, a: Annahme): Promise<str
 /** Der Stand einer (schon gelesenen, unter Sperre: frischen) Annahme */
 export async function annahmeStand(db: Lesend, a: Annahme): Promise<AnnahmeStand> {
   const [k] = await db
-    .select({ anfrageId: angebot.anfrageId, email: anfrage.email, verschicktAm: versand.verschicktAm })
+    .select({ anfrageId: angebot.anfrageId, email: anfrage.email, verschicktAm: versand.verschicktAm, beendet: versand.beendet })
     .from(versand)
     .innerJoin(angebot, eq(angebot.id, versand.angebotId))
     .innerJoin(anfrage, eq(anfrage.id, angebot.anfrageId))
@@ -121,6 +123,7 @@ export async function annahmeStand(db: Lesend, a: Annahme): Promise<AnnahmeStand
     adresse: bestaetigungAn({ kontakt: a.bestaetigungAn, frueher, angebot: angebotAn, anfrage: k.email }),
     bestaetigung: bestaetigung?.stand ?? OHNE_MAIL,
     inhaber: { angenommen: angenommen.stand, "haengt:auftrag": haengtAuftrag.stand, "haengt:bestaetigung": haengtBestaetigung.stand },
+    beendet: k.beendet ?? null,
   };
 }
 
@@ -140,8 +143,14 @@ export type Dran = {
 export function wasIstDran(s: AnnahmeStand, jetzt: Date, o: { mail: boolean; inhaber: boolean }): Dran {
   const a = s.annahme;
   const offen = a.verarbeitetAm !== null && a.bestaetigtAm === null;
-  const lage = offen ? bestaetigungLage({ bestaetigung: s.bestaetigung, hinweis: s.inhaber["haengt:bestaetigung"], adresse: s.adresse !== "" }, s.jetzt) : null;
-  const anInhaber = o.mail && o.inhaber;
+  // Nach dem Storno bestätigt niemand mehr einen Auftrag, den es nicht mehr gibt: nur die Marke, kein Hinweis „hängt“
+  const storniert = s.beendet === "storniert";
+  const lage = !offen
+    ? null
+    : storniert
+      ? "markieren"
+      : bestaetigungLage({ bestaetigung: s.bestaetigung, hinweis: s.inhaber["haengt:bestaetigung"], adresse: s.adresse !== "" }, s.jetzt);
+  const anInhaber = o.mail && o.inhaber && !storniert;
   return {
     auftrag: !a.verarbeitetAm && versuchFaellig("auftrag", a.id, jetzt),
     haengtAuftrag: anInhaber && haengtAuftragFaellig({ ...a, hinweis: s.inhaber["haengt:auftrag"] }, s.jetzt),

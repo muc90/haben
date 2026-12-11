@@ -17,15 +17,20 @@ import { absender } from "./meldungen.ts";
  * zurück nach „Noch einzuplanen“) oder keine Adresse.
  */
 export async function terminGeaendertMelden(db: Db, auftragId: string, transport?: MailTransport): Promise<MailErgebnis | null> {
+  return (await melden(db, auftragId, transport)).mail;
+}
+
+/** Wie `terminGeaendertMelden`, dazu, ob die Mail nur an der fehlenden Adresse scheiterte (dann sagt der Inhaber es selbst) */
+async function melden(db: Db, auftragId: string, transport?: MailTransport): Promise<{ mail: MailErgebnis | null; ohneAdresse: boolean }> {
   const [k] = await db
     .select({ a: annahme, inhalt: versand.inhalt, stand: versand.terminStand, datum: versand.terminDatum, block: versand.terminBlock })
     .from(auftrag)
     .innerJoin(versand, eq(versand.angebotId, auftrag.angebotId))
     .innerJoin(annahme, eq(annahme.versandId, versand.id))
     .where(and(eq(auftrag.id, auftragId), inArray(auftrag.status, ["offen", "eingeplant"]), isNull(versand.beendet)));
-  if (k?.stand !== "geplant" || !k.datum || !k.block) return null;
+  if (k?.stand !== "geplant" || !k.datum || !k.block) return { mail: null, ohneAdresse: false };
   const s = await annahmeStand(db, k.a);
-  if (!s.adresse) return null;
+  if (!s.adresse) return { mail: null, ohneAdresse: true };
   const { inhalt } = k;
   const text = terminVerschobenText({
     anrede: inhalt.anrede,
@@ -35,7 +40,7 @@ export async function terminGeaendertMelden(db: Db, auftragId: string, transport
     absender: absender(),
   });
   const mail = { anfrageId: s.anfrageId, art: "termin_neu" as const, an: s.adresse, betreff: terminVerschobenBetreff(inhalt.nummer), text };
-  return mailSenden(db, mail, transport);
+  return { mail: await mailSenden(db, mail, transport), ohneAdresse: false };
 }
 
 /** Der Auftrag eines Einsatzes (für „verschieben“, das nur den Eintrag nennt); null bei Besichtigung und anderen Einträgen */
@@ -47,13 +52,18 @@ export async function auftragVonEintrag(db: Db, eintragId: string): Promise<stri
 /**
  * Nach dem Verschieben oder Einplanen auf der Tafel, wenn der Inhaber „Kunde informieren“ wählte: die Mail, falls es eine gibt. Die
  * Änderung auf der Tafel steht schon; eine gescheiterte Mail steht im Protokoll (Reiter Nachrichten) und kommt hier als Ergebnis zurück.
+ * Ohne Versand (Auftrag von Hand) oder ohne geplanten Termin still: `mail` null, `ohneAdresse` false.
  */
-export async function nachTafelInformieren(db: Db, auftragId: string | null, transport?: MailTransport): Promise<{ mail: MailErgebnis | null }> {
-  if (!auftragId) return { mail: null };
+export async function nachTafelInformieren(
+  db: Db,
+  auftragId: string | null,
+  transport?: MailTransport,
+): Promise<{ mail: MailErgebnis | null; ohneAdresse: boolean }> {
+  if (!auftragId) return { mail: null, ohneAdresse: false };
   try {
-    return { mail: await terminGeaendertMelden(db, auftragId, transport) };
+    return await melden(db, auftragId, transport);
   } catch (error) {
     console.error("Plantafel: Mail „Ihr neuer Termin“ nicht verschickt", { auftragId, fehler: error instanceof Error ? error.name : typeof error });
-    return { mail: { ok: false, grund: "Die Mail ließ sich nicht vorbereiten" } };
+    return { mail: { ok: false, grund: "Die Mail ließ sich nicht vorbereiten" }, ohneAdresse: false };
   }
 }

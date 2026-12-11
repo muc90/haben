@@ -9,7 +9,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { type AnnahmeKunde, type AuftragKunde, type MeldungArt, type MeldungEingabe, NAME_FEHLT, type Termin } from "../../lib/annahme.ts";
 import { gleicherTermin } from "../../lib/annahme-anzeige.ts";
 import type { Db } from "../db/index.ts";
-import { buchung, meldung } from "../db/schema-versand.ts";
+import { buchung, meldung, versand } from "../db/schema-versand.ts";
 import { annahmeLesen, type GelesenerVersand, STAND_MELDUNG, VERGEBEN, type Vergeben, verletzterSchluessel, vergeben, versandFuer } from "./angebot.ts";
 import { auftragLesen, termineVon } from "./auftrag.ts";
 import { type Ergebnis, type Fehler, fehler } from "./fotoseite.ts";
@@ -41,8 +41,11 @@ async function lageFuer(db: Db, token: string, heute: string): Promise<Ergebnis<
   return { ok: true, wert: { v: v.wert, annahme, auftrag: await auftragLesen(db, id, { art, ...annahme, spiegel: v.wert.termin }, heute) } };
 }
 
-/** Widerruf und früher Beginnen gelten einmal je Versand; die beiden anderen einmal, solange der Inhaber sie nicht erledigt hat */
-const einmalig = (art: MeldungArt) => art === "widerruf" || art === "sofort_beginnen";
+/**
+ * Früher Beginnen gilt einmal je Versand; die anderen einmal, solange der Inhaber sie nicht erledigt hat. Ein Widerruf, den der Inhaber
+ * erledigt hat, ohne zu stornieren („Auftrag bleibt“), lässt sich neu erklären: neue Zeile, der Inhaber hört wieder davon.
+ */
+const einmalig = (art: MeldungArt) => art === "sofort_beginnen";
 
 type Eingang = { id: string; erstelltAm: string };
 
@@ -56,13 +59,23 @@ async function vorhandene(db: Db, versandId: string, art: MeldungArt): Promise<E
   return m ? { id: m.id, erstelltAm: m.erstelltAm.toISOString() } : null;
 }
 
+/**
+ * Der Stand des Versands noch einmal in der Transaktion, unmittelbar vor dem Einfügen: Ein Storno, das seit dem ersten Lesen fertig wurde,
+ * zählt so mit. Ganz zu ist das Fenster damit nicht (die Rolle darf den Versand nicht sperren); was danach noch durchrutscht, räumt der
+ * Lauf weg (Buchung: termin-neu.ts, Meldung: meldungen.ts).
+ */
+async function beendetJetzt(db: Db, versandId: string): Promise<"storniert" | "ersetzt" | null> {
+  const [v] = await db.select({ beendet: versand.beendet }).from(versand).where(eq(versand.id, versandId));
+  return v?.beendet ?? null;
+}
+
 /** Ein Termin, zu dem „passt nicht“ Sinn hat: eingeplant, gewählt und noch nicht eingetragen, oder vor Schritt 1 der der Annahme */
 const terminDa = (l: Lage): boolean =>
   l.auftrag.terminStand === "geplant" || l.auftrag.gewaehlt !== null || (l.auftrag.terminStand === null && l.annahme.termin !== null);
 
 /** Prüft die Meldung gegen den Stand; gibt Name und Text zurück, wie sie gespeichert werden (getrimmt, nur was zur Art gehört) */
 function pruefen(e: MeldungEingabe, l: Lage, heute: string): Fehler | { name: string | null; text: string | null } {
-  if (l.auftrag.widerruf && e.art !== "widerruf") return fehler(409, WIDERRUFEN);
+  if (l.auftrag.widerrufOffen && e.art !== "widerruf") return fehler(409, WIDERRUFEN);
   const name = e.name?.trim() ?? "";
   const text = e.text?.trim() ?? "";
   const { art } = l.v;
@@ -96,8 +109,10 @@ export async function meldungSenden(db: Db, token: string, e: MeldungEingabe, ip
   if (schon) return { ok: true, wert: schon };
   const g = pruefen(e, l.wert, heute);
   if ("ok" in g) return g;
-  const eingang = await db.transaction(async (tx): Promise<Eingang> => {
+  const eingang = await db.transaction(async (tx): Promise<Eingang | Fehler> => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`meldung:${versandId}:${e.art}`}, 0))`);
+    const beendet = await beendetJetzt(tx as unknown as Db, versandId);
+    if (beendet) return fehler(409, STAND_MELDUNG[beendet]);
     const inzwischen = await vorhandene(tx as unknown as Db, versandId, e.art);
     if (inzwischen) return inzwischen;
     const id = crypto.randomUUID();
@@ -105,7 +120,7 @@ export async function meldungSenden(db: Db, token: string, e: MeldungEingabe, ip
       values (${id}, ${versandId}, ${e.art}, ${g.name}, ${g.text}, ${ip}) returning erstellt_am`)) as unknown as { erstellt_am: Date }[];
     return { id, erstelltAm: new Date(neu?.erstellt_am ?? Date.now()).toISOString() };
   });
-  return { ok: true, wert: eingang };
+  return "ok" in eingang ? eingang : { ok: true, wert: eingang };
 }
 
 /**
@@ -117,7 +132,7 @@ export async function terminWaehlen(db: Db, token: string, termin: Termin, heute
   const l = await lageFuer(db, token, heute);
   if (!l.ok) return l;
   const { v, auftrag } = l.wert;
-  if (auftrag.widerruf) return fehler(409, WIDERRUFEN);
+  if (auftrag.widerrufOffen) return fehler(409, WIDERRUFEN);
   if (auftrag.gewaehlt) return fehler(409, SCHON_GEWAEHLT);
   if (auftrag.neueTermine.length === 0) return fehler(409, KEINE_WAHL);
   if (!auftrag.neueTermine.some((t) => gleicherTermin(t, termin))) {
@@ -126,10 +141,12 @@ export async function terminWaehlen(db: Db, token: string, termin: Termin, heute
     return weg ? vergeben(VERGEBEN, auftrag.neueTermine) : fehler(400, NICHT_IM_ANGEBOT);
   }
   try {
-    await db.transaction(async (tx) => {
-      await tx.insert(buchung).values({ datum: termin.datum, block: termin.block, versandId: v.id });
+    const beendet = await db.transaction(async (tx) => {
+      const jetzt = await beendetJetzt(tx as unknown as Db, v.id);
+      if (!jetzt) await tx.insert(buchung).values({ datum: termin.datum, block: termin.block, versandId: v.id });
+      return jetzt;
     });
-    return { ok: true, wert: { ok: true } };
+    return beendet ? fehler(409, STAND_MELDUNG[beendet]) : { ok: true, wert: { ok: true } };
   } catch (error) {
     const schluessel = verletzterSchluessel(error);
     if (schluessel === "buchung_versand_id_unique") return fehler(409, SCHON_GEWAEHLT);

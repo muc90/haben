@@ -1,11 +1,11 @@
 // Karte „Auftrag“ im Reiter Termine einer Anfrage (Entwurf phase-6-annahme.html, „i-auftrag“): Stand als Punkt und Wort, Meldungen des
-// Kunden mit „Erledigt“, ein offener Widerruf mit genau einer Aktion, Termin, Vorschläge und Angaben der Annahme, nach dem Storno Grund,
+// Kunden mit „Erledigt“, ein offener Widerruf mit „stornieren“ und leise „Erledigt, Auftrag bleibt“, Termin, Vorschläge und Angaben der Annahme, nach dem Storno Grund,
 // Haben und die Mail an den Kunden. Keine Hauptaktion: Die eine steht im Kopf der Seite; „Auftrag stornieren …“ ist rot und fragt nach.
 import { useId } from "react";
 import type { MeldungArt } from "../../lib/annahme.ts";
 import { euro, tagMonat, terminText, zeitpunktText } from "../../lib/annahme-anzeige.ts";
 import { type AuftragLage, auftragStatus, neueVorschlaegeMoeglich, offeneMeldung, STORNO_GRUND_TEXT } from "../../lib/auftrag-stand.ts";
-import { deutscherTag, formatDatumZeit, formatTagMonat } from "../../lib/datum.ts";
+import { deutscherTag, formatDatum, formatDatumZeit, formatTagMonat } from "../../lib/datum.ts";
 import { montagVon } from "../../lib/plan/woche.ts";
 import type { AuftragKarteDaten, AuftragMeldung } from "../../server/versand/auftrag-karte.ts";
 import { Status } from "../StatusAnzeige.tsx";
@@ -16,6 +16,8 @@ export type AuftragKarteProps = {
   onStornieren: () => void;
   onVorschlaege: () => void;
   onErledigt: (meldungId: string) => void;
+  /** „Erledigt, Auftrag bleibt“ am offenen Widerruf (die Seite fragt vorher nach) */
+  onWiderrufBleibt: (meldungId: string) => void;
 };
 
 const WEG = { online: "online", telefon: "am Telefon", email: "per E-Mail", persoenlich: "persönlich" } as const;
@@ -55,6 +57,9 @@ function Widerruf({ k, m, p }: { k: AuftragKarteDaten; m: AuftragMeldung; p: Auf
         <button type="button" className="btn btn-sm btn-danger" disabled={p.busy} onClick={p.onStornieren}>
           Widerruf bestätigen und stornieren …
         </button>
+        <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onWiderrufBleibt(m.id)}>
+          Erledigt, Auftrag bleibt …
+        </button>
       </div>
       {offen(k).map((o) => (
         <p key={o.id} className="small muted">
@@ -64,6 +69,12 @@ function Widerruf({ k, m, p }: { k: AuftragKarteDaten; m: AuftragMeldung; p: Auf
       ))}
     </div>
   );
+}
+
+/** Ein Widerruf, den der Inhaber ohne Storno erledigt hat: der Auftrag läuft weiter, die Karte sagt es leise */
+function WiderrufErledigt({ k }: { k: AuftragKarteDaten }) {
+  const w = k.meldungen.filter((m) => m.art === "widerruf" && m.bearbeitetAm !== null).at(-1);
+  return w ? <p className="small muted">Widerruf vom {formatDatum(w.erstelltAm)} erledigt, Auftrag besteht weiter.</p> : null;
 }
 
 /** Offene Meldungen des Kunden, je mit „Erledigt“ */
@@ -89,7 +100,11 @@ function NachStorno({ k }: { k: AuftragKarteDaten }) {
   const m = k.stornoMail;
   return (
     <>
-      {k.habenGemeldet ? null : (
+      {k.habenGemeldet ? null : k.habenFehler?.art === "abgelehnt" ? (
+        <p className="banner banner-danger" role="status">
+          Haben lehnt die Änderung ab: {k.habenFehler.text}. Stelle es in Haben von Hand richtig.
+        </p>
+      ) : (
         <p className="banner banner-warn" role="status">
           Haben noch nicht informiert. Betrieb meldet die Absage, sobald Haben erreichbar ist.
         </p>
@@ -97,6 +112,11 @@ function NachStorno({ k }: { k: AuftragKarteDaten }) {
       {m && !m.ok ? (
         <p className="banner banner-warn" role="status">
           Die Mail an {m.an} kam nicht an: {m.fehler ?? "unbekannt"}. Sag dem Kunden selbst, dass der Auftrag storniert ist.
+        </p>
+      ) : null}
+      {!m && k.kundeMail ? (
+        <p className="banner banner-warn" role="status">
+          Zum Storno ging keine Mail an den Kunden. Sag ihm selbst, dass der Auftrag storniert ist.
         </p>
       ) : null}
       {!m && !k.kundeMail ? (
@@ -190,6 +210,7 @@ export function AuftragKarte(p: AuftragKarteProps) {
       </div>
       {k.status === "storniert" ? <NachStorno k={k} /> : null}
       {widerruf && laeuft ? <Widerruf k={k} m={widerruf} p={p} /> : <Meldungen k={k} p={p} />}
+      {!widerruf && laeuft ? <WiderrufErledigt k={k} /> : null}
       <Fakten k={k} />
       {laeuft && !widerruf ? (
         <div className="actions">

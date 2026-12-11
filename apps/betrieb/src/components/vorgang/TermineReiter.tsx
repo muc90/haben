@@ -8,18 +8,24 @@ import { type Meldung, useAktion } from "../../lib/use-aktion.ts";
 import type { MailErgebnis } from "../../server/mail/versand.ts";
 import { auftragStornierenFn, meldungErledigtFn, neueVorschlaegeFn } from "../../server/functions/versand.ts";
 import { AuftragKarte } from "../anfragen/AuftragKarte.tsx";
+import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { StornoDialog } from "../anfragen/StornoDialog.tsx";
 import { VorschlaegeDialog } from "../anfragen/VorschlaegeDialog.tsx";
 import { MeldungBanner } from "../MeldungBanner.tsx";
 import type { VorgangAnfrage } from "./typen.ts";
 
 /** Was nach dem Storno beim Inhaber liegt, in einem Satz */
-export function stornoMeldung(r: { habenGemeldet: boolean; mail: MailErgebnis | null }): Meldung {
-  const haben = r.habenGemeldet ? "" : " Haben ist noch nicht informiert; Betrieb versucht es weiter.";
+export function stornoMeldung(r: { habenGemeldet: boolean; habenAblehnung?: string | null; mail: MailErgebnis | null }): Meldung {
+  const haben = r.habenGemeldet
+    ? ""
+    : r.habenAblehnung
+      ? ` Haben lehnt die Änderung ab: ${r.habenAblehnung}. Stelle es in Haben von Hand richtig.`
+      : " Haben ist noch nicht informiert; Betrieb versucht es weiter.";
+  const ton = r.habenAblehnung ? "danger" : "ok";
   if (r.mail && !r.mail.ok)
     return { ton: "danger", text: `Auftrag storniert. Die E-Mail an den Kunden kam nicht an: ${r.mail.grund}. Sag ihm selbst Bescheid.${haben}` };
   const mail = r.mail ? " Der Kunde hat eine E-Mail bekommen." : " Der Kunde hat keine E-Mail-Adresse: Sag ihm selbst Bescheid.";
-  return { ton: "ok", text: `Auftrag storniert.${mail}${haben}` };
+  return { ton, text: `Auftrag storniert.${mail}${haben}` };
 }
 
 export function vorschlaegeMeldung(mail: MailErgebnis | null): Meldung {
@@ -29,19 +35,28 @@ export function vorschlaegeMeldung(mail: MailErgebnis | null): Meldung {
     : { ton: "danger", text: `Vorschläge eingetragen, die E-Mail kam nicht an: ${mail.grund}` };
 }
 
+/** Ohne Karte: noch kein Auftrag, oder einer, der nicht aus einer Annahme kam (von Hand angelegt) */
+export function OhneAuftrag({ a }: { a: VorgangAnfrage }) {
+  return (
+    <section className="card vorgang-lesebreite" aria-labelledby="termine-leer-titel">
+      <h2 id="termine-leer-titel">Auftrag</h2>
+      <p className="vorgang-leer">
+        {a.eingang.auftrag
+          ? "Dieser Auftrag kam nicht über ein verschicktes Angebot. Seinen Termin legst du auf der Plantafel fest."
+          : "Noch kein Auftrag. Er entsteht, sobald der Kunde das Angebot annimmt oder du seine Zusage einträgst."}
+      </p>
+    </section>
+  );
+}
+
 /** `heute`: Tag in Berlin aus der Zeit des Servers */
 export function TermineReiter(props: { a: VorgangAnfrage; busy: boolean; heute: string }) {
   const k = props.a.auftrag;
   const router = useRouter();
   const aktion = useAktion();
   const [dialog, setDialog] = useState<"storno" | "vorschlaege" | null>(null);
-  if (!k)
-    return (
-      <section className="card vorgang-lesebreite" aria-labelledby="termine-leer-titel">
-        <h2 id="termine-leer-titel">Auftrag</h2>
-        <p className="vorgang-leer">Noch kein Auftrag. Er entsteht, sobald der Kunde das Angebot annimmt oder du seine Zusage einträgst.</p>
-      </section>
-    );
+  const [bleibt, setBleibt] = useState<string | null>(null);
+  if (!k) return <OhneAuftrag a={props.a} />;
   const anfrageId = props.a.id;
   const stornieren = (grund: StornoGrund) =>
     void aktion.run(async () => {
@@ -68,7 +83,17 @@ export function TermineReiter(props: { a: VorgangAnfrage; busy: boolean; heute: 
         onStornieren={() => setDialog("storno")}
         onVorschlaege={() => setDialog("vorschlaege")}
         onErledigt={erledigt}
+        onWiderrufBleibt={setBleibt}
       />
+      <ConfirmDialog
+        open={bleibt !== null}
+        title="Widerruf erledigen, Auftrag bleibt?"
+        confirmLabel="Erledigt, Auftrag bleibt"
+        onConfirm={() => bleibt && erledigt(bleibt)}
+        onClose={() => setBleibt(null)}
+      >
+        <p>Der Auftrag bleibt bestehen. Dem Kunden wird nichts geschickt; kläre es mit ihm selbst.</p>
+      </ConfirmDialog>
       <StornoDialog offen={dialog === "storno"} k={k} onStornieren={stornieren} onClose={() => setDialog(null)} />
       <VorschlaegeDialog offen={dialog === "vorschlaege"} k={k} heute={props.heute} schicken={schicken} onClose={() => setDialog(null)} />
     </div>

@@ -125,7 +125,10 @@ export type AuftragKunde = {
   gewaehlt: Termin | null;
   neueTermine: Termin[];
   widerrufBis: string | null;
+  /** Eingang des letzten Widerrufs, auch wenn der Inhaber ihn erledigt hat (die Seite nennt ihn weiter) */
   widerruf: string | null;
+  /** Ein Widerruf liegt beim Inhaber: Bis er ihn storniert oder erledigt, geht auf der Seite sonst nichts */
+  widerrufOffen: boolean;
   frueherVerlangt: string | null;
   terminPasstNicht: string | null;
   keinerPasst: string | null;
@@ -140,6 +143,7 @@ export const auftragNeu = (art: Kundenart, angenommenAm: string): AuftragKunde =
   neueTermine: [],
   widerrufBis: art === "privat" ? widerrufBis(angenommenAm) : null,
   widerruf: null,
+  widerrufOffen: false,
   frueherVerlangt: null,
   terminPasstNicht: null,
   keinerPasst: null,
@@ -158,7 +162,7 @@ const EINGANG: Record<MeldungArt, keyof AuftragKunde> = {
 export const nachMeldung = (a: AuftragKunde, art: MeldungArt, jetzt: string): AuftragKunde => ({
   ...a,
   [EINGANG[art]]: jetzt,
-  ...(art === "widerruf" ? { neueTermine: [] } : {}),
+  ...(art === "widerruf" ? { neueTermine: [], widerrufOffen: true } : {}),
 });
 
 /** Früher beginnen geht nur für Privatkunden ohne „Sofort beginnen“, innerhalb der Frist, solange nichts widerrufen oder verlangt ist */
@@ -166,7 +170,7 @@ export const frueherMoeglich = (s: { art: Kundenart; sofortBeginnen: boolean | n
   s.art === "privat" &&
   s.sofortBeginnen === false &&
   !s.auftrag.frueherVerlangt &&
-  !s.auftrag.widerruf &&
+  !s.auftrag.widerrufOffen &&
   s.auftrag.widerrufBis !== null &&
   s.heute <= s.auftrag.widerrufBis;
 

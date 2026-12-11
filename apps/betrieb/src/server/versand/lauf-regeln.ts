@@ -70,9 +70,11 @@ export const versuchFaellig = (schritt: Schritt, id: string, jetzt: Date): boole
   return !v || wiederFaellig(v, jetzt);
 };
 
-export function versuchMerken(schritt: Schritt, id: string, jetzt: Date): void {
+/** `stuendlich`: gleich mit dem Abstand einer Stunde (etwa wenn Haben ablehnt; ein schneller zweiter Versuch ändert daran nichts) */
+export function versuchMerken(schritt: Schritt, id: string, jetzt: Date, stuendlich = false): void {
   const v = versuche.get(schluessel(schritt, id));
-  versuche.set(schluessel(schritt, id), { ersterFehler: v?.ersterFehler ?? jetzt, letzterFehler: jetzt });
+  const erster = stuendlich ? new Date(jetzt.getTime() - STUNDE_MS) : jetzt;
+  versuche.set(schluessel(schritt, id), { ersterFehler: v && v.ersterFehler < erster ? v.ersterFehler : erster, letzterFehler: jetzt });
 }
 
 export function versuchVergessen(schritt: Schritt, id: string): void {

@@ -136,6 +136,38 @@ export async function stornoHabenMelden(db: Db, auftragId: string): Promise<bool
   return r;
 }
 
+/**
+ * Wie es um „abgelehnt“ an Haben steht, solange es nicht angekommen ist: `nicht_erreichbar` (Netz, Zeitlimit, Fehler bei Haben; der Lauf
+ * versucht es nach 5 Minuten, später stündlich wieder) oder `abgelehnt` (Haben antwortet 409/422, etwa weil zum Angebot schon eine
+ * Rechnung festgeschrieben ist; der Lauf fragt nur noch stündlich, der Inhaber muss es in Haben richten). Ohne Migration nur im
+ * Speicher des Innenteils, in dem auch der Lauf läuft: Nach einem Neustart weiß die Karte es nach dem ersten Lauf (höchstens eine Minute) wieder.
+ */
+export type HabenFehler = { art: "nicht_erreichbar" | "abgelehnt"; text: string };
+const habenFehler = new Map<string, HabenFehler>();
+
+export const stornoHabenFehler = (auftragId: string): HabenFehler | null => habenFehler.get(auftragId) ?? null;
+
+const lehntAb = (error: unknown) => error instanceof HabenApiError && (error.status === 409 || error.status === 422);
+
+/** Ein Versuch mit Buchführung: Erfolg vergisst den Fehler, sonst gilt der Abstand (bei einer Ablehnung gleich stündlich) */
+async function habenVersuch(db: Db, auftragId: string, jetzt: Date): Promise<{ gemeldet: boolean; ablehnung: string | null }> {
+  try {
+    const gemeldet = await stornoHabenMelden(db, auftragId);
+    if (gemeldet) {
+      versuchVergessen("storno", auftragId);
+      habenFehler.delete(auftragId);
+    }
+    return { gemeldet, ablehnung: null };
+  } catch (error) {
+    const abgelehnt = lehntAb(error);
+    versuchMerken("storno", auftragId, jetzt, abgelehnt);
+    const text = error instanceof Error ? error.message : "Haben antwortet nicht";
+    habenFehler.set(auftragId, { art: abgelehnt ? "abgelehnt" : "nicht_erreichbar", text });
+    console.error("Storno: Haben nicht informiert", { auftragId, abgelehnt, fehler: error instanceof Error ? error.name : typeof error });
+    return { gemeldet: false, ablehnung: abgelehnt ? text : null };
+  }
+}
+
 /** Die Mail an den Kunden; null ohne Versand oder ohne Adresse (dann sagt es der Inhaber selbst, die Karte erinnert ihn) */
 async function stornoMail(db: Db, s: Storniert, grund: StornoGrund, transport?: MailTransport): Promise<MailErgebnis | null> {
   if (!s.versandId || !s.annahme) return null;
@@ -154,49 +186,47 @@ async function stornoMail(db: Db, s: Storniert, grund: StornoGrund, transport?: 
   return mailSenden(db, { ...mail, kennung: `storno:${s.versandId}` }, transport);
 }
 
+export const MAIL_NICHT_VORBEREITET = "Die Mail an den Kunden ließ sich nicht vorbereiten";
+
 /**
- * Storniert den Auftrag (nur offen oder eingeplant). `habenGemeldet`: Haben weiß es schon; sonst holt der Lauf es nach. `mail`: Ergebnis
- * der Mail an den Kunden, null ohne Versand oder ohne Adresse.
+ * Storniert den Auftrag (nur offen oder eingeplant). `habenGemeldet`: Haben weiß es schon; sonst holt der Lauf es nach. `habenAblehnung`:
+ * Haben lehnt die Änderung ab (der Inhaber richtet es dort). `mail`: Ergebnis der Mail an den Kunden, null ohne Versand oder ohne
+ * Adresse. Nach dem Commit wirft nichts mehr: Das Storno steht, auch wenn danach etwas scheitert.
  */
 export async function auftragStornieren(
   db: Db,
   eingabe: StornoEingabe,
   transport?: MailTransport,
-): Promise<{ habenGemeldet: boolean; mail: MailErgebnis | null }> {
+  jetzt: Date = new Date(),
+): Promise<{ habenGemeldet: boolean; habenAblehnung: string | null; mail: MailErgebnis | null }> {
   const e = pruefe(stornoEingabe, eingabe);
   const s = await db.transaction((tx) => stornoSchreiben(tx, e));
   console.info("Auftrag storniert", { auftragId: e.auftragId, grund: e.grund });
-  let habenGemeldet = false;
+  const haben = await habenVersuch(db, e.auftragId, jetzt);
+  let mail: MailErgebnis | null;
   try {
-    habenGemeldet = await stornoHabenMelden(db, e.auftragId);
+    mail = await stornoMail(db, s, e.grund, transport);
   } catch (error) {
-    console.error("Storno: Haben nicht informiert, der Lauf versucht es wieder", {
-      auftragId: e.auftragId,
-      fehler: error instanceof Error ? error.name : typeof error,
-    });
+    console.error("Storno: Mail an den Kunden nicht vorbereitet", { auftragId: e.auftragId, fehler: error instanceof Error ? error.name : typeof error });
+    mail = { ok: false, grund: MAIL_NICHT_VORBEREITET };
   }
-  return { habenGemeldet, mail: await stornoMail(db, s, e.grund, transport) };
+  return { habenGemeldet: haben.gemeldet, habenAblehnung: haben.ablehnung, mail };
 }
 
-/** Für den Lauf: stornierte Aufträge, von denen Haben noch nichts weiß (mit Abstand nach einem Fehlschlag); gibt die Zahl der gemeldeten zurück */
-export async function stornosNachmelden(db: Db, jetzt: Date): Promise<number> {
+/**
+ * Für den Lauf: stornierte Aufträge, von denen Haben noch nichts weiß. Erst der Abstand nach einem Fehlschlag, dann die Grenze: Wer gerade
+ * wartet, nimmt keinem neueren den Platz. Gibt die Zahl der gemeldeten zurück.
+ */
+export async function stornosNachmelden(db: Db, jetzt: Date, grenze = 20): Promise<number> {
   const offen = await db
     .select({ id: auftrag.id })
     .from(auftrag)
     .innerJoin(angebot, eq(angebot.id, auftrag.angebotId))
     .where(and(eq(auftrag.status, "storniert"), isNull(auftrag.habenAbgelehntAm), isNotNull(angebot.habenAngebotId)))
-    .orderBy(asc(auftrag.storniertAm))
-    .limit(20);
+    .orderBy(asc(auftrag.storniertAm));
   let gemeldet = 0;
-  for (const { id } of offen) {
-    if (!versuchFaellig("storno", id, jetzt)) continue;
-    try {
-      if (await stornoHabenMelden(db, id)) gemeldet += 1;
-      versuchVergessen("storno", id);
-    } catch (error) {
-      versuchMerken("storno", id, jetzt);
-      console.error("Versand-Lauf: Storno an Haben fehlgeschlagen", { auftragId: id, fehler: error instanceof Error ? error.name : typeof error });
-    }
+  for (const { id } of offen.filter((z) => versuchFaellig("storno", z.id, jetzt)).slice(0, grenze)) {
+    if ((await habenVersuch(db, id, jetzt)).gemeldet) gemeldet += 1;
   }
   return gemeldet;
 }

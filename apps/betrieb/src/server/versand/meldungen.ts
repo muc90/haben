@@ -136,8 +136,21 @@ async function meldungVerarbeiten(db: Db, id: string, u: LaufUmgebung): Promise<
   });
 }
 
+/**
+ * Meldungen, die nach dem Storno noch ankamen (die Kundenseite prüft den Stand vor dem Einfügen, ein Storno kann dazwischen fertig
+ * werden): als erledigt markiert, damit die Karte des stornierten Auftrags keine offene zeigt. Ein Widerruf bekommt seine
+ * Eingangsbestätigung trotzdem (die hängt an `quittiert_am`, nicht an `bearbeitet_am`).
+ */
+async function nachStornoErledigen(db: Db): Promise<void> {
+  await db
+    .update(meldung)
+    .set({ bearbeitetAm: sql`now()` })
+    .where(and(isNull(meldung.bearbeitetAm), sql`${meldung.versandId} in (select ${versand.id} from ${versand} where ${versand.beendet} = 'storniert')`));
+}
+
 /** Alle offenen Meldungen; ein Fehler bei einer hält die anderen nicht auf. Gibt zurück, bei wie vielen etwas getan wurde */
 export async function meldungenVerarbeiten(db: Db, u: LaufUmgebung): Promise<number> {
+  await nachStornoErledigen(db);
   let getan = 0;
   for (const id of await kandidaten(db)) {
     try {

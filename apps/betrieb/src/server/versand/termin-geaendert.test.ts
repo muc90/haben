@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
 import { ganzerTag, teilen } from "../plan/einsatz.ts";
 import { einplanen, verschieben, zurueck } from "../plan/eintraege.ts";
-import { DI, DO, MI, MO } from "../plan/plan-testumgebung.ts";
+import { DI, DO, MI, MO, testAuftrag } from "../plan/plan-testumgebung.ts";
 import { tagFaelltAus } from "../plan/tag.ts";
 import { versandLauf } from "./lauf.ts";
-import { terminGeaendertMelden } from "./termin-geaendert.ts";
+import { nachTafelInformieren, terminGeaendertMelden } from "./termin-geaendert.ts";
 import { versandTerminAusTafel } from "./termin-spiegel.ts";
 import { JETZT, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
 
@@ -86,5 +86,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Plantafel und Kunde: Spiegel de
     const p = postfach();
     expect(await terminGeaendertMelden(u.db, t.auftragId, p.transport)).toBeNull();
     expect(p.mails).toHaveLength(0);
+  });
+
+  it("nach der Tafel: ohne Versand still (keine Mail, kein Hinweis), ohne Adresse mit Hinweis", async () => {
+    const vonHand = await testAuftrag(u, "Von Hand", 60);
+    expect(await nachTafelInformieren(u.db, vonHand, postfach().transport)).toEqual({ mail: null, ohneAdresse: false });
+    const t = await verarbeitet();
+    await u.sql`delete from innen.mail_versand where anfrage_id = ${t.anfrageId}`;
+    expect(await nachTafelInformieren(u.db, t.auftragId, postfach().transport)).toEqual({ mail: null, ohneAdresse: true });
   });
 });

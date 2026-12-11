@@ -49,6 +49,8 @@ export type FakeHaben = {
   pdfZahl: number;
   antworten: { id: string; decision: string | null; choices?: number[] }[];
   schonAngenommen: boolean;
+  /** Haben lehnt „abgelehnt“ mit 409 ab (etwa schon abgerechnet) und führt das Angebot weiter als angenommen */
+  verweigert: boolean;
 };
 
 const LINIE = { itemNumber: "", heading: "", subtotalAfter: false, hidePrice: false, taxRate: 1900, net: 0 };
@@ -100,6 +102,7 @@ export function fakeHaben(): FakeHaben {
     pdfZahl: 0,
     antworten: [],
     schonAngenommen: false,
+    verweigert: false,
   };
   const pruefen = (art: string) => {
     f.aufrufe.push(art);
@@ -135,7 +138,7 @@ export function fakeHaben(): FakeHaben {
       aendern: nicht,
       lesen: async () => {
         pruefen("lesen");
-        return f.schonAngenommen ? ({ ...f.quote, decision: "angenommen" } as HabenAngebot) : f.quote;
+        return f.schonAngenommen || f.verweigert ? ({ ...f.quote, decision: "angenommen" } as HabenAngebot) : f.quote;
       },
       loeschen: async () => {},
       festschreiben: nicht,
@@ -150,6 +153,7 @@ export function fakeHaben(): FakeHaben {
       antwort: async (id, d) => {
         pruefen("antwort");
         if (f.schonAngenommen) throw new HabenApiError(409, "conflict", "Das Angebot ist schon abgerechnet");
+        if (f.verweigert && d.decision === "abgelehnt") throw new HabenApiError(409, "conflict", "Zum Angebot ist schon eine Rechnung festgeschrieben");
         f.antworten.push({ id, ...d });
         return { ...f.quote, decision: d.decision } as HabenAngebot;
       },

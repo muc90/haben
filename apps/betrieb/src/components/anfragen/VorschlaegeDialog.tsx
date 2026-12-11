@@ -63,7 +63,7 @@ function Hinweis({ k }: { k: AuftragKarteDaten }) {
       {k.vorschlaege.length > 0 ? " Die bisherigen Vorschläge gelten dann nicht mehr." : ""}
       {k.kundeMail
         ? ` ${k.name} bekommt eine E-Mail mit dem Link zu „Ihr Auftrag“ und wählt dort.`
-        : " Der Kunde hat keine E-Mail-Adresse: Sag ihm die Termine selbst; wählen kann er auf „Ihr Auftrag“ über den Link im Nachweis."}
+        : " Der Kunde hat keine E-Mail-Adresse: Sag ihm die Termine selbst. Wählt er einen, plane ihn auf der Plantafel ein."}
     </p>
   );
 }

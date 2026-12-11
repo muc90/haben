@@ -35,12 +35,16 @@ describe("kundeFragen", () => {
 });
 
 describe("informiertText", () => {
-  it("sagt, ob die Mail ankam, und ohne Adresse, dass der Inhaber selbst Bescheid sagt", () => {
-    expect(informiertText("Hofer", { ok: true })).toEqual({ ton: "ok", text: "Gespeichert. Hofer hat eine E-Mail mit dem neuen Termin bekommen." });
-    expect(informiertText("Hofer", { ok: false, grund: "Kein E-Mail-Zugang eingerichtet" })).toEqual({
+  it("sagt, ob die Mail ankam, ohne Adresse, dass der Inhaber selbst Bescheid sagt, und schweigt ohne Mail", () => {
+    expect(informiertText("Hofer", { mail: { ok: true }, ohneAdresse: false })).toEqual({
+      ton: "ok",
+      text: "Gespeichert. Hofer hat eine E-Mail mit dem neuen Termin bekommen.",
+    });
+    expect(informiertText("Hofer", { mail: { ok: false, grund: "Kein E-Mail-Zugang eingerichtet" }, ohneAdresse: false })).toEqual({
       ton: "danger",
       text: "Gespeichert, aber die E-Mail an Hofer kam nicht an: Kein E-Mail-Zugang eingerichtet",
     });
-    expect(informiertText("Hofer", null).text).toBe("Gespeichert. Hofer hat keine E-Mail-Adresse: Sag den neuen Termin selbst.");
+    expect(informiertText("Hofer", { mail: null, ohneAdresse: true })?.text).toBe("Gespeichert. Hofer hat keine E-Mail-Adresse: Sag den neuen Termin selbst.");
+    expect(informiertText("Hofer", { mail: null, ohneAdresse: false })).toBeNull();
   });
 });

@@ -154,4 +154,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Meldungen und Terminwahl auf â€
       expect(await buchungen(versandId)).toEqual([]);
     });
   });
+
+  describe("Widerruf vom Inhaber erledigt, Auftrag bleibt", () => {
+    it("die Seite nennt den Widerruf weiter, aber Meldungen und Wahl gehen wieder; ein neuer Widerruf ist eine neue Zeile", async () => {
+      const { versandId, token } = await angenommenerVersand(u, { neueTermine: [NEU_A], terminStand: "offen" });
+      await meldungSenden(u.kunde, token, { art: "widerruf", name: "Maria Huber" }, IP, HEUTE);
+      expect(await meldungSenden(u.kunde, token, { art: "neue_termine" }, IP, HEUTE)).toMatchObject({ ok: false, status: 409 });
+      await u.sql`update kunde.meldung set bearbeitet_am = now() where versand_id = ${versandId} and art = 'widerruf'`;
+      const a = await auftragVon(token);
+      expect(a?.widerruf).toEqual(expect.any(String));
+      expect(a?.widerrufOffen).toBe(false);
+      expect(a?.neueTermine).toEqual([NEU_A]);
+      expect((await meldungSenden(u.kunde, token, { art: "neue_termine" }, IP, HEUTE)).ok).toBe(true);
+      expect((await terminWaehlen(u.kunde, token, NEU_A, HEUTE)).ok).toBe(true);
+      expect((await meldungSenden(u.kunde, token, { art: "widerruf", name: "Maria Huber" }, IP, HEUTE)).ok).toBe(true);
+      expect((await meldungen(versandId)).filter((m) => m.art === "widerruf")).toHaveLength(2);
+      expect((await auftragVon(token))?.widerrufOffen).toBe(true);
+    });
+  });
+
+  describe("Storno im selben Augenblick", () => {
+    it("wird der Versand beendet, wÃ¤hrend die Meldung oder Wahl schon unterwegs ist: 409, nichts eingetragen", async () => {
+      const { versandId, token } = await angenommenerVersand(u, { neueTermine: [NEU_A], terminStand: "offen" });
+      const db = mitSchranke(u.kunde, async () => {
+        await u.sql`update kunde.versand set beendet = 'storniert' where id = ${versandId}`;
+      });
+      expect(await meldungSenden(db, token, { art: "neue_termine" }, IP, HEUTE)).toMatchObject({ ok: false, status: 409 });
+      await u.sql`update kunde.versand set beendet = null where id = ${versandId}`;
+      expect(await terminWaehlen(db, token, NEU_A, HEUTE)).toMatchObject({ ok: false, status: 409 });
+      expect(await meldungen(versandId)).toEqual([]);
+      expect(await buchungen(versandId)).toEqual([]);
+    });
+  });
 });

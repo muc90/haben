@@ -17,28 +17,27 @@ function terminKurz(datum: string, block: keyof typeof BLOCK_WORT): string {
   return `${WOCHENTAG[(tag.getUTCDay() + 6) % 7]} ${datum.slice(8, 10)}.${datum.slice(5, 7)}. ${BLOCK_WORT[block]}`;
 }
 
-/** Was nach dem Speichern über der Tafel steht: nur, wenn eine Mail gehen sollte */
-export function informiertText(kunde: string, mail: MailErgebnis | null): { text: string; ton: "ok" | "danger" } {
-  if (!mail) return { ton: "ok", text: `Gespeichert. ${kunde} hat keine E-Mail-Adresse: Sag den neuen Termin selbst.` };
-  return mail.ok
+/** Was nach dem Speichern über der Tafel steht: nur, wenn eine Mail gehen sollte; ohne Kundentermin nichts */
+export function informiertText(kunde: string, r: { mail: MailErgebnis | null; ohneAdresse: boolean }): { text: string; ton: "ok" | "danger" } | null {
+  if (r.ohneAdresse) return { ton: "ok", text: `Gespeichert. ${kunde} hat keine E-Mail-Adresse: Sag den neuen Termin selbst.` };
+  if (!r.mail) return null;
+  return r.mail.ok
     ? { ton: "ok", text: `Gespeichert. ${kunde} hat eine E-Mail mit dem neuen Termin bekommen.` }
-    : { ton: "danger", text: `Gespeichert, aber die E-Mail an ${kunde} kam nicht an: ${mail.grund}` };
+    : { ton: "danger", text: `Gespeichert, aber die E-Mail an ${kunde} kam nicht an: ${r.mail.grund}` };
 }
 
 export function InformierenDialog(props: { B: Bedienung; frage: Frage; zu: () => void }) {
   const { B, frage: f } = props;
   const kunde = (f.g.art === "eintrag" ? f.g.e.kunde : f.g.art === "auftrag" ? f.g.a.kunde : null) ?? "Der Kunde";
   const speichern = (informieren: boolean) => async () => {
-    let ergebnis: { mail?: MailErgebnis | null } | undefined;
+    let ergebnis: { mail?: MailErgebnis | null; ohneAdresse?: boolean } | undefined;
     const ok = await B.plan.ausfuehren(async () => {
       ergebnis = (await aufBlock(B.stand, f.g, f.datum, f.block, f.nach, informieren)) as typeof ergebnis;
     });
     if (!ok) return;
     props.zu();
-    if (informieren) {
-      const m = informiertText(kunde, ergebnis?.mail ?? null);
-      B.plan.melde(m.text, m.ton);
-    }
+    const m = informieren ? informiertText(kunde, { mail: ergebnis?.mail ?? null, ohneAdresse: ergebnis?.ohneAdresse === true }) : null;
+    if (m) B.plan.melde(m.text, m.ton);
   };
   const fuss = (
     <>

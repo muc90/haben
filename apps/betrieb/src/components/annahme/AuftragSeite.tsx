@@ -36,7 +36,7 @@ export function terminAnzeige(auftrag: AuftragKunde, annahme: AnnahmeKunde): Anz
 function Frueher(props: { z: AuftragZustand; annahme: AnnahmeKunde }) {
   const { z, annahme } = props;
   const { auftrag } = z;
-  if (auftrag.widerruf || z.stand.art !== "privat" || annahme.sofortBeginnen !== false) return null;
+  if (auftrag.widerrufOffen || z.stand.art !== "privat" || annahme.sofortBeginnen !== false) return null;
   if (auftrag.frueherVerlangt) {
     return (
       <div className="hinweis" role="status">
@@ -103,9 +103,9 @@ function TerminKarte(props: { z: AuftragZustand; annahme: AnnahmeKunde }) {
         {[a.termin ? ankunftSatz(a.termin.block, inhalt.zeiten) : "Ich melde mich mit einem Termin bei Ihnen.", ort].filter(Boolean).join(" · ")}
       </p>
       {a.gewaehlt ? <p className="klein">Die Bestätigung folgt in Kürze.</p> : null}
-      {a.termin && !a.gewaehlt && !auftrag.widerruf ? <p className="klein">Ändert sich der Termin, bekommen Sie von mir eine E-Mail.</p> : null}
+      {a.termin && !a.gewaehlt && !auftrag.widerrufOffen ? <p className="klein">Ändert sich der Termin, bekommen Sie von mir eine E-Mail.</p> : null}
       <Frueher z={z} annahme={annahme} />
-      {a.termin && !auftrag.widerruf ? <PasstNicht z={z} /> : null}
+      {a.termin && !auftrag.widerrufOffen ? <PasstNicht z={z} /> : null}
     </section>
   );
 }
@@ -119,7 +119,7 @@ function Dialoge(props: { z: AuftragZustand; annahme: AnnahmeKunde }) {
   const gemeinsam = { sendet: z.sendet, fehler: z.fehler, onZu: z.zu };
   return (
     <>
-      {termin && !auftrag.widerruf && !auftrag.terminPasstNicht ? (
+      {termin && !auftrag.widerrufOffen && !auftrag.terminPasstNicht ? (
         <TerminPasstNicht
           {...gemeinsam}
           offen={z.dialog === "passt"}
@@ -153,7 +153,7 @@ export function AuftragSeite(props: { token: string; stand: AngebotSeitenStand; 
   const { inhalt, annahme } = z.stand;
   if (!annahme) return null;
   const { auftrag } = z;
-  if (auftrag.neueTermine.length > 0 && !auftrag.gewaehlt && !auftrag.widerruf) return <NeueTermine z={z} annahme={annahme} token={token} />;
+  if (auftrag.neueTermine.length > 0 && !auftrag.gewaehlt && !auftrag.widerrufOffen) return <NeueTermine z={z} annahme={annahme} token={token} />;
   return (
     <KundeRahmen titel="Ihr Auftrag" klasse="annahme auftrag">
       <div className="auftrag-raster">

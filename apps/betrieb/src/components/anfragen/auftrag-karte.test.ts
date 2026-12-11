@@ -38,14 +38,14 @@ const daten = (teil: Partial<AuftragKarteDaten> = {}): AuftragKarteDaten => ({
   kundeMail: "maria@example.org",
   stornoMail: null,
   vorschlaegeAb: "2027-01-05",
+  habenFehler: null,
   ...teil,
 });
 const nichts = () => {};
 const karte = (k: AuftragKarteDaten) =>
-  renderToStaticMarkup(createElement(AuftragKarte, { k, busy: false, onStornieren: nichts, onVorschlaege: nichts, onErledigt: nichts })).replace(
-    /\u00a0/g,
-    " ",
-  );
+  renderToStaticMarkup(
+    createElement(AuftragKarte, { k, busy: false, onStornieren: nichts, onVorschlaege: nichts, onErledigt: nichts, onWiderrufBleibt: nichts }),
+  ).replace(/\u00a0/g, " ");
 const knoepfe = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]?.replace(/<[^>]+>/g, ""));
 const meldung = (art: AuftragKarteDaten["meldungen"][number]["art"], teil: Partial<AuftragKarteDaten["meldungen"][number]> = {}) => ({
   id: `m-${art}`,
@@ -58,11 +58,11 @@ const meldung = (art: AuftragKarteDaten["meldungen"][number]["art"], teil: Parti
 });
 
 describe("AuftragKarte", () => {
-  it("Widerruf offen: Status „Widerrufen, noch nicht storniert“ und genau eine Aktion, kein grüner Knopf", () => {
+  it("Widerruf offen: Status „Widerrufen, noch nicht storniert“, stornieren und leise „Erledigt, Auftrag bleibt“, kein grüner Knopf", () => {
     const html = karte(daten({ meldungen: [meldung("termin_passt_nicht", { text: "Lieber nachmittags" }), meldung("widerruf")] }));
     expect(html).toContain("Widerrufen, noch nicht storniert");
     expect(html).toContain("Widerruf eingegangen am 5. Januar 2027 um 19:04 Uhr");
-    expect(knoepfe(html)).toEqual(["Widerruf bestätigen und stornieren …"]);
+    expect(knoepfe(html)).toEqual(["Widerruf bestätigen und stornieren …", "Erledigt, Auftrag bleibt …"]);
     expect(html).not.toContain("btn-primary");
     expect(html).toContain("Überholt durch den Widerruf");
   });
@@ -118,6 +118,51 @@ describe("AuftragKarte", () => {
     expect(html).toContain("Vorschläge verschickt");
     expect(html).toContain("Mo 11.01., 8–12 Uhr");
     expect(html).toContain("Di 12.01., 13–17 Uhr");
+  });
+});
+
+describe("AuftragKarte nach dem Widerruf und bei Haben", () => {
+  it("Widerruf erledigt, Auftrag bleibt: normaler Stand, eine Zeile dazu, die Knöpfe wieder da", () => {
+    const html = karte(daten({ meldungen: [meldung("widerruf", { bearbeitetAm: new Date("2027-01-06T09:00:00Z") })] }));
+    expect(html).toContain("Eingeplant");
+    expect(html).not.toContain("Widerrufen, noch nicht storniert");
+    expect(html).toContain("Widerruf vom 05.01.2027 erledigt, Auftrag besteht weiter");
+    expect(knoepfe(html)).toEqual(["Auftrag stornieren …"]);
+  });
+
+  it("Haben lehnt ab oder ist nicht erreichbar: zwei verschiedene Sätze", () => {
+    const storniert = {
+      status: "storniert" as const,
+      storniertAm: new Date("2027-01-05T10:00:00Z"),
+      stornoGrund: "absage_kunde" as const,
+      termin: null,
+      habenGemeldet: false,
+    };
+    const ab = karte(daten({ ...storniert, habenFehler: { art: "abgelehnt", text: "Zum Angebot ist schon eine Rechnung festgeschrieben" } }));
+    expect(ab).toContain("Haben lehnt die Änderung ab: Zum Angebot ist schon eine Rechnung festgeschrieben. Stelle es in Haben von Hand richtig.");
+    const weg = karte(daten({ ...storniert, habenFehler: { art: "nicht_erreichbar", text: "Zeitüberschreitung" } }));
+    expect(weg).toContain("Haben noch nicht informiert");
+    expect(weg).not.toContain("lehnt");
+  });
+
+  it("storniert, aber keine Mail zum Storno im Protokoll: der Inhaber sagt es selbst", () => {
+    const html = karte(
+      daten({ status: "storniert", storniertAm: new Date("2027-01-05T10:00:00Z"), stornoGrund: "absage_kunde", termin: null, stornoMail: null }),
+    );
+    expect(html).toContain("Zum Storno ging keine Mail an den Kunden. Sag ihm selbst, dass der Auftrag storniert ist.");
+  });
+
+  it("Reiter Termine bei einem Auftrag ohne Annahme (von Hand): eigener Satz", async () => {
+    const { OhneAuftrag } = await import("../vorgang/TermineReiter.tsx");
+    const { vorgangFakten } = await import("../../lib/vorgang-testdaten.ts");
+    const f = vorgangFakten();
+    const a = {
+      ...f,
+      eingang: { ...f.eingang, auftrag: { status: "offen" as const, dauerMinuten: 60, sofortBeginnen: null, fruehestens: null, erstelltAm: new Date() } },
+      mailEingerichtet: true,
+    };
+    const html = renderToStaticMarkup(createElement(OhneAuftrag, { a }));
+    expect(html).toContain("Dieser Auftrag kam nicht über ein verschicktes Angebot. Seinen Termin legst du auf der Plantafel fest.");
   });
 });
 

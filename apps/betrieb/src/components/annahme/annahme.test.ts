@@ -243,11 +243,18 @@ describe("Ihr Auftrag", () => {
   });
 
   it("nach dem Widerruf: „Ihr Widerruf ist eingegangen am …“, keine Knöpfe mehr", () => {
-    const html = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z" } });
+    const html = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: true } });
     expect(html).toContain("Ihr Widerruf ist eingegangen am 5. Januar 2027 um 19:04 Uhr.");
     expect(html).not.toMatch(leiserKnopf("Vertrag widerrufen"));
     expect(html).not.toMatch(leiserKnopf(FRUEHER_BEGINNEN_KNOPF));
     expect(html).not.toContain(">Bescheid geben, dass der Termin nicht passt<");
+  });
+
+  it("Widerruf vom Inhaber erledigt: der Satz bleibt, kein zweiter Widerruf angeboten, „passt nicht“ geht wieder", () => {
+    const html = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: false } });
+    expect(html).toContain("Ihr Widerruf ist eingegangen am 5. Januar 2027 um 19:04 Uhr.");
+    expect(html).not.toMatch(leiserKnopf("Vertrag widerrufen"));
+    expect(html).toContain(">Bescheid geben, dass der Termin nicht passt<");
   });
 
   it("neu gewählter Termin, noch nicht bestätigt: groß, mit dem Hinweis auf die Mail", () => {
@@ -320,7 +327,7 @@ describe("Ihr Auftrag", () => {
     expect(html).not.toContain("Sie erhalten sofort eine Bestätigung per E-Mail");
     expect(html).toMatch(/Entwurf, noch nicht rechtlich geprüft<\/span><\/p><p>Hiermit widerrufe ich/);
     expect(html).toMatch(/<h2 id="[^"]+" tabindex="-1">Vertrag widerrufen<\/h2>/);
-    const nach = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z" } });
+    const nach = auftrag({ auftrag: { widerruf: "2027-01-05T18:04:00Z", widerrufOffen: true } });
     expect(nach).toContain("Der Eingang wird Ihnen bestätigt.");
     expect(nach).not.toContain("per E-Mail");
   });
