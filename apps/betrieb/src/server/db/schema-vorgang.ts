@@ -1,0 +1,41 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, index, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+// Kreis mit schema.ts (re-exportiert diese Datei): nur in einer Fremdschlüssel-Funktion benutzt, also erst nach dem Laden
+import { anfrage } from "./schema.ts";
+
+/** Gleiches Schema wie in schema.ts (nur der Innenteil); eigener Name, damit sich die Dateien nicht gegenseitig importieren */
+const innen = pgSchema("innen");
+
+/** Notiz zu einem Gespräch mit dem Kunden; nur der Innenteil liest und schreibt sie */
+export const gespraechsnotiz = innen.table(
+  "gespraechsnotiz",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id")
+      .notNull()
+      .references(() => anfrage.id, { onDelete: "cascade" }),
+    art: text("art").$type<"telefon" | "persoenlich" | "sonstiges">().notNull(),
+    text: text("text").notNull(),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("gespraechsnotiz_anfrage_idx").on(t.anfrageId),
+    check("gespraechsnotiz_art", sql`${t.art} in ('telefon', 'persoenlich', 'sonstiges')`),
+    check("gespraechsnotiz_text", sql`char_length(${t.text}) between 1 and 2000`),
+  ],
+);
+
+/** Protokoll jedes Mailversuchs des Innenteils, auch der gescheiterten */
+export const mailVersand = innen.table(
+  "mail_versand",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    anfrageId: uuid("anfrage_id").references(() => anfrage.id, { onDelete: "cascade" }),
+    art: text("art").notNull(),
+    an: text("an").notNull(),
+    ok: boolean("ok").notNull(),
+    fehler: text("fehler"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mail_versand_anfrage_idx").on(t.anfrageId), check("mail_versand_art", sql`${t.art} in ('foto_link', 'neue_anfrage', 'fotos_da')`)],
+);

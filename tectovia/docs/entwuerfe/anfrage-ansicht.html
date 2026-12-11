@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entwurf: Anfrage als Vorgang mit Reitern</title>
+<style>
+/* Farben und Grundwerte wie apps/betrieb/src/styles/innen.css (Haben) */
+:root {
+  --ink:#152030; --ink-2:#3c4859; --muted:#546173; --ground:#f3f5f8; --surface:#fff;
+  --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda; --control-border:#858f9c;
+  --accent:#1d5fa8; --accent-hover:#164a84; --accent-ink:#174d8a; --accent-soft:#e4eefa; --accent-fg:#fff;
+  --ok:#1f8a4c; --ok-ink:#1f6b45; --ok-soft:#e3f2ea; --info-ink:#1d4e89; --info-soft:#e6eef8;
+  --danger:#c0392b; --danger-ink:#9b1c1c; --danger-soft:#fbe4e4; --warn:#c2610c; --warn-ink:#8a3f05; --warn-soft:#fbebdd;
+  --control-h:40px; --sans:system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:light;
+}
+:root[data-theme="dunkel"] {
+  --ink:#f4f4f5; --ink-2:#d4d4d8; --muted:#a1a1aa; --ground:#111113; --surface:#1a1a1d;
+  --line:#2c2c31; --line-soft:#232327; --line-strong:#3f3f46; --control-border:#66666b;
+  --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113;
+  --ok:#4cc38a; --ok-ink:#8fd3ae; --ok-soft:#17291f; --info-ink:#a3c4ee; --info-soft:#1a2536;
+  --danger:#f97066; --danger-ink:#f2a8a8; --danger-soft:#371d1e; --warn:#e08a3c; --warn-ink:#f0bd8c; --warn-soft:#30241a; color-scheme:dark;
+}
+@media (pointer:coarse) { :root { --control-h:44px; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+::selection { background:var(--accent-soft); color:var(--ink); }
+body { margin:0; background:var(--ground); color:var(--ink); font:14px/1.5 var(--sans); font-variant-numeric:tabular-nums; }
+h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
+h2 { margin:0; font-size:16px; line-height:24px; font-weight:600; }
+h3 { margin:0; font-size:14px; font-weight:600; }
+p { margin:0; }
+a { color:var(--accent-ink); text-underline-offset:2px; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.muted { color:var(--muted); }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* Leiste des Entwurfs (gehört nicht zur App) */
+.entwurf { position:sticky; top:0; z-index:20; background:#d9a05b; color:#13222e; padding:8px 12px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; font-weight:600; font-size:13px; }
+.entwurf select, .entwurf button { min-height:36px; border:1px solid #13222e; border-radius:8px; background:#fff; color:#13222e; font:inherit; padding:0 10px; max-width:100%; }
+.entwurf label { display:flex; gap:6px; align-items:center; }
+
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500; text-decoration:none; cursor:pointer; white-space:nowrap; }
+.btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.btn-sm { min-height:32px; padding:0 12px; font-size:13px; }
+.btn-ghost { border-color:transparent; background:transparent; }
+.btn-danger { color:var(--danger-ink); }
+@media (hover:hover) and (pointer:fine) { .btn:hover { background:var(--line-soft); } .btn-primary:hover { background:var(--accent-hover); } }
+@media (pointer:coarse) { .btn-sm { min-height:44px; } }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+
+/* Status: Punkt, Wort (keine gefüllten Pillen) */
+.status { display:inline-flex; align-items:center; gap:6px; font-weight:500; white-space:nowrap; }
+.status::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+.status.ok::before { background:var(--ok); } .status.info::before { background:var(--accent); }
+.status.warn::before { background:var(--warn); } .status.danger::before { background:var(--danger); }
+
+.seite { max-width:1680px; margin:0 auto; padding:20px 32px 64px; }
+.zurueck { display:inline-block; color:var(--muted); text-decoration:none; margin-bottom:4px; }
+.kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+.kopf .titel { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+.kopf .unter { color:var(--muted); margin-top:2px; }
+
+/* Weg des Vorgangs: wo steht er, was kommt */
+.weg { list-style:none; margin:20px 0 0; padding:0; display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:4px; }
+.weg li { padding-top:8px; border-top:3px solid var(--line-strong); font-size:12px; color:var(--muted); min-width:0; }
+.weg li b { display:block; font-size:13px; font-weight:600; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.weg li.fertig { border-color:var(--ok); } .weg li.fertig b { color:var(--ink); }
+.weg li.jetzt { border-color:var(--accent); } .weg li.jetzt b { color:var(--accent-ink); }
+
+/* Reiter */
+.reiter { display:flex; gap:4px; margin:24px 0 0; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; }
+.reiter button { flex:none; min-height:var(--control-h); padding:0 12px; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; background:none; color:var(--muted); font:inherit; font-weight:500; cursor:pointer; white-space:nowrap; }
+.reiter button[aria-selected=true] { color:var(--ink); border-bottom-color:var(--accent); }
+.reiter .zahl { margin-left:6px; font-size:12px; color:var(--muted); }
+.reiter .neu { margin-left:6px; display:inline-block; min-width:18px; padding:0 5px; border-radius:9px; background:var(--accent); color:var(--accent-fg); font-size:11px; line-height:18px; text-align:center; }
+
+.raster { display:grid; grid-template-columns:minmax(0, 1fr); gap:20px; margin-top:20px; align-items:start; }
+@media (min-width:1000px) { .raster { grid-template-columns:minmax(0, 1fr) 340px; } }
+/* Übersicht: links Kunde und Objekt, Mitte Inhalt, rechts der nächste Schritt */
+.raster.drei .rechts-spalte { order:-1; }
+.raster.drei .links { order:1; }
+@media (min-width:1000px) {
+  .raster.drei { grid-template-columns:330px minmax(0, 1fr); }
+  .raster.drei .rechts-spalte { order:0; grid-column:1 / -1; }
+  .raster.drei .links { order:0; }
+}
+@media (min-width:1100px) {
+  .raster.drei { grid-template-columns:clamp(280px, 24vw, 360px) minmax(0, 1fr) clamp(280px, 24vw, 360px); }
+  .raster.drei .links { grid-column:1; grid-row:1; }
+  .raster.drei .mitte { grid-column:2; grid-row:1; }
+  .raster.drei .rechts-spalte { grid-column:3; grid-row:1; position:sticky; top:68px; }
+  .raster.drei .naechstes .actions .btn { flex:1 1 100%; }
+}
+.stapel { display:grid; grid-template-columns:minmax(0, 1fr); gap:20px; }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:20px; display:grid; gap:12px; }
+.card-kopf { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.naechstes { border-color:color-mix(in srgb, var(--accent) 45%, var(--line)); background:color-mix(in srgb, var(--accent-soft) 40%, var(--surface)); }
+.naechstes .gross { font-size:18px; line-height:26px; font-weight:600; }
+.meldung { border:1px solid color-mix(in srgb, var(--warn-ink) 35%, transparent); background:var(--warn-soft); border-radius:8px; padding:12px; display:grid; gap:6px; }
+.meldung strong { color:var(--warn-ink); }
+.meldung.dringend { border-color:color-mix(in srgb, var(--danger-ink) 40%, transparent); background:var(--danger-soft); }
+.meldung.dringend strong { color:var(--danger-ink); }
+
+dl { margin:0; display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:6px 16px; }
+dt { color:var(--muted); } dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+.rail .card { gap:8px; }
+.rail section + section { border-top:1px solid var(--line-soft); padding-top:16px; margin-top:8px; }
+.rail .card { padding:20px; }
+.zitat { border-left:0; padding:10px 12px; background:var(--line-soft); border-radius:8px; }
+textarea { width:100%; min-height:72px; border:1px solid var(--control-border); border-radius:8px; padding:8px 10px; font:inherit; background:var(--surface); color:var(--ink); resize:vertical; }
+
+/* Listen */
+.liste { list-style:none; margin:0; padding:0; }
+.liste li { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:4px 16px; padding:10px 0; border-top:1px solid var(--line-soft); align-items:center; }
+.liste li:first-child { border-top:0; padding-top:0; }
+.liste .neben { color:var(--muted); font-size:13px; }
+.liste .rechts { text-align:right; white-space:nowrap; }
+.zeitpunkt { color:var(--muted); font-size:12px; white-space:nowrap; }
+.kanal { font-size:12px; color:var(--muted); border:1px solid var(--line-strong); border-radius:4px; padding:0 6px; margin-right:6px; white-space:nowrap; }
+
+/* Fotos */
+.fotos { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
+.foto { aspect-ratio:4/3; border-radius:8px; background:linear-gradient(135deg, #9fb8c7, #5f8299); }
+.foto.b { background:linear-gradient(135deg, #b9c7a9, #7d9a72); } .foto.c { background:linear-gradient(135deg, #c9b9a6, #94806a); }
+
+/* Tabellen */
+table { width:100%; border-collapse:collapse; }
+th { text-align:left; font-weight:600; color:var(--muted); font-size:12px; padding:0 0 6px; border-bottom:1px solid var(--line); }
+td { padding:8px 0; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+tr:last-child td { border-bottom:0; }
+.r { text-align:right; white-space:nowrap; }
+tfoot td { font-weight:600; border-top:1px solid var(--line-strong); }
+.plus { color:var(--ok-ink); } .minus { color:var(--danger-ink); }
+
+/* Verlauf */
+.verlauf { list-style:none; margin:0; padding:0 0 0 18px; border-left:2px solid var(--line); display:grid; gap:14px; }
+.verlauf li { position:relative; }
+.verlauf li::before { content:""; position:absolute; left:-24px; top:6px; width:10px; height:10px; border-radius:50%; background:var(--surface); border:2px solid var(--line-strong); }
+.verlauf li.kunde::before { border-color:var(--accent); }
+
+/* Mehr-Menü */
+.menue { position:relative; }
+.menue ul { position:absolute; right:0; top:calc(100% + 4px); z-index:5; min-width:240px; margin:0; padding:6px; list-style:none; background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:0 12px 32px -12px rgb(0 0 0 / .35); }
+.menue li button { width:100%; text-align:left; min-height:36px; padding:0 10px; border:0; border-radius:6px; background:none; color:var(--ink); font:inherit; cursor:pointer; }
+.menue li button:hover { background:var(--line-soft); }
+.menue li.trenner { border-top:1px solid var(--line-soft); margin-top:4px; padding-top:4px; }
+.menue li .gefahr { color:var(--danger-ink); }
+
+.leer { color:var(--muted); padding:24px 0; text-align:center; }
+
+@media (max-width:860px) {
+  .seite { padding:16px 16px 96px; }
+  .weg { grid-template-columns:repeat(8, 104px); overflow-x:auto; scrollbar-width:none; }
+  .kopf .haupt { display:none; }
+  .btn { white-space:normal; text-align:center; }
+  .entwurf select { max-width:100%; min-width:0; flex:1; }
+  .entwurf label { min-width:0; flex:1 1 100%; }
+  .fuss-aktion { position:fixed; left:0; right:0; bottom:0; z-index:10; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); background:var(--surface); border-top:1px solid var(--line); display:flex; }
+  .fuss-aktion .btn { flex:1; }
+}
+@media (min-width:861px) { .fuss-aktion { display:none; } }
+</style>
+</head>
+<body>
+
+<div class="entwurf">
+  <span>Entwurf Anfrage</span>
+  <label>Stand des Vorgangs
+    <select id="stand">
+      <option value="0">1 · Neue Anfrage, Fotos fehlen</option>
+      <option value="1">2 · Fotos da, kalkulieren</option>
+      <option value="2">3 · Angebot verschickt</option>
+      <option value="3" selected>4 · Angenommen, Termin steht, Kunde meldet sich</option>
+      <option value="4">5 · Einsatz erledigt, Rechnung offen</option>
+      <option value="5">6 · Bezahlt, abgeschlossen</option>
+    </select>
+  </label>
+  <button type="button" id="dunkel">Hell / Dunkel</button>
+</div>
+
+<div class="seite">
+  <a class="zurueck" href="#">‹ Eingang</a>
+  <header class="kopf">
+    <div>
+      <div class="titel"><h1>Maria Huber</h1><span class="status" id="status"></span></div>
+      <p class="unter">Starnberg · Fenster, Wintergarten · Anfrage vom 02.12.2026 über die Website</p>
+    </div>
+    <div class="actions">
+      <div class="menue">
+        <button type="button" class="btn" id="mehr" aria-haspopup="true" aria-expanded="false">Mehr …</button>
+        <ul id="mehr-liste" hidden>
+          <li><button type="button">Telefonnotiz hinzufügen</button></li>
+          <li><button type="button">Wiedervorlage setzen …</button></li>
+          <li><button type="button">Besichtigung nötig</button></li>
+          <li><button type="button">Mit anderer Anfrage zusammenführen …</button></li>
+          <li class="trenner"><button type="button" class="gefahr">Anfrage absagen …</button></li>
+        </ul>
+      </div>
+      <button type="button" class="btn btn-primary haupt" data-haupt></button>
+    </div>
+  </header>
+
+  <ol class="weg" id="weg" aria-label="Weg des Vorgangs">
+    <li><b>Anfrage</b>02.12.</li>
+    <li><b>Fotos</b><span data-weg="1"></span></li>
+    <li><b>Angebot</b><span data-weg="2"></span></li>
+    <li><b>Annahme</b><span data-weg="3"></span></li>
+    <li><b>Termin</b><span data-weg="4"></span></li>
+    <li><b>Einsatz</b><span data-weg="5"></span></li>
+    <li><b>Rechnung</b><span data-weg="6"></span></li>
+    <li><b>Bezahlt</b><span data-weg="7"></span></li>
+  </ol>
+
+  <div class="reiter" role="tablist" aria-label="Bereiche der Anfrage">
+    <button type="button" role="tab" data-reiter="uebersicht" aria-selected="true">Übersicht</button>
+    <button type="button" role="tab" data-reiter="fotos" aria-selected="false">Fotos<span class="zahl" data-zahl="fotos"></span></button>
+    <button type="button" role="tab" data-reiter="angebot" aria-selected="false">Angebot</button>
+    <button type="button" role="tab" data-reiter="termine" aria-selected="false">Termine</button>
+    <button type="button" role="tab" data-reiter="nachrichten" aria-selected="false">Nachrichten<span class="neu" data-ab="3" data-bis="3">2</span><span class="zahl" data-zahl="nachrichten"></span></button>
+    <button type="button" role="tab" data-reiter="dokumente" aria-selected="false">Dokumente<span class="zahl" data-zahl="dokumente"></span></button>
+    <button type="button" role="tab" data-reiter="nachkalkulation" aria-selected="false">Nachkalkulation</button>
+    <button type="button" role="tab" data-reiter="verlauf" aria-selected="false">Verlauf</button>
+  </div>
+
+  <!-- ===================== Übersicht ===================== -->
+  <div class="raster drei" data-inhalt="uebersicht">
+    <aside class="rail links" aria-label="Kunde und Objekt">
+      <div class="card">
+        <section>
+          <h3>Kontakt</h3>
+          <dl style="margin-top:8px">
+            <dt>Telefon</dt><dd><a href="#">08151 987654</a></dd>
+            <dt>E-Mail</dt><dd><a href="#">maria.huber@example.org</a></dd>
+            <dt>In Haben</dt><dd data-bis="1"><span class="muted">noch kein Kunde</span></dd><dd data-ab="2"><a href="#">Kunde 10482</a></dd>
+          </dl>
+        </section>
+        <section>
+          <h3>Objekt</h3>
+          <dl style="margin-top:8px">
+            <dt>Einsatzort</dt><dd>Seestraße 12, 82319 Starnberg</dd>
+            <dt>Anfahrt</dt><dd>9 km · etwa 14 Min.</dd>
+            <dt>Zugang</dt><dd>Gartentor ist zu, klingeln · Hund</dd>
+            <dt>Wasser</dt><dd>Außenhahn an der Terrasse</dd>
+          </dl>
+        </section>
+        <section>
+          <h3>Früher beim Kunden</h3>
+          <p class="muted" style="margin-top:8px">Erster Auftrag. Zwei Einsätze in der Seestraße (Nr. 8 und 15).</p>
+        </section>
+        <section>
+          <h3><label for="notiz">Notiz, nur für dich</label></h3>
+          <textarea id="notiz" style="margin-top:8px">Mann arbeitet von zu Hause, vormittags besser erreichbar.</textarea>
+        </section>
+      </div>
+    </aside>
+
+    <div class="stapel mitte">
+      <section class="card" aria-labelledby="h-anfrage">
+        <div class="card-kopf"><h2 id="h-anfrage">Was der Kunde will</h2><a href="#">Angaben ändern</a></div>
+        <p class="zitat">„Wir hätten gern die Fenster und den Wintergarten außen gereinigt, wenn möglich noch vor Weihnachten, am liebsten vormittags. Bitte auf den Hund achten, das Gartentor ist immer zu.“</p>
+        <dl>
+          <dt>Leistungen</dt><dd>Fensterreinigung, Wintergartenreinigung</dd>
+          <dt>Wunschzeitraum</dt><dd>vor Weihnachten, vormittags</dd>
+          <dt>Angaben</dt><dd data-bis="0" class="muted">kommen mit den Fotos</dd><dd data-ab="1">14 Fenster (11 normal, 1 klein, 2 Terrassentüren) · Wintergarten ca. 22 m²</dd>
+        </dl>
+      </section>
+
+      <section class="card" data-ab="1" aria-labelledby="h-fotos-kurz">
+        <div class="card-kopf"><h2 id="h-fotos-kurz">Fotos</h2><button type="button" class="btn btn-sm btn-ghost" data-gehe="fotos">Alle 12 ansehen</button></div>
+        <div class="fotos"><div class="foto"></div><div class="foto b"></div><div class="foto c"></div><div class="foto"></div><div class="foto b"></div></div>
+      </section>
+
+      <section class="card" data-ab="2" aria-labelledby="h-angebot-kurz">
+        <div class="card-kopf"><h2 id="h-angebot-kurz">Angebot AN-2026-0147</h2><button type="button" class="btn btn-sm btn-ghost" data-gehe="angebot">Öffnen</button></div>
+        <dl>
+          <dt>Festpreis</dt><dd><span data-bis="2">321,00 € · 2 Zusatzleistungen angeboten</span><span data-ab="3">349,00 € · mit Dachrinne am Wintergarten</span></dd>
+          <dt>Stand</dt><dd><span data-bis="2">verschickt am 10.12., gültig bis 09.01.2027</span><span data-ab="3">angenommen am 10.12., online, „Sofort beginnen“</span></dd>
+          <dt data-ab="3">Termin</dt><dd data-ab="3"><span data-bis="3">Mi 16.12., 8–12 Uhr</span><span data-ab="4">Mi 16.12., erledigt in 3 Std. 20 Min.</span></dd>
+          <dt data-ab="4">Rechnung</dt><dd data-ab="4"><span data-bis="4">RE-2026-0412 · 349,00 € · offen, fällig am 30.12.</span><span data-ab="5">RE-2026-0412 · 349,00 € · bezahlt am 22.12.</span></dd>
+        </dl>
+      </section>
+    </div>
+
+    <aside class="rechts-spalte" aria-label="Nächster Schritt">
+      <section class="card naechstes" aria-labelledby="h-naechstes">
+        <h2 id="h-naechstes" class="gross">Als Nächstes: <span id="naechstes-titel"></span></h2>
+        <p class="muted" id="naechstes-text"></p>
+
+        <div class="meldung dringend" data-ab="3" data-bis="3">
+          <strong>Widerruf eingegangen am 12.12.2026, 19:04</strong>
+          <span>Maria Huber hat den Vertrag online widerrufen und eine Eingangsbestätigung bekommen. Der Termin steht noch auf der Plantafel.</span>
+          <span>Bestätigst du den Widerruf, wird der Termin frei, und die Kundin bekommt eine Bestätigung.</span>
+          <div class="actions"><a class="btn btn-sm" href="tel:+498151987654">08151 987654 anrufen</a></div>
+        </div>
+        <div class="meldung" data-ab="3" data-bis="3">
+          <strong>Termin passt nicht · 11.12.2026</strong>
+          <span>„Am 16. bin ich doch nicht da, ginge es nachmittags am 17. oder 18.?“</span>
+          <span class="muted">Überholt durch den Widerruf vom 12.12.</span>
+        </div>
+
+        <div class="actions"><button type="button" class="btn" data-neben hidden></button></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- ===================== Fotos ===================== -->
+  <div class="stapel" data-inhalt="fotos" hidden style="margin-top:20px">
+    <section class="card" data-bis="0">
+      <div class="card-kopf"><h2>Fotos</h2></div>
+      <p class="leer">Noch keine Fotos. Der Foto-Link ging am 02.12. raus, die Erinnerung folgt am 04.12.</p>
+      <div class="actions" style="justify-content:flex-end"><button type="button" class="btn">Link kopieren</button><button type="button" class="btn">Selbst Fotos hochladen</button><button type="button" class="btn btn-primary">Foto-Link noch einmal senden</button></div>
+    </section>
+    <section class="card" data-ab="1">
+      <div class="card-kopf"><h2>Vom Kunden, 03.12.2026</h2><div class="actions"><button type="button" class="btn btn-sm">Selbst Fotos hochladen</button><button type="button" class="btn btn-sm">Neuen Foto-Link senden</button></div></div>
+      <h3 class="muted">Jede Hausseite</h3>
+      <div class="fotos"><div class="foto"></div><div class="foto b"></div><div class="foto c"></div><div class="foto"></div></div>
+      <h3 class="muted">Fenster</h3>
+      <div class="fotos"><div class="foto b"></div><div class="foto"></div><div class="foto c"></div></div>
+      <h3 class="muted">Wintergarten</h3>
+      <div class="fotos"><div class="foto c"></div><div class="foto"></div><div class="foto b"></div></div>
+      <h3 class="muted">Schwer erreichbar</h3>
+      <div class="fotos"><div class="foto"></div><div class="foto b"></div></div>
+    </section>
+    <section class="card" data-ab="4">
+      <div class="card-kopf"><h2>Vom Einsatz, 16.12.2026</h2></div>
+      <h3 class="muted">Vorher</h3>
+      <div class="fotos"><div class="foto c"></div><div class="foto c"></div><div class="foto c"></div></div>
+      <h3 class="muted">Nachher</h3>
+      <div class="fotos"><div class="foto"></div><div class="foto"></div><div class="foto"></div></div>
+    </section>
+  </div>
+
+  <!-- ===================== Angebot ===================== -->
+  <div class="raster" data-inhalt="angebot" hidden>
+    <div class="stapel">
+      <section class="card" data-bis="1">
+        <h2>Angebot</h2>
+        <p class="leer" data-bis="0">Erst kalkulieren, wenn die Fotos da sind. Oder eine Besichtigung einplanen.</p>
+        <p class="leer" data-ab="1">Noch kein Angebot. Die Angaben des Kunden werden in den Rechner übernommen.</p>
+        <div class="actions" style="justify-content:flex-end"><button type="button" class="btn" data-bis="0">Besichtigung einplanen</button><button type="button" class="btn btn-primary">Angebot kalkulieren</button></div>
+      </section>
+      <section class="card" data-ab="2">
+        <div class="card-kopf"><h2>AN-2026-0147</h2><span class="status info" data-bis="2">Verschickt</span><span class="status ok" data-ab="3">Angenommen</span></div>
+        <table>
+          <thead><tr><th>Pos.</th><th>Leistung</th><th class="r">Betrag</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Fensterreinigung<div class="muted">14 Fenster, außen, mit Rahmen und Fensterbänken</div></td><td class="r">189,00 €</td></tr>
+            <tr><td>2</td><td>Wintergartenreinigung<div class="muted">ca. 22 m² Glas, außen</div></td><td class="r">132,00 €</td></tr>
+            <tr><td>3</td><td>Laufschienen der Schiebetüren reinigen<div class="muted">optional<span data-ab="3"> · nicht gewählt</span></div></td><td class="r muted">35,00 €</td></tr>
+            <tr><td>4</td><td>Dachrinne am Wintergarten leeren<div class="muted">optional<span data-ab="3"> · gewählt</span></div></td><td class="r"><span data-bis="2" class="muted">28,00 €</span><span data-ab="3">28,00 €</span></td></tr>
+          </tbody>
+          <tfoot><tr><td></td><td>Festpreis inkl. 19 % USt</td><td class="r"><span data-bis="2">321,00 €</span><span data-ab="3">349,00 €</span></td></tr></tfoot>
+        </table>
+        <div class="actions" style="justify-content:flex-end"><a href="#">In Haben ansehen</a><button type="button" class="btn">Neues Angebot daraus</button></div>
+      </section>
+      <section class="card" data-ab="2">
+        <h2>Frühere Fassungen</h2>
+        <ul class="liste">
+          <li><span>Entwurf vom 04.12. <span class="neben">· 298,00 € · ersetzt, ohne Wintergarten-Rinne</span></span><span class="rechts"><a href="#">ansehen</a></span></li>
+        </ul>
+      </section>
+    </div>
+    <aside class="rail" data-ab="2">
+      <div class="card">
+        <section>
+          <h3>Versand</h3>
+          <dl style="margin-top:8px">
+            <dt>Verschickt</dt><dd>10.12.2026, 14:32</dd>
+            <dt>Geöffnet</dt><dd>10.12.2026, 15:48</dd>
+            <dt>Gültig bis</dt><dd>09.01.2027</dd>
+            <dt>Vorschläge</dt><dd>Mi 16.12. vorm. · Fr 18.12. nachm. · Di 12.01. vorm.</dd>
+          </dl>
+        </section>
+        <section data-ab="3">
+          <h3>Annahme</h3>
+          <dl style="margin-top:8px">
+            <dt>Wann</dt><dd>10.12.2026, 16:10, online</dd>
+            <dt>Beginn</dt><dd>Sofort beginnen verlangt</dd>
+            <dt>Nachweis</dt><dd><a href="#">PDF ansehen</a></dd>
+          </dl>
+        </section>
+        <div class="actions" style="justify-content:flex-end" data-bis="2"><button type="button" class="btn">Erneut senden</button><button type="button" class="btn btn-primary">Kunde hat zugesagt …</button></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ===================== Termine ===================== -->
+  <div class="stapel" data-inhalt="termine" hidden style="margin-top:20px">
+    <section class="card">
+      <div class="card-kopf"><h2>Termine</h2><a href="#">Plantafel öffnen</a></div>
+      <p class="leer" data-bis="1">Noch kein Termin. Braucht es eine Besichtigung, planst du sie hier ein.</p>
+      <ul class="liste" data-ab="2">
+        <li data-bis="2"><span>Vorgeschlagen <span class="neben">· Mi 16.12. vorm. · Fr 18.12. nachm. · Di 12.01. vorm.</span></span><span class="rechts status info">wartet auf Kunde</span></li>
+        <li data-ab="3"><span>Einsatz · Mi 16.12.2026, 8–12 Uhr <span class="neben">· geplant 3 Std. · Fenster, Wintergarten, Dachrinne</span></span><span class="rechts"><span class="status warn" data-bis="3">Kunde will verschieben</span><span class="status ok" data-ab="4">erledigt</span></span></li>
+      </ul>
+      <div class="actions" style="justify-content:flex-end"><button type="button" class="btn" data-bis="1">Besichtigung einplanen</button><button type="button" class="btn" data-ab="3" data-bis="3">Auf der Plantafel verschieben</button><button type="button" class="btn btn-primary" data-ab="3" data-bis="3">Neue Terminvorschläge schicken …</button></div>
+    </section>
+    <section class="card" data-ab="4">
+      <h2>Einsatz am 16.12.2026</h2>
+      <dl>
+        <dt>Zeit</dt><dd>8:35 bis 11:55 Uhr · 3 Std. 20 Min. (geplant 3 Std.)</dd>
+        <dt>Hinweis</dt><dd>Dachfenster im Bad nicht erreichbar, nicht gereinigt.</dd>
+        <dt>Abnahme</dt><dd>vor Ort unterschrieben · <a href="#">Reinigungsbericht (PDF)</a></dd>
+      </dl>
+    </section>
+  </div>
+
+  <!-- ===================== Nachrichten ===================== -->
+  <div class="stapel" data-inhalt="nachrichten" hidden style="margin-top:20px">
+    <section class="card">
+      <div class="card-kopf"><h2>Nachrichten</h2><div class="actions"><button type="button" class="btn btn-sm">Telefonnotiz hinzufügen</button></div></div>
+      <ul class="liste">
+        <li data-ab="5"><span><span class="kanal">E-Mail an Kunde</span>Zahlung eingegangen, vielen Dank <span class="neben">· automatisch aus Haben</span></span><span class="zeitpunkt">22.12., 09:10</span></li>
+        <li data-ab="4"><span><span class="kanal">E-Mail an Kunde</span>Reinigungsbericht und Rechnung RE-2026-0412</span><span class="zeitpunkt">16.12., 12:20</span></li>
+        <li data-ab="3" data-bis="3"><span><span class="kanal">Vom Kunden</span><strong>Widerruf des Vertrags</strong> <span class="neben">· Eingangsbestätigung verschickt</span></span><span class="zeitpunkt">12.12., 19:04</span></li>
+        <li data-ab="3" data-bis="3"><span><span class="kanal">Vom Kunden</span><strong>Termin passt nicht:</strong> „Am 16. bin ich doch nicht da, ginge es nachmittags am 17. oder 18.?“</span><span class="zeitpunkt">11.12., 08:15</span></li>
+        <li data-ab="3"><span><span class="kanal">E-Mail an Kunde</span>Annahmebestätigung mit Angebot und Nachweis</span><span class="zeitpunkt">10.12., 16:11</span></li>
+        <li data-ab="2"><span><span class="kanal">E-Mail an Kunde</span>Ihr Angebot AN-2026-0147 <span class="neben">· geöffnet am 10.12., 15:48</span></span><span class="zeitpunkt">10.12., 14:32</span></li>
+        <li data-ab="1"><span><span class="kanal">Telefon</span>Rückfrage zum Wintergarten: Dach nicht mit reinigen, nur die Seiten. <span class="neben">· Notiz von dir</span></span><span class="zeitpunkt">04.12., 10:05</span></li>
+        <li data-ab="1"><span><span class="kanal">Vom Kunden</span>12 Fotos abgeschickt</span><span class="zeitpunkt">03.12., 17:42</span></li>
+        <li><span><span class="kanal">E-Mail an Kunde</span>Ihre Anfrage ist angekommen, hier ist Ihr Foto-Link</span><span class="zeitpunkt">02.12., 20:16</span></li>
+        <li><span><span class="kanal">Vom Kunden</span>Anfrage über die Website</span><span class="zeitpunkt">02.12., 20:15</span></li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- ===================== Dokumente ===================== -->
+  <div class="stapel" data-inhalt="dokumente" hidden style="margin-top:20px">
+    <section class="card">
+      <h2>Dokumente</h2>
+      <p class="leer" data-bis="1">Noch keine Dokumente. Sie entstehen mit dem Angebot.</p>
+      <ul class="liste" data-ab="2">
+        <li><span><a href="#">Angebot AN-2026-0147</a> <span class="neben">· PDF aus Haben · 321,00 €</span></span><span class="zeitpunkt">10.12.2026</span></li>
+        <li><span><a href="#">Aufstellung der Mengen</a> <span class="neben">· Anlage zum Angebot</span></span><span class="zeitpunkt">10.12.2026</span></li>
+        <li data-ab="3"><span><a href="#">Nachweis der Annahme</a> <span class="neben">· mit Unterschrift</span></span><span class="zeitpunkt">10.12.2026</span></li>
+        <li data-ab="4"><span><a href="#">Reinigungsbericht</a> <span class="neben">· mit Abnahme und Fotos</span></span><span class="zeitpunkt">16.12.2026</span></li>
+        <li data-ab="4"><span><a href="#">Rechnung RE-2026-0412</a> <span class="neben">· in Haben · 349,00 €</span></span><span class="rechts"><span class="status warn" data-bis="4">offen</span><span class="status ok" data-ab="5">bezahlt</span></span></li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- ===================== Nachkalkulation ===================== -->
+  <div class="stapel" data-inhalt="nachkalkulation" hidden style="margin-top:20px">
+    <section class="card">
+      <h2>Nachkalkulation</h2>
+      <p class="leer" data-bis="3">Kommt nach dem Einsatz: geplante gegen gebrauchte Zeit, je Leistung.</p>
+      <div data-ab="4" style="display:grid;gap:12px">
+        <table>
+          <thead><tr><th>Leistung</th><th class="r">Geplant</th><th class="r">Gebraucht</th><th class="r">Abweichung</th><th class="r">Erlös je Stunde</th></tr></thead>
+          <tbody>
+            <tr><td>Fensterreinigung</td><td class="r">1 Std. 45</td><td class="r">1 Std. 40</td><td class="r plus">− 5 Min.</td><td class="r">113 €</td></tr>
+            <tr><td>Wintergartenreinigung</td><td class="r">1 Std. 00</td><td class="r">1 Std. 20</td><td class="r minus">+ 20 Min.</td><td class="r">99 €</td></tr>
+            <tr><td>Dachrinne am Wintergarten</td><td class="r">15 Min.</td><td class="r">20 Min.</td><td class="r minus">+ 5 Min.</td><td class="r">84 €</td></tr>
+          </tbody>
+          <tfoot><tr><td>Gesamt, ohne Anfahrt</td><td class="r">3 Std. 00</td><td class="r">3 Std. 20</td><td class="r minus">+ 20 Min.</td><td class="r">105 €</td></tr></tfoot>
+        </table>
+        <p class="muted">Der Wintergarten hat länger gedauert als geschätzt. Die Zeit je m² in den Einstellungen liegt bei 2,7 Min., gebraucht wurden 3,6 Min.</p>
+        <div class="actions" style="justify-content:flex-end"><button type="button" class="btn">Zeitschätzung in den Einstellungen ansehen</button></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== Verlauf ===================== -->
+  <div class="stapel" data-inhalt="verlauf" hidden style="margin-top:20px">
+    <section class="card">
+      <h2>Verlauf</h2>
+      <ol class="verlauf">
+        <li data-ab="5">Zahlung in Haben zugeordnet <span class="zeitpunkt">· 22.12., 09:10</span></li>
+        <li data-ab="4">Rechnung RE-2026-0412 in Haben festgeschrieben und verschickt <span class="zeitpunkt">· 16.12., 12:20</span></li>
+        <li data-ab="4">Einsatz abgeschlossen, Abnahme vor Ort <span class="zeitpunkt">· 16.12., 11:55</span></li>
+        <li data-ab="3" data-bis="3" class="kunde">Kunde widerruft den Vertrag <span class="zeitpunkt">· 12.12., 19:04</span></li>
+        <li data-ab="3" data-bis="3" class="kunde">Kunde meldet: Termin passt nicht <span class="zeitpunkt">· 11.12., 08:15</span></li>
+        <li data-ab="3" class="kunde">Kunde nimmt an, wählt Mi 16.12. und die Dachrinne <span class="zeitpunkt">· 10.12., 16:10</span></li>
+        <li data-ab="2">Angebot verschickt mit drei Terminvorschlägen <span class="zeitpunkt">· 10.12., 14:32</span></li>
+        <li data-ab="2">Angebot AN-2026-0147 festgeschrieben <span class="zeitpunkt">· 10.12., 14:20</span></li>
+        <li data-ab="1">Telefonnotiz hinzugefügt <span class="zeitpunkt">· 04.12., 10:05</span></li>
+        <li data-ab="1" class="kunde">Kunde schickt 12 Fotos <span class="zeitpunkt">· 03.12., 17:42</span></li>
+        <li>Bestätigung mit Foto-Link verschickt <span class="zeitpunkt">· 02.12., 20:16</span></li>
+        <li class="kunde">Anfrage über die Website <span class="zeitpunkt">· 02.12., 20:15</span></li>
+      </ol>
+    </section>
+  </div>
+</div>
+
+<div class="fuss-aktion"><button type="button" class="btn btn-primary" data-haupt></button></div>
+
+<script>
+// Je Stand: Status, was als Nächstes ansteht, der eine Hauptknopf, Einträge im Weg, Zahlen an den Reitern
+const STAENDE = [
+  { status: ["Neu", "info"], jetzt: 1, weg: ["Link verschickt", "", "", "", "", "", ""],
+    titel: "Auf die Fotos warten", text: "Der Foto-Link ging am 02.12. an maria.huber@example.org. Betrieb erinnert am 04.12. und am 09.12.",
+    haupt: "Foto-Link noch einmal senden", neben: "Besichtigung einplanen", zahlen: { fotos: "", nachrichten: 2, dokumente: "" } },
+  { status: ["Fotos da", "info"], jetzt: 2, weg: ["12 Fotos, 03.12.", "kalkulieren", "", "", "", "", ""],
+    titel: "Angebot kalkulieren", text: "12 Fotos und die Angaben des Kunden sind da: 14 Fenster, Wintergarten ca. 22 m².",
+    haupt: "Angebot kalkulieren", neben: "Rückfrage stellen …", zahlen: { fotos: 12, nachrichten: 4, dokumente: "" } },
+  { status: ["Angebot verschickt", "info"], jetzt: 3, weg: ["12 Fotos, 03.12.", "321,00 €, 10.12.", "wartet", "", "", "", ""],
+    titel: "Auf die Antwort warten", text: "Verschickt am 10.12., vom Kunden geöffnet am selben Tag. Gültig bis 09.01.2027. Nachfassen steht für den 17.12. vor.",
+    haupt: "Kunde hat zugesagt …", neben: "Nachfassen", zahlen: { fotos: 12, nachrichten: 5, dokumente: 2 } },
+  { status: ["Widerruf eingegangen", "danger"], jetzt: 4, weg: ["12 Fotos, 03.12.", "349,00 €", "10.12., online", "Mi 16.12., 8–12", "", "", ""],
+    titel: "Widerruf klären", text: "Der Auftrag war angenommen und für Mi 16.12. eingeplant. Am 12.12. hat die Kundin widerrufen.",
+    haupt: "Widerruf bestätigen …", neben: "", zahlen: { fotos: 12, nachrichten: 8, dokumente: 3 } },
+  { status: ["Rechnung offen", "warn"], jetzt: 7, weg: ["12 Fotos, 03.12.", "349,00 €", "10.12., online", "Mi 16.12.", "3 Std. 20 Min.", "RE-0412, 16.12.", "fällig 30.12."],
+    titel: "Auf die Zahlung warten", text: "Rechnung RE-2026-0412 über 349,00 € ist seit dem 16.12. beim Kunden, fällig am 30.12.",
+    haupt: "Rechnung in Haben öffnen", neben: "Nachkalkulation ansehen", zahlen: { fotos: 18, nachrichten: 7, dokumente: 5 } },
+  { status: ["Abgeschlossen", "ok"], jetzt: 8, weg: ["12 Fotos, 03.12.", "349,00 €", "10.12., online", "Mi 16.12.", "3 Std. 20 Min.", "RE-0412, 16.12.", "22.12."],
+    titel: "Nichts zu tun", text: "Bezahlt am 22.12. Betrieb erinnert die Kundin im März an die nächste Fensterreinigung.",
+    haupt: "Neues Angebot für diesen Kunden", neben: "Erinnerung ansehen", zahlen: { fotos: 18, nachrichten: 8, dokumente: 5 } },
+];
+
+const stand = document.getElementById("stand");
+function zeigen() {
+  const n = Number(stand.value), s = STAENDE[n];
+  const st = document.getElementById("status"); st.textContent = s.status[0]; st.className = "status " + s.status[1];
+  document.getElementById("naechstes-titel").textContent = s.titel;
+  document.getElementById("naechstes-text").textContent = s.text;
+  for (const k of document.querySelectorAll("[data-haupt]")) k.textContent = s.haupt;
+  const neben = document.querySelector("[data-neben]"); neben.textContent = s.neben; neben.hidden = !s.neben;
+  const weg = document.getElementById("weg");
+  [...weg.children].forEach((li, i) => { li.className = i < s.jetzt ? "fertig" : i === s.jetzt ? "jetzt" : ""; });
+  const jetzt = weg.querySelector(".jetzt") ?? weg.lastElementChild;
+  weg.scrollLeft = Math.max(0, jetzt.offsetLeft - weg.offsetLeft - 112); // am Handy den aktuellen Schritt ins Bild holen
+  for (const w of document.querySelectorAll("[data-weg]")) w.textContent = s.weg[Number(w.dataset.weg) - 1] ?? "";
+  for (const z of document.querySelectorAll("[data-zahl]")) z.textContent = s.zahlen[z.dataset.zahl] ?? "";
+  for (const e of document.querySelectorAll("[data-ab], [data-bis]")) {
+    const ab = e.dataset.ab === undefined ? 0 : Number(e.dataset.ab), bis = e.dataset.bis === undefined ? 9 : Number(e.dataset.bis);
+    e.hidden = n < ab || n > bis;
+  }
+}
+function reiter(name) {
+  for (const r of document.querySelectorAll("[data-reiter]")) r.setAttribute("aria-selected", String(r.dataset.reiter === name));
+  for (const i of document.querySelectorAll("[data-inhalt]")) i.hidden = i.dataset.inhalt !== name;
+}
+stand.addEventListener("change", zeigen);
+document.addEventListener("click", (e) => {
+  const r = e.target.closest("[data-reiter]"); if (r) reiter(r.dataset.reiter);
+  const g = e.target.closest("[data-gehe]"); if (g) reiter(g.dataset.gehe);
+  const mehr = document.getElementById("mehr"), liste = document.getElementById("mehr-liste");
+  const auf = e.target === mehr && liste.hidden;
+  liste.hidden = !auf; mehr.setAttribute("aria-expanded", String(auf));
+});
+document.getElementById("dunkel").addEventListener("click", () => {
+  const h = document.documentElement; h.dataset.theme = h.dataset.theme === "dunkel" ? "" : "dunkel";
+});
+const q = new URLSearchParams(location.search);
+if (q.get("stand")) stand.value = q.get("stand");
+if (q.get("dunkel")) document.documentElement.dataset.theme = "dunkel";
+zeigen(); reiter(q.get("reiter") ?? "uebersicht");
+</script>
+</body>
+</html>

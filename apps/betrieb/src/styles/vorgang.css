@@ -1,0 +1,161 @@
+/* Seite einer Anfrage als Vorgang (Entwurf „Anfrage als Vorgang“): Kopf mit Name, Status, „Mehr …“ und einem Hauptknopf; darunter
+   der Weg in acht Schritten und die Reiter. Handy (≤ 860 px, wie die ActionBar): der Hauptknopf steht unten, der Weg rollt waagrecht. */
+
+/* Kopf: Name und Unterzeile brechen um, statt seitlich überzulaufen; „Mehr …“ und Hauptknopf rechts unten nebeneinander */
+.page-head.vorgang-kopf { column-gap: 8px; }
+.page-head.vorgang-kopf > .kopf-titel { flex: 1 1 320px; }
+.vorgang-name { overflow-wrap: anywhere; hyphens: auto; }
+.kopf-zeile { overflow-wrap: anywhere; }
+.vorgang-kopf > .vorgang-mehr { align-self: flex-end; }
+/* Auskunft zum Status neben dem Wort statt darunter: der Abstand der Zeile (12 px) genügt, ohne den Einzug des Status-Bausteins */
+.vorgang-kopf .status-detail { padding-left: 0; }
+
+/* Handy und Tablet (≤ 860 px, wie die ActionBar): Der Kopf klebt nicht, er nähme sonst bis zu 40 % des Bildschirms. „Mehr …“ steht
+   rechts in der Zeile des Namens, so öffnet das Menü (`.rk-menue`, rechtsbündig) nach links ins Fenster. `.kopf-titel` gibt dafür seine
+   Kinder an das Raster des Kopfs ab; der Hauptknopf steht dort unten in der ActionBar. */
+@media (max-width: 860px) {
+  .page-head.vorgang-kopf { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: start; }
+  .page-head.vorgang-kopf > .kopf-titel { display: contents; }
+  .vorgang-kopf .zurueck { grid-column: 1 / -1; }
+  .vorgang-kopf .title-with-status { grid-column: 1; grid-row: 2; min-width: 0; }
+  .vorgang-kopf > .vorgang-mehr { grid-column: 2; grid-row: 2; align-self: start; }
+  .vorgang-kopf .kopf-zeile { grid-column: 1 / -1; }
+}
+
+/* Die Seite wird höchstens 1680 px breit (Entwurf `.seite`). Kopf und ActionBar reichen mit ihrer Fläche bis an den Rand (negativer
+   Rand aus innen.css); der Kopf rückt seinen Inhalt dafür um die Hälfte dessen ein, was über 1680 px hinausgeht, und fluchtet so mit
+   Weg, Reitern und Inhalt (100 % im Innenabstand ist die Breite von main). */
+.main:has(> .vorgang-kopf) > :not(.action-bar, .page-head) { width: 100%; max-width: 1680px; margin-inline: auto; }
+.page-head.vorgang-kopf { padding-inline: calc(var(--main-pad-x) + max(0px, (100% - 1680px) / 2)); }
+
+/* Weg: eine Linie je Schritt; erledigt mit Haken in der Akzentfarbe gedämpft, der aktuelle in der Akzentfarbe, was kommt grau */
+.vorgang-weg { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.vorgang-weg li { display: flex; flex-direction: column; min-width: 0; padding-top: 8px; border-top: 4px solid var(--line-strong); font-size: 12px; line-height: 16px; color: var(--muted); }
+.vorgang-weg b { display: flex; align-items: center; gap: 4px; overflow: hidden; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink-2); white-space: nowrap; text-overflow: ellipsis; }
+.vorgang-weg .weg-detail { overflow-wrap: anywhere; }
+.vorgang-weg .weg-fertig { border-top-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); }
+.vorgang-weg .weg-fertig b { color: var(--ink); }
+.vorgang-weg .weg-fertig b svg { flex: none; color: var(--accent-ink); }
+.vorgang-weg .weg-jetzt { border-top-color: var(--accent); }
+.vorgang-weg .weg-jetzt b { color: var(--accent-ink); }
+
+/* Reiter wie in Haben (.tabs): Links mit Linie unter dem gewählten; am Handy füllen sie ihre Zeile */
+.vorgang-reiter { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.vorgang-reiter-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: -1px; padding: 0 12px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
+@media (hover: hover) { .vorgang-reiter-link:hover { color: var(--ink); } }
+.vorgang-reiter-link[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--ink); }
+.vorgang-reiter-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.reiter-zahl { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Inhalt der Reiter: Karten untereinander, Abschnitte in einer Karte mit Trennlinie statt Karte in Karte */
+.vorgang-spalte { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.card.vorgang-karte { gap: 0; }
+.vorgang-karte > .anfrage-teil + .anfrage-teil { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.vorgang-leer { margin: 0; color: var(--muted); }
+.vorgang-karte .actions { margin-top: 12px; }
+
+.vorgang-weg-rahmen { border-radius: 4px; }
+.vorgang-weg-rahmen:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+@media (max-width: 860px) {
+  .vorgang-weg-rahmen { overflow-x: auto; scrollbar-width: none; }
+  .vorgang-weg { grid-template-columns: repeat(8, 104px); }
+}
+@media (max-width: 520px) {
+  .vorgang-reiter { gap: 0; }
+  .vorgang-reiter-link { flex: 1 1 auto; justify-content: center; padding: 0 4px; font-size: 13px; }
+}
+
+/* Übersicht (Entwurf `.raster.drei`): ab 1100 px Breite des Inhalts drei Spalten, links Kunde und Objekt, Mitte der Inhalt, rechts
+   „Als Nächstes“, das beim Rollen stehen bleibt. Darunter „Als Nächstes“ oben über zwei Spalten; schmal eine Spalte in der Reihenfolge
+   des Markups: Als Nächstes, Inhalt, Kunde und Objekt. */
+.vorgang-uebersicht { container-type: inline-size; }
+.vorgang-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.vorgang-raster > * { min-width: 0; }
+@container (min-width: 760px) {
+  .vorgang-raster { grid-template-columns: 320px minmax(0, 1fr); }
+  .vorgang-rechts { grid-column: 1 / -1; }
+  .vorgang-links { grid-column: 1; grid-row: 2; }
+  .vorgang-mitte { grid-column: 2; grid-row: 2; }
+}
+@container (min-width: 1100px) {
+  .vorgang-raster { grid-template-columns: clamp(280px, 24vw, 360px) minmax(0, 1fr) clamp(280px, 24vw, 360px); }
+  .vorgang-links { grid-column: 1; grid-row: 1; }
+  .vorgang-mitte { grid-column: 2; grid-row: 1; }
+  /* Der Kopf klebt selbst oben (innen.css); die Karte klebt darunter. Seine Höhe setzt VorgangKopf in --vorgang-kopf-hoehe */
+  .vorgang-rechts { grid-column: 3; grid-row: 1; position: sticky; top: calc(var(--nav-height) + var(--vorgang-kopf-hoehe, 0px) + 16px); }
+}
+
+/* Als Nächstes: getönte Karte mit einer Überschrift, ohne farbigen Rand an einer Seite */
+.card.vorgang-naechstes { gap: 8px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface)); }
+.vorgang-naechstes h2 { font-size: 18px; line-height: 24px; overflow-wrap: anywhere; }
+.vorgang-naechstes p { margin: 0; }
+.vorgang-naechstes-neben { align-self: flex-start; }
+
+/* Kopf einer Karte: Überschrift links, Link rechts */
+.vorgang-karte-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.vorgang-zitat { margin: 0; padding: 12px; border-radius: 8px; background: var(--line-soft); }
+.foto-raster.vorgang-vorschau { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+
+/* Kunde und Objekt */
+.vorgang-frueher { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.objekt-hinweise { display: flex; flex-direction: column; gap: 4px; }
+.objekt-hinweise label { font-size: 13px; color: var(--ink-2); }
+
+/* Reiter Angebot, Nachrichten und Verlauf: so breit wie die Hauptspalte im Entwurf, sonst liefen die Zeilen am breiten Bildschirm über
+   190 Zeichen; Positionen ohne eigenen Rahmen in der Karte, Betrag rechts; optionale grau */
+.vorgang-angebot, .vorgang-lesebreite { max-width: 960px; }
+.vorgang-positionen { width: 100%; border-collapse: collapse; }
+.vorgang-positionen th { padding: 0 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; }
+.vorgang-positionen td { padding: 8px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; overflow-wrap: anywhere; }
+.vorgang-positionen :is(th, td) + :is(th, td) { padding-left: 12px; }
+.vorgang-positionen :is(th, td):first-child { width: 1%; white-space: nowrap; color: var(--muted); }
+.vorgang-positionen .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vorgang-positionen tr.optional td { color: var(--muted); }
+.vorgang-positionen tfoot td { border-top: 1px solid var(--line-strong); border-bottom: 0; font-weight: 600; }
+.vorgang-positionen-gruppe { display: block; font-weight: 600; }
+.vorgang-positionen-detail { display: block; }
+.vorgang-verweise { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.vorgang-fassungen { margin: 0; padding: 0; list-style: none; }
+.vorgang-fassungen li { display: flex; flex-wrap: wrap; align-items: first baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.vorgang-fassungen li:first-child { padding-top: 0; border-top: 0; }
+
+/* Wiedervorlage in „Als Nächstes“: Tag links, „Erledigt“ rechts; künftig unten, fällig oben und im Ton der Warnung (wie ihr Status) */
+.vorgang-wiedervorlage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.vorgang-wiedervorlage.faellig { padding: 0 0 8px; border-top: 0; border-bottom: 1px solid var(--line); }
+.vorgang-wiedervorlage.faellig > span { color: var(--warn-ink); font-weight: 600; }
+.vorgang-naechstes .actions { margin-top: 4px; }
+
+/* Reiter Nachrichten (Entwurf `.liste`): Kanal als Marke vor dem Text, rechts Zeit und bei eigenen Notizen „Löschen“ */
+.vorgang-nachrichten { margin: 16px 0 0; padding: 0; list-style: none; }
+.vorgang-nachrichten li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.vorgang-nachrichten li:first-child { padding-top: 0; border-top: 0; }
+.vorgang-nachricht-text { min-width: 0; overflow-wrap: anywhere; }
+.vorgang-kanal { display: inline-block; margin-right: 8px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+.vorgang-neben { font-size: 13px; color: var(--muted); }
+.vorgang-nachricht-fehler { display: block; margin-top: 4px; font-size: 13px; }
+.vorgang-nachricht-rechts { display: flex; align-items: center; gap: 4px; }
+/* „Löschen“ behält seine Zielgröße, macht die Zeile aber nicht höher als die ohne Knopf */
+.vorgang-nachricht-rechts .btn { margin-block: -8px; }
+.vorgang-zeit { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vorgang-liste-leer { margin-top: 16px; }
+@media (max-width: 520px) {
+  .vorgang-nachrichten li { grid-template-columns: minmax(0, 1fr); }
+  .vorgang-nachricht-rechts { justify-content: space-between; }
+}
+
+/* Reiter Verlauf (Entwurf `.verlauf`): Linie links, ein Punkt je Eintrag; was vom Kunden kam, mit Punkt in der Akzentfarbe */
+.vorgang-verlauf { display: grid; gap: 16px; margin: 16px 0 0; padding: 0 0 0 20px; border-left: 2px solid var(--line); list-style: none; overflow-wrap: anywhere; }
+.vorgang-verlauf li { position: relative; }
+.vorgang-verlauf li::before { content: ""; position: absolute; left: -28px; top: 4px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--surface); }
+.vorgang-verlauf li.kunde::before { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Dialoge mit Eingabe: das Formular trägt Körper und Knöpfe des Dialogs, ohne selbst eine Box zu sein */
+.vorgang-dialog-form { display: contents; }
+.vorgang-dialog-links { margin-right: auto; }
+@media (max-width: 640px) { .vorgang-dialog-links { margin-right: 0; } }
+
+/* Links als Ziel am Finger mindestens 44 px hoch, auch „‹ Eingang“ im Kopf */
+@media (pointer: coarse) {
+  :is(.vorgang-karte-kopf, .vorgang-verweise, .vorgang-frueher, .anfrage-angebot-karte) a, .vorgang-naechstes-neben, .vorgang-kopf .zurueck { display: inline-flex; align-items: center; min-height: 44px; }
+}

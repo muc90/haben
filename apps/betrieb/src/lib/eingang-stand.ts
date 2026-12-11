@@ -2,7 +2,7 @@
 // Auskunft und nächsten Schritt ab. Der Server sammelt die Fakten, die Liste zeigt nur an.
 import { formatTagMonat } from "./datum.ts";
 import { centKurz } from "./geld.ts";
-import { wochentag } from "./plan/datum.ts";
+import { heute, wochentag } from "./plan/datum.ts";
 
 export type LinkStand = "kein" | "offen" | "erledigt" | "abgelaufen" | "gesperrt";
 
@@ -22,7 +22,11 @@ export type EingangFakten = {
   };
   besichtigung: null | { datum: string; block: "vormittag" | "nachmittag" };
   telefon: string | null;
+  /** E-Mail-Adresse des Kunden: Ohne sie entsteht ein Foto-Link nur zum Kopieren */
+  email: string | null;
   doppeltVon: null | { id: string; erstelltAm: Date };
+  /** Tag der Wiedervorlage („2026-12-20“), null ohne */
+  wiedervorlage: string | null;
 };
 
 export type EingangGruppe = "zutun" | "wartet" | "angenommen" | "archiv" | "aus";
@@ -74,12 +78,29 @@ const seite = (text: string, ziel: Extract<NaechsterSchritt, { art: "seite" }>["
 
 type Teil = Omit<EingangStand, "zuletzt" | "beginn" | "kundeWartet"> & { kundeWartet?: boolean; beginn?: Date | null };
 
+/** Archiv, dann eine fällige Wiedervorlage, dann der Stand der Arbeit (`arbeitsStand`) */
 function regel(f: EingangFakten, jetzt: Date, zuletzt: Date): Teil {
-  const { auftrag, angebot, fotos, link } = f;
   const datum = formatTagMonat(zuletzt);
 
   if (f.status === "abgesagt") return { gruppe: "archiv", status: { wort: "Abgesagt", ton: "neutral" }, detail: `am ${datum}`, schritt: null };
   if (f.status === "erledigt") return { gruppe: "archiv", status: { wort: "Erledigt", ton: "ok" }, detail: `am ${datum}`, schritt: null };
+  if (f.wiedervorlage && f.wiedervorlage <= heute(jetzt)) {
+    return {
+      gruppe: "zutun",
+      status: { wort: "Wiedervorlage", ton: "warn", stufe: "notice" },
+      detail: f.wiedervorlage === heute(jetzt) ? "heute fällig" : `fällig seit ${formatTagMonat(f.wiedervorlage)}`,
+      schritt: seite("Anfrage öffnen", "anfrage"),
+    };
+  }
+  const teil = arbeitsStand(f, jetzt);
+  // Eine künftige Wiedervorlage ändert den Stand nicht, die Auskunft nennt sie
+  if (f.wiedervorlage && teil.gruppe !== "aus") return { ...teil, detail: punkt(teil.detail, `Wiedervorlage am ${formatTagMonat(f.wiedervorlage)}`) };
+  return teil;
+}
+
+/** Stand nach Auftrag, Angebot, Fotos und Besichtigung, ohne Archiv und Wiedervorlage */
+function arbeitsStand(f: EingangFakten, jetzt: Date): Teil {
+  const { auftrag, angebot, fotos, link } = f;
 
   if (auftrag && auftrag.status !== "offen") return { gruppe: "aus", status: KEIN_STATUS, detail: "", schritt: null };
   if (auftrag) {
@@ -157,28 +178,40 @@ function regel(f: EingangFakten, jetzt: Date, zuletzt: Date): Teil {
       schritt: null,
     };
   }
+  // Ohne E-Mail-Adresse geht nichts raus: Der Knopf erstellt nur den Link zum Kopieren
   if (link.stand === "abgelaufen") {
     const seit = link.gueltigBis ? `seit ${formatTagMonat(link.gueltigBis)}` : null;
     return {
       gruppe: "zutun",
       status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" },
       detail: punkt(seit, fotos.alle > 0 && fotosText(fotos.alle)),
-      schritt: seite("Link neu schicken", "foto-link"),
+      schritt: seite(f.email ? "Link neu senden" : "Link neu erstellen", "foto-link"),
     };
   }
   return {
     gruppe: "zutun",
     status: { wort: "Ohne Fotos", ton: "neutral" },
     detail: link.stand === "gesperrt" ? "Link gesperrt" : "Foto-Link oder Besichtigung",
-    schritt: seite("Foto-Link schicken", "foto-link"),
+    schritt: seite(f.email ? "Foto-Link senden" : "Foto-Link erstellen", "foto-link"),
   };
 }
 
-/** Die erste passende Regel gewinnt, in der Reihenfolge der Entwurfstabelle */
+/**
+ * Die erste passende Regel gewinnt, in der Reihenfolge der Entwurfstabelle. Eine Wiedervorlage ist fällig, sobald in Berlin ihr
+ * Tag begonnen hat; sie geht dann allem vor außer dem Archiv.
+ */
 export function eingangStand(f: EingangFakten, jetzt: Date): EingangStand {
   const zuletzt = spaetestes(f);
   const { kundeWartet = false, beginn = null, ...rest } = regel(f, jetzt, zuletzt);
   return { ...rest, kundeWartet, zuletzt, beginn };
+}
+
+/**
+ * Stand der Arbeit ohne Wiedervorlage, für die Seite der Anfrage: Dort ist man schon, „Anfrage öffnen“ hilft nicht weiter. Hauptknopf,
+ * „Als Nächstes“ und der Weg zeigen darum, wo die Arbeit steht; das Statuswort im Kopf bleibt das aus `eingangStand`.
+ */
+export function standOhneWiedervorlage(f: EingangFakten, jetzt: Date): EingangStand {
+  return eingangStand({ ...f, wiedervorlage: null }, jetzt);
 }
 
 // Phase 6/7 ergänzen hier die Regeln, die heute keine Daten haben (Reihenfolge nach „Angebot festgeschrieben“):

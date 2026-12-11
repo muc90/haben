@@ -121,13 +121,81 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Seite der Anfrage", () => {
     expect(d?.mails).toEqual([expect.objectContaining({ art: "foto_link", an: "maria@example.org", ok: false, fehler: "Kein E-Mail-Zugang eingerichtet" })]);
   });
 
-  it("die Foto-Link-Karte zeigt nur Foto-Link-Mails, keine Benachrichtigungen an den Inhaber", async () => {
+  it("liefert alle Mailarten, neueste zuerst", async () => {
     const sql = testDb.sql("eigentuemer");
     await sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler) values (${ID}, 'neue_anfrage', 'chef@example.org', false, 'connect ECONNREFUSED')`;
     await sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler) values (${ID}, 'fotos_da', 'chef@example.org', false, 'connect ECONNREFUSED')`;
     await sql`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${ID}, 'foto_link', 'maria@example.org', true)`;
     const d = await detail.anfrageDetail(db, ID);
-    expect(d?.mails.map((m) => m.art)).toEqual(["foto_link"]);
+    expect(d?.mails.map((m) => m.art).sort()).toEqual(["foto_link", "fotos_da", "neue_anfrage"]);
+    const zeiten = d?.mails.map((m) => m.erstelltAm.getTime()) ?? [];
+    expect(zeiten).toEqual([...zeiten].sort((x, y) => y - x));
+  });
+
+  it("liefert Notizen, Wiedervorlage und die Fakten des Eingangs", async () => {
+    const sql = testDb.sql("eigentuemer");
+    await sql`update kunde.anfrage set wiedervorlage_am = '2026-12-20' where id = ${ID}`;
+    await sql`insert into innen.gespraechsnotiz (anfrage_id, art, text) values (${ID}, 'telefon', 'Rückruf vereinbart')`;
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.wiedervorlageAm).toBe("2026-12-20");
+    expect(d?.notizen).toEqual([expect.objectContaining({ art: "telefon", text: "Rückruf vereinbart" })]);
+    expect(d?.eingang).toMatchObject({ status: "offen", gelesen: false, link: { stand: "kein" }, angebot: null, auftrag: null, besichtigung: null });
+  });
+
+  it("die Fakten des Eingangs kennen Doppelte mit derselben Nummer wie die Liste", async () => {
+    const sql = testDb.sql("eigentuemer");
+    const aelter = crypto.randomUUID();
+    await sql`delete from kunde.anfrage`;
+    await sql`insert into kunde.anfrage (id, kanal, name, telefon, ort, leistungen, erstellt_am) values (${aelter}, 'telefon', 'Maria', '0171 1234567', 'Hausham', ${["fenster"]}, now() - interval '2 days')`;
+    await sql`insert into kunde.anfrage (id, kanal, name, telefon, ort, leistungen) values (${ID}, 'website', 'Maria Huber', '+49 171 1234567', 'Hausham', ${["fenster"]})`;
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.eingang.doppeltVon?.id).toBe(aelter);
+  });
+
+  it("liefert das Objekt des jüngsten Angebots und alle Fassungen", async () => {
+    const sql = testDb.sql("eigentuemer");
+    const kontakt = crypto.randomUUID();
+    const [o] =
+      (await sql`insert into innen.objekt (haben_kontakt_id, bezeichnung, strasse, plz, ort, hinweise) values (${kontakt}, 'Haus', 'Weg 1', '83734', 'Hausham', 'Hund') returning id`) as unknown as [
+        { id: string },
+      ];
+    await sql`insert into innen.angebot (anfrage_id, status, haben_nummer, erstellt_am) values (${ID}, 'ersetzt', 'AN-1', now() - interval '2 days')`;
+    await sql`insert into innen.angebot (anfrage_id, objekt_id) values (${ID}, ${o.id})`;
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.objekt).toEqual({ id: o.id, bezeichnung: "Haus", strasse: "Weg 1", plz: "83734", ort: "Hausham", hinweise: "Hund" });
+    expect(d?.angebote.map((x) => [x.status, x.nummer])).toEqual([
+      ["entwurf", null],
+      ["ersetzt", "AN-1"],
+    ]);
+    expect(d?.angebote[0]?.summeCent).toBe(0);
+  });
+
+  it("ohne Angebot kein Objekt, ohne Kunden in Haben keine früheren Anfragen", async () => {
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d).toMatchObject({ objekt: null, frueher: [], angebote: [] });
+  });
+
+  it("frühere Anfragen desselben Kunden in Haben, ohne die eigene, höchstens fünf", async () => {
+    const sql = testDb.sql("eigentuemer");
+    const kontakt = crypto.randomUUID();
+    await sql`update kunde.anfrage set haben_kontakt_id = ${kontakt} where id = ${ID}`;
+    for (let i = 1; i <= 6; i++) {
+      await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, haben_kontakt_id, erstellt_am) values (${crypto.randomUUID()}, 'website', 'Maria', 'Hausham', ${["solar"]}, ${kontakt}, now() - ${i} * interval '1 day')`;
+    }
+    await sql`insert into kunde.anfrage (id, kanal, name, ort, leistungen, haben_kontakt_id) values (${crypto.randomUUID()}, 'website', 'Anderer', 'Hausham', ${["solar"]}, ${crypto.randomUUID()})`;
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.frueher).toHaveLength(5);
+    expect(d?.frueher.some((f) => f.anfrageId === ID)).toBe(false);
+    expect(d?.frueher[0]).toMatchObject({ leistungen: ["solar"], status: "offen" });
+    const am = d?.frueher.map((f) => f.am.getTime()) ?? [];
+    expect(am).toEqual([...am].sort((x, y) => y - x));
+  });
+
+  it("die Besichtigung nennt, wann sie eingeplant wurde", async () => {
+    const sql = testDb.sql("eigentuemer");
+    await sql`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-21', 'vormittag', 30, ${ID})`;
+    const d = await detail.anfrageDetail(db, ID);
+    expect(d?.besichtigung?.eingeplantAm).toBeInstanceOf(Date);
   });
 
   it("Status setzen und Notiz speichern", async () => {

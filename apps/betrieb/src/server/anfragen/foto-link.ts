@@ -11,7 +11,7 @@ import { fotoLinkNachfassText, fotoLinkText } from "../mail/texte.ts";
 import { GIBT_ES_NICHT } from "./detail.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const OHNE_EMAIL = "Diese Anfrage hat keine E-Mail-Adresse. Erstelle den Link ohne Mail und schick ihn selbst.";
+const OHNE_EMAIL = "Diese Anfrage hat keine E-Mail-Adresse. Erstelle den Link ohne Mail und sende ihn selbst.";
 const ZU_FRUEH = "Der Foto-Link wurde gerade erst erstellt. Bitte warte einen Moment.";
 /** So lange nach dem Erstellen gilt ein zweites Senden als Doppelklick oder zweiter Tab */
 const SPERRFRIST_MS = 30_000;

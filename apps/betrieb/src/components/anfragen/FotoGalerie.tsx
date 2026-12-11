@@ -4,6 +4,10 @@ import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import type { FotoGruppe } from "../../server/anfragen/detail.ts";
 import { type AnsichtFoto, Bildansicht, fotoUrl } from "./Bildansicht.tsx";
 
+/** Alle Fotos der Schritte in einer Reihe für die Bildansicht (Titel = Schritt, eigene als „von dir“) */
+export const ansichtFotos = (gruppen: FotoGruppe[]): AnsichtFoto[] =>
+  gruppen.flatMap((g) => g.fotos.map((f) => ({ id: f.id, titel: g.titel, vonDir: f.quelle === "inhaber" })));
+
 /** Ergebnis eines Uploads mehrerer Fotos; die Seite zeigt es als Statusmeldung */
 export type UploadErgebnis = { hochgeladen: number; fehler: string[] };
 
@@ -95,18 +99,24 @@ export function FotoGalerie(props: {
   onGeloescht: (fehler: string | null) => void;
   /** Nur ansehen (Rechner): ohne „Löschen“ an eigenen Fotos */
   nurAnsehen?: boolean;
+  /** Überschrift statt „Fotos“ mit Anzahl, etwa „Selbst hochladen“, solange keine da sind */
+  titel?: string;
 }) {
   const [offen, setOffen] = useState<number | null>(null);
   const [loeschen, setLoeschen] = useState<{ id: string; titel: string } | null>(null);
   const [loescht, setLoescht] = useState(false);
-  const alle: AnsichtFoto[] = props.gruppen.flatMap((g) => g.fotos.map((f) => ({ id: f.id, titel: g.titel, vonDir: f.quelle === "inhaber" })));
+  const alle = ansichtFotos(props.gruppen);
   const sichtbar = props.gruppen.filter((g) => g.fotos.length > 0 || (props.hochladen && g.schluessel !== "_weitere"));
   const anzahl = alle.length;
 
   return (
     <section className="anfrage-teil anfrage-fotos" aria-labelledby="fotos-titel">
       <h2 id="fotos-titel">
-        Fotos <span className="eingang-anzahl">{anzahl}</span>
+        {props.titel ?? (
+          <>
+            Fotos <span className="eingang-anzahl">{anzahl}</span>
+          </>
+        )}
       </h2>
       {sichtbar.length === 0 ? <p className="muted">Noch keine Fotos.</p> : null}
       {sichtbar.map((g) => {

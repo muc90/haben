@@ -20,3 +20,11 @@ describe("leistungenKurz", () => {
     expect(leistungenKurz(["solar"])).toBe("Solar");
   });
 });
+
+describe("leistungenLang", () => {
+  it("nennt die vollen Namen in der Reihenfolge des Katalogs, Unbekanntes dahinter", async () => {
+    const { leistungenLang } = await import("./katalog.ts");
+    expect(leistungenLang(["solar", "fenster", "wintergarten"])).toBe("Fensterreinigung, Wintergartenreinigung, Solarreinigung");
+    expect(leistungenLang(["eigene", "dachrinne"])).toBe("Dachrinnenreinigung, eigene");
+  });
+});

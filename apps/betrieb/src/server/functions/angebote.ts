@@ -24,6 +24,7 @@ import {
   zuschlagRefEingabe,
 } from "../angebote/eingabe.ts";
 import { angebotNeuRechnen, festpreisSetzen } from "../angebote/neuberechnung.ts";
+import { objektHinweiseSetzen } from "../angebote/objekt-hinweise.ts";
 import {
   type Schnappschuss,
   angebotTexteSetzen,
@@ -278,6 +279,12 @@ export const objektWaehlenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator(z.object({ angebotId: id, objektId: id.nullable() }))
   .handler(async ({ data }) => objektWaehlen(db, data.angebotId, data.objektId));
+
+/** Länge und Leeres prüft objektHinweiseSetzen mit deutscher Meldung */
+export const objektHinweiseSetzenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(z.object({ objektId: id, hinweise: z.string().max(5000) }))
+  .handler(async ({ data }) => objektHinweiseSetzen(db, data.objektId, data.hinweise));
 
 /** Seite „Angebot in Haben“: der Entwurf, wie Haben ihn liefert (Haben-Fehler als Meldung im Ergebnis) */
 export const habenSeiteFn = createServerFn({ method: "GET" })

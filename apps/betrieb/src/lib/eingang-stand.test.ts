@@ -1,30 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type EingangFakten, eingangStand } from "./eingang-stand.ts";
+import { FAKTENLAGEN, type SchrittKennung, auftrag, fakten, tag } from "./eingang-faktenlagen.ts";
+import { type EingangStand, eingangStand, standOhneWiedervorlage } from "./eingang-stand.ts";
 
 const jetzt = new Date("2026-12-10T09:00:00Z");
-const tag = (t: string) => new Date(`${t}T10:00:00Z`);
-
-const fakten = (teil: Partial<EingangFakten> = {}): EingangFakten => ({
-  status: "offen",
-  gelesen: true,
-  erstelltAm: tag("2026-12-01"),
-  link: { stand: "kein", gueltigBis: null },
-  fotos: { alle: 0, inhaber: 0, zuletzt: null },
-  angebot: null,
-  auftrag: null,
-  besichtigung: null,
-  telefon: null,
-  doppeltVon: null,
-  ...teil,
-});
-const auftrag = (teil: Partial<NonNullable<EingangFakten["auftrag"]>> = {}) => ({
-  status: "offen" as const,
-  dauerMinuten: 180,
-  sofortBeginnen: true,
-  fruehestens: null,
-  erstelltAm: tag("2026-12-09"),
-  ...teil,
-});
 
 describe("eingangStand", () => {
   it("1: abgesagt und erledigt kommen ins Archiv, mit dem Datum des letzten Ereignisses", () => {
@@ -166,7 +144,7 @@ describe("eingangStand", () => {
       gruppe: "zutun",
       status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" },
       detail: "seit 05.12. · 1 Foto",
-      schritt: { art: "seite", text: "Link neu schicken", ziel: "foto-link" },
+      schritt: { art: "seite", text: "Link neu senden", ziel: "foto-link" },
     });
   });
 
@@ -175,7 +153,7 @@ describe("eingangStand", () => {
       gruppe: "zutun",
       status: { wort: "Ohne Fotos", ton: "neutral" },
       detail: "Foto-Link oder Besichtigung",
-      schritt: { art: "seite", text: "Foto-Link schicken", ziel: "foto-link" },
+      schritt: { art: "seite", text: "Foto-Link senden", ziel: "foto-link" },
     });
     expect(eingangStand(fakten({ link: { stand: "gesperrt", gueltigBis: null } }), jetzt).detail).toBe("Link gesperrt");
   });
@@ -201,5 +179,96 @@ describe("eingangStand", () => {
   it("Auskunft ist nie „undefined“", () => {
     expect(eingangStand(fakten({ gelesen: false }), jetzt).detail).toBe("");
     expect(eingangStand(fakten({ link: { stand: "offen", gueltigBis: null } }), jetzt).detail).not.toContain("undefined");
+  });
+
+  describe("Wiedervorlage", () => {
+    const linkOffen = { link: { stand: "offen" as const, gueltigBis: tag("2026-12-20") } };
+
+    it("heute fällig: zu tun, Status „Wiedervorlage“, Schritt „Anfrage öffnen“", () => {
+      expect(eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-10" }), jetzt)).toMatchObject({
+        gruppe: "zutun",
+        kundeWartet: false,
+        status: { wort: "Wiedervorlage", ton: "warn" },
+        detail: "heute fällig",
+        schritt: { art: "seite", text: "Anfrage öffnen", ziel: "anfrage" },
+      });
+    });
+
+    it("um 23:30 Uhr UTC des Vortags (00:30 Uhr in Berlin) schon fällig", () => {
+      const s = eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), new Date("2026-12-10T23:30:00Z"));
+      expect(s).toMatchObject({ gruppe: "zutun", status: { wort: "Wiedervorlage" }, detail: "heute fällig" });
+      // eine Stunde vorher ist in Berlin noch der 10.
+      expect(eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), new Date("2026-12-10T22:30:00Z")).status.wort).toBe("Foto-Link offen");
+    });
+
+    it("gestern: weiter fällig", () => {
+      expect(eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-09" }), jetzt)).toMatchObject({
+        gruppe: "zutun",
+        status: { wort: "Wiedervorlage" },
+        detail: "fällig seit 09.12.",
+      });
+    });
+
+    it("morgen: Stand unverändert, die Auskunft nennt das Datum", () => {
+      const ohne = eingangStand(fakten(linkOffen), jetzt);
+      const mit = eingangStand(fakten({ ...linkOffen, wiedervorlage: "2026-12-11" }), jetzt);
+      expect(mit).toMatchObject({ gruppe: ohne.gruppe, status: ohne.status, schritt: ohne.schritt });
+      expect(mit.detail).toBe("gilt bis 20.12. · Wiedervorlage am 11.12.");
+      expect(eingangStand(fakten({ wiedervorlage: "2026-12-11", gelesen: false }), jetzt).detail).toBe("Wiedervorlage am 11.12.");
+    });
+
+    it("abgesagt und erledigt bleiben im Archiv, auch mit fälliger Wiedervorlage", () => {
+      for (const status of ["abgesagt", "erledigt"] as const) {
+        const s = eingangStand(fakten({ status, wiedervorlage: "2026-12-09" }), jetzt);
+        expect(s.gruppe).toBe("archiv");
+        expect(s.detail).toBe("am 01.12.");
+      }
+    });
+  });
+
+  it("nennt für jede Faktenlage den erwarteten nächsten Schritt", () => {
+    const kennung = (s: EingangStand["schritt"]): SchrittKennung => (s === null ? null : s.art === "seite" ? `seite:${s.ziel}` : s.art);
+    for (const l of FAKTENLAGEN) {
+      const s = eingangStand(l.fakten, jetzt).schritt;
+      expect(kennung(s), l.name).toBe(l.schritt);
+      if (l.text) expect(s?.text, l.name).toBe(l.text);
+    }
+  });
+
+  it("13: ohne E-Mail-Adresse entsteht nur ein Link zum Kopieren: „Foto-Link erstellen“, „Link neu erstellen“", () => {
+    expect(eingangStand(fakten({ email: null }), jetzt).schritt).toEqual({ art: "seite", text: "Foto-Link erstellen", ziel: "foto-link" });
+    expect(eingangStand(fakten({ email: null, link: { stand: "gesperrt", gueltigBis: null } }), jetzt).schritt?.text).toBe("Foto-Link erstellen");
+    const abgelaufen = fakten({ email: null, link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") } });
+    expect(eingangStand(abgelaufen, jetzt).schritt?.text).toBe("Link neu erstellen");
+  });
+
+  describe("standOhneWiedervorlage", () => {
+    const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
+
+    it("übergeht eine fällige Wiedervorlage: der Schritt der Arbeit bleibt", () => {
+      const f = fakten({ angebot: entwurf, wiedervorlage: "2026-12-08" });
+      expect(eingangStand(f, jetzt).schritt?.text).toBe("Anfrage öffnen");
+      expect(standOhneWiedervorlage(f, jetzt)).toMatchObject({
+        status: { wort: "Angebot in Arbeit" },
+        detail: "zuletzt 06.12.",
+        schritt: { art: "seite", text: "Weiterrechnen", ziel: "angebot" },
+      });
+    });
+
+    it("nennt eine künftige Wiedervorlage nicht in der Auskunft", () => {
+      expect(standOhneWiedervorlage(fakten({ angebot: entwurf, wiedervorlage: "2026-12-20" }), jetzt).detail).toBe("zuletzt 06.12.");
+    });
+
+    it("lässt das Archiv im Archiv", () => {
+      const s = standOhneWiedervorlage(fakten({ status: "abgesagt", wiedervorlage: "2026-12-08" }), jetzt);
+      expect(s).toMatchObject({ gruppe: "archiv", schritt: null });
+    });
+
+    it("führt in keiner Faktenlage auf die Anfrage selbst", () => {
+      for (const l of FAKTENLAGEN) {
+        const s = standOhneWiedervorlage(l.fakten, jetzt).schritt;
+        expect(s?.art === "seite" && s.ziel === "anfrage", l.name).toBe(false);
+      }
+    });
   });
 });

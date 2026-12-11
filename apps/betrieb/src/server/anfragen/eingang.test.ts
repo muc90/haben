@@ -8,6 +8,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
   let testDb: BetriebTestDb;
   let db: Db;
   let eingang: typeof import("./eingang.ts");
+  let eig: ReturnType<BetriebTestDb["sql"]>;
   const tag = 86_400_000;
   const jetzt = new Date("2026-12-10T10:00:00Z");
 
@@ -15,15 +16,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     const { betriebTestDb } = await import("../db/test-db.ts");
     testDb = await betriebTestDb();
     db = drizzle(testDb.sql("innen"), { schema }) as unknown as Db;
+    // Eine Verbindung für alle Tests: testDb.sql öffnet bei jedem Aufruf eine neue, bis Postgres keine mehr annimmt
+    eig = testDb.sql("eigentuemer");
     eingang = await import("./eingang.ts");
   }, 60_000);
   afterAll(async () => {
     await testDb?.close();
   });
   beforeEach(async () => {
-    const sql = testDb.sql("eigentuemer");
-    await sql`delete from innen.auftrag`;
-    await sql`delete from kunde.anfrage`;
+    await eig`delete from innen.auftrag`;
+    await eig`delete from kunde.anfrage`;
   });
 
   type Optionen = { status?: string; gelesen?: boolean; telefon?: string | null; vor?: number; kanal?: string };
@@ -31,21 +33,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     const id = crypto.randomUUID();
     const erstellt = new Date(jetzt.getTime() - (o.vor ?? 3) * tag);
     const gelesen = o.gelesen === false ? null : erstellt;
-    await testDb.sql("eigentuemer")`insert into kunde.anfrage (id, kanal, status, name, telefon, ort, leistungen, gelesen_am, erstellt_am)
+    await eig`insert into kunde.anfrage (id, kanal, status, name, telefon, ort, leistungen, gelesen_am, erstellt_am)
       values (${id}, ${o.kanal ?? "website"}, ${o.status ?? "offen"}, ${name}, ${o.telefon ?? null}, 'Bonn', ${["fenster"]}, ${gelesen}, ${erstellt})`;
     return id;
   }
   const angebot = async (anfrageId: string, status = "entwurf") => {
-    const [z] = (await testDb.sql("eigentuemer")`insert into innen.angebot (anfrage_id, status) values (${anfrageId}, ${status}) returning id`) as unknown as [
-      { id: string },
-    ];
+    const [z] = (await eig`insert into innen.angebot (anfrage_id, status) values (${anfrageId}, ${status}) returning id`) as unknown as [{ id: string }];
     return z.id;
   };
   const auftrag = async (anfrageId: string, status: string) => {
     const angebotId = await angebot(anfrageId, "festgeschrieben");
-    await testDb.sql(
-      "eigentuemer",
-    )`insert into innen.auftrag (angebot_id, anfrage_id, dauer_minuten, status) values (${angebotId}, ${anfrageId}, 120, ${status})`;
+    await eig`insert into innen.auftrag (angebot_id, anfrage_id, dauer_minuten, status) values (${angebotId}, ${anfrageId}, 120, ${status})`;
   };
   const gruppeVon = (d: Awaited<ReturnType<typeof eingang.eingangLaden>>, id: string) => d.offen.find((z) => z.id === id)?.stand.gruppe;
 
@@ -53,9 +51,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     const neu = await anlegen("Neu", { gelesen: false });
     const ohneLink = await anlegen("Ohne Link");
     const wartet = await anlegen("Wartet");
-    await testDb.sql(
-      "eigentuemer",
-    )`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('h1', 'fotos', ${new Date(jetzt.getTime() + 5 * tag)}, ${wartet})`;
+    await eig`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values ('h1', 'fotos', ${new Date(jetzt.getTime() + 5 * tag)}, ${wartet})`;
     const mitAngebot = await anlegen("Angebot");
     await angebot(mitAngebot);
     const angenommen = await anlegen("Angenommen");
@@ -63,9 +59,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     const eingeplant = await anlegen("Eingeplant");
     await auftrag(eingeplant, "eingeplant");
     const besichtigung = await anlegen("Besichtigung", { status: "besichtigung" });
-    await testDb.sql(
-      "eigentuemer",
-    )`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'vormittag', 30, ${besichtigung})`;
+    await eig`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'vormittag', 30, ${besichtigung})`;
     const archiviert = await anlegen("Abgesagt", { status: "abgesagt" });
 
     const d = await eingang.eingangLaden(db, jetzt);
@@ -85,9 +79,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
 
   it("ignoriert eine Besichtigung in der Vergangenheit", async () => {
     const id = await anlegen("Alt", { status: "besichtigung" });
-    await testDb.sql(
-      "eigentuemer",
-    )`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-01', 'vormittag', 30, ${id})`;
+    await eig`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-01', 'vormittag', 30, ${id})`;
     const d = await eingang.eingangLaden(db, jetzt);
     expect(d.offen.find((z) => z.id === id)?.stand.status.wort).toBe("Besichtigung nötig");
   });
@@ -136,7 +128,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
 
   it("hängt die weiteren Kanäle an den Kanal der Anfrage", async () => {
     const id = await anlegen("Erika", { kanal: "website" });
-    await testDb.sql("eigentuemer")`update kunde.anfrage set weitere_kanaele = ${["whatsapp", "telefon"]} where id = ${id}`;
+    await eig`update kunde.anfrage set weitere_kanaele = ${["whatsapp", "telefon"]} where id = ${id}`;
     const z = (await eingang.eingangLaden(db, jetzt)).offen.find((x) => x.id === id);
     expect(z?.kanaele).toEqual(["website", "whatsapp", "telefon"]);
   });
@@ -150,11 +142,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
   });
 
   it("eingerichtet ist wahr, sobald eine Leistung einen Artikel in Haben hat", async () => {
-    await testDb.sql("eigentuemer")`update innen.leistung set haben_artikel_id = null`;
+    await eig`update innen.leistung set haben_artikel_id = null`;
     expect(await eingang.eingerichtet(db)).toBe(false);
-    await testDb.sql("eigentuemer")`update innen.leistung set haben_artikel_id = ${crypto.randomUUID()} where schluessel = 'fenster'`;
+    await eig`update innen.leistung set haben_artikel_id = ${crypto.randomUUID()} where schluessel = 'fenster'`;
     expect(await eingang.eingerichtet(db)).toBe(true);
-    await testDb.sql("eigentuemer")`update innen.leistung set haben_artikel_id = null`;
+    await eig`update innen.leistung set haben_artikel_id = null`;
   });
 
   it("sortiert über Gruppen hinweg stimmig und innerhalb von Wartet nach Aktivität aufsteigend", async () => {
@@ -163,9 +155,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     const w1 = await anlegen("W1", { vor: 6 });
     const w2 = await anlegen("W2", { vor: 4 });
     for (const [n, id] of [w2, w1].entries()) {
-      await testDb.sql(
-        "eigentuemer",
-      )`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values (${`w${n}`}, 'fotos', ${new Date(jetzt.getTime() + 5 * tag)}, ${id})`;
+      await eig`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values (${`w${n}`}, 'fotos', ${new Date(jetzt.getTime() + 5 * tag)}, ${id})`;
     }
     const d = await eingang.eingangLaden(db, jetzt);
     expect(d.offen.map((z) => z.id)).toEqual([zutunWartet, zutunRuhig, w1, w2]);
@@ -178,9 +168,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     await auftrag(spaet, "offen");
     await auftrag(frueh, "offen");
     await auftrag(ohne, "offen");
-    const sql = testDb.sql("eigentuemer");
-    await sql`update innen.auftrag set fruehestens = '2027-02-01' where anfrage_id = ${spaet}`;
-    await sql`update innen.auftrag set fruehestens = '2027-01-10' where anfrage_id = ${frueh}`;
+    await eig`update innen.auftrag set fruehestens = '2027-02-01' where anfrage_id = ${spaet}`;
+    await eig`update innen.auftrag set fruehestens = '2027-01-10' where anfrage_id = ${frueh}`;
     const d = await eingang.eingangLaden(db, jetzt);
     const ids = d.offen.filter((z) => z.stand.gruppe === "angenommen").map((z) => z.id);
     expect(ids).toEqual([ohne, frueh, spaet]);
@@ -188,9 +177,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
 
   it("nimmt am selben Tag die Besichtigung am Vormittag vor der am Nachmittag", async () => {
     const id = await anlegen("Zwei", { status: "besichtigung" });
-    const sql = testDb.sql("eigentuemer");
-    await sql`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'nachmittag', 30, ${id})`;
-    await sql`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'vormittag', 30, ${id})`;
+    await eig`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'nachmittag', 30, ${id})`;
+    await eig`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-14', 'vormittag', 30, ${id})`;
     const z = (await eingang.eingangLaden(db, jetzt)).offen.find((x) => x.id === id);
     expect(z?.stand.detail).toContain("Vormittag");
   });
@@ -200,9 +188,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     const mitAuftrag = await anlegen("Auftrag", { telefon: "0160 4471208", vor: 2, gelesen: false });
     await auftrag(mitAuftrag, "offen");
     const mitBesichtigung = await anlegen("Besichtigung", { telefon: "0160 4471208", vor: 1, gelesen: false });
-    await testDb.sql(
-      "eigentuemer",
-    )`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-01', 'vormittag', 30, ${mitBesichtigung})`;
+    await eig`insert into innen.planeintrag (art, datum, block, dauer_minuten, anfrage_id) values ('besichtigung', '2026-12-01', 'vormittag', 30, ${mitBesichtigung})`;
     const d = await eingang.eingangLaden(db, jetzt);
     for (const id of [mitAuftrag, mitBesichtigung]) expect(d.offen.find((z) => z.id === id)?.stand.schritt?.art).not.toBe("zusammenfuehren");
   });
@@ -214,9 +200,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang laden", () => {
     const neu = await anlegen("Neu", { telefon: "0160 4471208", vor: 1, gelesen: false });
     const d = await eingang.eingangLaden(db, jetzt);
     expect(d.offen.find((z) => z.id === neu)?.stand.schritt).toMatchObject({ art: "zusammenfuehren", zielId: sichtbar });
-    await testDb.sql("eigentuemer")`delete from kunde.anfrage where id = ${sichtbar}`;
+    await eig`delete from kunde.anfrage where id = ${sichtbar}`;
     const ohne = await eingang.eingangLaden(db, jetzt);
     expect(ohne.offen.find((z) => z.id === neu)?.stand.schritt?.art).not.toBe("zusammenfuehren");
+  });
+
+  it("eine fällige Wiedervorlage holt die Anfrage nach „Zu tun“; eine künftige lässt sie, wo sie ist", async () => {
+    const wartet = async (name: string, am: string) => {
+      const id = await anlegen(name);
+      await eig`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id) values (${`h-${name}`}, 'fotos', ${new Date(jetzt.getTime() + 5 * tag)}, ${id})`;
+      await eig`update kunde.anfrage set wiedervorlage_am = ${am} where id = ${id}`;
+      return id;
+    };
+    const faellig = await wartet("Fällig", "2026-12-10");
+    const spaeter = await wartet("Später", "2026-12-12");
+    const d = await eingang.eingangLaden(db, jetzt);
+    expect(d.offen.find((z) => z.id === faellig)?.stand).toMatchObject({
+      gruppe: "zutun",
+      status: { wort: "Wiedervorlage" },
+      schritt: { art: "seite", text: "Anfrage öffnen", ziel: "anfrage" },
+    });
+    expect(d.offen.find((z) => z.id === spaeter)?.stand).toMatchObject({ gruppe: "wartet", detail: "gilt bis 15.12. · Wiedervorlage am 12.12." });
   });
 
   it("linkStandAus: erledigt vor gesperrt vor abgelaufen", () => {

@@ -41,3 +41,8 @@ const tagMonatFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month:
 
 /** „09.12.“ (Tag und Monat in Deutschland) */
 export const formatTagMonat = (wert: string | Date) => tagMonatFormat.format(new Date(wert));
+
+const tagZeitFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone });
+
+/** „04.12., 10:05“ (Tag, Monat und Uhrzeit in Deutschland) */
+export const formatTagZeit = (wert: string | Date) => tagZeitFormat.format(new Date(wert));

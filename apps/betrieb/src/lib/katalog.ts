@@ -27,17 +27,23 @@ export const EBENEN: readonly { schluessel: Ebene; name: string; kurz: string }[
   { schluessel: "dg", name: "Dachgeschoss", kurz: "DG" },
 ];
 
-/** Kurznamen der Leistungen in der Reihenfolge der Kundenliste (Anfragen nennen nur diese); Unbekanntes dahinter, wie gespeichert */
-export function leistungenKurz(schluessel: readonly string[]): string {
+/** Namen der Leistungen in der Reihenfolge der Kundenliste (Anfragen nennen nur diese); Unbekanntes dahinter, wie gespeichert */
+function leistungenText(schluessel: readonly string[], feld: "kurz" | "name"): string {
   const stelle = (s: string) => {
     const i = KUNDEN_LEISTUNGEN.findIndex((l) => l.schluessel === s);
     return i < 0 ? KUNDEN_LEISTUNGEN.length : i;
   };
   return [...schluessel]
     .sort((a, b) => stelle(a) - stelle(b))
-    .map((s) => KUNDEN_LEISTUNGEN.find((l) => l.schluessel === s)?.kurz ?? s)
+    .map((s) => KUNDEN_LEISTUNGEN.find((l) => l.schluessel === s)?.[feld] ?? s)
     .join(", ");
 }
+
+/** „Fenster, Solar“: in Listen und Kopfzeilen */
+export const leistungenKurz = (schluessel: readonly string[]) => leistungenText(schluessel, "kurz");
+
+/** „Fensterreinigung, Solarreinigung“: wo Platz ist, etwa „Was der Kunde will“ */
+export const leistungenLang = (schluessel: readonly string[]) => leistungenText(schluessel, "name");
 
 /** Alle Preise in Betrieb sind Bruttopreise (inkl. 19 % USt) */
 export const PREISE_BRUTTO = true;

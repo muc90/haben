@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entwurf: Angebot versenden, annehmen, Termin (Phase 6)</title>
+<style>
+@font-face { font-family:"Figtree"; font-weight:300 900; src:url("../../../apps/betrieb/src/styles/fonts/figtree-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family:"Bricolage Grotesque"; font-weight:700; src:url("../../../apps/betrieb/src/styles/fonts/bricolage-grotesque-latin-700.woff2") format("woff2-variations"); }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:#e9edf1; color:#152030; }
+[hidden] { display:none !important; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* ===== Leiste des Entwurfs (gehört nicht zur App) ===== */
+.entwurf { position:sticky; top:0; z-index:20; background:#d9a05b; color:#13222e; padding:8px 12px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; font-weight:600; font-size:13px; }
+.entwurf select, .entwurf button { min-height:36px; border:1px solid #13222e; border-radius:8px; background:#fff; color:#13222e; font:inherit; padding:0 10px; max-width:100%; }
+.entwurf label { display:flex; gap:6px; align-items:center; }
+
+/* ===== Kundenseiten: Stil der Website und der Foto-Seite (Spec 10d) ===== */
+.kunde { --ink:#13222e; --ink-2:#2c3e4b; --leise:#4a5d6a; --lake:#1f4e6b; --water:#3d7393; --mist:#dce8ef; --snow:#f7f6f2; --foehn:#d9a05b; --foehn-tief:#c88d45; --line:#c9d6de; --ok:#2f6b4f; --warn:#8a3f05; --warn-soft:#fbebdd;
+  --titel:"Bricolage Grotesque","Figtree",system-ui,sans-serif; --sans:"Figtree",system-ui,sans-serif;
+  --ease-out:cubic-bezier(.23, 1, .32, 1);
+  background:var(--snow); color:var(--ink); font:1rem/1.6 var(--sans); -webkit-font-smoothing:antialiased; min-height:calc(100dvh - var(--leiste, 0px)); display:flex; flex-direction:column; accent-color:var(--lake); caret-color:var(--lake); }
+.kunde ::selection { background:var(--mist); color:var(--ink); }
+.kunde .kopf { background:var(--ink); color:var(--snow); padding:1rem 1.25rem; }
+.kunde .logo { font:700 1.25rem var(--titel); letter-spacing:-.02em; }
+.kunde main { flex:1 0 auto; width:100%; max-width:40rem; margin:0 auto; padding:2rem 1.25rem 3rem; }
+.kunde h1 { font:700 2rem/1.12 var(--titel); letter-spacing:-.02em; margin:0 0 .75rem; text-wrap:balance; }
+.kunde h2 { font:700 1.2rem/1.25 var(--titel); letter-spacing:-.01em; margin:0 0 .5rem; }
+.kunde p { margin:0 0 1rem; text-wrap:pretty; }
+.kunde .lead { font-size:1.125rem; color:var(--ink-2); }
+.kunde .meta { font-size:.9rem; color:var(--leise); }
+.kunde a, .kunde .textlink { color:var(--lake); text-underline-offset:.18em; text-decoration-thickness:.06em; }
+.kunde .textlink { padding:0; border:0; background:none; font:inherit; text-decoration:underline; cursor:pointer; min-height:2.75rem; }
+.kunde .betrag { font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
+
+/* Abschnitte: getrennt durch Abstand und eine Linie, nicht jeder in einem eigenen Kasten */
+.kunde .abschnitt { padding:1.1rem 0; }
+.kunde .abschnitt:not([hidden]) ~ .abschnitt { border-top:1px solid var(--line); }
+.kunde .tun > .abschnitt:first-of-type, .kunde .tun > .abschnitt[hidden]:first-of-type + .abschnitt { padding-top:0; }
+.kunde .abschnitt h2 { font-size:1.05rem; margin-bottom:.6rem; }
+.kunde .klein { font-size:.85rem; line-height:1.45; color:var(--leise); margin:.55rem 0 0; }
+.kunde .tun .wahl { min-height:0; padding:.55rem .75rem; }
+.kunde .chips { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.kunde .chips.drei { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+.kunde .chip { position:relative; justify-content:center; text-align:center; font-weight:600; line-height:1.3; }
+.kunde .chip input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:inherit; }
+.kunde .chip:has(input:checked) { box-shadow:inset 0 0 0 1px var(--lake); }
+.kunde .chip small { font-weight:400; }
+.kunde .tun .unterschrift { height:6.5rem; margin-top:.5rem; transition:height 220ms var(--ease-out), border-color 160ms var(--ease-out); }
+.kunde .tun .unterschrift.offen { height:11rem; border-style:solid; border-color:var(--lake); }
+.kunde .unterschrift .sign-neu { position:absolute; z-index:2; }
+.kunde .tun .unterschrift::after { bottom:1.9rem; left:2.1rem; }
+.kunde .tun .unter-zeile h2 { margin-bottom:.6rem; }
+.kunde .abschnitt > .meta { margin-bottom:.75rem; }
+.kunde .karte { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem; }
+.kunde .zeile { display:flex; justify-content:space-between; gap:1rem; padding:.6rem 0; border-bottom:1px solid var(--mist); }
+.kunde .zeile:last-child { border-bottom:0; }
+.kunde .zeile small { display:block; color:var(--leise); font-size:.85rem; }
+.kunde .summe { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; padding-top:.75rem; margin-top:.25rem; border-top:2px solid var(--ink); font-weight:700; }
+.kunde .summe .betrag { font:700 1.5rem var(--titel); }
+
+/* Auswahl: Haken und Punkte als große, ganze Fläche */
+.kunde .wahlen { display:grid; gap:.5rem; }
+.kunde .wahl { display:flex; gap:.75rem; align-items:flex-start; min-height:3rem; padding:.7rem .85rem; border:1.5px solid var(--line); border-radius:.75rem; cursor:pointer; background:#fff;
+  transition:border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out); }
+.kunde .wahl:has(input:checked) { border-color:var(--lake); background:#f1f7fa; }
+.kunde .wahl:has(input:disabled) { cursor:not-allowed; background:transparent; border-style:dashed; color:var(--leise); }
+.kunde .wahl:has(input:focus-visible) { outline:2px solid var(--lake); outline-offset:2px; }
+.kunde .wahl:active:not(:has(input:disabled)) { transform:scale(.99); }
+.kunde .wahl input { width:1.3rem; height:1.3rem; margin:.17rem 0 0; flex:none; }
+.kunde .wahl input:focus-visible { outline:0; }
+.kunde .wahl > span:first-of-type { flex:1; min-width:0; }
+.kunde .wahl .betrag { flex:none; }
+.kunde .wahl small { display:block; color:var(--leise); font-size:.85rem; line-height:1.45; margin-top:.1rem; }
+@media (hover:hover) and (pointer:fine) { .kunde .wahl:hover:not(:has(input:disabled)):not(:has(input:checked)) { border-color:var(--water); } }
+
+.kunde .marke { font-size:.75rem; font-weight:700; padding:.15rem .55rem; border-radius:1rem; background:var(--warn-soft); color:var(--warn); white-space:nowrap; }
+.kunde label.feld, .kunde .feld { display:block; font-weight:600; margin:.75rem 0 .35rem; }
+.kunde input[type=text], .kunde textarea { width:100%; min-height:3rem; border:1px solid #8496a3; border-radius:.75rem; padding:.6rem .75rem; font:inherit; background:#fff; color:var(--ink); }
+.kunde textarea { min-height:6rem; }
+.kunde .unterschrift { position:relative; border:1.5px dashed var(--water); border-radius:.75rem; background:#fff; height:8.5rem; touch-action:none; cursor:crosshair; }
+.kunde .unterschrift::after { content:""; position:absolute; left:1rem; right:1rem; bottom:2.1rem; border-bottom:1px solid var(--line); pointer-events:none; }
+.kunde .unterschrift canvas { position:relative; z-index:1; width:100%; height:100%; display:block; border-radius:.75rem; }
+.kunde .unterschrift span { position:absolute; inset:auto 0 .45rem 0; text-align:center; color:var(--leise); font-size:.85rem; pointer-events:none; transition:opacity 160ms var(--ease-out); }
+.kunde .unterschrift span[hidden] { display:block !important; opacity:0; }
+.kunde .unter-zeile { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+
+.kunde .btn { display:inline-flex; align-items:center; justify-content:center; min-height:3.25rem; padding:.75rem 1.5rem; border:0; border-radius:.75rem; background:var(--foehn); color:var(--ink); font:700 1.05rem var(--sans); cursor:pointer; text-decoration:none;
+  transition:transform 160ms var(--ease-out), background-color 160ms var(--ease-out); }
+.kunde .btn:active { transform:scale(.97); }
+.kunde .btn-leise { background:transparent; box-shadow:inset 0 0 0 1.5px var(--lake); color:var(--lake); font-weight:600; }
+.kunde .btn-klein { min-height:2.75rem; padding:.4rem 1rem; font-size:.95rem; }
+.kunde .btn-breit { width:100%; }
+@media (hover:hover) and (pointer:fine) { .kunde .btn:hover { background:var(--foehn-tief); } .kunde .btn-leise:hover { background:#eaf2f6; } }
+.kunde .hinweis { border-radius:.75rem; padding:.9rem 1rem; margin-bottom:1rem; background:var(--mist); }
+.kunde .hinweis.warn { background:var(--warn-soft); color:var(--warn); font-weight:600; }
+.kunde .hinweis p:last-child { margin-bottom:0; }
+
+/* Zusammenfassung mit dem Knopf: Preis steht direkt über dem Knopf (§ 312j BGB) */
+.kunde .abschluss { background:var(--mist); border-radius:1rem; padding:1.1rem 1.25rem; margin-top:.25rem; }
+.kunde .abschluss dl { margin:0 0 .75rem; display:grid; grid-template-columns:1fr auto; gap:.3rem 1rem; font-size:.95rem; }
+.kunde .abschluss dt { color:var(--ink-2); } .kunde .abschluss dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+.kunde .abschluss .preis { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; padding-top:.75rem; margin-bottom:.9rem; border-top:1px solid #b9cbd6; font-weight:700; }
+.kunde .abschluss .preis b { font:700 1.7rem/1 var(--titel); font-variant-numeric:tabular-nums; }
+.kunde .abschluss .klein { color:var(--ink-2); margin:.7rem 0 0; }
+
+/* Das Angebot als Blatt (am Desktop sofort sichtbar, am Handy als PDF-Link) */
+.kunde .blatt-spalte { display:none; }
+.kunde .reiter { display:inline-flex; padding:.2rem; border-radius:.7rem; background:var(--mist); margin-bottom:.75rem; }
+.kunde .reiter button { min-height:2.25rem; padding:0 .9rem; border:0; border-radius:.5rem; background:transparent; font:600 .9rem var(--sans); color:var(--ink-2); cursor:pointer; transition:background-color 160ms var(--ease-out), color 160ms var(--ease-out); }
+.kunde .reiter button[aria-selected=true] { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(19,34,46,.12); }
+.kunde .blatt { background:#fff; border-radius:.35rem; box-shadow:0 1px 2px rgba(19,34,46,.08), 0 12px 32px -12px rgba(19,34,46,.28); padding:2.5rem 2.75rem; font-size:.82rem; line-height:1.5; color:#1c2a35; aspect-ratio:210/297; overflow:hidden; }
+.kunde .blatt .absender { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:2.25rem; }
+.kunde .blatt .absender b { font:700 1.2rem var(--titel); letter-spacing:-.02em; }
+.kunde .blatt h3 { font:700 1.15rem var(--titel); margin:1.75rem 0 .75rem; }
+.kunde .blatt table { width:100%; border-collapse:collapse; margin:.75rem 0; }
+.kunde .blatt th { text-align:left; font-weight:600; border-bottom:1.5px solid #1c2a35; padding:.3rem 0; }
+.kunde .blatt td { padding:.4rem 0; border-bottom:1px solid #e3e9ed; vertical-align:top; }
+.kunde .blatt td small { color:var(--leise); display:block; }
+.kunde .blatt .r { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.kunde .blatt tfoot td { border:0; font-weight:700; padding-top:.6rem; }
+.kunde .blatt .leise { color:var(--leise); }
+.kunde .blatt .wunsch-kopf td { border-bottom:0; padding:1.1rem 0 .2rem; font-weight:600; color:var(--lake); }
+.kunde .blatt .wunsch tr:not(.wunsch-kopf) td { transition:background-color 160ms var(--ease-out); }
+.kunde .blatt .wunsch tr:has(input:checked) td { background:#f1f7fa; }
+.kunde .blatt .wunsch tr:not(:has(input:checked)) td.r { color:var(--leise); }
+.kunde .blatt .wunsch td:first-child { padding-left:.4rem; } .kunde .blatt .wunsch td:last-child { padding-right:.4rem; }
+.kunde .blatt-wahl { display:flex; gap:.6rem; align-items:flex-start; cursor:pointer; min-height:2.25rem; }
+.kunde .blatt-wahl input { width:1.15rem; height:1.15rem; margin:.1rem 0 0; flex:none; }
+.kunde .blatt tfoot td { border-top:1.5px solid #1c2a35; }
+.kunde .blatt .gross { font:700 1.25rem var(--titel); }
+.kunde .pdf-link { display:none; }
+
+.kunde .knoepfe { display:grid; gap:.5rem; }
+.kunde .termin-gross { font:700 1.6rem/1.15 var(--titel); letter-spacing:-.02em; margin:0 0 .35rem; text-wrap:balance; }
+/* Ein Fuß für alle Kundenseiten, immer am unteren Rand */
+.kunde .fuss { flex:none; display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; padding:1.25rem; background:var(--mist); font-size:.875rem; }
+.kunde .fuss span { margin-left:auto; color:var(--ink-2); }
+.kunde dialog { border:0; border-radius:1rem; padding:1.5rem; width:min(34rem, calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); color:var(--ink); font:inherit; box-shadow:0 24px 60px -20px rgba(19,34,46,.5);
+  transition:opacity 200ms var(--ease-out), transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete; opacity:0; transform:scale(.97); }
+.kunde dialog[open] { opacity:1; transform:none; }
+@starting-style { .kunde dialog[open] { opacity:0; transform:scale(.97); } }
+.kunde dialog::backdrop { background:rgba(19,34,46,.55); }
+.kunde .dialog-kopf { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:.5rem; }
+.kunde .dialog-kopf h2 { margin:0; }
+
+/* Der Auftragsschein: eine Fläche als Gegenstück zum Blatt */
+.kunde .schein { background:#fff; border:1px solid var(--line); border-radius:1rem; padding:1.25rem 1.1rem 0; overflow:hidden; --rand:1.1rem; }
+.kunde .schein-titel { font:700 1.4rem/1.2 var(--titel); letter-spacing:-.02em; margin:0 0 1.1rem; }
+.kunde .schein h3 { font:600 1rem/1.3 var(--sans); margin:0 0 .6rem; }
+.kunde .schein .abschnitt { padding:0 0 1.4rem; border-top:0; }
+.kunde .schein .abschnitt + .abschnitt { border-top:1px solid var(--line); padding-top:1.4rem; }
+.kunde .schein .wahl, .kunde .schein input[type=text] { border:1.5px solid #8496a3; }
+.kunde .schein .wahl:has(input:checked) { border-color:var(--lake); }
+.kunde .schein .chips.drei { grid-template-columns:repeat(auto-fit, minmax(6rem, 1fr)); }
+.kunde .schein .chip.gesperrt { background:var(--snow); border-color:var(--line); color:var(--leise); cursor:not-allowed; }
+.kunde .schein .chip .grund { color:var(--warn); }
+.kunde .sofort { margin-top:.6rem; transition:border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 300ms var(--ease-out); }
+.kunde .sofort b { font-weight:600; }
+.kunde .sofort small { font-size:.9rem; color:var(--ink-2); margin-top:.25rem; }
+.kunde .sofort.zeig { border-color:var(--lake); box-shadow:0 0 0 4px var(--mist); }
+.kunde .fehler { color:var(--warn); font-weight:600; font-size:.9rem; margin:.5rem 0 0; }
+.kunde .feld-klein { display:block; font-size:.85rem; color:var(--leise); margin:.75rem 0 .3rem; }
+.kunde .schein .unterschrift { margin-top:0; }
+.kunde .unterschrift .kreuz { position:absolute; left:1rem; bottom:2.15rem; width:.7rem; height:.7rem; stroke:var(--leise); stroke-width:1.4; stroke-linecap:round; fill:none; pointer-events:none; }
+.kunde .schein .abschluss { margin:0 calc(var(--rand) * -1); border-radius:0; padding:1.25rem var(--rand) 1.4rem; }
+.kunde .abschluss .was { font-weight:600; margin:0 0 .6rem; line-height:1.35; }
+.kunde .abschluss .was span { display:block; font-weight:400; font-size:.9rem; color:var(--ink-2); }
+.kunde .abschluss dd.offen { color:var(--warn); font-weight:600; }
+.kunde .schein .abschluss .preis { border-top:1.5px solid var(--ink); }
+.kunde .frage { text-align:center; font-size:.9rem; color:var(--ink-2); margin:1rem 0 0; }
+.kunde .frage a { font-weight:600; white-space:nowrap; }
+.kunde .wunsch-titel { font-weight:600; color:var(--lake); margin:1rem 0 .1rem; font-size:.95rem; }
+.kunde .haken-zeile { display:flex; gap:.7rem; align-items:flex-start; padding:.65rem 0; border-bottom:1px solid var(--mist); cursor:pointer; }
+.kunde .haken-zeile input { width:1.3rem; height:1.3rem; margin:.15rem 0 0; flex:none; }
+.kunde .haken-zeile > span:first-of-type { flex:1; min-width:0; }
+.kunde .haken-zeile small { display:block; color:var(--leise); font-size:.85rem; }
+.kunde .haken-zeile + .summe { border-top:0; margin-top:0; }
+
+/* Handy: Lesbarkeit, Tippziele, Umbrüche */
+.kunde { hyphens:auto; }
+.kunde .zeile > span:first-child { min-width:0; overflow-wrap:anywhere; }
+.kunde .zeile a { display:flex; align-items:center; min-height:2.75rem; flex:1; }
+.kunde .auftrag .zeile { padding:0; align-items:center; }
+.kunde .pdf-links { display:grid; margin:0 0 .5rem; }
+.kunde .pdf-links a { display:flex; align-items:center; min-height:2.75rem; }
+.kunde .vor-haken { margin:.75rem 0 0; }
+.kunde .sofort small { font-size:1rem; line-height:1.5; }
+.kunde .schein .chip .grund { font-size:.8rem; line-height:1.3; margin-top:.15rem; }
+.kunde .abschluss .preis { flex-wrap:wrap; }
+.kunde .abschluss .preis b { white-space:nowrap; margin-left:auto; }
+.kunde .rechtslinks { display:flex; flex-wrap:wrap; gap:0 1.5rem; margin-top:1.1rem; padding-top:.35rem; border-top:1px solid #b9cbd6; }
+.kunde .rechtslinks .textlink { min-height:2.75rem; padding:0; font-size:.95rem; display:inline-flex; align-items:center; }
+.kunde .frage .tel { display:inline-flex; align-items:center; min-height:2.75rem; }
+.kunde .fuss a { display:inline-flex; align-items:center; min-height:2.75rem; }
+.kunde .fuss { align-items:center; padding-bottom:calc(.5rem + env(safe-area-inset-bottom)); padding-top:.5rem; }
+.kunde .btn:disabled { opacity:.7; cursor:progress; }
+.kunde .unterschrift { touch-action:pan-y; }
+.kunde .unterschrift.offen { touch-action:none; }
+.kunde .unterschrift .sign-neu { min-height:2.75rem; padding:0 .5rem; border:0; background:none; font:inherit; font-size:.9rem; color:var(--lake); text-decoration:underline; text-underline-offset:.18em; cursor:pointer; top:0; right:.25rem; }
+.kunde #sign-tipp { padding:0 .75rem; }
+.kunde .nur-handy.karte .summe { border-top:1px solid var(--line); font-weight:600; }
+.kunde .nur-handy.karte .summe .betrag { font:700 1.15rem var(--sans); }
+/* Fenster zum Lesen: Kopf mit Schließen bleibt stehen, der Text scrollt */
+.kunde dialog.lesen { padding:0; overflow:hidden; }
+.kunde dialog.lesen[open] { display:flex; flex-direction:column; }
+.kunde .lesen-kopf { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1rem 1.25rem; border-bottom:1px solid var(--line); }
+.kunde .lesen-kopf h2 { margin:0; min-width:0; }
+.kunde .lesen-text { overflow:auto; overscroll-behavior:contain; padding:1rem 1.25rem; }
+.kunde .lesen-fuss { display:none; padding:.75rem 1.25rem calc(.75rem + env(safe-area-inset-bottom)); border-top:1px solid var(--line); }
+@media (max-width:699px) {
+  .kunde .klein { font-size:.9375rem; }
+  .kunde .schein .chips.drei { grid-template-columns:1fr; }
+  .kunde .schein .chip { justify-content:flex-start; text-align:left; min-height:3.25rem; padding:.6rem .85rem .6rem 2.9rem; }
+  .kunde .schein .chip::before { content:""; box-sizing:border-box; position:absolute; left:.9rem; top:50%; width:1.25rem; height:1.25rem; margin-top:-.625rem; border-radius:50%; border:1.5px solid #8496a3; background:#fff; }
+  .kunde .schein .chip:has(input:checked)::before { border:.4rem solid var(--lake); }
+  .kunde .schein .chip.gesperrt::before { background:var(--snow); border-color:var(--line); }
+  .kunde .schein .chip > span { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .6rem; }
+  .kunde .schein .chip small { display:inline; font-size:.95rem; }
+  .kunde .schein .chip .grund { flex-basis:100%; }
+  .kunde dialog { margin:1rem auto auto; }
+  .kunde dialog.lesen { margin:auto 0 0; width:100vw; max-width:100vw; max-height:calc(100dvh - 2rem); border-radius:1rem 1rem 0 0; }
+  .kunde .lesen-kopf .btn { display:none; }
+  .kunde .lesen-fuss { display:block; }
+}
+
+@media (min-width:700px) { .kunde .knoepfe { grid-template-columns:1fr 1fr; } .kunde h1 { font-size:2.5rem; } .kunde .schein { padding:1.5rem 1.5rem 0; --rand:1.5rem; } }
+
+/* Desktop: links das Angebot als Blatt, rechts annehmen */
+@media (min-width:1040px) {
+  .kunde main.zweispaltig { max-width:76rem; padding:2.5rem 2rem 4rem; display:grid; grid-template-columns:minmax(0, 1fr) 27rem; column-gap:3.5rem; row-gap:1.25rem; align-items:start; }
+  .kunde .seitenkopf { grid-column:1 / -1; }
+  .kunde .seitenkopf .lead { max-width:44rem; }
+  .kunde .blatt-kopf { display:flex; align-items:center; gap:1rem; margin-bottom:1rem; }
+  .kunde .blatt-kopf .reiter { margin:0; }
+  .kunde .pdf-link { display:inline-block; font-size:.9rem; }
+  .kunde .tun .unterschrift, .kunde .tun .unterschrift.offen { height:11rem; }
+  .kunde .blatt-spalte { display:block; grid-column:1; }
+  .kunde .tun { grid-column:2; }
+  .kunde .nur-handy { display:none; }
+  .kunde main.auftrag { max-width:64rem; display:grid; grid-template-columns:minmax(0, 1fr) 22rem; gap:1.5rem 3rem; align-items:start; padding-top:3rem; }
+  .kunde main.auftrag > header { grid-column:1 / -1; }
+}
+@media (prefers-reduced-motion:reduce) { .kunde *, .innen * { transition-duration:0.01ms !important; } }
+
+/* ===== Innenteil: wie Haben (DESIGN.md) ===== */
+.innen { --ink:#152030; --ink-2:#3c4859; --muted:#546173; --ground:#f3f5f8; --surface:#fff; --line:#dbe1e8; --line-soft:#edf0f4; --line-strong:#c6cfda; --control-border:#858f9c;
+  --accent:#1d5fa8; --accent-hover:#164a84; --accent-ink:#174d8a; --accent-soft:#e4eefa; --accent-fg:#fff; --info-ink:#1d4e89; --info-soft:#e6eef8;
+  --danger:#b42318; --danger-ink:#9b1c1c; --danger-soft:#fbe4e4; --warn-ink:#8a3f05; --warn-soft:#fbebdd; --ok-ink:#1f6b45; --ok-soft:#e3f2ea;
+  --control-h:40px; background:var(--ground); color:var(--ink); min-height:100vh; padding:24px 16px 48px; color-scheme:light; }
+.innen.dunkel { --ink:#f4f4f5; --ink-2:#d4d4d8; --muted:#a1a1aa; --ground:#111113; --surface:#1a1a1d; --line:#2c2c31; --line-soft:#232327; --line-strong:#3f3f46; --control-border:#66666b;
+  --accent:#6aa8f0; --accent-hover:#8cbcf5; --accent-ink:#93bdf0; --accent-soft:#1b2d47; --accent-fg:#111113; --info-ink:#a3c4ee; --info-soft:#1a2536;
+  --danger:#f97066; --danger-ink:#f2a8a8; --danger-soft:#371d1e; --warn-ink:#f0bd8c; --warn-soft:#30241a; --ok-ink:#8fd3ae; --ok-soft:#17291f; color-scheme:dark; }
+@media (pointer:coarse) { .innen { --control-h:44px; } }
+.innen .seite { max-width:1400px; margin:0 auto; }
+.innen .stapel-i { display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; align-content:start; }
+.innen .stapel-i.schmal { max-width:860px; margin:0 auto; }
+.innen .zurueck { display:inline-block; color:var(--muted); text-decoration:none; margin-bottom:4px; }
+.innen .status { display:inline-flex; align-items:center; gap:6px; font-weight:500; white-space:nowrap; }
+.innen .status::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--muted); }
+.innen .status.ok::before { background:var(--ok-ink); } .innen .status.info::before { background:var(--accent); } .innen .status.danger::before { background:var(--danger); }
+.innen .v-raster { display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; align-items:start; }
+@media (min-width:1100px) { .innen .v-raster { grid-template-columns:minmax(0, 1fr) 400px; gap:24px; } .innen .v-raster aside { position:sticky; top:68px; } }
+.innen .actions.ende { justify-content:flex-end; }
+.innen .label { font-weight:600; }
+.innen .zeile-wahl { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.innen .wunsch { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 16px; padding:12px; border-radius:8px; background:var(--line-soft); }
+.innen .wunsch p { margin-top:2px; }
+.innen .kal-kopf { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+.innen .wochen { display:grid; gap:16px; }
+@media (min-width:1300px) { .innen .wochen { grid-template-columns:1fr 1fr; gap:24px; } }
+.innen .woche { display:grid; grid-template-columns:52px repeat(5, minmax(0, 1fr)); gap:4px; align-items:stretch; }
+.innen .tagkopf { font-size:12px; font-weight:600; color:var(--ink-2); text-align:center; padding-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.innen .zeit { font-size:12px; color:var(--muted); align-self:center; }
+.innen .zelle { min-height:48px; border-radius:8px; display:flex; align-items:center; justify-content:center; font:inherit; font-size:12px; text-align:center; padding:2px 4px; overflow:hidden; }
+.innen .zelle.frei { border:1px solid var(--control-border); background:var(--surface); color:var(--ink); cursor:pointer; }
+.innen .zelle.frei.wunsch-passt { background:color-mix(in srgb, var(--ok-soft) 70%, var(--surface)); }
+.innen .zelle.frei.gew { border-color:var(--accent); background:var(--accent); color:var(--accent-fg); font-weight:700; font-size:14px; }
+.innen .zelle.belegt { background:var(--line-soft); color:var(--muted); }
+.innen .zelle.zu { background:transparent; color:var(--muted); border:1px dashed var(--line-strong); }
+@media (hover:hover) and (pointer:fine) { .innen .zelle.frei:not(.gew):hover { border-color:var(--accent); } }
+.innen .legende { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; font-size:12px; margin-top:8px; }
+.innen .punkt { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; border:1px solid var(--control-border); background:var(--surface); }
+.innen .punkt.gew { background:var(--accent); border-color:var(--accent); } .innen .punkt.bel { background:var(--line-soft); border-color:var(--line-soft); } .innen .punkt.wun { background:var(--ok-soft); }
+.innen .gewaehlt { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.innen .chip-x { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 4px 0 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); }
+.innen .chip-x button { width:28px; height:28px; border:0; border-radius:6px; background:none; color:var(--muted); font:inherit; font-size:16px; line-height:1; cursor:pointer; }
+.innen .mailtext { white-space:pre-line; padding:12px 0; border-top:1px solid var(--line-soft); border-bottom:1px solid var(--line-soft); }
+.innen .btn-gefahr { background:var(--danger); border-color:var(--danger); color:#fff; }
+.innen.dunkel .btn-gefahr { color:#111113; }
+@media (max-width:700px) { .innen .woche { grid-template-columns:40px repeat(5, minmax(0, 1fr)); } .innen .tagkopf { white-space:normal; line-height:1.2; } .innen .zelle { font-size:11px; line-height:1.15; overflow-wrap:anywhere; } }
+@media (pointer:coarse) { .innen .chip-x button { width:40px; height:40px; } .innen .haken { min-height:44px; } }
+.innen h1 { margin:0; font-size:24px; line-height:32px; font-weight:600; }
+.innen h2 { margin:0; font-size:16px; line-height:24px; font-weight:600; }
+.innen p { margin:0; }
+.innen .muted { color:var(--muted); }
+.innen a { color:var(--accent-ink); text-underline-offset:2px; }
+.innen .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:20px; display:grid; gap:14px; }
+.innen .kopfzeile { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.innen .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-h); padding:0 16px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-weight:500; cursor:pointer; white-space:nowrap; }
+.innen .btn { transition:transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 140ms ease; }
+.innen .btn-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+@media (hover:hover) and (pointer:fine) { .innen .btn:hover { background:var(--line-soft); } .innen .btn-primary:hover { background:var(--accent-hover); } }
+.innen ::selection { background:var(--accent-soft); color:var(--ink); }
+.innen dl, .innen .termin, .innen .mail { font-variant-numeric:tabular-nums; }
+.innen .btn-danger { color:var(--danger-ink); border-color:var(--danger-ink); }
+.innen .btn-sm { min-height:32px; padding:0 12px; font-size:13px; }
+@media (pointer:coarse) { .innen .btn-sm { min-height:44px; } }
+.innen .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.innen .badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; background:var(--line-soft); color:var(--ink-2); white-space:nowrap; }
+.innen .badge.ok { background:var(--ok-soft); color:var(--ok-ink); }
+.innen .badge.info { background:var(--info-soft); color:var(--info-ink); }
+.innen .badge.warn { background:var(--warn-soft); color:var(--warn-ink); }
+.innen .banner { border-radius:8px; padding:10px 12px; background:var(--info-soft); color:var(--info-ink); }
+.innen .banner.warn { background:var(--warn-soft); color:var(--warn-ink); }
+.innen .banner.danger { background:var(--danger-soft); color:var(--danger-ink); }
+.innen fieldset { border:0; margin:0; padding:0; display:grid; gap:8px; }
+.innen legend, .innen .label { font-weight:600; padding:0; margin-bottom:4px; }
+.innen .seg { display:inline-flex; border:1px solid var(--control-border); border-radius:8px; overflow:hidden; }
+.innen .seg label { min-height:var(--control-h); display:inline-flex; align-items:center; padding:0 14px; cursor:pointer; }
+.innen .seg label:has(input:checked) { background:var(--accent-soft); color:var(--accent-ink); font-weight:600; }
+.innen .seg input { position:absolute; opacity:0; pointer-events:none; }
+.innen .seg label:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:-2px; }
+.innen .termine { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+.innen .termin { display:flex; gap:8px; align-items:center; min-height:var(--control-h); padding:6px 10px; border:1px solid var(--line-strong); border-radius:8px; cursor:pointer; background:var(--surface); }
+.innen .termin:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
+.innen .termin small { display:block; color:var(--muted); font-size:12px; }
+.innen .termin input, .innen .haken input { width:16px; height:16px; accent-color:var(--accent); flex:none; }
+.innen .haken { display:flex; gap:8px; align-items:center; min-height:32px; }
+.innen .zweispaltig { display:grid; gap:16px; }
+@media (min-width:640px) { .innen .zweispaltig { grid-template-columns:1fr 270px; } }
+.innen .seitenkasten { background:var(--line-soft); border-radius:8px; padding:12px; display:grid; gap:8px; align-content:start; }
+.innen .mail { border:1px solid var(--line); border-radius:8px; padding:12px; background:var(--ground); font-size:13px; white-space:pre-line; }
+.innen dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; }
+.innen dt { color:var(--muted); } .innen dd { margin:0; }
+.innen select, .innen input[type=text] { min-height:var(--control-h); border:1px solid var(--control-border); border-radius:8px; padding:0 10px; font:inherit; background:var(--surface); color:var(--ink); max-width:100%; }
+.innen .meldung { border:1px solid color-mix(in srgb, var(--warn-ink) 35%, transparent); background:var(--warn-soft); border-radius:8px; padding:12px; display:grid; gap:6px; }
+.innen .meldung strong { color:var(--warn-ink); }
+.innen .meldung.dringend { border-color:color-mix(in srgb, var(--danger-ink) 40%, transparent); background:var(--danger-soft); }
+.innen .meldung.dringend strong { color:var(--danger-ink); }
+.innen dialog { border:1px solid var(--line); border-radius:12px; padding:20px; width:min(520px, calc(100vw - 32px)); background:var(--surface); color:var(--ink); font:inherit; }
+.innen dialog { transition:opacity 180ms cubic-bezier(.23, 1, .32, 1), transform 180ms cubic-bezier(.23, 1, .32, 1), overlay 180ms allow-discrete, display 180ms allow-discrete; opacity:0; transform:scale(.97); }
+.innen dialog[open] { opacity:1; transform:none; }
+@starting-style { .innen dialog[open] { opacity:0; transform:scale(.97); } }
+.innen dialog::backdrop { background:rgb(0 0 0 / .45); }
+.innen dialog form { display:grid; gap:14px; }
+.innen :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.kunde :focus-visible { outline:2px solid var(--lake); outline-offset:2px; }
+</style>
+</head>
+<body>
+
+<div class="entwurf">
+  <span>Entwurf Phase 6</span>
+  <label>Bildschirm
+    <select id="wahl">
+      <optgroup label="Kunde">
+        <option value="k-annahme">Annahmeseite: Privatkunde</option>
+        <option value="k-firma">Annahmeseite: Firmenkunde</option>
+        <option value="k-vergeben">Termin gerade vergeben</option>
+        <option value="k-alle-weg">Alle Termine vergeben</option>
+        <option value="k-auftrag">Ihr Auftrag (nach der Annahme)</option>
+        <option value="k-telefon">Ihr Auftrag (Zusage am Telefon)</option>
+        <option value="k-neue-termine">Neue Termine wählen</option>
+        <option value="k-abgelaufen">Angebot abgelaufen</option>
+        <option value="k-ungueltig">Link ungültig</option>
+      </optgroup>
+      <optgroup label="Betrieb (du)">
+        <option value="i-versenden">Versenden</option>
+        <option value="i-verschickt">Verschickt, wartet auf Kunde</option>
+        <option value="i-auftrag">Auftrag mit Meldung des Kunden</option>
+      </optgroup>
+    </select>
+  </label>
+  <button type="button" id="dunkel" hidden>Hell / Dunkel</button>
+</div>
+
+<!-- ============================== KUNDE ============================== -->
+<div class="kunde" id="kunde">
+  <header class="kopf"><span class="logo">Tectovia</span></header>
+
+  <!-- Annahmeseite (Privat, Firma, vergeben, alle weg) -->
+  <main class="zweispaltig" data-seite="k-annahme k-firma k-vergeben k-alle-weg">
+
+    <header class="seitenkopf">
+      <h1>Ihr Angebot</h1>
+      <p class="lead">Guten Tag Maria Huber, hier ist Ihr Festpreis für die Reinigung in der Seestraße 12 in Starnberg.</p>
+      <p class="meta">Angebot AN-2026-0147 · gültig bis 9. Januar 2027</p>
+      <p class="nur-handy pdf-links"><a href="#">Angebot als PDF</a><a href="#">Aufstellung der Mengen (PDF)</a></p>
+      <p class="nur-handy meta" style="margin:0">Unten wählen Sie Ihren Termin und nehmen mit Ihrer Unterschrift an.</p>
+    </header>
+
+    <!-- Desktop: das Angebot liegt sofort sichtbar daneben -->
+    <aside class="blatt-spalte" aria-label="Ihr Angebot als Dokument">
+      <div class="blatt-kopf">
+        <div class="reiter" role="tablist" aria-label="Dokument">
+        <button type="button" role="tab" aria-selected="true" data-blatt="angebot">Angebot</button>
+        <button type="button" role="tab" aria-selected="false" data-blatt="anlage">Aufstellung der Mengen</button>
+      </div>
+      <a class="pdf-link" href="#">Original als PDF</a>
+      </div>
+      <div class="blatt-rahmen">
+        <article class="blatt" data-blatt-inhalt="angebot">
+          <div class="absender"><b>Tectovia</b><span class="leise r">Musterweg 3 · 82319 Starnberg<br>info@tectovia.de</span></div>
+          <p>Maria Huber<br>Seestraße 12<br>82319 Starnberg</p>
+          <h3>Angebot AN-2026-0147</h3>
+          <p class="leise">Datum 10.12.2026 · gültig bis 09.01.2027 · Einsatzort: Seestraße 12, Starnberg</p>
+          <p>Guten Tag,<br>vielen Dank für Ihre Anfrage. Gern biete ich Ihnen die folgenden Arbeiten zum Festpreis an.</p>
+          <table>
+            <thead><tr><th>Pos.</th><th>Leistung</th><th class="r">Betrag</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Fensterreinigung<small>14 Fenster, außen, mit Rahmen und Fensterbänken</small></td><td class="r">189,00 €</td></tr>
+              <tr><td>2</td><td>Wintergartenreinigung<small>ca. 22 m² Glas, außen</small></td><td class="r">132,00 €</td></tr>
+            </tbody>
+            <tbody class="wunsch">
+              <tr class="wunsch-kopf"><td></td><td colspan="2">Auf Wunsch dazu: einfach ankreuzen</td></tr>
+              <tr><td>3</td><td><label class="blatt-wahl"><input type="checkbox" class="option" data-key="schienen" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span></label></td><td class="r">+ 35,00 €</td></tr>
+              <tr><td>4</td><td><label class="blatt-wahl"><input type="checkbox" class="option" data-key="rinne" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span></label></td><td class="r">+ 28,00 €</td></tr>
+            </tbody>
+            <tfoot><tr><td></td><td>Ihr Festpreis inkl. 19 % USt</td><td class="r gross" data-summe>321,00 €</td></tr></tfoot>
+          </table>
+          <p class="leise">Im Betrag enthalten: <span data-ust>51,25 €</span> Umsatzsteuer. Die genaue Aufstellung der Mengen und Maße finden Sie in der Anlage.</p>
+        </article>
+        <article class="blatt" data-blatt-inhalt="anlage" hidden>
+          <div class="absender"><b>Tectovia</b><span class="leise r">Anlage zum Angebot AN-2026-0147</span></div>
+          <h3>Aufstellung der Mengen</h3>
+          <table>
+            <thead><tr><th>Fensterreinigung</th><th>Maß</th><th class="r">Menge</th></tr></thead>
+            <tbody>
+              <tr><td>Erdgeschoss · Fenster normal</td><td class="leise"></td><td class="r">6 Stück</td></tr>
+              <tr><td>Erdgeschoss · Terrassentür</td><td class="leise"></td><td class="r">2 Stück</td></tr>
+              <tr><td>1. Obergeschoss · Fenster normal</td><td class="leise"></td><td class="r">5 Stück</td></tr>
+              <tr><td>1. Obergeschoss · Fenster klein<small>Bad, nur mit Leiter</small></td><td class="leise"></td><td class="r">1 Stück</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <thead><tr><th>Wintergartenreinigung</th><th>Maß</th><th class="r">Menge</th></tr></thead>
+            <tbody>
+              <tr><td>Seitenflächen</td><td class="leise">2 × 3,5 × 2,2</td><td class="r">15,4 m²</td></tr>
+              <tr><td>Front</td><td class="leise">3 × 2,2</td><td class="r">6,6 m²</td></tr>
+            </tbody>
+          </table>
+        </article>
+      </div>
+    </aside>
+
+    <div class="tun">
+
+      <div class="karte nur-handy" style="margin-bottom:1.25rem">
+        <h2>Leistungen</h2>
+        <div class="zeile"><span>Fensterreinigung<small>14 Fenster, außen, mit Rahmen und Fensterbänken</small></span><span class="betrag">189,00 €</span></div>
+        <div class="zeile"><span>Wintergartenreinigung<small>ca. 22 m² Glas, außen</small></span><span class="betrag">132,00 €</span></div>
+        <p class="wunsch-titel">Auf Wunsch dazu: einfach ankreuzen</p>
+        <label class="haken-zeile"><input type="checkbox" class="option" data-key="schienen" data-cent="3500"><span>Laufschienen der Schiebetüren reinigen<small>2 Türen</small></span><span class="betrag">+ 35,00 €</span></label>
+        <label class="haken-zeile"><input type="checkbox" class="option" data-key="rinne" data-cent="2800"><span>Dachrinne am Wintergarten leeren<small>ca. 6 m</small></span><span class="betrag">+ 28,00 €</span></label>
+        <div class="summe"><span>Ihr Festpreis inkl. USt</span><span class="betrag" data-summe>321,00 €</span></div>
+      </div>
+
+      <div class="schein">
+        <h2 class="schein-titel">Angebot annehmen</h2>
+
+        <section class="abschnitt" aria-labelledby="h-wann">
+          <h3 id="h-wann">Wann sollen wir kommen?</h3>
+          <div class="hinweis warn" data-nur="k-vergeben" role="alert">Fr 18.12. nachmittags wurde gerade vergeben. Bitte wählen Sie einen anderen Termin.</div>
+          <div class="wahlen chips drei" data-nicht="k-alle-weg" role="radiogroup" aria-labelledby="h-wann">
+            <label class="wahl chip"><input type="radio" name="termin" data-frueh data-text="Mi 16.12., 8–12 Uhr"><span>Mi 16.12.<small>8–12 Uhr</small><small class="grund" hidden>nur mit „Sofort beginnen“</small></span></label>
+            <label class="wahl chip" data-nicht="k-vergeben"><input type="radio" name="termin" data-frueh data-text="Fr 18.12., 13–17 Uhr"><span>Fr 18.12.<small>13–17 Uhr</small><small class="grund" hidden>nur mit „Sofort beginnen“</small></span></label>
+            <label class="wahl chip"><input type="radio" name="termin" data-text="Di 12.01., 8–12 Uhr"><span>Di 12.01.<small>8–12 Uhr</small></span></label>
+          </div>
+          <div class="hinweis" data-nur="k-alle-weg">Die vorgeschlagenen Termine sind inzwischen alle vergeben. Sie können trotzdem annehmen; ich schicke Ihnen dann neue Termine zur Auswahl.</div>
+          <p class="fehler" data-fehler="termin" role="alert" hidden></p>
+          <p class="klein vor-haken" data-nicht="k-firma k-alle-weg">Sie haben 14 Tage Widerrufsrecht. Termine vor dem 25.12. gehen nur, wenn Sie „Sofort beginnen“ ankreuzen.</p>
+          <p class="klein vor-haken" data-nur="k-alle-weg">Sie haben 14 Tage Widerrufsrecht. Mit „Sofort beginnen“ dürfen die neuen Termine auch vor dem 25.12. liegen.</p>
+          <label class="wahl sofort" id="sofort-kasten" data-nicht="k-firma"><input type="checkbox" name="beginn" value="sofort"><span><b>Sofort beginnen<span data-nicht="k-alle-weg">, auch vor dem 25.12.</span></b><small>Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</small></span></label>
+        </section>
+
+        <section class="abschnitt" aria-labelledby="h-unterschrift">
+          <h3 id="h-unterschrift">Unterschreiben</h3>
+          <div class="unterschrift" id="sign-feld">
+            <canvas id="sign" aria-label="Unterschrift" role="img"></canvas>
+            <svg class="kreuz" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>
+            <span id="sign-tipp"></span>
+            <button type="button" class="sign-neu" id="sign-neu" hidden>Neu unterschreiben</button>
+          </div>
+          <p class="fehler" data-fehler="sign" role="alert" hidden></p>
+          <label class="feld-klein" for="name">Vor- und Nachname</label>
+          <input type="text" id="name" autocomplete="name" autocapitalize="words" spellcheck="false" enterkeyhint="done" value="Maria Huber">
+          <p class="fehler" data-fehler="name" role="alert" hidden></p>
+        </section>
+
+        <section class="abschluss" aria-label="Zusammenfassung">
+          <p class="was">Fenster- und Wintergartenreinigung<span>Seestraße 12, Starnberg</span></p>
+          <dl>
+            <dt>Termin</dt><dd data-termin-text></dd>
+            <dt data-opt-zeile hidden>Laut Angebot</dt><dd data-opt-zeile hidden>321,00 €</dd>
+            <dt data-opt-zeile hidden>Dazu gewählt</dt><dd data-opt-zeile data-opt-betrag hidden></dd>
+          </dl>
+          <div class="preis"><span>Festpreis inkl. 19 % USt</span><b data-summe>321,00 €</b></div>
+          <button type="button" class="btn btn-breit" data-senden data-nicht="k-firma">Zahlungspflichtig beauftragen</button>
+          <button type="button" class="btn btn-breit" data-senden data-nur="k-firma">Verbindlich annehmen</button>
+          <p class="klein">Sie erhalten sofort eine Bestätigung per E-Mail mit dem Angebot und einem Nachweis Ihrer Annahme.</p>
+          <div class="rechtslinks" aria-label="Es gelten">
+            <button type="button" class="textlink" data-dialog="d-agb">AGB</button>
+            <button type="button" class="textlink" data-dialog="d-wrb" data-nicht="k-firma">Widerrufsbelehrung</button>
+            <button type="button" class="textlink" data-dialog="d-dsg">Datenschutz</button>
+          </div>
+        </section>
+      </div>
+      <p class="frage">Fragen? <a class="tel" href="tel:+498151123456">Rufen Sie mich an: 08151&nbsp;123456</a></p>
+    </div>
+  </main>
+
+  <!-- Ihr Auftrag -->
+  <main class="auftrag" data-seite="k-auftrag k-telefon">
+    <header>
+      <h1>Ihr Auftrag</h1>
+      <p class="lead" data-nur="k-auftrag">Vielen Dank, Maria Huber. Sie haben das Angebot AN-2026-0147 am 10.&nbsp;Dezember angenommen.</p>
+      <p class="lead" data-nur="k-telefon">Vielen Dank, Maria Huber. Sie haben das Angebot AN-2026-0147 am 10.&nbsp;Dezember telefonisch angenommen.</p>
+    </header>
+
+    <section class="karte" aria-labelledby="h-auftrag-termin" style="margin-bottom:1rem">
+      <h2 id="h-auftrag-termin" class="meta" style="font:600 .9rem var(--sans);margin-bottom:.35rem">Ihr Termin</h2>
+      <p class="termin-gross" data-nur="k-auftrag">Mittwoch, 16.&nbsp;Dezember, vormittags</p>
+      <p class="termin-gross" data-nur="k-telefon">Dienstag, 12.&nbsp;Januar, vormittags</p>
+      <p class="meta" data-nur="k-auftrag">Wir sind zwischen 8 und 12 Uhr bei Ihnen · Seestraße 12, Starnberg · Dauer etwa 3 Stunden</p>
+      <p class="meta" data-nur="k-telefon">Wir sind zwischen 8 und 12 Uhr bei Ihnen · Seestraße 12, Starnberg · Dauer etwa 3 Stunden</p>
+      <div class="hinweis" data-nur="k-telefon">
+        <p><strong>Lieber früher?</strong> Wegen Ihres Widerrufsrechts beginnen wir frühestens am 25. Dezember. Wenn Sie es wünschen, kommen wir auch davor.</p>
+        <p><button type="button" class="btn btn-leise btn-klein" data-dialog="d-frueher">Bitte schon vor Ablauf der 14 Tage beginnen</button></p>
+      </div>
+      <p class="meta" style="margin:0">Kommt Ihnen später etwas dazwischen? <button type="button" class="textlink" data-dialog="d-passt-nicht">Bescheid geben, dass der Termin nicht passt</button></p>
+    </section>
+
+    <div>
+      <section class="abschnitt" style="border-top:0;padding-top:0" aria-labelledby="h-unterlagen">
+        <h2 id="h-unterlagen">Ihre Unterlagen</h2>
+        <p class="meta" style="margin-bottom:.25rem">Fenster- und Wintergartenreinigung mit Dachrinne am Wintergarten, Festpreis 349,00&nbsp;€</p>
+        <div class="zeile"><a href="#">Angebot AN-2026-0147 (PDF)</a><span class="betrag">349,00&nbsp;€</span></div>
+        <div class="zeile"><a href="#">Aufstellung der Mengen (PDF)</a></div>
+        <div class="zeile"><a href="#">Nachweis Ihrer Annahme (PDF)</a></div>
+      </section>
+      <section class="abschnitt" aria-labelledby="h-widerruf">
+        <h2 id="h-widerruf">Vertrag widerrufen</h2>
+        <p class="meta">Sie können diesen Vertrag bis zum 24. Dezember ohne Angabe von Gründen widerrufen.</p>
+        <button type="button" class="btn btn-leise btn-klein" data-dialog="d-widerruf">Vertrag widerrufen</button>
+      </section>
+    </div>
+  </main>
+
+  <!-- Neue Termine -->
+  <main data-seite="k-neue-termine">
+    <h1>Neuer Termin</h1>
+    <p class="lead">Guten Tag Maria Huber, der Termin am 16. Dezember fällt wegen des Wetters aus. Das tut mir leid. Bitte wählen Sie einen neuen.</p>
+    <div class="wahlen" style="margin:1.5rem 0 1rem">
+      <label class="wahl"><input type="radio" name="neu"><span>Montag, 21.&nbsp;Dezember<small>8–12 Uhr</small></span></label>
+      <label class="wahl"><input type="radio" name="neu"><span>Dienstag, 22.&nbsp;Dezember<small>13–17 Uhr</small></span></label>
+      <label class="wahl"><input type="radio" name="neu"><span>Dienstag, 12.&nbsp;Januar<small>8–12 Uhr</small></span></label>
+    </div>
+    <div class="knoepfe"><button type="button" class="btn">Termin bestätigen</button><button type="button" class="btn btn-leise" data-dialog="d-passt-nicht">Keiner passt</button></div>
+  </main>
+
+  <main data-seite="k-abgelaufen">
+    <h1>Dieses Angebot ist abgelaufen</h1>
+    <p class="lead">Das Angebot AN-2026-0147 war bis zum 9. Januar 2027 gültig und kann online nicht mehr angenommen werden.</p>
+    <p>Wenn Sie die Reinigung weiterhin wünschen, melden Sie sich bitte kurz. Ich schicke Ihnen gern ein aktuelles Angebot.</p>
+    <div class="knoepfe"><a class="btn btn-klein" href="#">Anrufen: 08151 123456</a><a class="btn btn-leise btn-klein" href="#">E-Mail schreiben</a></div>
+  </main>
+
+  <main data-seite="k-ungueltig">
+    <h1>Dieser Link ist ungültig</h1>
+    <p class="lead">Der Link ist abgelaufen oder wurde durch einen neuen ersetzt. Bitte nutzen Sie den Link aus meiner letzten E-Mail oder melden Sie sich bei mir.</p>
+    <div class="knoepfe"><a class="btn btn-klein" href="#">Anrufen: 08151 123456</a><a class="btn btn-leise btn-klein" href="#">E-Mail schreiben</a></div>
+  </main>
+
+  <footer class="fuss"><a href="#">Impressum</a><a href="#">Datenschutz</a><span>Tectovia · Starnberg</span></footer>
+
+  <dialog id="d-agb" class="lesen" aria-labelledby="t-agb">
+    <div class="lesen-kopf"><h2 id="t-agb">Allgemeine Geschäftsbedingungen</h2><button type="button" class="btn btn-leise btn-klein" data-zu>Schließen</button></div>
+    <div class="lesen-text"><p><span class="marke">Entwurf, nicht rechtlich geprüft</span></p><p>Platzhalter für die AGB: Leistungsumfang nur außen, Wetter- und Spielraumklausel, nicht erreichbare Flächen, Abnahme.</p></div>
+    <div class="lesen-fuss"><button type="button" class="btn btn-breit btn-klein" data-zu>Schließen</button></div>
+  </dialog>
+  <dialog id="d-wrb" class="lesen" aria-labelledby="t-wrb">
+    <div class="lesen-kopf"><h2 id="t-wrb">Widerrufsbelehrung</h2><button type="button" class="btn btn-leise btn-klein" data-zu>Schließen</button></div>
+    <div class="lesen-text"><p><span class="marke">Entwurf, nicht rechtlich geprüft</span></p><p>Platzhalter für die Widerrufsbelehrung mit Muster-Widerrufsformular. Sie können diesen Vertrag binnen 14 Tagen ohne Angabe von Gründen widerrufen.</p></div>
+    <div class="lesen-fuss"><button type="button" class="btn btn-breit btn-klein" data-zu>Schließen</button></div>
+  </dialog>
+  <dialog id="d-dsg" class="lesen" aria-labelledby="t-dsg">
+    <div class="lesen-kopf"><h2 id="t-dsg">Datenschutzhinweise</h2><button type="button" class="btn btn-leise btn-klein" data-zu>Schließen</button></div>
+    <div class="lesen-text"><p><span class="marke">Entwurf, nicht rechtlich geprüft</span></p><p>Platzhalter: Fotos Ihres Hauses, Unterschrift und IP-Adresse werden für den Vertrag gespeichert.</p></div>
+    <div class="lesen-fuss"><button type="button" class="btn btn-breit btn-klein" data-zu>Schließen</button></div>
+  </dialog>
+
+  <dialog id="d-passt-nicht" aria-labelledby="t-passt">
+    <h2 id="t-passt" tabindex="-1" autofocus>Termin passt nicht</h2>
+    <p class="meta" data-nicht="k-neue-termine">Ihr Termin bleibt bestehen, bis ich mich bei Ihnen melde.</p>
+    <p class="meta" data-nur="k-neue-termine">Ich melde mich mit weiteren Terminen bei Ihnen.</p>
+    <label class="feld" for="wann">Wann passt es Ihnen besser? (freiwillig)</label>
+    <textarea id="wann" placeholder="z. B. nur nachmittags, nicht vor dem 20. Januar"></textarea>
+    <div class="knoepfe" style="margin-top:1rem"><button type="button" class="btn btn-klein" data-zu>Absenden</button><button type="button" class="btn btn-leise btn-klein" data-zu>Abbrechen</button></div>
+  </dialog>
+
+  <dialog id="d-widerruf" aria-labelledby="t-widerruf">
+    <h2 id="t-widerruf" tabindex="-1" autofocus>Vertrag widerrufen</h2>
+    <p>Hiermit widerrufe ich den Vertrag über das Angebot AN-2026-0147 vom 10. Dezember 2026.</p>
+    <label class="feld" for="wname">Vor- und Nachname</label>
+    <input type="text" id="wname" autocomplete="name" value="Maria Huber">
+    <p class="meta" style="margin-top:.75rem">Sie erhalten sofort eine Bestätigung per E-Mail, dass Ihr Widerruf eingegangen ist.</p>
+    <div class="knoepfe"><button type="button" class="btn btn-klein" data-zu>Widerruf absenden</button><button type="button" class="btn btn-leise btn-klein" data-zu>Abbrechen</button></div>
+  </dialog>
+
+  <dialog id="d-frueher" aria-labelledby="t-frueher">
+    <h2 id="t-frueher">Früher beginnen</h2>
+    <label class="wahl"><input type="checkbox"><span>Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.</span></label>
+    <div class="knoepfe" style="margin-top:.5rem"><button type="button" class="btn btn-klein" data-zu>Ja, bitte früher beginnen</button><button type="button" class="btn btn-leise btn-klein" data-zu>Abbrechen</button></div>
+  </dialog>
+</div>
+
+<!-- ============================== INNEN ============================== -->
+<div class="innen" id="innen" hidden>
+  <div class="seite">
+
+    <!-- Versenden: Karte auf der Seite „Angebot in Haben“, nach dem Festschreiben -->
+    <div data-seite="i-versenden" class="stapel-i">
+      <div>
+        <a class="zurueck" href="#">‹ Maria Huber</a>
+        <div class="kopfzeile"><h1>Angebot AN-2026-0147</h1><span class="status ok">Festgeschrieben</span></div>
+        <p class="muted">Maria Huber · Seestraße 12, Starnberg · 321,00 € · gültig bis 09.01.2027 · <a href="#">Angebot (PDF)</a> · <a href="#">Anlage (PDF)</a></p>
+      </div>
+
+      <div class="v-raster">
+        <section class="card" aria-labelledby="iv-h">
+          <h2 id="iv-h">Terminvorschläge wählen</h2>
+
+          <div class="zeile-wahl">
+            <span class="label">Kunde ist</span>
+            <span class="seg"><label><input type="radio" name="art" value="privat" checked>Privatkunde</label><label><input type="radio" name="art" value="firma">Firmenkunde</label></span>
+            <span class="muted">Privatkunden bekommen die Widerrufsbelehrung. Im Zweifel Privatkunde.</span>
+          </div>
+
+          <div class="wunsch">
+            <div><span class="label">Wunsch des Kunden</span><p>„Wenn möglich noch vor Weihnachten, am liebsten vormittags.“</p></div>
+            <span class="seg"><label><input type="radio" name="wunsch">berücksichtigt</label><label><input type="radio" name="wunsch">nicht möglich</label></span>
+          </div>
+
+          <div>
+            <div class="kal-kopf">
+              <span class="label">Freie Blöcke für etwa 3 Std. plus Anfahrt</span>
+              <span class="actions"><button type="button" class="btn btn-sm" aria-label="Frühere Wochen">‹</button><span>14. bis 25. Dezember</span><button type="button" class="btn btn-sm" aria-label="Spätere Wochen">›</button></span>
+            </div>
+            <div class="wochen">
+            <div class="woche" role="group" aria-label="Woche vom 14. Dezember">
+              <span class="zeit"></span><span class="tagkopf">Mo 14.12.</span><span class="tagkopf">Di 15.12.</span><span class="tagkopf">Mi 16.12.</span><span class="tagkopf">Do 17.12.</span><span class="tagkopf">Fr 18.12.</span>
+              <span class="zeit">vorm.</span><span class="zelle belegt" title="belegt: Tutzing">Tutzing</span><button type="button" class="zelle frei" data-label="Di 15.12. vorm."><span class="sr-only">Di 15.12. vorm., frei</span></button><button type="button" class="zelle frei" data-label="Mi 16.12. vorm."><span class="sr-only">Mi 16.12. vorm., frei</span></button><button type="button" class="zelle frei" data-label="Do 17.12. vorm."><span class="sr-only">Do 17.12. vorm., frei</span></button><span class="zelle belegt" title="belegt: Starnberg">Starnberg</span>
+              <span class="zeit">nachm.</span><button type="button" class="zelle frei" data-label="Mo 14.12. nachm."><span class="sr-only">Mo 14.12. nachm., frei</span></button><span class="zelle belegt" title="belegt: Feldafing">Feldafing</span><button type="button" class="zelle frei" data-label="Mi 16.12. nachm."><span class="sr-only">Mi 16.12. nachm., frei</span></button><span class="zelle belegt" title="belegt: Pöcking">Pöcking</span><button type="button" class="zelle frei" data-label="Fr 18.12. nachm."><span class="sr-only">Fr 18.12. nachm., frei</span></button>
+            </div>
+            <div class="woche" role="group" aria-label="Woche vom 21. Dezember">
+              <span class="zeit"></span><span class="tagkopf">Mo 21.12.</span><span class="tagkopf">Di 22.12.</span><span class="tagkopf">Mi 23.12.</span><span class="tagkopf">Do 24.12.</span><span class="tagkopf">Fr 25.12.</span>
+              <span class="zeit">vorm.</span><button type="button" class="zelle frei" data-label="Mo 21.12. vorm."><span class="sr-only">Mo 21.12. vorm., frei</span></button><button type="button" class="zelle frei" data-label="Di 22.12. vorm."><span class="sr-only">Di 22.12. vorm., frei</span></button><span class="zelle belegt" title="belegt: Berg">Berg</span><span class="zelle zu">Hl. Abend</span><span class="zelle zu">Feiertag</span>
+              <span class="zeit">nachm.</span><button type="button" class="zelle frei" data-label="Mo 21.12. nachm."><span class="sr-only">Mo 21.12. nachm., frei</span></button><span class="zelle belegt" title="belegt: Starnberg">Starnberg</span><button type="button" class="zelle frei" data-label="Mi 23.12. nachm."><span class="sr-only">Mi 23.12. nachm., frei</span></button><span class="zelle zu"></span><span class="zelle zu"></span>
+            </div>
+            </div>
+            <p class="legende muted"><span><span class="punkt frei"></span>frei, zum Wählen anklicken</span><span><span class="punkt gew"></span>vorgeschlagen</span><span><span class="punkt bel"></span>belegt, mit Ort des Einsatzes</span><span><span class="punkt wun"></span>passt zum Wunsch</span></p>
+          </div>
+
+          <div class="gewaehlt">
+            <span class="label">Vorgeschlagen (<span id="zahl">3</span> von 3)</span>
+            <span id="gewaehlt-liste" class="actions"></span>
+          </div>
+          <p class="banner" id="frist-hinweis"></p>
+          <p class="banner warn" id="max-hinweis" role="status" hidden>Höchstens drei Vorschläge. Nimm erst einen heraus.</p>
+          <label class="haken"><input type="checkbox" id="spaeter">Termine erst nach der Annahme schicken</label>
+        </section>
+
+        <aside class="stapel-i">
+          <section class="card" aria-labelledby="mail-h">
+            <h2 id="mail-h">Das geht raus</h2>
+            <dl>
+              <dt>An</dt><dd>maria.huber@example.org</dd>
+              <dt>Betreff</dt><dd>Ihr Angebot AN-2026-0147 von Tectovia</dd>
+            </dl>
+            <p class="mailtext">Guten Tag Frau Huber,
+
+anbei erhalten Sie Ihr Angebot über 321,00 € als PDF, dazu die Aufstellung der Mengen.
+
+Annehmen und Ihren Termin wählen können Sie hier:
+<span class="muted">kunde.tectovia.de/k/a/…</span>
+
+Das Angebot gilt bis zum 9. Januar 2027.</p>
+            <dl>
+              <dt>Anhänge</dt><dd><a href="#">Angebot AN-2026-0147.pdf</a><br><a href="#">Aufstellung der Mengen.pdf</a></dd>
+            </dl>
+            <div class="actions ende"><button type="button" class="btn" data-dialog="d-zusage">Kunde hat zugesagt …</button><button type="button" class="btn btn-primary">Angebot senden</button></div>
+          </section>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Verschickt -->
+    <div data-seite="i-verschickt" class="stapel-i schmal">
+      <div>
+        <a class="zurueck" href="#">‹ Maria Huber</a>
+        <div class="kopfzeile"><h1>Angebot AN-2026-0147</h1><span class="status info">Verschickt</span></div>
+        <p class="muted">Maria Huber · Seestraße 12, Starnberg · 321,00 € · gültig bis 09.01.2027</p>
+      </div>
+      <section class="card">
+        <h2>Versand</h2>
+        <dl>
+          <dt>Verschickt</dt><dd>10.12.2026, 14:32 an maria.huber@example.org</dd>
+          <dt>Kunde</dt><dd>Privatkunde</dd>
+          <dt>Vorschläge</dt><dd>Mi 16.12. vorm. · <s>Fr 18.12. nachm.</s> <span class="muted">(inzwischen belegt)</span> · Di 12.01. vorm.</dd>
+          <dt>Gültig bis</dt><dd>09.01.2027</dd>
+          <dt>Anhänge</dt><dd><a href="#">Angebot (PDF)</a> · <a href="#">Anlage (PDF)</a></dd>
+        </dl>
+        <p class="muted">„Erneut senden“ macht den alten Link ungültig und fragt vorher nach.</p>
+        <div class="actions ende"><button type="button" class="btn">Link kopieren</button><button type="button" class="btn">Erneut senden …</button><button type="button" class="btn btn-primary" data-dialog="d-zusage">Kunde hat zugesagt …</button></div>
+      </section>
+    </div>
+
+    <!-- Auftrag -->
+    <div data-seite="i-auftrag" class="stapel-i schmal">
+      <div>
+        <a class="zurueck" href="#">‹ Eingang</a>
+        <div class="kopfzeile"><h1>Maria Huber</h1><span class="status danger">Widerrufen, noch nicht storniert</span></div>
+        <p class="muted">Seestraße 12, Starnberg · Angebot AN-2026-0147 · 349,00 €</p>
+      </div>
+
+      <section class="card" aria-labelledby="ia-h">
+        <h2 id="ia-h">Auftrag</h2>
+        <div class="meldung dringend">
+          <strong>Widerruf eingegangen am 12.12.2026, 19:04</strong>
+          <span>Maria Huber hat den Vertrag online widerrufen und eine Eingangsbestätigung bekommen. Der Termin am Mi 16.12. steht noch auf der Plantafel.</span>
+          <div class="actions ende"><a class="btn btn-sm" href="tel:+498151987654">08151 987654 anrufen</a><button type="button" class="btn btn-sm btn-gefahr" data-dialog="d-storno">Widerruf bestätigen und Termin freigeben …</button></div>
+        </div>
+        <p class="muted">Überholt durch den Widerruf: „Termin passt nicht“ vom 11.12. („Am 16. bin ich doch nicht da, ginge es nachmittags am 17. oder 18.?“)</p>
+        <dl>
+          <dt>Angenommen</dt><dd>10.12.2026, 16:10, online · <a href="#">Nachweis (PDF)</a></dd>
+          <dt>Beginn</dt><dd>Sofort beginnen verlangt</dd>
+          <dt>Dazu gewählt</dt><dd>Dachrinne am Wintergarten leeren (+ 28,00 €)</dd>
+          <dt>Termin</dt><dd>Mi 16.12., 8–12 Uhr · <a href="#">Plantafel</a></dd>
+          <dt>Bestätigung</dt><dd>verschickt am 10.12.2026, 16:11</dd>
+        </dl>
+      </section>
+    </div>
+  </div>
+
+  <dialog id="d-zusage" aria-labelledby="t-zusage">
+    <form method="dialog">
+      <h2 id="t-zusage">Kunde hat zugesagt</h2>
+      <fieldset><legend>Wie hat der Kunde zugesagt?</legend>
+        <div><span class="seg"><label><input type="radio" name="weg" checked>Telefon</label><label><input type="radio" name="weg">E-Mail</label><label><input type="radio" name="weg">Persönlich</label></span></div>
+      </fieldset>
+      <fieldset><legend>Dazu gewählt</legend>
+        <label class="haken"><input type="checkbox">Laufschienen der Schiebetüren reinigen (+ 35,00 €)</label>
+        <label class="haken"><input type="checkbox">Dachrinne am Wintergarten leeren (+ 28,00 €)</label>
+      </fieldset>
+      <fieldset><legend>Termin</legend>
+        <select><option>Termin später festlegen</option><option>Di 12.01., 8–12 Uhr</option><option>Mi 13.01., 13–17 Uhr</option></select>
+        <p class="muted">Privatkunde: frühestens am 25.12. Früher geht es, sobald der Kunde in der Bestätigung „Bitte schon vor Ablauf der 14 Tage beginnen“ drückt.</p>
+      </fieldset>
+      <div class="banner">Maria Huber (Privatkunde) bekommt eine Bestätigung per E-Mail mit Angebot und Widerrufsbelehrung.</div>
+      <div class="actions ende"><button class="btn">Abbrechen</button><button class="btn btn-primary">Zusage eintragen</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="d-storno" aria-labelledby="t-storno">
+    <form method="dialog">
+      <h2 id="t-storno">Auftrag von Maria Huber stornieren?</h2>
+      <p class="muted">AN-2026-0147 · 349,00 € · Mi 16.12., 8–12 Uhr</p>
+      <fieldset><legend>Grund</legend>
+        <label class="haken"><input type="radio" name="grund" value="widerruf" checked>Widerruf des Kunden</label>
+        <label class="haken"><input type="radio" name="grund" value="kunde">Absage des Kunden</label>
+        <label class="haken"><input type="radio" name="grund" value="ich">Absage von mir</label>
+      </fieldset>
+      <div class="banner warn" id="storno-folge"></div>
+      <div class="actions ende"><button class="btn">Abbrechen</button><button class="btn btn-gefahr">Auftrag stornieren</button></div>
+    </form>
+  </dialog>
+</div>
+
+<script>
+const wahl = document.getElementById("wahl");
+const kunde = document.getElementById("kunde");
+const innen = document.getElementById("innen");
+const dunkel = document.getElementById("dunkel");
+const euro = (cent) => (cent / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
+
+function zeigen() {
+  const s = wahl.value;
+  const istInnen = s.startsWith("i-");
+  kunde.hidden = istInnen;
+  innen.hidden = !istInnen;
+  dunkel.hidden = !istInnen;
+  for (const e of document.querySelectorAll("[data-seite]")) e.hidden = !e.dataset.seite.split(" ").includes(s);
+  for (const e of document.querySelectorAll("[data-nur]")) e.hidden = !e.dataset.nur.split(" ").includes(s);
+  for (const e of document.querySelectorAll("[data-nicht]")) e.hidden = e.dataset.nicht.split(" ").includes(s);
+  fruehRegel();
+  window.scrollTo(0, 0);
+}
+
+// Summe folgt den angekreuzten Zusatzleistungen
+function summe() {
+  const gewaehlt = new Map();
+  for (const o of document.querySelectorAll(".option:checked")) gewaehlt.set(o.dataset.key, Number(o.dataset.cent));
+  let dazu = 0;
+  for (const cent of gewaehlt.values()) dazu += cent;
+  const gesamt = 32100 + dazu;
+  for (const e of document.querySelectorAll("[data-summe]")) e.textContent = euro(gesamt);
+  for (const e of document.querySelectorAll("[data-opt-zeile]")) e.hidden = dazu === 0;
+  document.querySelector("[data-opt-betrag]").textContent = "+ " + euro(dazu);
+  document.querySelector("[data-ust]").textContent = euro(Math.round(gesamt * 19 / 119));
+}
+function terminText() {
+  const ziel = document.querySelector("[data-termin-text]");
+  const t = document.querySelector('input[name="termin"]:checked');
+  const ohne = wahl.value === "k-alle-weg";
+  ziel.textContent = ohne ? "neue Vorschläge folgen" : t ? t.dataset.text : "bitte oben wählen";
+  ziel.classList.toggle("offen", !ohne && !t);
+}
+const fehler = (wo, text) => { const f = document.querySelector(`[data-fehler="${wo}"]`); f.textContent = text ?? ""; f.hidden = !text; };
+
+// Termine in den nächsten 14 Tagen nur mit „Sofort beginnen“ (Privatkunde); gesperrte bleiben erreichbar und sagen warum
+let gemerkt = null;
+function fruehRegel(vomHaken) {
+  const firma = wahl.value === "k-firma";
+  const sofort = document.querySelector('input[name="beginn"]').checked;
+  const gesperrt = !firma && !sofort;
+  for (const t of document.querySelectorAll("[data-frueh]")) {
+    const chip = t.closest("label");
+    chip.classList.toggle("gesperrt", gesperrt);
+    t.setAttribute("aria-disabled", String(gesperrt));
+    chip.querySelector(".grund").hidden = !gesperrt;
+    if (gesperrt && t.checked) {
+      t.checked = false;
+      if (vomHaken) fehler("termin", `${t.dataset.text.split(",")[0]} geht nur mit Haken. Bitte wählen Sie neu.`);
+    }
+  }
+  if (!gesperrt && vomHaken && gemerkt) { gemerkt.checked = true; gemerkt = null; }
+  terminText();
+}
+
+// Unterschrift mit Finger oder Maus; die Striche bleiben bei einer Größenänderung erhalten
+const canvas = document.getElementById("sign");
+const stift = canvas.getContext("2d");
+const feld = document.getElementById("sign-feld");
+const tipp = document.getElementById("sign-tipp");
+const neu = document.getElementById("sign-neu");
+const maus = matchMedia("(pointer: fine)").matches;
+const breit = matchMedia("(min-width: 1040px)").matches;
+if (breit) feld.classList.add("offen");
+const TIPP_ZU = maus ? "Hier klicken und unterschreiben" : "Hier antippen und unterschreiben";
+const TIPP_OFFEN = maus ? "Mit der Maus unterschreiben" : "Mit dem Finger unterschreiben";
+let striche = [];
+let zeichnet = false;
+function groesse() {
+  const r = canvas.getBoundingClientRect();
+  if (!r.width) return;
+  canvas.width = r.width * devicePixelRatio;
+  canvas.height = r.height * devicePixelRatio;
+  stift.scale(devicePixelRatio, devicePixelRatio);
+  stift.lineWidth = 2.2; stift.lineCap = "round"; stift.lineJoin = "round"; stift.strokeStyle = "#13222e";
+  for (const strich of striche) {
+    stift.beginPath();
+    strich.forEach(([x, y], i) => (i ? stift.lineTo(x, y) : stift.moveTo(x, y)));
+    stift.stroke();
+  }
+  tipp.textContent = feld.classList.contains("offen") ? TIPP_OFFEN : TIPP_ZU;
+  tipp.hidden = striche.length > 0;
+  neu.hidden = striche.length === 0;
+}
+const punkt = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+// Erstes Tippen macht das Feld größer, erst danach wird gezeichnet
+// Geschlossen lässt das Feld die Seite scrollen; ein Tippen öffnet es
+canvas.addEventListener("click", () => {
+  if (!feld.classList.contains("offen")) { feld.classList.add("offen"); tipp.textContent = TIPP_OFFEN; }
+});
+canvas.addEventListener("pointerdown", (e) => {
+  if (!feld.classList.contains("offen")) return;
+  zeichnet = true; canvas.setPointerCapture(e.pointerId);
+  striche.push([punkt(e)]);
+  stift.beginPath(); stift.moveTo(...punkt(e));
+  tipp.hidden = true; neu.hidden = false; fehler("sign");
+});
+feld.addEventListener("transitionend", (e) => { if (e.propertyName === "height") groesse(); });
+canvas.addEventListener("pointermove", (e) => {
+  if (!zeichnet) return;
+  striche.at(-1).push(punkt(e)); stift.lineTo(...punkt(e)); stift.stroke();
+});
+canvas.addEventListener("pointerup", () => { zeichnet = false; });
+neu.addEventListener("click", () => { striche = []; groesse(); });
+
+// Beauftragen: zeigt, was noch fehlt, statt den Knopf zu sperren
+function senden(knopf) {
+  const ohneTermin = wahl.value === "k-alle-weg";
+  const termin = ohneTermin || document.querySelector('input[name="termin"]:checked');
+  fehler("termin", termin ? null : "Bitte wählen Sie einen Termin.");
+  fehler("sign", striche.length ? null : "Bitte unterschreiben Sie hier.");
+  fehler("name", document.getElementById("name").value.trim() ? null : "Bitte tragen Sie Ihren Vor- und Nachnamen ein.");
+  const erstes = document.querySelector(".schein .fehler:not([hidden])");
+  if (erstes) { erstes.closest("section").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const text = knopf.textContent;
+  knopf.textContent = "Wird übermittelt …"; knopf.disabled = true;
+  setTimeout(() => { knopf.textContent = text; knopf.disabled = false; wahl.value = "k-auftrag"; zeigen(); }, 900);
+}
+
+// Innen: Terminvorschläge im Wochenausschnitt, höchstens drei
+let vorschl = ["Mi 16.12. vorm.", "Fr 18.12. nachm.", "Di 12.01. vorm."];
+const WUNSCH = (label) => label.endsWith("vorm.") && label.includes(".12.");   // „vor Weihnachten, vormittags“
+const FRUEH = (label) => label.includes(".12.");                                // vor dem 25.12., in der Widerrufsfrist
+function vorschlaege() {
+  const spaeter = document.getElementById("spaeter").checked;
+  const privat = document.querySelector('input[name="art"][value="privat"]').checked;
+  for (const z of document.querySelectorAll(".zelle.frei")) {
+    const nr = vorschl.indexOf(z.dataset.label);
+    z.classList.toggle("gew", nr >= 0 && !spaeter);
+    z.classList.toggle("wunsch-passt", WUNSCH(z.dataset.label));
+    z.firstChild.nodeValue = "";
+    z.querySelector(".nr")?.remove();
+    if (nr >= 0 && !spaeter) z.insertAdjacentHTML("beforeend", `<span class="nr" aria-hidden="true">${nr + 1}</span>`);
+    z.disabled = spaeter;
+  }
+  document.getElementById("zahl").textContent = spaeter ? 0 : vorschl.length;
+  document.getElementById("gewaehlt-liste").innerHTML = spaeter ? '<span class="muted">Der Kunde nimmt erst an, die Termine schickst du danach.</span>'
+    : vorschl.map((v, i) => `<span class="chip-x">${i + 1} · ${v}<button type="button" data-raus="${v}" aria-label="${v} herausnehmen">×</button></span>`).join("") || '<span class="muted">Noch keiner. Klick auf einen freien Block.</span>';
+  const frueh = vorschl.filter(FRUEH).length, hinweis = document.getElementById("frist-hinweis");
+  hinweis.hidden = !privat || spaeter || frueh === 0;
+  hinweis.textContent = `${frueh} von ${vorschl.length} Vorschlägen liegen vor dem 25.12. und gehen nur, wenn die Kundin „Sofort beginnen“ ankreuzt.`;
+}
+const STORNO_FOLGE = {
+  widerruf: "Der Termin am Mi 16.12. wird frei. Maria Huber bekommt die Bestätigung ihres Widerrufs per E-Mail. In Haben wird das Angebot als abgelehnt markiert.",
+  kunde: "Der Termin am Mi 16.12. wird frei. Maria Huber bekommt eine Bestätigung der Absage per E-Mail. In Haben wird das Angebot als abgelehnt markiert.",
+  ich: "Der Termin am Mi 16.12. wird frei. Maria Huber bekommt eine E-Mail, dass du den Auftrag absagst. In Haben wird das Angebot als abgelehnt markiert.",
+};
+const stornoFolge = () => { document.getElementById("storno-folge").textContent = STORNO_FOLGE[document.querySelector('input[name="grund"]:checked').value]; };
+
+document.getElementById("name").addEventListener("input", () => fehler("name"));
+document.addEventListener("change", (e) => {
+  if (e.target === wahl) zeigen();
+  if (e.target.classList.contains("option")) {
+    for (const o of document.querySelectorAll(`.option[data-key="${e.target.dataset.key}"]`)) o.checked = e.target.checked;
+    summe();
+  }
+  if (e.target.name === "beginn") { fehler("termin"); fruehRegel(true); }
+  if (e.target.name === "termin") { fehler("termin"); terminText(); }
+  if (e.target.id === "spaeter" || e.target.name === "art") vorschlaege();
+  if (e.target.name === "grund") stornoFolge();
+});
+document.addEventListener("click", (e) => {
+  // Gesperrter Termin: nicht wählen, stattdessen den Haken zeigen, der ihn freischaltet
+  const zu = e.target.closest(".chip.gesperrt");
+  if (zu) {
+    e.preventDefault();
+    gemerkt = zu.querySelector("input");
+    fehler("termin", `${gemerkt.dataset.text.split(",")[0]} liegt in den 14 Tagen Widerrufsfrist. Kreuzen Sie „Sofort beginnen“ an, dann können Sie diesen Termin wählen.`);
+    const kasten = document.getElementById("sofort-kasten");
+    kasten.classList.add("zeig");
+    kasten.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setTimeout(() => kasten.classList.remove("zeig"), 900);
+    return;
+  }
+  const frei = e.target.closest(".zelle.frei"), raus = e.target.closest("[data-raus]");
+  if (frei || raus) {
+    const label = (frei ?? raus).dataset.label ?? raus.dataset.raus, max = document.getElementById("max-hinweis");
+    max.hidden = true;
+    if (vorschl.includes(label)) vorschl = vorschl.filter((v) => v !== label);
+    else if (vorschl.length >= 3) max.hidden = false;
+    else vorschl.push(label);
+    vorschlaege();
+    return;
+  }
+  const knopf = e.target.closest("[data-senden]");
+  if (knopf) senden(knopf);
+  const auf = e.target.closest("[data-dialog]");
+  if (auf) document.getElementById(auf.dataset.dialog).showModal();
+  if (e.target.closest("[data-zu]")) e.target.closest("dialog").close();
+  if (e.target instanceof HTMLDialogElement) e.target.close(); // Tippen neben das Fenster schließt es
+  const reiter = e.target.closest("[data-blatt]");
+  if (reiter) {
+    for (const r of document.querySelectorAll("[data-blatt]")) r.setAttribute("aria-selected", String(r === reiter));
+    for (const b of document.querySelectorAll("[data-blatt-inhalt]")) b.hidden = b.dataset.blattInhalt !== reiter.dataset.blatt;
+  }
+});
+dunkel.addEventListener("click", () => innen.classList.toggle("dunkel"));
+window.addEventListener("resize", groesse);
+
+const start = new URLSearchParams(location.search).get("s");
+if (start && wahl.querySelector(`option[value="${start}"]`)) wahl.value = start;
+if (new URLSearchParams(location.search).get("dunkel")) innen.classList.add("dunkel");
+document.documentElement.style.setProperty("--leiste", document.querySelector(".entwurf").offsetHeight + "px");
+zeigen(); summe(); vorschlaege(); stornoFolge(); groesse();
+</script>
+</body>
+</html>

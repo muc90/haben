@@ -6,15 +6,23 @@ import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
-import { massgeblicheSumme } from "../../lib/festschreiben.ts";
-import { angebotStandVon } from "../angebote/stand.ts";
+import type { EingangFakten } from "../../lib/eingang-stand.ts";
 import { type BesichtigungTermin, besichtigungTermin } from "./besichtigung.ts";
-import { type LinkStand, linkStandAus } from "./eingang.ts";
+import {
+  type AngebotFassung,
+  type FruehereAnfrage,
+  type ObjektKurz,
+  angebotFassungen,
+  angebotSumme,
+  fruehereAnfragen,
+  mitGleicherNummer,
+  objektDesAngebots,
+} from "./detail-vorgang.ts";
+import { type LinkStand, eingangFakten, linkStandAus } from "./eingang.ts";
+import { type Notiz, notizenVon } from "./notizen.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const GIBT_ES_NICHT = "Diese Anfrage gibt es nicht.";
-/** So viele Mails stehen auf der Seite */
-const LETZTE_MAILS = 5;
 
 export type AngabenGruppe = {
   schritt: string;
@@ -32,7 +40,7 @@ export type LinkDetail = {
   erledigtAm: Date | null;
   gesperrtAm: Date | null;
 };
-export type MailZeile = { art: string; an: string; ok: boolean; fehler: string | null; erstelltAm: Date };
+export type MailZeile = { id: string; art: string; an: string; ok: boolean; fehler: string | null; erstelltAm: Date };
 
 export type AnfrageDetail = {
   id: string;
@@ -60,19 +68,72 @@ export type AnfrageDetail = {
   fotoSchritte: FotoGruppe[];
   fotoAnzahl: number;
   link: LinkDetail | null;
-  /** Die letzten Foto-Link-Mails (art = foto_link) */
+  /** Alle Mails zur Anfrage, neueste zuerst (art = foto_link an den Kunden, neue_anfrage und fotos_da an den Inhaber) */
   mails: MailZeile[];
+  notizen: Notiz[];
+  /** Tag der Wiedervorlage „2026-12-20“ */
+  wiedervorlageAm: string | null;
+  /** Dieselben Fakten wie im Eingang; daraus leiten Status, nächster Schritt und Weg ab */
+  eingang: EingangFakten;
+  /** Das Objekt des jüngsten Angebots */
+  objekt: ObjektKurz | null;
+  /** Andere Anfragen desselben Kunden in Haben, neueste zuerst, höchstens fünf */
+  frueher: FruehereAnfrage[];
+  /** Alle Fassungen des Angebots, neueste zuerst */
+  angebote: AngebotFassung[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
   angebot: { status: string; nummer: string | null; summeCent: number; warnung: string | null } | null;
   /** Der geplante Besichtigungstermin auf der Plantafel; null, solange keiner eingeplant ist */
   besichtigung: BesichtigungTermin | null;
 };
 
+type Schritte = ReturnType<typeof schritteFuer>;
+
+/** Ausgefüllte Mengen je Schritt; Schritte mit Textfeldern oder ohne Menge fallen weg */
+function angabenGruppieren(schritte: Schritte, angaben: { schluessel: string; menge: number | null }[]): AngabenGruppe[] {
+  const menge = new Map(angaben.filter((x) => x.menge !== null).map((x) => [x.schluessel, x.menge as number]));
+  return schritte
+    .filter((s) => s.angaben.length > 0 && s.angaben.every((x) => x.einheit !== "text"))
+    .map((s) => ({
+      schritt: s.schluessel,
+      titel: s.kurz,
+      zeilen: s.angaben.flatMap((x) => {
+        const m = menge.get(x.schluessel);
+        return m === undefined ? [] : [{ schluessel: x.schluessel, name: x.name, menge: m, einheit: x.einheit }];
+      }),
+    }))
+    .filter((g) => g.zeilen.length > 0);
+}
+
+/** Fotos je Schritt (auch leere Schritte); Fotos ohne bekannten Schritt unter „Weitere Fotos“ */
+function fotosGruppieren(schritte: Schritte, fotos: { id: string; schritt: string; quelle: string; breite: number; hoehe: number }[]): FotoGruppe[] {
+  const gruppen: FotoGruppe[] = schritte.filter((s) => s.fotos).map((s) => ({ schluessel: s.schluessel, titel: s.kurz, fotos: [] }));
+  const weitere: FotoGruppe = { schluessel: "_weitere", titel: "Weitere Fotos", fotos: [] };
+  for (const f of fotos) {
+    const gruppe = gruppen.find((g) => g.schluessel === f.schritt) ?? weitere;
+    gruppe.fotos.push({ id: f.id, quelle: f.quelle as DetailFoto["quelle"], breite: f.breite, hoehe: f.hoehe });
+  }
+  if (weitere.fotos.length > 0) gruppen.push(weitere);
+  return gruppen;
+}
+
+/** Stand des Foto-Links für die Seite */
+function linkDetail(l: typeof link.$inferSelect): LinkDetail {
+  return {
+    stand: linkStandAus(l),
+    erstelltAm: l.erstelltAm,
+    gueltigBis: l.gueltigBis,
+    zuletztBenutztAm: l.zuletztBenutztAm,
+    erledigtAm: l.erledigtAm,
+    gesperrtAm: l.gesperrtAm,
+  };
+}
+
 /**
  * Alles für die Seite einer Anfrage, null wenn es sie nicht gibt. Ohne Nebenwirkung: Der Router lädt die Seite schon beim
  * Überfahren eines Eintrags im Eingang vor. Als gelesen markiert erst alsGelesen, wenn die Seite wirklich offen ist.
  */
-export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail | null> {
+export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()): Promise<AnfrageDetail | null> {
   if (!UUID.test(id)) return null;
   const [a] = await db.select().from(anfrage).where(eq(anfrage.id, id));
   if (!a) return null;
@@ -88,12 +149,17 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
       .from(link)
       .where(and(eq(link.anfrageId, id), eq(link.zweck, "fotos"))),
     db
-      .select({ art: mailVersand.art, an: mailVersand.an, ok: mailVersand.ok, fehler: mailVersand.fehler, erstelltAm: mailVersand.erstelltAm })
+      .select({
+        id: mailVersand.id,
+        art: mailVersand.art,
+        an: mailVersand.an,
+        ok: mailVersand.ok,
+        fehler: mailVersand.fehler,
+        erstelltAm: mailVersand.erstelltAm,
+      })
       .from(mailVersand)
-      // Nur Mails an den Kunden mit dem Foto-Link; die Benachrichtigungen an den Inhaber gehören nicht auf die Karte
-      .where(and(eq(mailVersand.anfrageId, id), eq(mailVersand.art, "foto_link")))
-      .orderBy(desc(mailVersand.erstelltAm))
-      .limit(LETZTE_MAILS),
+      .where(eq(mailVersand.anfrageId, id))
+      .orderBy(desc(mailVersand.erstelltAm), desc(mailVersand.id)),
     db
       .select({ id: angebot.id, status: angebot.status, nummer: angebot.habenNummer })
       .from(angebot)
@@ -102,30 +168,17 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
       .limit(1),
   ]);
 
+  const [notizen, objekt, frueher, angebote] = await Promise.all([
+    notizenVon(db, id),
+    objektDesAngebots(db, id),
+    fruehereAnfragen(db, a),
+    angebotFassungen(db, id),
+  ]);
   const leistungen = a.leistungen as KundenLeistung[];
   // Alle Fenstertypen: Es erscheinen ohnehin nur ausgefüllte Mengen, auch die eines inzwischen abgeschalteten Typs
   const schritte = schritteFuer(leistungen);
-  const menge = new Map(angaben.filter((x) => x.menge !== null).map((x) => [x.schluessel, x.menge as number]));
-
-  const angabenGruppen: AngabenGruppe[] = schritte
-    .filter((s) => s.angaben.length > 0 && s.angaben.every((x) => x.einheit !== "text"))
-    .map((s) => ({
-      schritt: s.schluessel,
-      titel: s.kurz,
-      zeilen: s.angaben.flatMap((x) => {
-        const m = menge.get(x.schluessel);
-        return m === undefined ? [] : [{ schluessel: x.schluessel, name: x.name, menge: m, einheit: x.einheit }];
-      }),
-    }))
-    .filter((g) => g.zeilen.length > 0);
-
-  const fotoGruppen: FotoGruppe[] = schritte.filter((s) => s.fotos).map((s) => ({ schluessel: s.schluessel, titel: s.kurz, fotos: [] }));
-  const weitere: FotoGruppe = { schluessel: "_weitere", titel: "Weitere Fotos", fotos: [] };
-  for (const f of fotos) {
-    const gruppe = fotoGruppen.find((g) => g.schluessel === f.schritt) ?? weitere;
-    gruppe.fotos.push({ id: f.id, quelle: f.quelle as DetailFoto["quelle"], breite: f.breite, hoehe: f.hoehe });
-  }
-  if (weitere.fotos.length > 0) fotoGruppen.push(weitere);
+  const angabenGruppen = angabenGruppieren(schritte, angaben);
+  const fotoGruppen = fotosGruppieren(schritte, fotos);
 
   return {
     id: a.id,
@@ -148,17 +201,14 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
     hinweise: angaben.find((x) => x.schluessel === "hinweise")?.text ?? null,
     fotoSchritte: fotoGruppen,
     fotoAnzahl: fotos.length,
-    link: l
-      ? {
-          stand: linkStandAus(l),
-          erstelltAm: l.erstelltAm,
-          gueltigBis: l.gueltigBis,
-          zuletztBenutztAm: l.zuletztBenutztAm,
-          erledigtAm: l.erledigtAm,
-          gesperrtAm: l.gesperrtAm,
-        }
-      : null,
+    link: l ? linkDetail(l) : null,
     mails,
+    notizen,
+    wiedervorlageAm: a.wiedervorlageAm,
+    eingang: await eingangFakten(db, a, await mitGleicherNummer(db, a), jetzt),
+    objekt,
+    frueher,
+    angebote,
     angebot: ang ? await angebotKurz(db, ang) : null,
     besichtigung: await besichtigungTermin(db, id),
   };
@@ -166,8 +216,7 @@ export async function anfrageDetail(db: Db, id: string): Promise<AnfrageDetail |
 
 /** Stand, Nummer und Summe für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn Betrieb anders rechnete) */
 async function angebotKurz(db: Db, ang: { id: string; status: string; nummer: string | null }): Promise<NonNullable<AnfrageDetail["angebot"]>> {
-  const stand = await angebotStandVon(db, ang.id);
-  const summe = massgeblicheSumme({ status: ang.status, habenBruttoCent: stand?.angebot.habenBruttoCent ?? null, betriebCent: stand?.summeBruttoCent ?? 0 });
+  const summe = await angebotSumme(db, ang);
   return { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung };
 }
 

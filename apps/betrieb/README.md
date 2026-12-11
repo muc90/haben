@@ -273,6 +273,12 @@ sich nur entfernen, solange es ein Passwort gibt; das prüft der Server (`src/se
 
 Der Eingang (`/eingang`) hat drei Gruppen nach „Wer ist dran?“: Zu tun, Wartet (Kunde wartet auf Antwort) und Angenommen, noch einzuplanen. Jede Zeile nennt Status und nächsten Schritt; Gruppe, Status und Schritt leitet die reine Funktion `src/lib/eingang-stand.ts` aus den Fakten ab, die der Server in `eingang.ts` sammelt. Dazu kommen Filter mit Zähler, die Suche in der Liste (Name, Ort, E-Mail, Leistungen, Telefon) und „Zusammenführen“ doppelter Anfragen (eine Transaktion; die Quelle wird gelöscht, es gibt kein Rückgängig). Die Zahl am Link „Eingang“ in der Navigation sind die Anfragen, bei denen der Kunde wartet (`kundeWartetZahlFn`, geladen in `routes/_innen.tsx`, nach Aktionen über `router.invalidate()` aktualisiert).
 
+Die Seite einer Anfrage (`/anfragen/$id`) ist die Akte des Vorgangs. Oben stehen Name, Status und höchstens ein Hauptknopf, der nächste Schritt aus `eingang-stand.ts`; ist der Kunde dran oder die Anfrage abgesagt, gibt es keinen. Eine fällige Wiedervorlage verdrängt ihn hier nicht, sie steht in „Als Nächstes“; alles andere (Status ändern, zusammenführen, Telefonnotiz, Wiedervorlage, absagen) liegt unter „Mehr …“. Darunter zeigt der Weg in acht Schritten, wo die Anfrage steht (`src/lib/vorgang-weg.ts`). Die Reiter Übersicht, Fotos, Angebot, Nachrichten und Verlauf stehen in der Adresse (`?reiter=fotos`); die Übersicht hat keinen Parameter, Unbekanntes zeigt sie auch.
+
+- **Telefonnotiz:** Gespräche am Telefon oder vor Ort hält man als Notiz fest. Sie steht unter Nachrichten und im Verlauf und lässt sich löschen.
+- **Wiedervorlage:** Ein Tag, an dem man die Anfrage wieder ansehen will. Ab diesem Tag (Berliner Zeit) steht sie im Eingang unter „Zu tun“, vor allen anderen Ständen, auch bei einem eingeplanten Auftrag. Abgesagte und erledigte Anfragen bleiben im Archiv.
+- **Hinweise zum Objekt:** Zugang, Hund, Wasser, Parken; sie hängen am Einsatzort und gelten für alle Anfragen dazu.
+
 Die Schnellsuche öffnet sich mit Strg/⌘+K oder `/` (nicht in Eingabefeldern) und findet Anfragen, Seiten und Aktionen; Esc schließt sie. Die Treffer der Anfragen liefert `anfragenSuchenFn`.
 
 ## Fotos (Dateiordner)
