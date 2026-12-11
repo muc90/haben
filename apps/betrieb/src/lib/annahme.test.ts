@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import {
+  annahmeFehler,
+  fruehesterTermin,
+  knopfText,
+  summeMitOptionen,
+  versandStand,
+  waehlbareTermine,
+  type AnnahmeEingabe,
+  type Termin,
+  type VersandInhalt,
+} from "./annahme.ts";
+
+const inhalt: VersandInhalt = {
+  nummer: "A-2027-001",
+  name: "Bad Müller",
+  anrede: "Guten Tag Frau Müller",
+  einsatzort: "Hafenstraße 1, Hamburg",
+  zeilen: [
+    { nr: 1, text: "Badsanierung", detail: null, bruttoCent: 30_000, optional: false, arbeitskosten: true },
+    { nr: 2, text: "Handtuchheizkörper", detail: "elektrisch", bruttoCent: 4_500, optional: true, arbeitskosten: false },
+  ],
+  summeCent: 30_000,
+  dauerMinuten: 480,
+  rechtstexte: { agb: "AGB", widerruf: "Widerruf", datenschutz: "Datenschutz", geprueft: true },
+};
+const t = (datum: string, block: Termin["block"] = "vormittag"): Termin => ({ datum, block });
+
+describe("fruehesterTermin", () => {
+  it("rechnet 15 Kalendertage", () => {
+    expect(fruehesterTermin("2027-01-31")).toBe("2027-02-15");
+    expect(fruehesterTermin("2027-02-14")).toBe("2027-03-01");
+  });
+  it("über die Zeitumstellung am 28.03.2027", () => {
+    expect(fruehesterTermin("2027-03-20")).toBe("2027-04-04");
+  });
+});
+
+describe("summeMitOptionen", () => {
+  it("zählt gewählte optionale Zeilen dazu", () => {
+    expect(summeMitOptionen(inhalt, [2])).toBe(34_500);
+  });
+  it("nicht gewählte zählt nicht", () => {
+    expect(summeMitOptionen(inhalt, [])).toBe(30_000);
+  });
+});
+
+describe("knopfText", () => {
+  it("Privatkunden beauftragen zahlungspflichtig, Firmen nehmen verbindlich an", () => {
+    expect(knopfText("privat")).toBe("Zahlungspflichtig beauftragen");
+    expect(knopfText("firma")).toBe("Verbindlich annehmen");
+  });
+});
+
+describe("versandStand", () => {
+  const offen = { gueltigBis: "2027-01-10", beendet: null, angenommen: false };
+  it("am Tag der Gültigkeit noch offen", () => {
+    expect(versandStand(offen, "2027-01-10")).toBe("offen");
+  });
+  it("gestern und nicht angenommen: abgelaufen", () => {
+    expect(versandStand(offen, "2027-01-11")).toBe("abgelaufen");
+  });
+  it("gestern und angenommen: angenommen", () => {
+    expect(versandStand({ ...offen, angenommen: true }, "2027-01-11")).toBe("angenommen");
+  });
+  it("beendet geht vor allem", () => {
+    expect(versandStand({ ...offen, beendet: "storniert", angenommen: true }, "2027-01-11")).toBe("storniert");
+    expect(versandStand({ ...offen, beendet: "ersetzt" }, "2027-01-01")).toBe("ersetzt");
+  });
+});
+
+describe("waehlbareTermine", () => {
+  const vorschlaege = [t("2027-01-09"), t("2027-01-20"), t("2027-01-25")];
+  const heute = "2027-01-10";
+  it("Privatkunde ohne „sofort“ erst ab 15 Tagen", () => {
+    expect(waehlbareTermine(vorschlaege, [], { art: "privat", sofort: false, heute })).toEqual([t("2027-01-25")]);
+    expect(waehlbareTermine(vorschlaege, [], { art: "privat", sofort: null, heute })).toEqual([t("2027-01-25")]);
+  });
+  it("mit „sofort“ beide, gestern nie", () => {
+    expect(waehlbareTermine(vorschlaege, [], { art: "privat", sofort: true, heute })).toEqual([t("2027-01-20"), t("2027-01-25")]);
+  });
+  it("Firmenkunde beide", () => {
+    expect(waehlbareTermine(vorschlaege, [], { art: "firma", sofort: null, heute })).toEqual([t("2027-01-20"), t("2027-01-25")]);
+  });
+  it("gebuchter Termin fehlt immer, auch bei anderem Block nicht", () => {
+    const r = waehlbareTermine(vorschlaege, [t("2027-01-25")], { art: "firma", sofort: true, heute });
+    expect(r).toEqual([t("2027-01-20")]);
+    expect(waehlbareTermine([t("2027-01-25", "nachmittag")], [t("2027-01-25")], { art: "firma", sofort: true, heute })).toHaveLength(1);
+  });
+});
+
+describe("annahmeFehler", () => {
+  const eingabe: AnnahmeEingabe = {
+    name: "Erika Müller",
+    unterschrift: "data:image/png;base64,AAA",
+    sofortBeginnen: false,
+    optionen: [],
+    termin: t("2027-01-25"),
+  };
+  const regeln = { inhalt, art: "privat" as const, termineSpaeter: false, waehlbar: [t("2027-01-25")] };
+  it("gültig, auch ohne Haken „Sofort beginnen“", () => {
+    expect(annahmeFehler(eingabe, regeln)).toBeNull();
+  });
+  it("leerer Name", () => {
+    expect(annahmeFehler({ ...eingabe, name: "  " }, regeln)).toBe("Bitte geben Sie Ihren vollen Namen an.");
+  });
+  it("fehlende Unterschrift", () => {
+    expect(annahmeFehler({ ...eingabe, unterschrift: null }, regeln)).toBe("Bitte unterschreiben Sie im Feld.");
+    expect(annahmeFehler({ ...eingabe, unterschrift: "" }, regeln)).toBe("Bitte unterschreiben Sie im Feld.");
+  });
+  it("Option, die keine optionale Zeile ist", () => {
+    expect(annahmeFehler({ ...eingabe, optionen: [1] }, regeln)).toBe("Diese Auswahl gibt es im Angebot nicht.");
+    expect(annahmeFehler({ ...eingabe, optionen: [9] }, regeln)).toBe("Diese Auswahl gibt es im Angebot nicht.");
+    expect(annahmeFehler({ ...eingabe, optionen: [2] }, regeln)).toBeNull();
+  });
+  it("Termin nicht wählbar", () => {
+    expect(annahmeFehler({ ...eingabe, termin: t("2027-01-20") }, regeln)).toBe("Dieser Termin ist nicht mehr frei.");
+  });
+  it("kein Termin, obwohl Vorschläge wählbar sind", () => {
+    expect(annahmeFehler({ ...eingabe, termin: null }, regeln)).toBe("Bitte wählen Sie einen Termin.");
+  });
+  it("kein Termin bei „Termine später“", () => {
+    expect(annahmeFehler({ ...eingabe, termin: null }, { ...regeln, termineSpaeter: true })).toBeNull();
+  });
+  it("kein Termin, wenn nichts wählbar ist", () => {
+    expect(annahmeFehler({ ...eingabe, termin: null }, { ...regeln, waehlbar: [] })).toBeNull();
+  });
+});
