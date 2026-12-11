@@ -53,8 +53,20 @@ describe("nachrichtenListe", () => {
     expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Angebot mit Link zur Annahme" });
   });
 
+  it("die Bestätigung der Annahme ist eine Mail an den Kunden", () => {
+    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "annahme_bestaetigung" })] }));
+    expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Bestätigung der Annahme mit Nachweis" });
+  });
+
   it("Benachrichtigungen an den Inhaber sind keine Nachrichten", () => {
-    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "neue_anfrage", an: "chef@example.org" })] }));
+    const l = nachrichtenListe(
+      vorgangFakten({
+        mails: [
+          mail("m1", "2026-12-02", { art: "neue_anfrage", an: "chef@example.org" }),
+          mail("m2", "2026-12-03", { art: "kunde_meldung", an: "chef@example.org" }),
+        ],
+      }),
+    );
     expect(l.map((n) => n.id)).toEqual(["anfrage"]);
   });
 

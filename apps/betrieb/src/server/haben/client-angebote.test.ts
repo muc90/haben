@@ -138,6 +138,22 @@ describe("angebote", () => {
     expect(await c409.angebote.gliederung(Q1, true).catch((e: unknown) => e)).toMatchObject({ status: 409, message: "Festgeschrieben" });
   });
 
+  it("antwort: POST /angebote/{id}/antwort mit decision und choices; 409 wirft ohne Token", async () => {
+    const { fetch: f, aufrufe } = fake(() => json(200, angebot({ status: "final", decision: "angenommen" })));
+    expect((await client(f).angebote.antwort(Q1, { decision: "angenommen", choices: [3, 5] })).decision).toBe("angenommen");
+    expect(aufrufe[0]).toMatchObject({
+      url: `http://haben.test/api/v1/angebote/${Q1}/antwort`,
+      methode: "POST",
+      koerper: { decision: "angenommen", choices: [3, 5] },
+    });
+    await client(f).angebote.antwort(Q1, { decision: null });
+    expect(aufrufe[1]?.koerper).toEqual({ decision: null });
+    const c409 = client(fake(() => json(409, { error: { code: "conflict", message: `Abgerechnet ${TOKEN}` } })).fetch);
+    const fehler = (await c409.angebote.antwort(Q1, { decision: "angenommen" }).catch((e: unknown) => e)) as HabenApiError;
+    expect(fehler).toMatchObject({ status: 409 });
+    expect(fehler.message).not.toContain(TOKEN);
+  });
+
   it("IDs werden im Pfad kodiert", async () => {
     const { fetch: f, aufrufe } = fake(() => json(404, { error: { code: "not_found", message: "x" } }));
     await client(f).angebote.lesen("a/b?c");

@@ -191,7 +191,12 @@ Der Startort ist der Text `startort` unter Einstellungen › Anfahrt; er wird ge
   Fällt der Dienst aus, fehlt das Wetter, und die Tafel funktioniert weiter.
 
 **Hintergrundlauf** (Nitro-Plugin `src/server/plugins/hintergrund.ts`, nur im Innenteil, nie unter vitest): stündlich der Wetterlauf; jede
-Minute Benachrichtigungen, Foto-Erinnerungen an Kunden und das Erneuern der Foto-Links, aber nur mit `BETRIEB_ANFRAGEN_LAUF=an` (ab Werk aus). Die Plugins müssen in `vite.config.ts` unter `nitro.plugins` stehen (Test `plugins.test.ts`).
+Minute Benachrichtigungen, Foto-Erinnerungen an Kunden und das Erneuern der Foto-Links, aber nur mit `BETRIEB_ANFRAGEN_LAUF=an` (ab Werk aus). Immer
+jede Minute der Versand-Lauf (`src/server/versand/lauf.ts`): Aus einer Annahme wird ein Auftrag (mit gewähltem Termin gleich auf der
+Plantafel, ist der Block inzwischen belegt, bleibt er unter „Noch einzuplanen“), Haben erfährt „angenommen“ mit den gewählten Optionen,
+der Kunde bekommt die Bestätigung mit dem angenommenen Angebots-PDF und dem Nachweis der Annahme (abgelegt unter
+`BETRIEB_DATEIEN/nachweise/`), der Inhaber eine Mail. Ohne E-Mail-Zugang wartet die Bestätigung. Die Plugins müssen in `vite.config.ts`
+unter `nitro.plugins` stehen (Test `plugins.test.ts`).
 
 **Testdaten** (nur Entwicklung; legt Testkunden mit Angebot, Auftrag und zwei Besichtigungs-Anfragen an, `loeschen` entfernt nur sie):
 

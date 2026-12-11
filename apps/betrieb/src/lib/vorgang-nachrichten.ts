@@ -16,8 +16,12 @@ export type Nachricht = {
 
 const NOTIZ_KANAL: Record<string, string> = { telefon: "Telefon", persoenlich: "Persönlich", sonstiges: "Notiz" };
 const ANFRAGE_WEG: Record<string, string> = { website: "Website", telefon: "Telefon" };
-/** Mails an den Kunden mit ihrem Text in der Liste (nur diese erscheinen); neue_anfrage und fotos_da gehen an den Inhaber */
-const MAIL_AN_KUNDE: Record<string, string> = { foto_link: "Link zum Hochladen der Fotos", angebot: "Angebot mit Link zur Annahme" };
+/** Mails an den Kunden mit ihrem Text in der Liste (nur diese erscheinen); neue_anfrage, fotos_da und kunde_meldung gehen an den Inhaber */
+const MAIL_AN_KUNDE: Record<string, string> = {
+  foto_link: "Link zum Hochladen der Fotos",
+  angebot: "Angebot mit Link zur Annahme",
+  annahme_bestaetigung: "Bestätigung der Annahme mit Nachweis",
+};
 
 /** Kanal einer Gesprächsnotiz: „Telefon“, „Persönlich“, „Notiz“ */
 export const notizKanal = (art: string) => NOTIZ_KANAL[art] ?? "Notiz";

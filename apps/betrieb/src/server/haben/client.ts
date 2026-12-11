@@ -87,8 +87,16 @@ export type HabenClient = {
     vorschau(id: string): Promise<Uint8Array>;
     /** Fork-Endpunkt (nur Entwürfe der Quelle „betrieb“): gegliederte Nummern (2. / 2.1) an oder aus; die Positionen bleiben */
     gliederung(id: string, gegliedert: boolean): Promise<HabenAngebot>;
+    /**
+     * Fork-Endpunkt (Recht `angebote:antwort`): Antwort des Kunden mit den gewählten optionalen Positionen (Nummern wie im Angebot);
+     * dieselbe Antwort noch einmal ändert nichts. 409, wenn das Angebot Entwurf oder schon abgerechnet ist.
+     */
+    antwort(id: string, d: HabenAntwort): Promise<HabenAngebot>;
   };
 };
+
+/** Antwort des Kunden (`TectoviaQuoteDecision`); null nimmt sie zurück, `choices` nur mit „angenommen“ */
+export type HabenAntwort = Q["TectoviaQuoteDecision"];
 
 export type HabenClientOptionen = { baseUrl: string; token: string; fetch?: typeof fetch; timeoutMs?: number };
 
@@ -289,6 +297,9 @@ function angeboteNamensraum({ anfrage, parsen, fehlerAus, lesenJson, senden }: W
     },
     async gliederung(id, gegliedert) {
       return senden<HabenAngebot>("POST", `${angebotPfad(id)}/gliederung`, { gegliedert } satisfies Q["TectoviaQuoteOutline"]);
+    },
+    async antwort(id, d) {
+      return senden<HabenAngebot>("POST", `${angebotPfad(id)}/antwort`, d);
     },
   };
 }

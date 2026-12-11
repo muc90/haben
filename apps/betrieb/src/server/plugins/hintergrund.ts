@@ -15,6 +15,16 @@ async function lauf(): Promise<void> {
   }
 }
 
+/** Annahmen verarbeiten und Vorschläge abgleichen; versandLaufGeschuetzt wirft nie, nur der Import kann scheitern */
+async function versand(): Promise<void> {
+  try {
+    const [{ versandLaufGeschuetzt }, { db }] = await Promise.all([import("../versand/lauf.ts"), import("../db/index.ts")]);
+    await versandLaufGeschuetzt(db);
+  } catch (error) {
+    console.error("Versand-Lauf: Start fehlgeschlagen", { fehler: error instanceof Error ? error.name : typeof error });
+  }
+}
+
 /** Wetter stündlich; ein Fehler hier stört den Hintergrundlauf nicht (wetterLauf wirft nie, der Rest fängt der Aufrufer ab) */
 async function wetter(): Promise<void> {
   try {
@@ -25,8 +35,8 @@ async function wetter(): Promise<void> {
   }
 }
 
-// Nur im Innenteil und nie unter vitest; der Anfragen-Lauf nur mit BETRIEB_ANFRAGEN_LAUF=an (`laeufe`). Die Timer halten den
-// Prozess nicht am Leben (unref).
+// Nur im Innenteil und nie unter vitest; der Anfragen-Lauf nur mit BETRIEB_ANFRAGEN_LAUF=an, Wetter und Versand immer (`laeufe`).
+// Die Timer halten den Prozess nicht am Leben (unref).
 export default definePlugin(() => {
   const wahl = laeufe(env());
   if (!wahl.wetter || process.env.VITEST) return;
@@ -35,12 +45,16 @@ export default definePlugin(() => {
   if (g.betriebHintergrund) return;
   g.betriebHintergrund = true;
   console.info(
-    `Hintergrundlauf: gestartet (${wahl.anfragen ? "Anfragen jede Minute" : "Anfragen aus, einschalten mit BETRIEB_ANFRAGEN_LAUF=an"}, Wetter stündlich)`,
+    `Hintergrundlauf: gestartet (${wahl.anfragen ? "Anfragen jede Minute" : "Anfragen aus, einschalten mit BETRIEB_ANFRAGEN_LAUF=an"}, Versand jede Minute, Wetter stündlich)`,
   );
   setTimeout(() => {
     if (wahl.anfragen) {
       void lauf();
       setInterval(() => void lauf(), ABSTAND_MS).unref();
+    }
+    if (wahl.versand) {
+      void versand();
+      setInterval(() => void versand(), ABSTAND_MS).unref();
     }
     void wetter();
     setInterval(() => void wetter(), WETTER_ABSTAND_MS).unref();

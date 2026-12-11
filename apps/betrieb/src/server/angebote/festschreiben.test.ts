@@ -125,6 +125,7 @@ function fakeHaben(): Fake {
       },
       vorschau: async () => new Uint8Array([37, 80, 68, 70]),
       gliederung: async (id) => quote(id),
+      antwort: () => Promise.reject(new Error("nicht vorgesehen")),
     },
   };
   return f;

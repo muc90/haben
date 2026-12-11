@@ -25,6 +25,7 @@ Object.assign(process.env, {
   BETRIEB_KUNDE_URL: "https://kunde.example.org",
   BETRIEB_MAIL_ABSENDER: "Tectovia <info@tectovia.de>",
   BETRIEB_SMTP_HOST: "smtp.example.org",
+  BETRIEB_MAIL_INHABER: "chef@tectovia.de",
 });
 
 export const Q1 = "00000000-0000-4000-8000-0000000000a1";
@@ -34,7 +35,10 @@ export const PDF = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3])
 /** Montag, 4. Januar 2027, 8 Uhr in Deutschland: Heilige Drei Könige (6.1.) und die Woche ab 11.1. liegen in den 60 Tagen */
 export const JETZT = new Date("2027-01-04T07:00:00Z");
 
-/** `pdfSperre`: hält jeden PDF-Abruf an, bis sie sich löst (zwei Versände gleichzeitig); jedes PDF trägt eine laufende Nummer */
+/**
+ * `pdfSperre`: hält jeden PDF-Abruf an, bis sie sich löst (zwei Versände gleichzeitig); jedes PDF trägt eine laufende Nummer.
+ * `antworten`: gelungene Antworten an Haben; `schonAngenommen`: Haben lehnt die Antwort mit 409 ab und liefert beim Lesen „angenommen“.
+ */
 export type FakeHaben = {
   client: HabenClient;
   email: string;
@@ -43,6 +47,8 @@ export type FakeHaben = {
   quote: HabenAngebot;
   pdfSperre: Promise<void> | null;
   pdfZahl: number;
+  antworten: { id: string; decision: string | null; choices?: number[] }[];
+  schonAngenommen: boolean;
 };
 
 const LINIE = { itemNumber: "", heading: "", subtotalAfter: false, hidePrice: false, taxRate: 1900, net: 0 };
@@ -56,6 +62,8 @@ export function fakeHaben(): FakeHaben {
     quote: {} as HabenAngebot,
     pdfSperre: null,
     pdfZahl: 0,
+    antworten: [],
+    schonAngenommen: false,
   };
   const pruefen = (art: string) => {
     f.aufrufe.push(art);
@@ -123,7 +131,7 @@ export function fakeHaben(): FakeHaben {
       aendern: nicht,
       lesen: async () => {
         pruefen("lesen");
-        return f.quote;
+        return f.schonAngenommen ? ({ ...f.quote, decision: "angenommen" } as HabenAngebot) : f.quote;
       },
       loeschen: async () => {},
       festschreiben: nicht,
@@ -135,6 +143,12 @@ export function fakeHaben(): FakeHaben {
       },
       vorschau: nicht,
       gliederung: nicht,
+      antwort: async (id, d) => {
+        pruefen("antwort");
+        if (f.schonAngenommen) throw new HabenApiError(409, "conflict", "Das Angebot ist schon abgerechnet");
+        f.antworten.push({ id, ...d });
+        return { ...f.quote, decision: d.decision } as HabenAngebot;
+      },
     },
   };
   return f;
@@ -225,4 +239,37 @@ export async function vorschlaegeVon(u: PlanUmgebung, versandId: string): Promis
     { datum: string; block: string }[]
   >`select datum::text as datum, block from kunde.terminvorschlag where versand_id = ${versandId} order by datum, block desc`;
   return zeilen.map((z) => `${z.datum} ${z.block}`);
+}
+
+export type AnnahmeTestOptionen = {
+  termin?: { datum: string; block: "vormittag" | "nachmittag" } | null;
+  /** null: Firmenkunde */
+  sofort?: boolean | null;
+  optionen?: number[];
+  angenommenAm?: string;
+  unterschrift?: string | null;
+};
+
+/** Ein Pixel als PNG, wie die Annahmeseite die Unterschrift schickt */
+export const UNTERSCHRIFT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+/**
+ * Verschickt ein Angebot wirklich (PDF abgelegt, Mail an maria@example.org im Protokoll) und legt die Annahme samt Buchung an, wie der
+ * Kundenteil es täte. Gibt die IDs zurück.
+ */
+export async function testAnnahme(u: VersandUmgebung, o: AnnahmeTestOptionen = {}) {
+  const { angebotVersenden } = await import("./versenden.ts");
+  const { angebotId, anfrageId } = await testAngebot(u);
+  const sofort = o.sofort === undefined ? true : o.sofort;
+  const eingabe = { angebotId, kundenart: sofort === null ? ("firma" as const) : ("privat" as const), termine: [], termineSpaeter: true, wunsch: null };
+  const r = await angebotVersenden(u.db, eingabe, { sendMail: async () => {} }, JETZT);
+  if (!r.ok) throw new Error("Versand im Test gescheitert");
+  const [v] = await u.sql`select id from kunde.versand where angebot_id = ${angebotId}`;
+  const versandId = v?.id as string;
+  const t = o.termin ?? null;
+  if (t) await u.sql`insert into kunde.buchung (datum, block, versand_id) values (${t.datum}, ${t.block}, ${versandId})`;
+  const [a] = await u.sql`insert into kunde.annahme (versand_id, weg, name, unterschrift, ip, sofort_beginnen, optionen, datum, block, angenommen_am)
+    values (${versandId}, 'online', 'Maria Huber', ${o.unterschrift === undefined ? UNTERSCHRIFT : o.unterschrift}, '203.0.113.7', ${sofort},
+      ${u.sql.json(o.optionen ?? [])}, ${t?.datum ?? null}, ${t?.block ?? null}, ${o.angenommenAm ?? JETZT.toISOString()}) returning id`;
+  return { annahmeId: a?.id as string, angebotId, anfrageId, versandId };
 }

@@ -5,10 +5,15 @@ import { leistungenKurz } from "../../lib/katalog.ts";
 
 const DATUM = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" });
 
+const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Berlin" });
+
 /** „7. Januar 2027“ in der Zeitzone Europe/Berlin */
 export function datumLang(datum: Date): string {
   return DATUM.format(datum);
 }
+
+/** „7. Januar 2027 um 14:05 Uhr“ in der Zeitzone Europe/Berlin */
+export const zeitpunktLang = (zeit: Date): string => `${datumLang(zeit)} um ${UHR.format(zeit)} Uhr`;
 
 /** Mail an den Kunden, Sie-Form, Inhaber in Ich-Form */
 export function fotoLinkText(a: { anrede: string; adresse: string; gueltigBis: Date; absender: string }): string {
@@ -105,4 +110,95 @@ export function neueAnfrageText(a: { name: string; ort: string; leistungen: stri
 export function fotosDaText(a: { name: string; anzahl: number; adresseInnen: string }): string {
   const fotos = a.anzahl === 1 ? "1 Foto" : `${a.anzahl} Fotos`;
   return [`${a.name} hat ${fotos} hochgeladen.`, "", `Anfrage öffnen: ${a.adresseInnen}`].join("\n");
+}
+
+/**
+ * Der Termin nach der Verarbeitung einer Annahme: auf der Plantafel eingetragen, keiner gewählt (folgt), oder gewählt, aber beim
+ * Eintragen schon belegt. `text` ist fertig formatiert.
+ */
+export type TerminLage = { art: "eingeplant"; text: string } | { art: "folgt" } | { art: "belegt"; text: string };
+
+export const annahmeBetreff = (nummer: string): string => `Bestätigung Ihres Auftrags zum Angebot ${nummer}`;
+
+/**
+ * Bestätigung an den Kunden nach der Annahme, Sie-Form, Inhaber in Ich-Form. Nur Fakten der Annahme, keine Zusagen zum Recht; die
+ * Anhänge sind das angenommene Angebot und der Nachweis. `optionen` sind die Texte der gewählten optionalen Positionen.
+ */
+export function annahmeBestaetigungText(a: {
+  anrede: string;
+  nummer: string;
+  summeCent: number;
+  optionen: string[];
+  termin: TerminLage;
+  absender: string;
+}): string {
+  const termin =
+    a.termin.art === "eingeplant"
+      ? `Ihr Termin: ${a.termin.text}`
+      : a.termin.art === "folgt"
+        ? "Einen Termin schlage ich Ihnen in den nächsten Tagen vor."
+        : `Der gewählte Termin (${a.termin.text}) ist leider doch schon vergeben. Ich schicke Ihnen in Kürze neue Terminvorschläge.`;
+  return [
+    `${a.anrede},`,
+    "",
+    `vielen Dank für Ihren Auftrag. Ihre Annahme zum Angebot ${a.nummer} ist bei mir eingegangen.`,
+    "",
+    `Festpreis: ${euroText(a.summeCent)}`,
+    ...(a.optionen.length > 0 ? [`Zusätzlich gewählt: ${a.optionen.join(", ")}`] : []),
+    termin,
+    "",
+    "Im Anhang finden Sie das Angebot, wie Sie es angenommen haben, und den Nachweis Ihrer Annahme.",
+    "",
+    "Bei Fragen antworten Sie einfach auf diese Mail.",
+    "",
+    "Freundliche Grüße",
+    a.absender,
+  ].join("\n");
+}
+
+export const annahmeInhaberBetreff = (nummer: string): string => `Angebot ${nummer} angenommen`;
+
+const WEG: Record<"online" | "telefon" | "email" | "persoenlich", string> = {
+  online: "online",
+  telefon: "am Telefon",
+  email: "per E-Mail",
+  persoenlich: "persönlich",
+};
+
+/**
+ * Benachrichtigung an den Inhaber: wer welches Angebot wann angenommen hat, Preis, Termin (eingetragen, folgt oder belegt mit der
+ * Bitte um neue Vorschläge), bei Privatkunden „Sofort beginnen“, ob Haben schon Bescheid weiß und ob der Versand inzwischen beendet war.
+ */
+export function annahmeInhaberText(a: {
+  name: string;
+  nummer: string;
+  angenommenAm: Date;
+  weg: keyof typeof WEG;
+  summeCent: number;
+  optionen: string[];
+  termin: TerminLage;
+  /** Null bei Firmenkunden */
+  sofort: string | null;
+  habenGemeldet: boolean;
+  beendet: "storniert" | "ersetzt" | null;
+  adresseInnen: string;
+}): string {
+  const termin =
+    a.termin.art === "eingeplant"
+      ? `Termin: ${a.termin.text} (steht auf der Plantafel)`
+      : a.termin.art === "folgt"
+        ? "Termin: keiner gewählt; der Auftrag wartet unter „Noch einzuplanen“."
+        : `Der gewählte Termin (${a.termin.text}) war nicht mehr frei. Der Auftrag wartet unter „Noch einzuplanen“; bitte neue Terminvorschläge schicken.`;
+  return [
+    `${a.name} hat das Angebot ${a.nummer} angenommen (${WEG[a.weg]}, ${zeitpunktLang(a.angenommenAm)}).`,
+    "",
+    `Festpreis: ${euroText(a.summeCent)}`,
+    ...(a.optionen.length > 0 ? [`Zusätzlich gewählt: ${a.optionen.join(", ")}`] : []),
+    termin,
+    ...(a.sofort ? [`Sofort beginnen: ${a.sofort}`] : []),
+    ...(a.habenGemeldet ? [] : ["", "Haben ist noch nicht informiert; der Lauf versucht es jede Minute wieder."]),
+    ...(a.beendet ? ["", `Achtung: Dieser Versand war beim Verarbeiten schon ${a.beendet}. Die Annahme gilt trotzdem; bitte prüfen.`] : []),
+    "",
+    `Anfrage öffnen: ${a.adresseInnen}`,
+  ].join("\n");
 }

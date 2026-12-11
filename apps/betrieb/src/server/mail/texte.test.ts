@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { angebotBetreff, angebotMailText, fotoLinkNachfassText, fotoLinkText, fotosDaText, neueAnfrageText } from "./texte.ts";
+import {
+  angebotBetreff,
+  angebotMailText,
+  annahmeBestaetigungText,
+  annahmeBetreff,
+  annahmeInhaberBetreff,
+  annahmeInhaberText,
+  fotoLinkNachfassText,
+  fotoLinkText,
+  fotosDaText,
+  neueAnfrageText,
+} from "./texte.ts";
 
 const DU = /\b(du|dein|deine|deinen|deinem|dir|dich)\b/i;
 
@@ -83,5 +94,75 @@ describe("Mailtexte", () => {
     expect(text).toContain("Annehmen können Sie hier:");
     expect(text).not.toContain("solange sie frei sind");
     expect(text).toContain("Einen Termin schlage ich Ihnen nach Ihrer Annahme vor.");
+  });
+
+  it("Bestätigung der Annahme: Festpreis, gewählte Zusatzleistung, Termin, beide Anhänge; Sie-Form", () => {
+    const text = annahmeBestaetigungText({
+      anrede: "Guten Tag Maria Huber",
+      nummer: "AN-2027-0001",
+      summeCent: 35900,
+      optionen: ["Dachrinne leeren"],
+      termin: { art: "eingeplant", text: "Montag, 11. Januar 2027, 8–12 Uhr" },
+      absender: "Tectovia",
+    });
+    expect(text.startsWith("Guten Tag Maria Huber,\n\n")).toBe(true);
+    expect(text).toContain("Angebot AN-2027-0001");
+    expect(text).toMatch(/Festpreis: 359,00\s€/);
+    expect(text).toContain("Zusätzlich gewählt: Dachrinne leeren");
+    expect(text).toContain("Ihr Termin: Montag, 11. Januar 2027, 8–12 Uhr");
+    expect(text).toContain("das Angebot, wie Sie es angenommen haben, und den Nachweis Ihrer Annahme");
+    expect(text).not.toMatch(DU);
+    expect(text.trimEnd().endsWith("Freundliche Grüße\nTectovia")).toBe(true);
+    expect(annahmeBetreff("AN-2027-0001")).toBe("Bestätigung Ihres Auftrags zum Angebot AN-2027-0001");
+  });
+
+  it("Bestätigung ohne Termin: er folgt; mit vergebenem Termin: neue Vorschläge kommen", () => {
+    const basis = { anrede: "Guten Tag", nummer: "AN-1", summeCent: 100, optionen: [], absender: "T" };
+    const folgt = annahmeBestaetigungText({ ...basis, termin: { art: "folgt" } });
+    expect(folgt).toContain("Einen Termin schlage ich Ihnen in den nächsten Tagen vor.");
+    expect(folgt).not.toContain("Zusätzlich gewählt");
+    const belegt = annahmeBestaetigungText({ ...basis, termin: { art: "belegt", text: "Montag, 11. Januar 2027, vormittags" } });
+    expect(belegt).toContain("Der gewählte Termin (Montag, 11. Januar 2027, vormittags) ist leider doch schon vergeben.");
+    expect(belegt).toContain("neue Terminvorschläge");
+    expect(belegt).not.toMatch(DU);
+  });
+
+  it("Mail an den Inhaber: wer, welches Angebot, wann, Termin oder Kollision, Haben-Stand, Link; Du-Form", () => {
+    const basis = {
+      name: "Maria Huber",
+      nummer: "AN-2027-0001",
+      angenommenAm: new Date("2027-01-04T13:05:00Z"),
+      weg: "online" as const,
+      summeCent: 35900,
+      optionen: ["Dachrinne leeren"],
+      sofort: "Nein, frühestens ab 19.01.2027",
+      habenGemeldet: true,
+      beendet: null,
+      adresseInnen: "http://i/anfragen/1",
+    };
+    const text = annahmeInhaberText({ ...basis, termin: { art: "eingeplant", text: "Mo 11.01., vormittags" } });
+    expect(text).toContain("Maria Huber hat das Angebot AN-2027-0001 angenommen (online, 4. Januar 2027 um 14:05 Uhr).");
+    expect(text).toMatch(/Festpreis: 359,00\s€/);
+    expect(text).toContain("Zusätzlich gewählt: Dachrinne leeren");
+    expect(text).toContain("Termin: Mo 11.01., vormittags (steht auf der Plantafel)");
+    expect(text).toContain("Sofort beginnen: Nein, frühestens ab 19.01.2027");
+    expect(text).not.toContain("Haben");
+    expect(text).toContain("Anfrage öffnen: http://i/anfragen/1");
+    expect(annahmeInhaberBetreff("AN-2027-0001")).toBe("Angebot AN-2027-0001 angenommen");
+
+    const belegt = annahmeInhaberText({
+      ...basis,
+      sofort: null,
+      habenGemeldet: false,
+      beendet: "ersetzt",
+      termin: { art: "belegt", text: "Mo 11.01., vormittags" },
+    });
+    expect(belegt).toContain("Der gewählte Termin (Mo 11.01., vormittags) war nicht mehr frei");
+    expect(belegt).toContain("bitte neue Terminvorschläge schicken");
+    expect(belegt).not.toContain("Sofort beginnen");
+    expect(belegt).toContain("Haben ist noch nicht informiert");
+    expect(belegt).toContain("ersetzt");
+    const folgt = annahmeInhaberText({ ...basis, termin: { art: "folgt" } });
+    expect(folgt).toContain("Termin: keiner gewählt");
   });
 });

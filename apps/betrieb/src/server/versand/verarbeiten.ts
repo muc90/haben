@@ -1,0 +1,114 @@
+// Aus einer Annahme (Kundenteil) wird im Innenteil ein Auftrag: (1) Auftrag und, mit Termin, Einsatz auf der Plantafel, (2) Antwort
+// an Haben, (3) Nachweis und Bestätigung an den Kunden samt Mail an den Inhaber (bestaetigung.ts). Jeder Schritt ist eine eigene
+// Transaktion unter der Sperre der Annahme (FOR UPDATE SKIP LOCKED) und an seiner Marke erkennbar: Ein Schritt mit Marke wird
+// übersprungen, eine gesperrte Annahme bearbeitet gerade ein anderer Lauf.
+import { eq, sql } from "drizzle-orm";
+import { fruehesterTermin, type Termin } from "../../lib/annahme.ts";
+import { heute } from "../../lib/plan/datum.ts";
+import type { Db } from "../db/index.ts";
+import { angebot } from "../db/schema.ts";
+import { annahme, buchung, versand } from "../db/schema-versand.ts";
+import { habenClient } from "../haben/client.ts";
+import { HabenApiError } from "../haben/fehler.ts";
+import { auftragAnlegen, auftragOffen } from "../plan/auftraege.ts";
+import { einsatzAnlegen } from "../plan/eintraege.ts";
+import { tagSperren, type Tx } from "../plan/sperre.ts";
+import type { MailTransport } from "../mail/versand.ts";
+import { annahmeBestaetigen } from "./bestaetigung.ts";
+import { freieTermine } from "./vorschlaege.ts";
+
+export type Annahme = typeof annahme.$inferSelect;
+
+/** Fehler im Log nur mit Kennung und Art, nie mit Namen, Adressen oder Unterschriften */
+export function fehlerLog(schritt: string, annahmeId: string, error: unknown): void {
+  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
+  const status = error instanceof HabenApiError ? error.status : undefined;
+  console.error("Versand-Lauf: Schritt fehlgeschlagen", { schritt, annahmeId, fehler: error instanceof Error ? error.name : typeof error, code, status });
+}
+
+/**
+ * Ein Schritt in eigener Transaktion: die Annahme gesperrt und frisch gelesen (READ COMMITTED: mit den Marken eines Laufs, der eben
+ * fertig wurde). Hält ein anderer Lauf sie gerade, false: Der macht weiter, dieser hört auf.
+ */
+function schritt(db: Db, id: string, arbeit: (tx: Tx, a: Annahme) => Promise<void>): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [a] = await tx.select().from(annahme).where(eq(annahme.id, id)).for("update", { skipLocked: true });
+    if (!a) return false;
+    await arbeit(tx, a);
+    return true;
+  });
+}
+
+/**
+ * Trägt den gewählten Termin ein wie das Ziehen aus „Noch einzuplanen“ (`einsatzAnlegen` unter der Tagsperre), wenn der Block für
+ * diesen Auftrag noch frei ist; die eigene Buchung ist schon gelöscht. Sonst bleibt der Auftrag offen (false).
+ */
+async function terminEintragen(tx: Tx, a: { auftragId: string; angebotId: string; annahmeId: string }, t: Termin, jetzt: Date): Promise<boolean> {
+  await tagSperren(tx, t.datum);
+  const frei = await freieTermine(tx as unknown as Db, a.angebotId, t.datum, t.datum, jetzt);
+  if (!frei.some((f) => f.block === t.block)) {
+    console.info("Versand-Lauf: gewählter Termin nicht mehr frei, Auftrag bleibt offen", { annahmeId: a.annahmeId });
+    return false;
+  }
+  const { offen } = await auftragOffen(tx, a.auftragId);
+  if (offen) await einsatzAnlegen(tx, a.auftragId, t.datum, t.block);
+  return true;
+}
+
+/** Schritt 1, atomar: Auftrag, Einsatz (bei Termin), Buchung gelöscht, `verarbeitet_am` */
+async function auftragAusAnnahme(tx: Tx, a: Annahme, jetzt: Date): Promise<void> {
+  const [v] = await tx.select({ angebotId: versand.angebotId, beendet: versand.beendet }).from(versand).where(eq(versand.id, a.versandId));
+  if (!v) throw new Error("Versand zur Annahme fehlt");
+  // Die Annahme gilt; die Kundenseite nimmt für beendete Versände keine neuen an, hier kann es nur ein Wettlauf sein
+  if (v.beendet) console.info("Versand-Lauf: Annahme zu beendetem Versand", { annahmeId: a.id, beendet: v.beendet });
+  const fruehestens = a.sofortBeginnen === false ? fruehesterTermin(heute(a.angenommenAm)) : null;
+  const auftragId = await auftragAnlegen(tx, v.angebotId, { sofortBeginnen: a.sofortBeginnen, fruehestens });
+  await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
+  if (a.datum && a.block) await terminEintragen(tx, { auftragId, angebotId: v.angebotId, annahmeId: a.id }, { datum: a.datum, block: a.block }, jetzt);
+  await tx.update(annahme).set({ verarbeitetAm: sql`now()` }).where(eq(annahme.id, a.id));
+}
+
+/** Haben lehnt eine Wiederholung ab (409, etwa schon abgerechnet), führt das Angebot aber als angenommen: Die Antwort ist angekommen */
+async function schonAngenommen(error: unknown, habenId: string): Promise<boolean> {
+  if (!(error instanceof HabenApiError) || error.status !== 409) return false;
+  return (await habenClient().angebote.lesen(habenId))?.decision === "angenommen";
+}
+
+/** Schritt 2: „angenommen“ mit den gewählten Positionsnummern an Haben, dann `haben_gemeldet_am` */
+async function habenMelden(tx: Tx, a: Annahme): Promise<void> {
+  const [z] = await tx
+    .select({ habenId: angebot.habenAngebotId })
+    .from(versand)
+    .innerJoin(angebot, eq(angebot.id, versand.angebotId))
+    .where(eq(versand.id, a.versandId));
+  if (!z?.habenId) throw new Error("Angebot ohne Haben-ID");
+  try {
+    await habenClient().angebote.antwort(z.habenId, { decision: "angenommen", choices: a.optionen });
+  } catch (error) {
+    if (!(await schonAngenommen(error, z.habenId))) throw error;
+  }
+  await tx.update(annahme).set({ habenGemeldetAm: sql`now()` }).where(eq(annahme.id, a.id));
+}
+
+/**
+ * Verarbeitet eine Annahme so weit wie möglich. Schritt 1 wirft bei einem Fehler (der Lauf versucht es wieder); scheitert Haben in
+ * Schritt 2, kommt die Bestätigung trotzdem, und der nächste Lauf meldet nach. Eine Mail kann bei einem Absturz zwischen Versand und
+ * Marke ein zweites Mal hinausgehen; doppelt anlegen oder eintragen kann nichts.
+ */
+export async function annahmeVerarbeiten(db: Db, annahmeId: string, transport?: MailTransport, jetzt: Date = new Date()): Promise<void> {
+  const weiter = await schritt(db, annahmeId, async (tx, a) => {
+    if (!a.verarbeitetAm) await auftragAusAnnahme(tx, a, jetzt);
+  });
+  if (!weiter) return;
+  try {
+    const nochDran = await schritt(db, annahmeId, async (tx, a) => {
+      if (!a.habenGemeldetAm) await habenMelden(tx, a);
+    });
+    if (!nochDran) return;
+  } catch (error) {
+    fehlerLog("haben", annahmeId, error);
+  }
+  await schritt(db, annahmeId, async (tx, a) => {
+    if (a.verarbeitetAm && !a.bestaetigtAm) await annahmeBestaetigen(db, tx, a, transport);
+  });
+}

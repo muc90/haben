@@ -12,18 +12,33 @@ const SCHRIFTEN = [regular, medium, semiBold, italic].map((url) => Buffer.from(u
 
 let compiler: NodeCompiler | undefined;
 
+/** Ein Ordner, den es nicht gibt: Vorlagen sehen nur die Dateien, die `pdfBauen` ihnen mitgibt, nichts von der Platte */
+const ARBEITSORDNER = "/betrieb-typst";
+
 function getCompiler(): NodeCompiler {
-  compiler ??= NodeCompiler.create({ fontArgs: [{ fontBlobs: SCHRIFTEN }] });
+  compiler ??= NodeCompiler.create({ workspace: ARBEITSORDNER, fontArgs: [{ fontBlobs: SCHRIFTEN }] });
   return compiler;
 }
 
 /**
  * Setzt eine Typst-Vorlage zu einem PDF. Die Vorlage liest ihre Daten mit `json.decode(sys.inputs.data)`; die Schrift ist Figtree.
+ * `dateien` (etwa ein Bild) liest sie als `"/<name>"`; der Name sollte vom Inhalt abhängen, Typst merkt sich gelesene Dateien.
  * Dieselben Eingaben ergeben dasselbe PDF (fester Zeitstempel), Typst-Fehler werden mit ihrer Meldung geworfen.
  */
-export async function pdfBauen(vorlage: string, daten: Record<string, unknown>): Promise<Uint8Array> {
+export async function pdfBauen(vorlage: string, daten: Record<string, unknown>, dateien: Record<string, Uint8Array> = {}): Promise<Uint8Array> {
   const typst = getCompiler();
-  const ergebnis = typst.compile({ mainFileContent: vorlage, inputs: { data: JSON.stringify(daten) } });
+  // Ohne await dazwischen: Kein anderer Aufruf sieht die Dateien dieses Aufrufs
+  const pfade = Object.entries(dateien).map(([name, inhalt]) => {
+    const pfad = `${ARBEITSORDNER}/${name}`;
+    typst.mapShadow(pfad, Buffer.from(inhalt));
+    return pfad;
+  });
+  let ergebnis: ReturnType<NodeCompiler["compile"]>;
+  try {
+    ergebnis = typst.compile({ mainFileContent: vorlage, inputs: { data: JSON.stringify(daten) } });
+  } finally {
+    for (const pfad of pfade) typst.unmapShadow(pfad);
+  }
   const dokument = ergebnis.result;
   if (ergebnis.hasError() || !dokument) {
     const fehler = ergebnis.takeError();

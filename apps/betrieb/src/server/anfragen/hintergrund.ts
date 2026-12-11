@@ -37,7 +37,8 @@ async function mitSperre<T>(db: Db, schluessel: string, arbeit: (tx: Db) => Prom
   });
 }
 
-async function inhaberAdresse(db: Db): Promise<string | undefined> {
+/** Wohin Benachrichtigungen an den Inhaber gehen: BETRIEB_MAIL_INHABER, sonst die Adresse des (einzigen) Kontos */
+export async function inhaberAdresse(db: Db): Promise<string | undefined> {
   const e = env();
   if (e.teil !== "innen") return undefined;
   if (e.mailInhaber) return e.mailInhaber;
@@ -45,7 +46,8 @@ async function inhaberAdresse(db: Db): Promise<string | undefined> {
   return konto?.email;
 }
 
-function adresseInnen(id: string): string {
+/** Link auf die Anfrage im Innenteil, für Mails an den Inhaber */
+export function adresseInnen(id: string): string {
   return `${env().authUrl.replace(/\/+$/, "")}/anfragen/${id}`;
 }
 

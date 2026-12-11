@@ -1,9 +1,6 @@
 import type { Ref } from "react";
+import { SOFORT_TEXT } from "../../lib/annahme.ts";
 import { tagMonat } from "../../lib/annahme-anzeige.ts";
-
-/** Wortlaut des Verlangens, vor Ablauf der Widerrufsfrist zu beginnen, wie im abgenommenen Entwurf (tectovia/docs/entwuerfe) */
-export const SOFORT_TEXT =
-  "Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.";
 
 /**
  * Nur für Privatkunden: der Satz zum Widerrufsrecht und EIN Haken „Sofort beginnen“ mit dem vollen Wortlaut. Ohne Haken gilt

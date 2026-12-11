@@ -39,15 +39,18 @@ export async function kalkulationMinuten(db: Lesend, angebotId: string): Promise
   return (await kalkulationMinutenFuer(db, [angebotId])).get(angebotId) ?? { gesamt: 0, aufbau: 0, leistungen: [] };
 }
 
-/** Legt den Auftrag zu einem Angebot an (Dauer aus der Kalkulation, ohne Abbau); gibt es ihn schon, dessen Id */
-export async function auftragAnlegen(db: Lesend, angebotId: string): Promise<string> {
+/**
+ * Legt den Auftrag zu einem Angebot an (Dauer aus der Kalkulation, ohne Abbau); gibt es ihn schon, dessen Id (unverändert). `o` aus
+ * der Annahme: „Sofort beginnen“ (null bei Firmenkunden) und der früheste Tag der Arbeit.
+ */
+export async function auftragAnlegen(db: Lesend, angebotId: string, o?: { sofortBeginnen: boolean | null; fruehestens: string | null }): Promise<string> {
   const [a] = await db.select().from(angebot).where(eq(angebot.id, angebotId));
   if (!a) throw new EingabeFehler("Das Angebot gibt es nicht");
   const { gesamt } = await kalkulationMinuten(db, angebotId);
   if (gesamt <= 0) throw new EingabeFehler("Das Angebot hat keine Minuten in der Kalkulation");
   const [neu] = await db
     .insert(auftrag)
-    .values({ angebotId, anfrageId: a.anfrageId, objektId: a.objektId, dauerMinuten: gesamt })
+    .values({ angebotId, anfrageId: a.anfrageId, objektId: a.objektId, dauerMinuten: gesamt, ...o })
     .onConflictDoNothing()
     .returning({ id: auftrag.id });
   if (neu) return neu.id;

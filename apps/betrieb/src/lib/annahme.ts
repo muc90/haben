@@ -38,6 +38,13 @@ export type VersandInhalt = {
 
 export const WIDERRUF_TAGE = 14;
 
+/**
+ * Wortlaut des Verlangens, vor Ablauf der Widerrufsfrist zu beginnen, wie im abgenommenen Entwurf (tectovia/docs/entwuerfe). Die
+ * Annahmeseite zeigt ihn am Haken, der Nachweis der Annahme zitiert ihn.
+ */
+export const SOFORT_TEXT =
+  "Ich verlange ausdrücklich, dass die Arbeiten vor Ablauf der Widerrufsfrist beginnen. Mir ist bekannt, dass ich mein Widerrufsrecht verliere, sobald die Leistung vollständig erbracht ist.";
+
 /** Erster Tag, an dem ohne „Sofort beginnen“ gearbeitet werden darf: `ab` + 15 Kalendertage */
 export const fruehesterTermin = (ab: string): string => plusTage(ab, WIDERRUF_TAGE + 1);
 
