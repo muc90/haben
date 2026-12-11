@@ -1,0 +1,46 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { VersandSeite } from "../../server/versand/seite.ts";
+import { DasGehtRaus } from "./DasGehtRaus.tsx";
+
+const s = (teil: Partial<VersandSeite>) =>
+  ({
+    angebotId: "a1",
+    email: "maria@example.org",
+    habenFehler: null,
+    vorschau: {
+      betreff: "Ihr Angebot AN-1 von Tectovia",
+      mitTerminen: "mit Terminen",
+      ohneTermine: "ohne Termine",
+      anhaenge: ["Angebot-AN-1.pdf", "Anlage-AN-1.pdf"],
+    },
+    ...teil,
+  }) as VersandSeite;
+const html = (teil: Partial<VersandSeite>, mitTerminen = true) =>
+  renderToStaticMarkup(createElement(DasGehtRaus, { s: s(teil), mitTerminen, busy: false, erneut: false, onAbbrechen: null, onSenden: () => {} }));
+
+describe("Das geht raus", () => {
+  it("mit Adresse: An, Betreff, Text je nach Vorschlägen, Anhänge, „Angebot senden“ als einziger Hauptknopf", () => {
+    const h = html({});
+    expect(h).toContain("maria@example.org");
+    expect(h).toContain("mit Terminen");
+    expect(html({}, false)).toContain("ohne Termine");
+    expect(h).toContain('href="/dateien/angebote/a1/anlage"');
+    expect(h.match(/btn-primary/g)).toHaveLength(1);
+    expect(h).toMatch(/btn-primary[^>]*>Angebot senden<\/button>/);
+  });
+
+  it("ohne E-Mail-Adresse: Satz statt Knopf", () => {
+    const h = html({ email: null });
+    expect(h).toContain("Der Kunde hat keine E-Mail-Adresse. Trage die Zusage von Hand ein");
+    expect(h).not.toContain("btn-primary");
+  });
+
+  it("Haben nicht erreichbar: der Grund als Alarm, kein Knopf", () => {
+    const h = html({ email: null, habenFehler: "Haben ist gerade nicht erreichbar." });
+    expect(h).toMatch(/role="alert">Haben ist gerade nicht erreichbar\. Senden geht erst wieder, wenn Haben antwortet/);
+    expect(h).toContain("unbekannt, Haben antwortet nicht");
+    expect(h).not.toContain("btn-primary");
+  });
+});

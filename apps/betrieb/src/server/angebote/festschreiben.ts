@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { angebot, angebotBereich, angebotPosition, angebotZeile, kalkulation } from "../db/schema.ts";
+import { angebot, angebotBereich, angebotPosition, angebotZeile, kalkulation, versand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import { type HabenAngebot, habenClient } from "../haben/client.ts";
 import { uuid } from "./eingabe.ts";
@@ -115,8 +115,8 @@ export async function angebotPdf(db: Db, angebotId: string): Promise<{ nummer: s
 
 /**
  * Neuer Entwurf aus einem festgeschriebenen Angebot: Kalkulationen (mit Eingabe, Regeln und Überschreiben), Bereiche mit Positionen, Zeilen, Kilometer,
- * Anfahrtsregel, Kunde und Einsatzort werden kopiert. Das alte Angebot wird `ersetzt` und zeigt auf das neue. In Haben ändert sich
- * nichts. Die alte Zeile ist gesperrt; ein zweiter Klick wartet und findet dann `ersetzt`.
+ * Anfahrtsregel, Kunde und Einsatzort werden kopiert. Das alte Angebot wird `ersetzt` und zeigt auf das neue, sein Versand ebenso
+ * (der Link bleibt, damit die Seite des Kunden „ersetzt“ sagen kann). In Haben ändert sich nichts. Die alte Zeile ist gesperrt; ein zweiter Klick wartet und findet dann `ersetzt`.
  */
 export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ angebotId: string }> {
   pruefe(angebotsId, angebotId);
@@ -149,6 +149,10 @@ export async function neuesAngebotDaraus(db: Db, angebotId: string): Promise<{ a
       .orderBy(asc(angebotZeile.reihenfolge), asc(angebotZeile.id));
     if (zeilen.length > 0) await tx.insert(angebotZeile).values(zeilen.map(({ id: _id, ...z }) => ({ ...z, angebotId: neu.id })));
     await tx.update(angebot).set({ status: "ersetzt", ersetztDurch: neu.id }).where(eq(angebot.id, angebotId));
+    await tx
+      .update(versand)
+      .set({ beendet: "ersetzt" })
+      .where(and(eq(versand.angebotId, angebotId), isNull(versand.beendet)));
     return { angebotId: neu.id };
   });
 }

@@ -2,11 +2,21 @@ import { smtpOptions } from "@speicherstadt/mail/smtp";
 import nodemailer from "nodemailer";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
+import type { MailArt } from "../db/schema-vorgang.ts";
 import { env, type SmtpEinstellung } from "../env.ts";
 
-export type MailArt = "foto_link" | "neue_anfrage" | "fotos_da";
+export type { MailArt };
 
-export type MailNachricht = { from: string; to: string; subject: string; text: string };
+export type MailAnhang = { name: string; inhalt: Uint8Array; typ: "application/pdf" };
+
+/** Wie nodemailer sie nimmt; `attachments` nur, wenn es Anhänge gibt */
+export type MailNachricht = {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+};
 
 /** Das Wenige, was der Versand vom Transport braucht; Tests geben einen eigenen mit */
 export interface MailTransport {
@@ -79,7 +89,7 @@ async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an:
 /** Verschickt eine Mail und protokolliert jeden Versuch in innen.mail_versand. Wirft nicht bei Mailfehlern. */
 export async function mailSenden(
   db: Db,
-  mail: { anfrageId?: string; art: MailArt; an: string; betreff: string; text: string },
+  mail: { anfrageId?: string; art: MailArt; an: string; betreff: string; text: string; anhaenge?: MailAnhang[] },
   transport?: MailTransport,
 ): Promise<MailErgebnis> {
   const e = innenEnv();
@@ -91,7 +101,14 @@ export async function mailSenden(
     ergebnis = { ok: false, grund: ungueltig };
   } else {
     try {
-      await (transport ?? transportBauen(e.smtp)).sendMail({ from: e.mailAbsender, to: mail.an, subject: mail.betreff, text: mail.text });
+      const anhaenge = mail.anhaenge?.map((a) => ({ filename: a.name, content: Buffer.from(a.inhalt), contentType: a.typ }));
+      await (transport ?? transportBauen(e.smtp)).sendMail({
+        from: e.mailAbsender,
+        to: mail.an,
+        subject: mail.betreff,
+        text: mail.text,
+        ...(anhaenge?.length ? { attachments: anhaenge } : {}),
+      });
       ergebnis = { ok: true };
     } catch (error) {
       ergebnis = { ok: false, grund: error instanceof Error ? error.message : String(error) };

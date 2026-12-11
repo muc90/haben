@@ -56,7 +56,7 @@ describe("vorgangWeg", () => {
       vorgangFakten({
         eingang: { ...vorgangFakten().eingang, angebot: festgeschrieben, fotos: { alle: 2, inhaber: 1, zuletzt: tag("2026-12-03") } },
         angebote: [{ id: "g1", status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, erstelltAm: tag("2026-12-05") }],
-        angebot: { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, warnung: null },
+        angebot: { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, warnung: null, verschicktAm: null },
       }),
       heute,
     );

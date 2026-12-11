@@ -65,6 +65,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("mailSenden", () => {
     expect(zeilen.find((x) => x.an === "ok@example.org")?.ok).toBe(true);
   });
 
+  it("Anhänge gehen als PDF an den Transport", async () => {
+    umgebung(true);
+    versand = await import("./versand.ts");
+    const gesendet: Record<string, unknown>[] = [];
+    const inhalt = new Uint8Array([37, 80, 68, 70]);
+    const r = await versand.mailSenden(
+      db,
+      { ...basis, art: "angebot", an: "anhang@example.org", anhaenge: [{ name: "Angebot-AN-1.pdf", inhalt, typ: "application/pdf" }] },
+      { sendMail: async (m) => void gesendet.push(m as unknown as Record<string, unknown>) },
+    );
+    expect(r).toEqual({ ok: true });
+    expect(gesendet[0]?.attachments).toEqual([{ filename: "Angebot-AN-1.pdf", content: Buffer.from(inhalt), contentType: "application/pdf" }]);
+    expect((await db.select().from(schema.mailVersand)).find((x) => x.an === "anhang@example.org")?.art).toBe("angebot");
+  });
+
   it("Protokoll scheitert nach erfolgreichem Versand: kein Wurf, ok true", async () => {
     umgebung(true);
     versand = await import("./versand.ts");

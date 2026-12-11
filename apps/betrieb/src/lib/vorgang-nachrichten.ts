@@ -16,8 +16,8 @@ export type Nachricht = {
 
 const NOTIZ_KANAL: Record<string, string> = { telefon: "Telefon", persoenlich: "Persönlich", sonstiges: "Notiz" };
 const ANFRAGE_WEG: Record<string, string> = { website: "Website", telefon: "Telefon" };
-/** Mails an den Kunden; neue_anfrage und fotos_da gehen an den Inhaber und sind keine Nachricht des Vorgangs */
-const MAIL_AN_KUNDE = new Set(["foto_link"]);
+/** Mails an den Kunden mit ihrem Text in der Liste (nur diese erscheinen); neue_anfrage und fotos_da gehen an den Inhaber */
+const MAIL_AN_KUNDE: Record<string, string> = { foto_link: "Link zum Hochladen der Fotos", angebot: "Angebot mit Link zur Annahme" };
 
 /** Kanal einer Gesprächsnotiz: „Telefon“, „Persönlich“, „Notiz“ */
 export const notizKanal = (art: string) => NOTIZ_KANAL[art] ?? "Notiz";
@@ -38,12 +38,12 @@ export function nachrichtenListe(f: AnfrageDetail): Nachricht[] {
   if (f.link?.erledigtAm && vomKundenAnzahl > 0) {
     liste.push(vomKunden("fotos", `${fotosText(vomKundenAnzahl)} abgeschickt`, null, f.link.erledigtAm));
   }
-  for (const m of f.mails.filter((x) => MAIL_AN_KUNDE.has(x.art))) {
+  for (const m of f.mails.filter((x) => Object.hasOwn(MAIL_AN_KUNDE, x.art))) {
     liste.push({
       id: m.id,
       richtung: "an_kunde",
       kanal: "E-Mail an Kunde",
-      text: "Link zum Hochladen der Fotos",
+      text: MAIL_AN_KUNDE[m.art] ?? "",
       neben: `an ${m.an}`,
       am: m.erstelltAm,
       fehler: m.ok ? null : (m.fehler ?? "unbekannt"),

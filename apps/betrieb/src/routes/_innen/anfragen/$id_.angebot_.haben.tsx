@@ -1,23 +1,35 @@
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { HabenAngebot } from "../../../components/angebot/HabenAngebot.tsx";
+import { VersendenKarte } from "../../../components/angebot/VersendenKarte.tsx";
 import { InnenNichtGefunden } from "../../../components/Fehlerseite.tsx";
 import { MeldungBanner } from "../../../components/MeldungBanner.tsx";
+import { fehlerText } from "../../../lib/anfrage-seite.ts";
 import { useAktion } from "../../../lib/use-aktion.ts";
 import { anfrageDetailFn } from "../../../server/functions/anfragen.ts";
 import { entwurfInHabenFn, habenSeiteFn } from "../../../server/functions/angebote.ts";
+import { versandSeiteFn } from "../../../server/functions/versand.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Dritter Schritt nach Rechner und Kunde: der Entwurf in Haben. Der Loader legt nichts an (der Router lädt beim Überfahren vor);
- * angelegt wird nur über den Knopf. Datei mit `angebot_`, damit die Seite nicht unter dem Rechner steckt.
+ * Dritter Schritt nach Rechner und Kunde: der Entwurf in Haben, nach dem Festschreiben oben die Karte „Versenden“. Der Loader legt
+ * nichts an (der Router lädt beim Überfahren vor); angelegt wird nur über den Knopf. Datei mit `angebot_`, damit die Seite nicht unter
+ * dem Rechner steckt.
  */
 export const Route = createFileRoute("/_innen/anfragen/$id_/angebot_/haben")({
   loader: async ({ params }) => {
     if (!UUID.test(params.id)) throw notFound();
     const [anfrage, seite] = await Promise.all([anfrageDetailFn({ data: params.id }), habenSeiteFn({ data: params.id })]);
     if (!anfrage) throw notFound();
-    return { anfrage, seite };
+    // Ein Fehler beim Versand-Teil (etwa der Datenbank) nimmt der Seite nicht das Angebot: Er steht als Satz über der Karte
+    const versand =
+      seite?.status === "festgeschrieben"
+        ? await versandSeiteFn({ data: seite.angebotId }).then(
+            (v) => ({ seite: v, fehler: null }),
+            (error: unknown) => ({ seite: null, fehler: fehlerText(error) }),
+          )
+        : null;
+    return { anfrage, seite, versand };
   },
   head: ({ loaderData }) => ({ meta: [{ title: `Angebot in Haben ${loaderData?.anfrage.name ?? ""} · Betrieb` }] }),
   notFoundComponent: () => (
@@ -35,7 +47,7 @@ export const Route = createFileRoute("/_innen/anfragen/$id_/angebot_/haben")({
 });
 
 function HabenSeite() {
-  const { anfrage, seite } = Route.useLoaderData();
+  const { anfrage, seite, versand } = Route.useLoaderData();
   const router = useRouter();
   const { busy, meldung, run } = useAktion();
   const navigate = useNavigate();
@@ -109,6 +121,12 @@ function HabenSeite() {
           Seit dem letzten Abgleich hat sich im Rechner oder bei Kunde und Einsatzort etwas geändert. Aktualisiere den Entwurf, damit Haben denselben Stand hat.
         </div>
       ) : null}
+      {versand?.fehler ? (
+        <div className="banner banner-danger" role="alert">
+          Der Versand lässt sich gerade nicht anzeigen: {versand.fehler}
+        </div>
+      ) : null}
+      {versand?.seite ? <VersendenKarte s={versand.seite} busy={busy} run={run} onGeaendert={onGeaendert} /> : null}
       {a ? (
         <HabenAngebot a={a} seite={seite} busy={busy} run={run} onGeaendert={onGeaendert} onErsetzt={onErsetzt} />
       ) : seite.habenFehler || seite.fehlt ? null : (

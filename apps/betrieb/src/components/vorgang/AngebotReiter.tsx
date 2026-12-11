@@ -103,8 +103,8 @@ function Positionen({ anfrageId, summeCent, status }: { anfrageId: string; summe
 }
 
 /**
- * Reiter „Angebot“ (Entwurf): das aktuelle Angebot mit Status, Positionen und Summe, Links in den Rechner und zum Angebot in Haben;
- * darunter die früheren Fassungen. Ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
+ * Reiter „Angebot“: das aktuelle Angebot mit Status, Positionen und Summe, festgeschrieben dazu der Stand des Versands, Links in den
+ * Rechner und zum Angebot in Haben; darunter die früheren Fassungen. Ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
  */
 export function AngebotReiter(props: Props) {
   const { a, Verweis } = props;
@@ -124,6 +124,18 @@ export function AngebotReiter(props: Props) {
         {angebot.warnung ? (
           <div className="banner banner-warn" role="status">
             {angebot.warnung}
+          </div>
+        ) : null}
+        {angebot.status === "festgeschrieben" ? (
+          <div className="vorgang-verweise">
+            <Status
+              status={
+                angebot.verschicktAm
+                  ? { wort: `Verschickt am ${formatDatum(angebot.verschicktAm)}`, ton: "info" }
+                  : { wort: "Noch nicht verschickt", ton: "neutral" }
+              }
+            />
+            <Verweis to={`/anfragen/${a.id}/angebot/haben`}>{angebot.verschicktAm ? "Versand ansehen" : "Zum Versenden"}</Verweis>
           </div>
         ) : null}
         <div className="vorgang-verweise">

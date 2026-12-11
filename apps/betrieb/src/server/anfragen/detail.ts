@@ -4,7 +4,7 @@ import { z } from "zod";
 import { type AngabeEinheit, schritteFuer } from "../../lib/foto-schritte.ts";
 import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
-import { anfrage, angabe, angebot, foto, link, mailVersand } from "../db/schema.ts";
+import { anfrage, angabe, angebot, foto, link, mailVersand, versand } from "../db/schema.ts";
 import { EingabeFehler, pruefe } from "../einstellungen/schema.ts";
 import type { EingangFakten } from "../../lib/eingang-stand.ts";
 import { type BesichtigungTermin, besichtigungTermin } from "./besichtigung.ts";
@@ -82,7 +82,7 @@ export type AnfrageDetail = {
   /** Alle Fassungen des Angebots, neueste zuerst */
   angebote: AngebotFassung[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
-  angebot: { status: string; nummer: string | null; summeCent: number; warnung: string | null } | null;
+  angebot: { status: string; nummer: string | null; summeCent: number; warnung: string | null; verschicktAm: Date | null } | null;
   /** Der geplante Besichtigungstermin auf der Plantafel; null, solange keiner eingeplant ist */
   besichtigung: BesichtigungTermin | null;
 };
@@ -214,10 +214,16 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
   };
 }
 
-/** Stand, Nummer und Summe für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn Betrieb anders rechnete) */
+/**
+ * Stand, Nummer, Summe und wann es verschickt wurde, für die Karte; ab dem Festschreiben gilt die Summe aus Haben (mit Warnung, wenn
+ * Betrieb anders rechnete)
+ */
 async function angebotKurz(db: Db, ang: { id: string; status: string; nummer: string | null }): Promise<NonNullable<AnfrageDetail["angebot"]>> {
-  const summe = await angebotSumme(db, ang);
-  return { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung };
+  const [summe, [v]] = await Promise.all([
+    angebotSumme(db, ang),
+    db.select({ verschicktAm: versand.verschicktAm }).from(versand).where(eq(versand.angebotId, ang.id)),
+  ]);
+  return { status: ang.status, nummer: ang.nummer, summeCent: summe.cent, warnung: summe.warnung, verschicktAm: v?.verschicktAm ?? null };
 }
 
 /** Was der Inhaber auf der Seite setzen kann; „erledigt“ entsteht später mit dem Auftrag */

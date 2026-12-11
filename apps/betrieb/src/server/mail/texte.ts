@@ -1,3 +1,4 @@
+import { euroText } from "../../lib/haben-angebot.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
 
 /** Reine Textfunktionen für die Mails. Nur Text, keine HTML-Mail; die Vorlagen sind noch nicht änderbar. */
@@ -42,6 +43,44 @@ export function fotoLinkNachfassText(a: { anrede: string; adresse: string; guelt
     a.adresse,
     "",
     `Der Link ist bis zum ${datumLang(a.gueltigBis)} gültig. Ein früherer Link gilt nicht mehr.`,
+    "",
+    "Bei Fragen antworten Sie einfach auf diese Mail.",
+    "",
+    "Freundliche Grüße",
+    a.absender,
+  ].join("\n");
+}
+
+export const angebotBetreff = (nummer: string, absender: string): string => `Ihr Angebot ${nummer} von ${absender}`;
+
+/**
+ * Das Angebot an den Kunden, Sie-Form, Inhaber in Ich-Form: was anhängt, der Link zum Annehmen, bis wann das Angebot gilt und, mit
+ * Vorschlägen, dass die Termine nur gelten, solange sie frei sind. `gueltigBis` als „2027-02-01“.
+ */
+export function angebotMailText(a: {
+  anrede: string;
+  nummer: string;
+  summeCent: number;
+  adresse: string;
+  gueltigBis: string;
+  termine: number;
+  absender: string;
+}): string {
+  // Mittags UTC: derselbe Kalendertag in Deutschland
+  const bis = datumLang(new Date(`${a.gueltigBis}T12:00:00Z`));
+  return [
+    `${a.anrede},`,
+    "",
+    `anbei erhalten Sie Ihr Angebot ${a.nummer} über ${euroText(a.summeCent)} als PDF, dazu eine Aufstellung der Mengen und Maße.`,
+    "",
+    a.termine > 0 ? "Annehmen und einen der vorgeschlagenen Termine wählen können Sie hier:" : "Annehmen können Sie hier:",
+    "",
+    a.adresse,
+    "",
+    `Das Angebot gilt bis zum ${bis}.`,
+    a.termine > 0
+      ? "Die vorgeschlagenen Termine kann ich Ihnen nur anbieten, solange sie frei sind."
+      : "Einen Termin schlage ich Ihnen nach Ihrer Annahme vor.",
     "",
     "Bei Fragen antworten Sie einfach auf diese Mail.",
     "",

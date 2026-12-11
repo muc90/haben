@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { DI, MO } from "../plan/plan-testumgebung.ts";
+import { versandSeite } from "./seite.ts";
+import { JETZT, NUMMER, testAngebot, versandTestumgebung } from "./versand-testumgebung.ts";
+import { angebotVersenden } from "./versenden.ts";
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("versandSeite", () => {
+  const u = versandTestumgebung();
+
+  it("vor dem Versand: Adresse aus Haben, Vorschau mit und ohne Termine, diese Woche, Dauer mit Abbau, Frist", async () => {
+    const { angebotId } = await testAngebot(u, { minuten: 180, wunsch: "Januar" });
+    const s = await versandSeite(u.db, angebotId, JETZT);
+    expect(s).toMatchObject({
+      nummer: NUMMER,
+      heute: "2027-01-04",
+      fruehester: "2027-01-19",
+      kundenart: "privat",
+      wunschText: "Januar",
+      dauerMinuten: 200,
+      email: "maria@example.org",
+      habenFehler: null,
+      montag: "2027-01-04",
+      montagVon: "2027-01-04",
+      montagBis: "2027-03-01",
+      keinFreierTermin: false,
+      versand: null,
+    });
+    expect(s.vorschau.betreff).toBe(`Ihr Angebot ${NUMMER} von Tectovia`);
+    expect(s.vorschau.mitTerminen).toContain("https://kunde.example.org/k/a/…");
+    expect(s.vorschau.mitTerminen).toContain("Guten Tag Maria Huber,");
+    expect(s.vorschau.ohneTermine).toContain("Annehmen können Sie hier:");
+    expect(s.vorschau.anhaenge).toEqual([`Angebot-${NUMMER}.pdf`, `Anlage-${NUMMER}.pdf`]);
+    expect(s.tage[0]?.datum).toBe("2027-01-04");
+  });
+
+  it("Haben nicht erreichbar: die Seite steht, ohne Adresse, mit dem Grund", async () => {
+    const { angebotId } = await testAngebot(u);
+    u.haben.kaputt = true;
+    const s = await versandSeite(u.db, angebotId, JETZT);
+    expect(s).toMatchObject({ email: null, habenFehler: "Haben ist gerade nicht erreichbar." });
+    expect(s.vorschau.mitTerminen).toContain("Guten Tag Maria Huber,");
+  });
+
+  it("nach dem Versand mit gescheiterter Mail: Stand, Vorschläge und der Fehler der Mail", async () => {
+    const { angebotId } = await testAngebot(u);
+    const termine = [
+      { datum: MO, block: "vormittag" as const },
+      { datum: DI, block: "nachmittag" as const },
+    ];
+    const kaputt = { sendMail: async () => Promise.reject(new Error("Verbindung abgelehnt")) };
+    await angebotVersenden(u.db, { angebotId, kundenart: "firma", termine, termineSpaeter: false, wunsch: null }, kaputt, JETZT);
+    const s = await versandSeite(u.db, angebotId, JETZT);
+    expect(s.kundenart).toBe("firma");
+    expect(s.versand).toMatchObject({
+      kundenart: "firma",
+      termine,
+      termineSpaeter: false,
+      gueltigBis: "2027-02-01",
+      stand: "offen",
+      mail: { ok: false, fehler: "Verbindung abgelehnt", an: "maria@example.org" },
+    });
+  });
+});

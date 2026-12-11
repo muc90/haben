@@ -153,5 +153,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
 
   it("baut die Adresse aus BETRIEB_KUNDE_URL", () => {
     expect(links.linkAdresse("abc")).toBe("http://localhost:3101/k/f/abc");
+    expect(links.linkAdresse("abc", "angebot")).toBe("http://localhost:3101/k/a/abc");
   });
 });

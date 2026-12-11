@@ -59,7 +59,10 @@ describe("VorgangKopf", () => {
 
   it("behält bei fälliger Wiedervorlage den Hauptknopf der Arbeit, das Statuswort bleibt „Wiedervorlage“", () => {
     const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
-    const a = mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-10" }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } });
+    const a = mitEingang(
+      { angebot: entwurf, wiedervorlage: "2026-12-10" },
+      { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null, verschicktAm: null } },
+    );
     const html = kopf(a);
     expect(primaer(html)).toEqual(["Weiterrechnen"]);
     expect(html).toContain('<span class="status-text">Wiedervorlage</span>');
@@ -73,7 +76,9 @@ describe("VorgangKopf", () => {
 
   it("führt ein vorhandenes Angebot als Link, „Anrufen“ als tel:-Link", () => {
     const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
-    const mitAngebot = kopf(mitEingang({ angebot: entwurf }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } }));
+    const mitAngebot = kopf(
+      mitEingang({ angebot: entwurf }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null, verschicktAm: null } }),
+    );
     expect(mitAngebot).toMatch(/<a href="\/anfragen\/a1\/angebot" class="btn btn-primary">Weiterrechnen<\/a>/);
     const anrufen = kopf(mitEingang({ gelesen: false, telefon: "0160 4471208" }));
     expect(anrufen).toMatch(/<a href="tel:01604471208" class="btn btn-primary">.*Anrufen<\/a>/);

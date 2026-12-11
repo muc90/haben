@@ -20,7 +20,8 @@ const text = (status: number, meldung: string) =>
   new Response(meldung, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
 /** Nur Buchstaben, Ziffern und Bindestrich; alles andere wird zu einem Bindestrich (kein Anführungszeichen, kein Zeilenumbruch im Header) */
-const dateiname = (nummer: string, praefix = "Angebot") => `${praefix}-${nummer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "ohne-Nummer"}.pdf`;
+export const dateiname = (nummer: string, praefix = "Angebot") =>
+  `${praefix}-${nummer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "ohne-Nummer"}.pdf`;
 
 /** PDF-Antwort nur mit Sitzung des Inhabers; inline, nie zwischengespeichert (Kundendaten) */
 async function pdfAntwort(request: Request, id: string, a: PdfAbhaengigkeiten, holen: () => Promise<{ name: string; bytes: Uint8Array; praefix?: string }>) {

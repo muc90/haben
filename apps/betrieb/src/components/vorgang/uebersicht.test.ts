@@ -110,7 +110,10 @@ describe("Übersicht", () => {
 
   it("hat bei fälliger Wiedervorlage und Angebotsentwurf genau einen Hauptknopf „Weiterrechnen“", () => {
     const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
-    const a = mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-08" }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } });
+    const a = mitEingang(
+      { angebot: entwurf, wiedervorlage: "2026-12-08" },
+      { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null, verschicktAm: null } },
+    );
     const html = kopfHtml(a) + uebersicht(a);
     expect([...html.matchAll(/<(a|button)\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>(.*?)<\/\1>/g)].map((m) => m[2])).toEqual(["Weiterrechnen"]);
   });
@@ -128,7 +131,7 @@ describe("Übersicht", () => {
   });
 
   it("führt vom kurzen Angebot in den Reiter Angebot", () => {
-    const angebot = { status: "entwurf", nummer: null, summeCent: 32100, warnung: null };
+    const angebot = { status: "entwurf", nummer: null, summeCent: 32100, warnung: null, verschicktAm: null };
     const html = uebersicht(
       mitEingang({ angebot: { status: "entwurf", geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null } }, { angebot }),
     );
@@ -220,11 +223,21 @@ describe("Reiter Angebot", () => {
       { id: "n2", status: "entwurf", nummer: null, summeCent: 34900, erstelltAm: tag("2026-12-08") },
       { id: "n1", status: "ersetzt", nummer: "AN-2026-0147", summeCent: 29800, erstelltAm: tag("2026-12-04") },
     ];
-    const html = reiter(mitEingang({}, { angebot: { status: "entwurf", nummer: null, summeCent: 34900, warnung: null }, angebote }));
+    const html = reiter(mitEingang({}, { angebot: { status: "entwurf", nummer: null, summeCent: 34900, warnung: null, verschicktAm: null }, angebote }));
     expect(html).toContain("Frühere Fassungen");
     expect(html).toMatch(/AN-2026-0147.*298,00/);
     expect(html).not.toMatch(/Frühere Fassungen.*349,00/s);
     expect(html).toMatch(/<a href="\/anfragen\/a1\/angebot"[^>]*>Im Rechner öffnen<\/a>/);
     expect(html).toMatch(/<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>In Haben ansehen<\/a>/);
+  });
+
+  it("festgeschrieben: eine Zeile zum Versand mit Stand und Link zur Seite, kein Hauptknopf", () => {
+    const fest = { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, warnung: null };
+    const offen = reiter(mitEingang({}, { angebot: { ...fest, verschicktAm: null } }));
+    expect(offen).toMatch(/Noch nicht verschickt.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Zum Versenden<\/a>/s);
+    const raus = reiter(mitEingang({}, { angebot: { ...fest, verschicktAm: new Date("2026-12-10T13:32:00Z") } }));
+    expect(raus).toMatch(/Verschickt am 10\.12\.2026.*<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>Versand ansehen<\/a>/s);
+    expect(raus).not.toContain("btn-primary");
+    expect(reiter(mitEingang({}, { angebot: { ...fest, status: "entwurf", verschicktAm: null } }))).not.toContain("verschickt");
   });
 });

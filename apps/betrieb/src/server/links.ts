@@ -120,9 +120,11 @@ export async function linkSperren(db: Db, anfrageId: string, zweck: LinkZweck): 
     .where(and(eq(link.anfrageId, anfrageId), eq(link.zweck, zweck)));
 }
 
-/** Nur im Innenteil: Die Adresse des Kundenteils kennt nur er */
-export function linkAdresse(token: string): string {
+const PFAD: Record<LinkZweck, string> = { fotos: "f", angebot: "a" };
+
+/** Nur im Innenteil: Die Adresse des Kundenteils kennt nur er. Fotos unter /k/f/, Angebote unter /k/a/ */
+export function linkAdresse(token: string, zweck: LinkZweck = "fotos"): string {
   const e = env();
   if (e.teil !== "innen") throw new Error("Link-Adressen gibt es nur im Innenteil");
-  return `${e.kundeUrl.replace(/\/+$/, "")}/k/f/${token}`;
+  return `${e.kundeUrl.replace(/\/+$/, "")}/k/${PFAD[zweck]}/${token}`;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fotoLinkNachfassText, fotoLinkText, fotosDaText, neueAnfrageText } from "./texte.ts";
+import { angebotBetreff, angebotMailText, fotoLinkNachfassText, fotoLinkText, fotosDaText, neueAnfrageText } from "./texte.ts";
 
 const DU = /\b(du|dein|deine|deinen|deinem|dir|dich)\b/i;
 
@@ -55,5 +55,33 @@ describe("Mailtexte", () => {
     expect(text).not.toMatch(/noch keine Fotos/i);
     expect(text).not.toMatch(DU);
     expect(text.trimEnd().endsWith("Freundliche Grüße\nTectovia")).toBe(true);
+  });
+
+  it("Angebot mit Vorschlägen: Anrede, Anhänge mit Mengen, Link, gültig bis, Termine solange frei; Sie-Form", () => {
+    const text = angebotMailText({
+      anrede: "Guten Tag Maria Huber",
+      nummer: "AN-2027-0001",
+      summeCent: 32100,
+      adresse: "https://kunde.example.org/k/a/abc",
+      gueltigBis: "2027-02-01",
+      termine: 3,
+      absender: "Tectovia",
+    });
+    expect(text.startsWith("Guten Tag Maria Huber,\n\n")).toBe(true);
+    expect(text).toMatch(/Angebot AN-2027-0001 über 321,00\s€ als PDF/);
+    expect(text).toContain("Aufstellung der Mengen");
+    expect(text).toContain("Annehmen und einen der vorgeschlagenen Termine wählen können Sie hier:\n\nhttps://kunde.example.org/k/a/abc");
+    expect(text).toContain("Das Angebot gilt bis zum 1. Februar 2027.");
+    expect(text).toContain("solange sie frei sind");
+    expect(text).not.toMatch(DU);
+    expect(text.trimEnd().endsWith("Freundliche Grüße\nTectovia")).toBe(true);
+    expect(angebotBetreff("AN-2027-0001", "Tectovia")).toBe("Ihr Angebot AN-2027-0001 von Tectovia");
+  });
+
+  it("Angebot ohne Vorschläge: nur annehmen, der Termin folgt", () => {
+    const text = angebotMailText({ anrede: "Guten Tag", nummer: "AN-1", summeCent: 100, adresse: "x", gueltigBis: "2027-02-01", termine: 0, absender: "T" });
+    expect(text).toContain("Annehmen können Sie hier:");
+    expect(text).not.toContain("solange sie frei sind");
+    expect(text).toContain("Einen Termin schlage ich Ihnen nach Ihrer Annahme vor.");
   });
 });

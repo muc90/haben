@@ -25,7 +25,8 @@ export const gespraechsnotiz = innen.table(
   ],
 );
 
-const MAIL_ARTEN = [
+/** Arten der Mails im Protokoll; die Prüfung in der Datenbank nennt dieselben */
+export const MAIL_ARTEN = [
   "foto_link",
   "neue_anfrage",
   "fotos_da",
@@ -38,6 +39,7 @@ const MAIL_ARTEN = [
   "storno",
   "kunde_meldung",
 ] as const;
+export type MailArt = (typeof MAIL_ARTEN)[number];
 
 /** Protokoll jedes Mailversuchs des Innenteils, auch der gescheiterten */
 export const mailVersand = innen.table(
