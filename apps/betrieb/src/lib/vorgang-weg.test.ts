@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FAKTENLAGEN, auftrag as auftragLage, entwurf, festgeschrieben, tag } from "./eingang-faktenlagen.ts";
+import { FAKTENLAGEN, auftrag as auftragLage, auftragAusAnnahme, entwurf, festgeschrieben, tag, verschickt } from "./eingang-faktenlagen.ts";
 import { type EingangFakten, standOhneWiedervorlage } from "./eingang-stand.ts";
 import { vorgangFakten } from "./vorgang-testdaten.ts";
 import { type WegSchritt, vorgangWeg } from "./vorgang-weg.ts";
 
-const heute = "2026-12-10";
 const jetzt = new Date("2026-12-10T09:00:00Z");
+/** Die Seite rechnet mit der Zeit vom Server */
+const heute = jetzt;
 const SCHLUESSEL = ["anfrage", "fotos", "angebot", "annahme", "termin", "einsatz", "rechnung", "bezahlt"];
 
 const auftrag = (status: "offen" | "eingeplant" | "erledigt" | "storniert" = "offen") => auftragLage({ status, erstelltAm: tag("2026-12-11") });
@@ -105,12 +106,54 @@ describe("vorgangWeg", () => {
     }
 
     it("führt der Eingang auf eine Seite, ist es der Schritt, den die Tabelle dafür vorsieht", () => {
-      const ZIEL: Record<string, string> = { "foto-link": "fotos", angebot: "angebot", besichtigung: "fotos", plantafel: "termin" };
+      const ZIEL: Record<string, string> = {
+        "foto-link": "fotos",
+        angebot: "angebot",
+        besichtigung: "fotos",
+        plantafel: "termin",
+        termine: "termin",
+        versand: "annahme",
+      };
       for (const l of FAKTENLAGEN) {
         // Der Weg übergeht die Wiedervorlage (eingang-faktenlagen.ts)
         const s = standOhneWiedervorlage(l.fakten, jetzt).schritt;
         if (s?.art !== "seite" || l.fakten.angebot?.status === "festgeschrieben") continue;
         expect(l.weg, l.name).toBe(ZIEL[s.ziel]);
+      }
+    });
+  });
+
+  describe("ab dem Versand", () => {
+    const termin = { datum: "2026-12-16", block: "vormittag" as const };
+
+    it("verschickt: Annahme jetzt, „verschickt am …“; gescheitert sagt es", () => {
+      const w = vorgangWeg(lage({ angebot: festgeschrieben, versand: verschickt() }), heute);
+      expect(jetztSchritt(w)).toEqual(["annahme"]);
+      expect(schritt(w, "annahme")?.detail).toBe("verschickt am 03.12.");
+      expect(schritt(vorgangWeg(lage({ angebot: festgeschrieben, versand: verschickt({ gescheitert: true }) }), heute), "annahme")?.detail).toBe(
+        "Versand gescheitert",
+      );
+    });
+
+    it("angenommen: Annahme fertig mit Tag und Weg, Termin jetzt", () => {
+      const w = vorgangWeg(lage(auftragAusAnnahme()), heute);
+      expect(jetztSchritt(w)).toEqual(["termin"]);
+      expect(schritt(w, "annahme")).toMatchObject({ stand: "fertig", detail: "angenommen am 09.12., online" });
+      expect(schritt(vorgangWeg(lage(auftragAusAnnahme({ annahme: { weg: "telefon" } })), heute), "annahme")?.detail).toBe("angenommen am 09.12., Telefon");
+    });
+
+    it("eingeplant: Termin fertig mit dem Termin der Plantafel, Einsatz jetzt", () => {
+      const w = vorgangWeg(lage(auftragAusAnnahme({ auftrag: { status: "eingeplant", termin } })), heute);
+      expect(jetztSchritt(w)).toEqual(["einsatz"]);
+      expect(schritt(w, "termin")).toMatchObject({ stand: "fertig", detail: "Mi 16.12., vormittags" });
+    });
+
+    it("storniert: kein „jetzt“, auch wenn Haben ablehnt; der Termin nennt das Storno", () => {
+      for (const haben of ["informiert", "lehnt_ab"] as const) {
+        const w = vorgangWeg(lage(auftragAusAnnahme({ auftrag: { status: "storniert", storno: { am: tag("2026-12-10"), grund: "widerruf", haben } } })), heute);
+        expect(jetztSchritt(w), haben).toEqual([]);
+        expect(schritt(w, "annahme")?.stand).toBe("fertig");
+        expect(schritt(w, "termin")?.detail).toBe("storniert am 10.12.");
       }
     });
   });

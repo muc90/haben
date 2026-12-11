@@ -243,7 +243,7 @@ describe("Reiter Angebot", () => {
     const gescheitert = reiter(
       mitEingang({}, { angebot: { ...fest, versand: { id: "v1", am: new Date("2026-12-10T13:32:00Z"), gescheitert: true, anlage: false } } }),
     );
-    expect(gescheitert).toMatch(/status-warn[^"]*"><span class="status-label"><span class="status-text">Versand gescheitert<\/span>/);
+    expect(gescheitert).toMatch(/status-danger[^"]*"><span class="status-label"><span class="status-text">Versand gescheitert<\/span>/);
     expect(gescheitert).not.toContain("Verschickt am");
     expect(reiter(mitEingang({}, { angebot: { ...fest, status: "entwurf", versand: null } }))).not.toContain("verschickt");
   });

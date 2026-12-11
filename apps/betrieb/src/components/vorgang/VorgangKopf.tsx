@@ -4,7 +4,7 @@ import { formatDatumZeit } from "../../lib/datum.ts";
 import type { EingangStand, NaechsterSchritt } from "../../lib/eingang-stand.ts";
 import { leistungenKurz } from "../../lib/katalog.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
-import { telLink } from "../anfragen/EingangZeile.tsx";
+import { schrittPfad, telLink } from "../anfragen/EingangZeile.tsx";
 import { Icon } from "../Icon.tsx";
 import { Status } from "../StatusAnzeige.tsx";
 import type { VerweisKomponente } from "../verweis.tsx";
@@ -25,7 +25,8 @@ type KopfAnfrage = Pick<AnfrageDetail, "id" | "name" | "ort" | "leistungen" | "k
 /**
  * Der eine Hauptknopf: der nächste Schritt der Arbeit (`standOhneWiedervorlage`), wie im Eingang, nur ohne „Anfrage öffnen“ für eine
  * fällige Wiedervorlage. Ohne Schritt (abgesagt, erledigt, Kunde ist dran) gibt es keinen. Auf der Seite selbst führt er gleich zur
- * Sache: Einplanen der Besichtigung mit dieser Anfrage als Kandidat, „Foto-Link senden“ erstellt den Link.
+ * Sache: Einplanen der Besichtigung mit dieser Anfrage als Kandidat, „Foto-Link senden“ erstellt den Link, Widerruf und Terminwünsche
+ * öffnen den Reiter Termine, Versand und Bestätigung die Seite „Angebot in Haben“.
  */
 export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: Pick<KopfAnfrage, "id" | "angebot">; aktionen: HauptAktionen }) {
   const { schritt, anfrage: a, aktionen } = props;
@@ -59,6 +60,9 @@ export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: P
       return verweis(`/plan?besichtigung=${a.id}`);
     case "plantafel":
       return verweis("/plan");
+    case "termine":
+    case "versand":
+      return verweis(schrittPfad(a.id, schritt.ziel));
     case "anfrage":
       return null;
   }

@@ -101,7 +101,7 @@ describe("VorgangKopf", () => {
 
 describe("VorgangWeg", () => {
   it("zeigt acht Schritte, genau einer ist der aktuelle", () => {
-    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang(FOTOS_DA), "2026-12-10") }));
+    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang(FOTOS_DA), jetzt) }));
     // Benannter Rahmen; in den Tab-Weg kommt er erst, wenn die Leiste im Browser wirklich rollt (am Handy)
     expect(html).toMatch(/^<div class="vorgang-weg-rahmen" role="group" aria-label="Weg des Vorgangs"><ol class="vorgang-weg">/);
     expect(html.match(/<li\b/g)).toHaveLength(8);
@@ -110,7 +110,7 @@ describe("VorgangWeg", () => {
   });
 
   it("ohne aktuellen Schritt (abgesagt) trägt keiner aria-current", () => {
-    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang({ status: "abgesagt" }), "2026-12-10") }));
+    const html = renderToStaticMarkup(createElement(VorgangWeg, { schritte: vorgangWeg(mitEingang({ status: "abgesagt" }), jetzt) }));
     expect(html.match(/<li\b/g)).toHaveLength(8);
     expect(html).not.toContain("aria-current");
   });

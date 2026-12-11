@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { formatDatum } from "../../lib/datum.ts";
 import type { StatusAnzeige } from "../../lib/eingang-stand.ts";
 import { euroText } from "../../lib/haben-angebot.ts";
-import { type AngebotPosition, angebotPositionen, summenHinweis } from "../../lib/vorgang-angebot.ts";
+import { type AngebotPosition, angebotBeimKunden, angebotPositionen, summenHinweis } from "../../lib/vorgang-angebot.ts";
 import type { AngebotFassung } from "../../server/anfragen/detail-vorgang.ts";
 import { angebotStandFn } from "../../server/functions/angebote.ts";
 import { Status } from "../StatusAnzeige.tsx";
@@ -18,10 +18,13 @@ const ANGEBOT_STATUS: Record<string, StatusAnzeige> = {
 };
 const statusVon = (status: string): StatusAnzeige => ANGEBOT_STATUS[status] ?? { wort: status, ton: "neutral" };
 
-/** Stand des Versands als Punkt und Wort: noch nicht, verschickt am …, oder die Mail kam nicht an */
-function versandStatus(v: NonNullable<VorgangAnfrage["angebot"]>["versand"]): StatusAnzeige {
-  if (!v) return { wort: "Noch nicht verschickt", ton: "neutral" };
-  return v.gescheitert ? { wort: "Versand gescheitert", ton: "warn", stufe: "notice" } : { wort: `Verschickt am ${formatDatum(v.am)}`, ton: "info" };
+/** Stand beim Kunden als Punkt, Wort und Auskunft: noch nicht verschickt, verschickt am …, Mail kam nicht an, angenommen, storniert */
+function versandStatus(a: VorgangAnfrage): { status: StatusAnzeige; detail?: string } {
+  const beim = angebotBeimKunden(a.eingang);
+  if (beim && (beim.status.wort === "Angenommen" || beim.status.wort === "Storniert")) return beim;
+  const v = a.angebot?.versand;
+  if (!v) return { status: { wort: "Noch nicht verschickt", ton: "neutral" } };
+  return { status: v.gescheitert ? { wort: "Versand gescheitert", ton: "danger" } : { wort: `Verschickt am ${formatDatum(v.am)}`, ton: "info" } };
 }
 
 /** Die Fassung, die `angebot` im Detail meint: der Entwurf, sonst die jüngste (wie `angebotStand`) */
@@ -134,7 +137,7 @@ export function AngebotReiter(props: Props) {
         ) : null}
         {angebot.status === "festgeschrieben" ? (
           <div className="vorgang-verweise">
-            <Status status={versandStatus(angebot.versand)} />
+            <Status {...versandStatus(a)} />
             <Verweis to={`/anfragen/${a.id}/angebot/haben`}>{angebot.versand ? "Versand ansehen" : "Zum Versenden"}</Verweis>
           </div>
         ) : null}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tag, vorgangFakten } from "./vorgang-testdaten.ts";
+import { auftrag } from "./eingang-faktenlagen.ts";
 import { vorgangVerlauf } from "./vorgang-verlauf.ts";
 
 describe("vorgangVerlauf", () => {
@@ -55,7 +56,7 @@ describe("vorgangVerlauf", () => {
       vorgangFakten({
         eingang: {
           ...vorgangFakten().eingang,
-          auftrag: { status: "offen", dauerMinuten: 60, sofortBeginnen: true, fruehestens: null, erstelltAm: tag("2026-12-09") },
+          auftrag: auftrag({ dauerMinuten: 60 }),
         },
       }),
     );

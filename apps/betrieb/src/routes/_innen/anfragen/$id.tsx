@@ -260,7 +260,7 @@ function AnfrageSeite() {
         }
       />
       <MeldungBanner meldung={aktion.meldung} />
-      <VorgangWeg schritte={vorgangWeg(a, heute(jetzt))} />
+      <VorgangWeg schritte={vorgangWeg(a, jetzt)} />
       <Reiter
         aktiv={reiter}
         fotoAnzahl={a.fotoAnzahl}

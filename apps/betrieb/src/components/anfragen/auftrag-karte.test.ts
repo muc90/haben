@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { auftrag } from "../../lib/eingang-faktenlagen.ts";
 import type { AuftragKarteDaten } from "../../server/versand/auftrag-karte.ts";
 import { AuftragKarte } from "./AuftragKarte.tsx";
 import { StornoInhalt } from "./StornoDialog.tsx";
@@ -158,7 +159,7 @@ describe("AuftragKarte nach dem Widerruf und bei Haben", () => {
     const f = vorgangFakten();
     const a = {
       ...f,
-      eingang: { ...f.eingang, auftrag: { status: "offen" as const, dauerMinuten: 60, sofortBeginnen: null, fruehestens: null, erstelltAm: new Date() } },
+      eingang: { ...f.eingang, auftrag: auftrag({ dauerMinuten: 60, sofortBeginnen: null }) },
       mailEingerichtet: true,
     };
     const html = renderToStaticMarkup(createElement(OhneAuftrag, { a }));

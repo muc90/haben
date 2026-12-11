@@ -1,0 +1,130 @@
+// Fakten des Eingangs ab dem Versand: das verschickte Angebot mit Annahme, offene Meldungen des Kunden und die Mails dazu, für alle
+// Anfragen mit je einer Abfrage (Versand mit Annahme, Meldungen, Mails). Ob die Bestätigung einer Annahme den Inhaber braucht, rechnet
+// dieselbe Regel wie der Lauf (`bestaetigungLage`), nur aus den schon geladenen Zeilen des Mailprotokolls.
+import { and, asc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import type { EingangFakten, KundenMeldung, VersandFakten } from "../../lib/eingang-stand.ts";
+import type { Db } from "../db/index.ts";
+import { angebot, mailVersand } from "../db/schema.ts";
+import { annahme, meldung, versand } from "../db/schema-versand.ts";
+import { bestaetigungLage, type MailStand, OHNE_MAIL } from "../versand/lauf-regeln.ts";
+import { bestaetigungAn, bestaetigungArt, kennung } from "../versand/lauf-stand.ts";
+
+const MELDUNGEN: KundenMeldung[] = ["termin_passt_nicht", "neue_termine", "widerruf"];
+const MAIL_ARTEN = ["angebot", "annahme_bestaetigung", "zusage_bestaetigung"];
+
+type MailZeile = { anfrageId: string | null; art: string; an: string; ok: boolean; fehler: string | null; kennung: string | null; erstelltAm: Date };
+type VersandZeile = Awaited<ReturnType<typeof versandZeilen>>[number];
+
+const versandZeilen = (db: Db, ids: string[]) =>
+  db
+    .select({
+      id: versand.id,
+      angebotId: versand.angebotId,
+      verschicktAm: versand.verschicktAm,
+      gueltigBis: versand.gueltigBis,
+      beendet: versand.beendet,
+      termineOffen: sql<number>`(select count(*) from kunde.terminvorschlag t where t.versand_id = ${versand.id})::int`,
+      a: annahme,
+    })
+    .from(versand)
+    .innerJoin(angebot, eq(angebot.id, versand.angebotId))
+    .leftJoin(annahme, eq(annahme.versandId, versand.id))
+    .where(inArray(angebot.anfrageId, ids));
+
+const meldungZeilen = (db: Db, ids: string[]) =>
+  db
+    .select({ angebotId: versand.angebotId, art: meldung.art, am: meldung.erstelltAm })
+    .from(meldung)
+    .innerJoin(versand, eq(versand.id, meldung.versandId))
+    .innerJoin(angebot, eq(angebot.id, versand.angebotId))
+    .where(and(inArray(angebot.anfrageId, ids), isNull(meldung.bearbeitetAm), inArray(meldung.art, MELDUNGEN)))
+    .orderBy(asc(meldung.erstelltAm));
+
+/** Mails mit dem Angebot, Bestätigungen und die Hinweise „Bestätigung hängt“ an den Inhaber, älteste zuerst */
+const mailZeilen = (db: Db, ids: string[]): Promise<MailZeile[]> =>
+  db
+    .select({
+      anfrageId: mailVersand.anfrageId,
+      art: mailVersand.art,
+      an: mailVersand.an,
+      ok: mailVersand.ok,
+      fehler: mailVersand.fehler,
+      kennung: mailVersand.kennung,
+      erstelltAm: mailVersand.erstelltAm,
+    })
+    .from(mailVersand)
+    .where(
+      and(
+        inArray(mailVersand.anfrageId, ids),
+        or(inArray(mailVersand.art, MAIL_ARTEN), and(eq(mailVersand.art, "kunde_meldung"), like(mailVersand.kennung, "annahme:%:haengt:bestaetigung"))),
+      ),
+    )
+    .orderBy(asc(mailVersand.erstelltAm));
+
+/** Stand einer Mail wie `mailStand` (lauf-stand.ts), aus Zeilen in zeitlicher Reihenfolge */
+function mailStandAus(zeilen: MailZeile[]): MailStand {
+  const fehl = zeilen.filter((m) => !m.ok);
+  const ok = zeilen.find((m) => m.ok);
+  if (zeilen.length === 0) return OHNE_MAIL;
+  return {
+    ok: ok !== undefined,
+    okAm: ok?.erstelltAm ?? null,
+    fehlversuche: fehl.length,
+    ersterFehler: fehl[0]?.erstelltAm ?? null,
+    letzterFehler: fehl.at(-1)?.erstelltAm ?? null,
+    letzterGrund: fehl.at(-1)?.fehler ?? null,
+  };
+}
+
+/** Braucht die Bestätigung der Annahme den Inhaber (keine Adresse, der Lauf hat aufgegeben)? Wie der Lauf, siehe `wasIstDran` */
+function bestaetigung(v: VersandZeile, mails: MailZeile[], email: string | null, jetzt: Date): "ok" | "ohne_adresse" | "aufgegeben" {
+  const a = v.a;
+  if (!a?.verarbeitetAm || a.bestaetigtAm || v.beendet === "storniert") return "ok";
+  const seit = a.verarbeitetAm;
+  const versuche = mails.filter((m) => m.art === bestaetigungArt(a.weg) && m.erstelltAm >= seit);
+  const angebotMail = mails.find((m) => m.art === "angebot" && m.ok && m.erstelltAm >= v.verschicktAm);
+  const adresse = bestaetigungAn({ kontakt: a.bestaetigungAn, frueher: versuche.at(-1)?.an, angebot: angebotMail?.an, anfrage: email });
+  const hinweis = mailStandAus(mails.filter((m) => m.kennung === kennung(a.id, "haengt:bestaetigung")));
+  const lage = bestaetigungLage({ bestaetigung: mailStandAus(versuche), hinweis, adresse: adresse !== "" }, jetzt);
+  return lage === "ohne_adresse" ? "ohne_adresse" : lage === "eingestellt" ? "aufgegeben" : "ok";
+}
+
+function versandFakten(v: VersandZeile, mails: MailZeile[], email: string | null, jetzt: Date): VersandFakten {
+  const a = v.a;
+  // Die letzte Mail mit dem Angebot seit diesem Versand; ältere gehören zu früheren Angeboten der Anfrage
+  const letzte = mails.filter((m) => m.art === "angebot" && m.erstelltAm >= v.verschicktAm).at(-1);
+  return {
+    verschicktAm: v.verschicktAm,
+    gueltigBis: v.gueltigBis,
+    termineOffen: v.termineOffen,
+    gescheitert: letzte ? !letzte.ok : false,
+    annahme: a
+      ? {
+          am: a.angenommenAm,
+          weg: a.weg,
+          verarbeitet: a.verarbeitetAm !== null,
+          belegt: a.terminBelegt === true && a.datum && a.block ? { datum: a.datum, block: a.block } : null,
+          bestaetigung: bestaetigung(v, mails, email, jetzt),
+        }
+      : null,
+  };
+}
+
+/**
+ * Lädt für die Anfragen `ids` Versand, Meldungen und Mails (drei Abfragen, gleich wie viele Anfragen) und gibt zurück, was zum Angebot
+ * einer Anfrage gehört: `versandVon(angebotId, anfrageId, email)` und `meldungenVon(angebotId)`.
+ */
+export async function versandLaden(db: Db, ids: string[], jetzt: Date) {
+  const [versaende, meldungen, mails] = await Promise.all([versandZeilen(db, ids), meldungZeilen(db, ids), mailZeilen(db, ids)]);
+  const versandJe = new Map(versaende.map((v) => [v.angebotId, v]));
+  const mailsJe = new Map<string, MailZeile[]>();
+  for (const m of mails) if (m.anfrageId) mailsJe.set(m.anfrageId, [...(mailsJe.get(m.anfrageId) ?? []), m]);
+  return {
+    versandVon: (angebotId: string, anfrageId: string, email: string | null): VersandFakten | null => {
+      const v = versandJe.get(angebotId);
+      return v ? versandFakten(v, mailsJe.get(anfrageId) ?? [], email, jetzt) : null;
+    },
+    meldungenVon: (angebotId: string): EingangFakten["meldungen"] =>
+      meldungen.filter((m) => m.angebotId === angebotId).map((m) => ({ art: m.art as KundenMeldung, am: m.am })),
+  };
+}

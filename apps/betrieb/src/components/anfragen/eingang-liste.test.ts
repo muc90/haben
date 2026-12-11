@@ -64,7 +64,7 @@ describe("EingangListe", () => {
 
   it("zeigt in einer leeren Gruppe ihren Leertext, den Hinweis bei „Wartet“ und „Zur Plantafel“ nur mit Zeilen", () => {
     expect(html).toContain("Alle angenommenen Aufträge sind eingeplant.");
-    expect(html).toContain("auf Fotos oder Besichtigung");
+    expect(html).toContain("auf Fotos, Antwort zum Angebot, Terminwahl oder Besichtigung");
     expect(html).not.toContain("Zur Plantafel");
     expect(render({ eingang: { offen: [wartet], archiv: [] } })).toContain("Nichts zu tun.");
     expect(render({ eingang: { offen: [neu], archiv: [] } })).toContain("Nichts offen beim Kunden.");

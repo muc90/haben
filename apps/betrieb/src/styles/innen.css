@@ -252,7 +252,8 @@ h1 { font-size: 24px; line-height: 32px; }
 .status-detail { max-width: 100%; padding-left: 16px; font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-notice .status-label { color: var(--status-ink); }
 .status-urgent .status-label { padding: 2px 8px 2px 6px; line-height: 16px; border-radius: 6px; background: var(--status-soft); color: var(--status-ink); font-weight: 500; }
-.table-row .status-urgent .status-label { margin-left: -6px; }
+/* Die Fläche ragt links über den Punkt hinaus; ohne die breitere Grenze schnitte die Spalte das Wort um diese 6 px ab („Wide…“) */
+.table-row .status-urgent .status-label { margin-left: -6px; max-width: calc(100% + 6px); }
 .status-urgent .status-detail { color: var(--status-ink); }
 /* Bisher: Wort in Akzentfarbe bei „ok“ nur im Seitenkopf (Anfrage, Angebot, Leistung) und in der Angebotskarte; in Listen und in der
    Schnellsuche färbt „ok“ wie in Haben nur den Punkt */

@@ -1,7 +1,11 @@
-/** Positionen des Angebots für den Reiter „Angebot“ der Anfrage: rein, ohne Server-Importe, läuft im Browser */
+/** Positionen des Angebots für den Reiter „Angebot“ der Anfrage und sein Stand beim Kunden: rein, ohne Server-Importe, läuft im Browser */
 import { positionsNummern } from "./angebot-gruppen.ts";
 import { type ZeilenStand, geordnet, hatMaterialZeile, materialZeileCent } from "./angebot-zeilen.ts";
 import { zeilenBetrag } from "./haben-angebot.ts";
+import { STORNO_GRUND_TEXT } from "./auftrag-stand.ts";
+import { formatDatum } from "./datum.ts";
+import { WEG_KURZ } from "./eingang-auftrag.ts";
+import type { EingangFakten, StatusAnzeige } from "./eingang-stand.ts";
 
 /** Was `angebotPositionen` aus dem Stand braucht; `angebotStand` liefert mehr */
 export type PositionenStand = ZeilenStand;
@@ -78,4 +82,22 @@ export function summenHinweis(positionen: readonly AngebotPosition[], summeCent:
   if (status !== "festgeschrieben") return null;
   const zeilen = positionen.filter((p) => !p.optional).reduce((s, p) => s + p.betragCent, 0);
   return zeilen === summeCent ? null : ABWEICHENDE_SUMME;
+}
+
+/** Wo das festgeschriebene Angebot beim Kunden steht: storniert, angenommen oder verschickt, als Status mit Auskunft (Tag, Weg, Grund) */
+export function angebotBeimKunden(e: EingangFakten): { status: StatusAnzeige; detail: string; satz: string } | null {
+  const s = e.auftrag?.storno;
+  if (e.auftrag?.status === "storniert") {
+    const detail = `am ${formatDatum(s?.am ?? e.auftrag.erstelltAm)}${s?.grund ? ` (${STORNO_GRUND_TEXT[s.grund]})` : ""}`;
+    return { status: { wort: "Storniert", ton: "danger" }, detail, satz: `storniert ${detail}` };
+  }
+  const v = e.versand;
+  if (v?.annahme) {
+    const detail = `am ${formatDatum(v.annahme.am)} (${WEG_KURZ[v.annahme.weg]})`;
+    return { status: { wort: "Angenommen", ton: "ok" }, detail, satz: `angenommen ${detail}` };
+  }
+  if (!v) return null;
+  const detail = `am ${formatDatum(v.verschicktAm)}`;
+  if (v.gescheitert) return { status: { wort: "Versand gescheitert", ton: "danger" }, detail, satz: `verschickt ${detail}, Mail kam nicht an` };
+  return { status: { wort: "Verschickt", ton: "info" }, detail, satz: `verschickt ${detail}` };
 }

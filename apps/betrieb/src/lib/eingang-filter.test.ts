@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EingangZeile } from "../server/anfragen/eingang.ts";
 import { type EingangStand, eingangStand } from "./eingang-stand.ts";
-import { fakten } from "./eingang-faktenlagen.ts";
+import { FAKTENLAGEN, fakten } from "./eingang-faktenlagen.ts";
 import { gruppieren, passtZurSuche, zaehlerText } from "./eingang-filter.ts";
 
 const stand = (gruppe: EingangStand["gruppe"], kundeWartet = false): EingangStand => ({
@@ -109,5 +109,29 @@ describe("gruppieren", () => {
     const g = gruppieren(zeilen);
     expect(g.zutun.alsNaechstes.map((z) => z.id)).toEqual(["faellig", "ueberfaellig"]);
     expect(g.wartet.map((z) => z.id)).toEqual(["spaeter"]);
+  });
+
+  it("„Kunde wartet auf Antwort“ hat Widerruf und Terminwünsche, „Wartet“ verschickte Angebote und Vorschläge; Storniertes fällt weg", () => {
+    const jetzt = new Date("2026-12-10T09:00:00Z");
+    const zeilen = FAKTENLAGEN.map((l) => zeile({ id: l.name, stand: eingangStand(l.fakten, jetzt) }));
+    const g = gruppieren(zeilen);
+    const ids = (l: EingangZeile[]) => l.map((z) => z.id);
+    for (const name of ["Widerruf offen", "Termin passt nicht", "Neue Termine gewünscht", "Termin ausgefallen", "gewählter Termin war belegt"]) {
+      expect(ids(g.zutun.kundeWartet), name).toContain(name);
+    }
+    for (const name of ["Angebot abgelaufen", "Versand gescheitert", "angenommen ohne Adresse für die Bestätigung", "Auftrag storniert, Haben lehnt ab"]) {
+      expect(ids(g.zutun.alsNaechstes), name).toContain(name);
+    }
+    for (const name of [
+      "Angebot verschickt",
+      "Angebot läuft ab",
+      "angenommen, neue Vorschläge verschickt",
+      "eben angenommen, der Lauf legt den Auftrag gleich an",
+    ]) {
+      expect(ids(g.wartet), name).toContain(name);
+    }
+    const alle = [...ids(g.zutun.kundeWartet), ...ids(g.zutun.alsNaechstes), ...ids(g.wartet), ...ids(g.angenommen)];
+    expect(alle).not.toContain("Auftrag storniert");
+    expect(alle).not.toContain("angenommen und eingeplant");
   });
 });

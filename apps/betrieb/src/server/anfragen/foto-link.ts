@@ -1,5 +1,6 @@
 /** Foto-Link einer Anfrage: erstellen bzw. erneuern, per Mail schicken, sperren (nur Innenteil) */
 import { and, asc, eq, sql } from "drizzle-orm";
+import { FOTO_LINK_ABGESAGT } from "../../lib/anfrage.ts";
 import type { KundenLeistung } from "../../lib/katalog.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, leistung, leistungTyp, link } from "../db/schema.ts";
@@ -36,14 +37,25 @@ async function aktiveFenstertypen(db: Db): Promise<string[]> {
   return zeilen.map((z) => z.schluessel);
 }
 
+/** Ist die Anfrage (unter der Sperre je Anfrage gelesen) abgesagt? */
+async function abgesagt(tx: Db, id: string): Promise<boolean> {
+  const [a] = await tx.select({ status: anfrage.status }).from(anfrage).where(eq(anfrage.id, id));
+  return a?.status === "abgesagt";
+}
+
 /**
  * Erstellt den Foto-Link oder ersetzt ihn (der bisherige gilt danach nicht mehr) und schickt ihn bei `perMail` an die E-Mail der
- * Anfrage. Scheitert die Mail, bleibt der Link gültig: Die Adresse kommt immer zurück, der Grund steht in `mail`.
+ * Anfrage. Scheitert die Mail, bleibt der Link gültig: Die Adresse kommt immer zurück, der Grund steht in `mail`. Eine abgesagte
+ * Anfrage bekommt keinen Link (auch nicht, wenn sie zwischen Lesen und Sperre abgesagt wurde).
  */
 export async function fotoLinkSenden(db: Db, id: string, { perMail }: { perMail: boolean }, transport?: MailTransport): Promise<FotoLinkErgebnis> {
   if (!UUID.test(id)) throw new EingabeFehler(GIBT_ES_NICHT);
-  const [a] = await db.select({ name: anfrage.name, email: anfrage.email, leistungen: anfrage.leistungen }).from(anfrage).where(eq(anfrage.id, id));
+  const [a] = await db
+    .select({ name: anfrage.name, email: anfrage.email, leistungen: anfrage.leistungen, status: anfrage.status })
+    .from(anfrage)
+    .where(eq(anfrage.id, id));
   if (!a) throw new EingabeFehler(GIBT_ES_NICHT);
+  if (a.status === "abgesagt") throw new EingabeFehler(FOTO_LINK_ABGESAGT);
   if (perMail && !a.email) throw new EingabeFehler(OHNE_EMAIL);
 
   const anrede = `Guten Tag ${a.name}`;
@@ -52,6 +64,7 @@ export async function fotoLinkSenden(db: Db, id: string, { perMail }: { perMail:
   const { token, gueltigBis } = await db.transaction(async (roh) => {
     const tx = roh as unknown as Db;
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`betrieb.anfrage.${id}`}, 0))`);
+    if (await abgesagt(tx, id)) throw new EingabeFehler(FOTO_LINK_ABGESAGT);
     const [bisher] = await tx
       .select({ erstelltAm: link.erstelltAm })
       .from(link)
@@ -75,7 +88,7 @@ class MailGescheitert extends Error {
 /**
  * Für den Hintergrundlauf (Nachfassen): Erneuert den Link (Herkunft bleibt „website“) und schickt ihn mit dem Nachfass-Text in einer Transaktion unter der Sperre je Anfrage. Nur bei
  * erfolgreicher Mail gilt der neue Link; sonst wird zurückgerollt und der bisherige Link bleibt gültig. `vorPruefung` läuft
- * unter der Sperre (false: nichts tun, Ergebnis null).
+ * unter der Sperre (false: nichts tun, Ergebnis null); eine abgesagte Anfrage bleibt ebenso ohne neuen Link.
  */
 export async function fotoLinkErneuernNurMitMail(
   db: Db,
@@ -89,7 +102,8 @@ export async function fotoLinkErneuernNurMitMail(
     return await db.transaction(async (roh) => {
       const tx = roh as unknown as Db;
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`betrieb.anfrage.${id}`}, 0))`);
-      if (!(await vorPruefung(tx))) return null;
+      // Abgesagt erneuert nie, was die Vorprüfung des Aufrufers auch sagt
+      if (!(await vorPruefung(tx)) || (await abgesagt(tx, id))) return null;
       const [a] = await tx.select({ name: anfrage.name, email: anfrage.email, leistungen: anfrage.leistungen }).from(anfrage).where(eq(anfrage.id, id));
       if (!a?.email) return null;
       const anrede = `Guten Tag ${a.name}`;

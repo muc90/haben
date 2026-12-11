@@ -1,9 +1,11 @@
-import { and, asc, count, eq, inArray, isNotNull, max, notInArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, max, notInArray, or } from "drizzle-orm";
 import { jetztHier } from "../../lib/plan/datum.ts";
-import { type EingangFakten, type EingangStand, type LinkStand, eingangStand } from "../../lib/eingang-stand.ts";
+import { type EingangFakten, type EingangStand, type EingangTermin, type LinkStand, eingangStand } from "../../lib/eingang-stand.ts";
 import { telefonSchluessel } from "../../lib/telefon.ts";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, auftrag, foto, leistung, link, planeintrag } from "../db/schema.ts";
+import { stornoHabenFehler } from "../versand/storno.ts";
+import { versandLaden } from "./eingang-versand.ts";
 
 export type { LinkStand };
 
@@ -69,6 +71,46 @@ function fotosSummieren(fotos: { anfrageId: string; quelle: string; anzahl: numb
   return fotosJe;
 }
 
+type PlanZeile = { art: string; anfrageId: string | null; auftragId: string | null; datum: string; block: "vormittag" | "nachmittag" | null };
+const blockRang = (b: string | null) => (b === "vormittag" ? 0 : 1);
+const nachTermin = (x: PlanZeile, y: PlanZeile) => x.datum.localeCompare(y.datum) || blockRang(x.block) - blockRang(y.block);
+
+/** Besichtigungen (früheste ab heute je Anfrage, und welche Anfragen überhaupt eine haben) und Einsätze (je Auftrag) der Plantafel */
+function planOrdnen(zeilen: PlanZeile[], heute: string) {
+  const hatBesichtigung = new Set<string>();
+  const besichtigungJe = new Map<string, EingangTermin>();
+  const einsatzJe = new Map<string, EingangTermin>();
+  for (const z of [...zeilen].sort(nachTermin)) {
+    if (z.art === "besichtigung" && z.anfrageId) {
+      hatBesichtigung.add(z.anfrageId);
+      if (z.block && z.datum >= heute && !besichtigungJe.has(z.anfrageId)) besichtigungJe.set(z.anfrageId, { datum: z.datum, block: z.block });
+    }
+    // Der nächste Einsatz ab heute, sind alle vorbei der letzte (wie der Spiegel für den Kunden); ganzer Tag beginnt vormittags
+    if (z.art === "einsatz" && z.auftragId) {
+      const bisher = einsatzJe.get(z.auftragId);
+      if (!bisher || bisher.datum < heute) einsatzJe.set(z.auftragId, { datum: z.datum, block: z.block ?? "vormittag" });
+    }
+  }
+  return { hatBesichtigung, besichtigungJe, einsatzJe };
+}
+
+type AuftragDb = typeof auftrag.$inferSelect;
+
+/** Der Auftrag für die Fakten: Stand, Termin der Plantafel, nach einem Storno Grund und ob Haben es weiß */
+function auftragFakten(t: AuftragDb, termin: EingangTermin | null): NonNullable<EingangFakten["auftrag"]> {
+  const haben = t.habenAbgelehntAm ? "informiert" : stornoHabenFehler(t.id)?.art === "abgelehnt" ? "lehnt_ab" : "offen";
+  return {
+    status: t.status,
+    dauerMinuten: t.dauerMinuten,
+    sofortBeginnen: t.sofortBeginnen,
+    fruehestens: t.fruehestens,
+    erstelltAm: t.erstelltAm,
+    ausgefallenAm: t.ausgefallenAm,
+    termin,
+    storno: t.status === "storniert" ? { am: t.storniertAm ?? t.erstelltAm, grund: t.stornoGrund, haben } : null,
+  };
+}
+
 /**
  * Fakten für den Stand einer Anfrage; die Liste und die Seite der Anfrage rechnen damit gleich. Je Tabelle eine Abfrage über
  * `kontext` (die Anfragen, gegen die Doppelte gesucht werden; Vorgabe: `anfragen`), dann Fakten je Anfrage zusammensetzen.
@@ -76,7 +118,7 @@ function fotosSummieren(fotos: { anfrageId: string; quelle: string; anzahl: numb
 async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
   const ids = kontext.map((a) => a.id);
   const heute = jetztHier(jetzt).heute;
-  const [links, fotos, angebote, auftraege, besichtigungen] = await Promise.all([
+  const [links, fotos, angebote, auftraege, plan, nachVersand] = await Promise.all([
     db
       .select({ anfrageId: link.anfrageId, gueltigBis: link.gueltigBis, erledigtAm: link.erledigtAm, gesperrtAm: link.gesperrtAm })
       .from(link)
@@ -88,6 +130,7 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
       .groupBy(foto.anfrageId, foto.quelle),
     db
       .select({
+        id: angebot.id,
         anfrageId: angebot.anfrageId,
         status: angebot.status,
         geaendertAm: angebot.geaendertAm,
@@ -98,11 +141,18 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
       .where(inArray(angebot.anfrageId, ids))
       .orderBy(asc(angebot.erstelltAm)),
     db.select().from(auftrag).where(inArray(auftrag.anfrageId, ids)).orderBy(asc(auftrag.erstelltAm)),
+    // Besichtigungen hängen an der Anfrage, Einsätze am Auftrag
     db
-      .select({ anfrageId: planeintrag.anfrageId, datum: planeintrag.datum, block: planeintrag.block })
+      .select({ art: planeintrag.art, anfrageId: planeintrag.anfrageId, auftragId: planeintrag.auftragId, datum: planeintrag.datum, block: planeintrag.block })
       .from(planeintrag)
-      .where(and(eq(planeintrag.art, "besichtigung"), isNotNull(planeintrag.anfrageId), inArray(planeintrag.anfrageId, ids)))
-      .orderBy(asc(planeintrag.datum)),
+      .leftJoin(auftrag, eq(auftrag.id, planeintrag.auftragId))
+      .where(
+        or(
+          and(eq(planeintrag.art, "besichtigung"), isNotNull(planeintrag.anfrageId), inArray(planeintrag.anfrageId, ids)),
+          and(eq(planeintrag.art, "einsatz"), inArray(auftrag.anfrageId, ids)),
+        ),
+      ),
+    versandLaden(db, ids, jetzt),
   ]);
 
   // Je Anfrage gibt es höchstens einen Foto-Link (link_anfrage_fotos); die Abfrage nimmt nur den Zweck „fotos“
@@ -113,14 +163,7 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
   const hatAngebot = new Set(angebote.map((g) => g.anfrageId));
   const auftragJe = new Map(auftraege.map((t) => [t.anfrageId, t]));
   // Früheste Besichtigung ab heute: nach Datum, am selben Tag Vormittag vor Nachmittag
-  const hatBesichtigung = new Set<string>();
-  const besichtigungJe = new Map<string, { datum: string; block: "vormittag" | "nachmittag" }>();
-  const blockRang = (b: string | null) => (b === "vormittag" ? 0 : 1);
-  for (const b of [...besichtigungen].sort((x, y) => x.datum.localeCompare(y.datum) || blockRang(x.block) - blockRang(y.block))) {
-    if (!b.anfrageId) continue;
-    hatBesichtigung.add(b.anfrageId);
-    if (b.block && b.datum >= heute && !besichtigungJe.has(b.anfrageId)) besichtigungJe.set(b.anfrageId, { datum: b.datum, block: b.block });
-  }
+  const { hatBesichtigung, besichtigungJe, einsatzJe } = planOrdnen(plan, heute);
   const hatAuftrag = new Set(auftraege.map((t) => t.anfrageId));
 
   // Nur Anfragen ohne Angebot, Auftrag und Besichtigung lassen sich zusammenführen (Task 3 lehnt sonst ab)
@@ -142,14 +185,14 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
       angebot: g
         ? { status: g.status as "entwurf" | "festgeschrieben", geaendertAm: g.geaendertAm, festgeschriebenAm: g.festgeschriebenAm, bruttoCent: g.bruttoCent }
         : null,
-      auftrag: t
-        ? { status: t.status, dauerMinuten: t.dauerMinuten, sofortBeginnen: t.sofortBeginnen, fruehestens: t.fruehestens, erstelltAm: t.erstelltAm }
-        : null,
+      auftrag: t ? auftragFakten(t, einsatzJe.get(t.id) ?? null) : null,
       besichtigung: besichtigungJe.get(a.id) ?? null,
       telefon: a.telefon,
       email: a.email,
       doppeltVon: doppeltVon(a),
       wiedervorlage: a.wiedervorlageAm,
+      versand: g ? nachVersand.versandVon(g.id, a.id, a.email) : null,
+      meldungen: g ? nachVersand.meldungenVon(g.id) : [],
     };
   };
   return { faktenVon, zusammenfuehrbar };
