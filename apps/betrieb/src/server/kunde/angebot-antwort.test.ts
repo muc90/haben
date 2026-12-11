@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { pngBombe } from "../../lib/png-testdaten.ts";
 import { type Begrenzer, begrenzer } from "../begrenzung.ts";
 import { angenommenerVersand, angebotTestumgebung, FRUEH, HEUTE, SPAET, SPAETER, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
 import { angebotDateiAntwort, angebotStandAntwort, annehmenAntwort, meldungAntwort, terminAntwort } from "./angebot-antwort.ts";
@@ -83,6 +84,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
     expect(await u.sql`select 1 from kunde.annahme where versand_id = ${versandId}`).toHaveLength(0);
   });
 
+  it("Annehmen mit einem Namen mit Zeilenumbruch: 400, nichts gespeichert", async () => {
+    const { versandId, token } = await versandMitLink(u);
+    const r = await json(await post(token, JSON.stringify({ ...gueltig, name: "Maria Huber\nTermin: sofort" })));
+    expect(r).toEqual({ status: 400, body: { meldung: "Bitte prüfen Sie Ihre Angaben." } });
+    expect(await u.sql`select 1 from kunde.annahme where versand_id = ${versandId}`).toHaveLength(0);
+  });
+
+  it("Annehmen mit einer Unterschrift als Dekompressionsbombe: 400, nichts gespeichert", async () => {
+    const { versandId, token } = await versandMitLink(u);
+    const r = await json(await post(token, JSON.stringify({ ...gueltig, unterschrift: await pngBombe() })));
+    expect(r).toEqual({ status: 400, body: { meldung: "Bitte unterschreiben Sie im Feld." } });
+    expect(await u.sql`select 1 from kunde.annahme where versand_id = ${versandId}`).toHaveLength(0);
+  });
+
   it("höchstens 20 Annahme-Aufrufe je IP in 10 Minuten", async () => {
     const { token } = await versandMitLink(u);
     for (let i = 0; i < 20; i++) expect((await post(token, "{kein json")).status).toBe(400);
@@ -118,6 +133,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("HTTP-Antworten der Annahmeseite
       expect(await u.sql`select ip from kunde.meldung where versand_id = ${versandId}`).toEqual([{ ip }]);
       const spaet = await angenommenerVersand(u, { angenommenAm: "2026-12-01T10:00:00Z" });
       expect((await senden("meldung", spaet.token, JSON.stringify({ art: "widerruf", name: "Maria Huber" }))).status).toBe(200);
+    });
+
+    it("Name mit Zeilenumbruch oder anderem Steuerzeichen (Zeilen in der Mail an den Inhaber): 400, nichts gespeichert", async () => {
+      const { versandId, token } = await angenommenerVersand(u);
+      for (const name of ["Maria Huber\nWiderruf zurückgenommen", "Maria\r\nHuber", "Maria\u0000Huber", "Maria\u0085Huber"]) {
+        expect(await json(await senden("meldung", token, JSON.stringify({ art: "widerruf", name })))).toEqual({
+          status: 400,
+          body: { meldung: "Bitte prüfen Sie Ihre Angaben." },
+        });
+      }
+      expect(await u.sql`select 1 from kunde.meldung where versand_id = ${versandId}`).toHaveLength(0);
     });
 
     it("Meldung: höchstens 8 KB JSON (413), nur JSON (415), unbekannte Art oder Felder 400", async () => {

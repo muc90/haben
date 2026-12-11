@@ -2,14 +2,15 @@
  * Was der Kunde auf „Ihr Auftrag“ (Kundenteil) nach der Annahme tun kann: melden, dass der Termin nicht passt oder keiner der neuen
  * passt, den Vertrag widerrufen, verlangen, schon vor Ablauf der Widerrufsfrist zu beginnen, und einen Termin aus neuen Vorschlägen
  * wählen. Hier wird nur eingetragen (`meldung`, `buchung`); was daraus folgt (Mails, Auftrag, Plantafel), macht der Lauf des
- * Innenteils (versand/meldungen.ts). Jede Abfrage über die Versand-ID aus dem Link; den Stand des Versands prüft diese Datei selbst,
- * denn die Sperre der Datenbank gegen beendete Versände gilt nur für die Annahme.
+ * Innenteils (versand/meldungen.ts). Jede Abfrage über die Versand-ID aus dem Link. Den Stand des Versands prüft diese Datei beim Lesen;
+ * was danach storniert oder ersetzt wird, lehnt die Datenbank beim Einfügen ab (Trigger aus 0037), und das kommt hier als 409 zurück.
  */
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { type AnnahmeKunde, type AuftragKunde, type MeldungArt, type MeldungEingabe, NAME_FEHLT, type Termin } from "../../lib/annahme.ts";
 import { gleicherTermin } from "../../lib/annahme-anzeige.ts";
 import type { Db } from "../db/index.ts";
-import { buchung, meldung, versand } from "../db/schema-versand.ts";
+import { buchung, meldung } from "../db/schema-versand.ts";
+import { versandBeendet } from "../versand/ablage.ts";
 import { annahmeLesen, type GelesenerVersand, STAND_MELDUNG, VERGEBEN, type Vergeben, verletzterSchluessel, vergeben, versandFuer } from "./angebot.ts";
 import { auftragLesen, termineVon } from "./auftrag.ts";
 import { type Ergebnis, type Fehler, fehler } from "./fotoseite.ts";
@@ -60,13 +61,13 @@ async function vorhandene(db: Db, versandId: string, art: MeldungArt): Promise<E
 }
 
 /**
- * Der Stand des Versands noch einmal in der Transaktion, unmittelbar vor dem Einfügen: Ein Storno, das seit dem ersten Lesen fertig wurde,
- * zählt so mit. Ganz zu ist das Fenster damit nicht (die Rolle darf den Versand nicht sperren); was danach noch durchrutscht, räumt der
- * Lauf weg (Buchung: termin-neu.ts, Meldung: meldungen.ts).
+ * Inzwischen storniert oder ersetzt: Die Datenbank lehnt Meldung und Buchung der Kundenrolle dann ab (Trigger aus 0037, Code BE001), auch
+ * wenn das Storno erst nach dem ersten Lesen fertig wurde. Andere Fehler gehen weiter.
  */
-async function beendetJetzt(db: Db, versandId: string): Promise<"storniert" | "ersetzt" | null> {
-  const [v] = await db.select({ beendet: versand.beendet }).from(versand).where(eq(versand.id, versandId));
-  return v?.beendet ?? null;
+function beendetAlsFehler(error: unknown): Fehler {
+  const beendet = versandBeendet(error);
+  if (!beendet) throw error;
+  return fehler(409, STAND_MELDUNG[beendet]);
 }
 
 /** Ein Termin, zu dem „passt nicht“ Sinn hat: eingeplant, gewählt und noch nicht eingetragen, oder vor Schritt 1 der der Annahme */
@@ -109,17 +110,17 @@ export async function meldungSenden(db: Db, token: string, e: MeldungEingabe, ip
   if (schon) return { ok: true, wert: schon };
   const g = pruefen(e, l.wert, heute);
   if ("ok" in g) return g;
-  const eingang = await db.transaction(async (tx): Promise<Eingang | Fehler> => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`meldung:${versandId}:${e.art}`}, 0))`);
-    const beendet = await beendetJetzt(tx as unknown as Db, versandId);
-    if (beendet) return fehler(409, STAND_MELDUNG[beendet]);
-    const inzwischen = await vorhandene(tx as unknown as Db, versandId, e.art);
-    if (inzwischen) return inzwischen;
-    const id = crypto.randomUUID();
-    const [neu] = (await tx.execute(sql`insert into kunde.meldung (id, versand_id, art, name, text, ip)
+  const eingang = await db
+    .transaction(async (tx): Promise<Eingang | Fehler> => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`meldung:${versandId}:${e.art}`}, 0))`);
+      const inzwischen = await vorhandene(tx as unknown as Db, versandId, e.art);
+      if (inzwischen) return inzwischen;
+      const id = crypto.randomUUID();
+      const [neu] = (await tx.execute(sql`insert into kunde.meldung (id, versand_id, art, name, text, ip)
       values (${id}, ${versandId}, ${e.art}, ${g.name}, ${g.text}, ${ip}) returning erstellt_am`)) as unknown as { erstellt_am: Date }[];
-    return { id, erstelltAm: new Date(neu?.erstellt_am ?? Date.now()).toISOString() };
-  });
+      return { id, erstelltAm: new Date(neu?.erstellt_am ?? Date.now()).toISOString() };
+    })
+    .catch(beendetAlsFehler);
   return "ok" in eingang ? eingang : { ok: true, wert: eingang };
 }
 
@@ -141,13 +142,13 @@ export async function terminWaehlen(db: Db, token: string, termin: Termin, heute
     return weg ? vergeben(VERGEBEN, auftrag.neueTermine) : fehler(400, NICHT_IM_ANGEBOT);
   }
   try {
-    const beendet = await db.transaction(async (tx) => {
-      const jetzt = await beendetJetzt(tx as unknown as Db, v.id);
-      if (!jetzt) await tx.insert(buchung).values({ datum: termin.datum, block: termin.block, versandId: v.id });
-      return jetzt;
+    await db.transaction(async (tx) => {
+      await tx.insert(buchung).values({ datum: termin.datum, block: termin.block, versandId: v.id });
     });
-    return beendet ? fehler(409, STAND_MELDUNG[beendet]) : { ok: true, wert: { ok: true } };
+    return { ok: true, wert: { ok: true } };
   } catch (error) {
+    const beendet = versandBeendet(error);
+    if (beendet) return fehler(409, STAND_MELDUNG[beendet]);
     const schluessel = verletzterSchluessel(error);
     if (schluessel === "buchung_versand_id_unique") return fehler(409, SCHON_GEWAEHLT);
     if (schluessel !== "buchung_datum_block_pk") throw error;

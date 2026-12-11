@@ -6,6 +6,7 @@ import { datumLang } from "../../lib/annahme-anzeige.ts";
 import { euroText } from "../../lib/haben-angebot.ts";
 import { formatDatum } from "../../lib/datum.ts";
 import { heute, wochentag } from "../../lib/plan/datum.ts";
+import { pngKopfPasst } from "../../lib/unterschrift.ts";
 import { zeitpunktLang } from "../mail/texte.ts";
 import { pdfBauen } from "../pdf/typst.ts";
 import VORLAGE from "./nachweis.typ?raw";
@@ -46,7 +47,6 @@ const WEG: Record<AnnahmeWeg, string> = {
   persoenlich: "Zusage persönlich, vom Betrieb eingetragen",
 };
 const WOCHENTAG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
-const PNG_KOPF = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const DATA_URL = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/;
 
 /** „Dienstag, 19. Januar 2027, vormittags“ (ohne geschütztes Leerzeichen: Typst bricht ohnehin nur zwischen Wörtern) */
@@ -77,12 +77,15 @@ export function nachweisEingaben(d: NachweisDaten): Record<string, string> {
   };
 }
 
-/** Bytes der Unterschrift, wenn sie ein PNG als Data-URL ist (Kopf geprüft); sonst null */
+/**
+ * Bytes der Unterschrift, wenn sie ein PNG als Data-URL ist und ihr Kopf passt (`pngKopfPasst`: höchstens 2000 × 1000 Pixel, RGBA mit
+ * 8 Bit); sonst null. Prüft auch gespeicherte Zeilen, bevor Bytes an Typst gehen: eine Dekompressionsbombe sprengte sonst den Speicher.
+ */
 export function unterschriftBild(dataUrl: string | null): Uint8Array | null {
   const treffer = dataUrl ? DATA_URL.exec(dataUrl) : null;
   if (!treffer?.[1]) return null;
   const bytes = new Uint8Array(Buffer.from(treffer[1], "base64"));
-  return PNG_KOPF.every((b, i) => bytes[i] === b) ? bytes : null;
+  return pngKopfPasst(bytes) ? bytes : null;
 }
 
 /** Bild als Datei für Typst: Der Name hängt vom Inhalt ab (Typst merkt sich gelesene Dateien) */
@@ -98,7 +101,7 @@ export async function nachweisPdf(d: NachweisDaten): Promise<Uint8Array> {
   if (!d.unterschrift) return ohneBild();
   const bild = unterschriftBild(d.unterschrift);
   if (!bild) {
-    console.warn("Nachweis: Unterschrift ist kein PNG, Nachweis ohne Bild", { laenge: d.unterschrift.length });
+    console.warn("Nachweis: Unterschrift ist kein passendes PNG, Nachweis ohne Bild", { laenge: d.unterschrift.length });
     return ohneBild();
   }
   const name = bildName(bild);

@@ -1,6 +1,6 @@
 import { type Ref, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import type SignaturePad from "signature_pad";
-import { MAX_UNTERSCHRIFT_ZEICHEN } from "../../lib/unterschrift.ts";
+import { MAX_BREITE, MAX_HOEHE, MAX_UNTERSCHRIFT_ZEICHEN } from "../../lib/unterschrift.ts";
 
 export type UnterschriftGriff = {
   /** Die Unterschrift als PNG-Data-URL; null, wenn nichts gezeichnet ist oder sie auch verkleinert zu groß bleibt */
@@ -29,14 +29,20 @@ function anpassen(canvas: HTMLCanvasElement, pad: SignaturePad): void {
   if (striche.length > 0) pad.fromData(striche);
 }
 
-/** PNG der Unterschrift; zu groß für die Datenbank (hohe Pixeldichte), dann in einfacher Auflösung */
+/**
+ * PNG der Unterschrift. Mehr Pixel, als der Server annimmt (hohe Pixeldichte, große Schrift), oder zu groß für die Datenbank: dann
+ * in einfacher Auflösung, höchstens 2000 × 1000 Pixel.
+ */
 function alsPng(canvas: HTMLCanvasElement, pad: SignaturePad): string | null {
-  const url = pad.toDataURL("image/png");
-  if (url.length <= MAX_UNTERSCHRIFT_ZEICHEN) return url;
+  if (canvas.width <= MAX_BREITE && canvas.height <= MAX_HOEHE) {
+    const url = pad.toDataURL("image/png");
+    if (url.length <= MAX_UNTERSCHRIFT_ZEICHEN) return url;
+  }
   const r = canvas.getBoundingClientRect();
+  const faktor = Math.min(1, MAX_BREITE / r.width, MAX_HOEHE / r.height);
   const klein = document.createElement("canvas");
-  klein.width = Math.round(r.width);
-  klein.height = Math.round(r.height);
+  klein.width = Math.max(1, Math.floor(r.width * faktor));
+  klein.height = Math.max(1, Math.floor(r.height * faktor));
   klein.getContext("2d")?.drawImage(canvas, 0, 0, klein.width, klein.height);
   const kleiner = klein.toDataURL("image/png");
   return kleiner.length <= MAX_UNTERSCHRIFT_ZEICHEN ? kleiner : null;

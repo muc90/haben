@@ -1,11 +1,24 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { AnnahmeEingabe } from "../../lib/annahme.ts";
-import { angebotTestumgebung, FRUEH, HEUTE, INHALT, mitSchranke, SPAET, SPAETER, schranke, UNTERSCHRIFT, versandMitLink } from "./angebot-testumgebung.ts";
+import {
+  angebotTestumgebung,
+  FRUEH,
+  GUELTIG_BIS,
+  HEUTE,
+  INHALT,
+  mitSchranke,
+  SPAET,
+  SPAETER,
+  schranke,
+  UNTERSCHRIFT,
+  versandMitLink,
+} from "./angebot-testumgebung.ts";
 import { angebotStand, annehmen } from "./angebot.ts";
 import { LINK_UNGUELTIG } from "./fotoseite.ts";
 import { linkErzeugen } from "../links.ts";
 
+const IP = "198.51.100.9";
 const eingabe = (e: Partial<AnnahmeEingabe> = {}): AnnahmeEingabe => ({
   name: "Maria Huber",
   unterschrift: UNTERSCHRIFT,
@@ -34,7 +47,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       expect(r.wert).toMatchObject({
         stand: "offen",
         art: "privat",
-        gueltigBis: "2027-02-01",
+        gueltigBis: GUELTIG_BIS,
         termineSpaeter: false,
         termine: [FRUEH, SPAET, SPAETER],
         annahme: null,
@@ -139,6 +152,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       expect(await buchungen(versandId)).toHaveLength(0);
     });
 
+    it("ohne erkennbare IP: 400, nichts gespeichert (der Nachweis braucht sie, die Datenbank verlangt sie)", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      expect(await annehmen(u.kunde, token, eingabe(), null, HEUTE)).toEqual({
+        ok: false,
+        status: 400,
+        meldung: "Ihre Annahme konnte nicht gespeichert werden. Bitte versuchen Sie es noch einmal.",
+      });
+      expect(await annahmen(versandId)).toHaveLength(0);
+    });
+
+    it("um Mitternacht abgelaufen (die Datenbank rechnet mit ihrem heutigen Tag): 409 „abgelaufen“, nichts gespeichert", async () => {
+      const tag = (minusTage: number) => new Date(Date.now() - minusTage * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+      const { versandId, token } = await versandMitLink(u, { gueltigBis: tag(1) });
+      const r = await annehmen(u.kunde, token, eingabe({ sofortBeginnen: true }), IP, tag(2));
+      expect(r).toEqual({ ok: false, status: 409, meldung: "Dieses Angebot ist abgelaufen und kann online nicht mehr angenommen werden." });
+      expect(await annahmen(versandId)).toHaveLength(0);
+      expect(await buchungen(versandId)).toHaveLength(0);
+    });
+
     it("Erfolg schreibt Annahme mit IP und Unterschrift und die Buchung; doppelte Optionen einmal", async () => {
       const { versandId, token } = await versandMitLink(u);
       const r = await annehmen(u.kunde, token, eingabe({ optionen: [3, 3], name: "  Maria Huber " }), "198.51.100.7", HEUTE);
@@ -189,8 +221,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
 
     it("zweite Annahme desselben Versands: 409", async () => {
       const { versandId, token } = await versandMitLink(u);
-      expect((await annehmen(u.kunde, token, eingabe(), null, HEUTE)).ok).toBe(true);
-      const zweite = await annehmen(u.kunde, token, eingabe({ termin: SPAETER }), null, HEUTE);
+      expect((await annehmen(u.kunde, token, eingabe(), IP, HEUTE)).ok).toBe(true);
+      const zweite = await annehmen(u.kunde, token, eingabe({ termin: SPAETER }), IP, HEUTE);
       expect(zweite).toMatchObject({ ok: false, status: 409, meldung: "Dieses Angebot wurde bereits angenommen." });
       expect(await annahmen(versandId)).toHaveLength(1);
     });
@@ -198,7 +230,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
     it("abgelaufener, ersetzter oder stornierter Versand: 409 und keine Zeile", async () => {
       for (const o of [{ gueltigBis: "2027-01-03" }, { beendet: "ersetzt" as const }, { beendet: "storniert" as const }]) {
         const { versandId, token } = await versandMitLink(u, o);
-        const r = await annehmen(u.kunde, token, eingabe(), null, HEUTE);
+        const r = await annehmen(u.kunde, token, eingabe(), IP, HEUTE);
         expect(r).toMatchObject({ ok: false, status: 409 });
         expect(await annahmen(versandId)).toEqual([]);
         expect(await buchungen(versandId)).toEqual([]);
@@ -207,15 +239,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
 
     it("Privatkunde ohne „Sofort beginnen“ mit Termin in der Frist: 400; mit Haken gelingt es", async () => {
       const { versandId, token } = await versandMitLink(u);
-      const r = await annehmen(u.kunde, token, eingabe({ termin: FRUEH }), null, HEUTE);
+      const r = await annehmen(u.kunde, token, eingabe({ termin: FRUEH }), IP, HEUTE);
       expect(r).toMatchObject({ ok: false, status: 400 });
       expect(await annahmen(versandId)).toEqual([]);
-      expect((await annehmen(u.kunde, token, eingabe({ termin: FRUEH, sofortBeginnen: true }), null, HEUTE)).ok).toBe(true);
+      expect((await annehmen(u.kunde, token, eingabe({ termin: FRUEH, sofortBeginnen: true }), IP, HEUTE)).ok).toBe(true);
     });
 
     it("Firmenkunde: Termin in der Frist geht, „Sofort beginnen“ wird nicht gespeichert", async () => {
       const { versandId, token } = await versandMitLink(u, { art: "firma" });
-      expect((await annehmen(u.kunde, token, eingabe({ termin: FRUEH, sofortBeginnen: true }), null, HEUTE)).ok).toBe(true);
+      expect((await annehmen(u.kunde, token, eingabe({ termin: FRUEH, sofortBeginnen: true }), IP, HEUTE)).ok).toBe(true);
       expect((await annahmen(versandId))[0]?.sofort_beginnen).toBeNull();
     });
 
@@ -229,7 +261,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
         eingabe({ unterschrift: `data:image/svg+xml;base64,iVBORw0KGgo${"A".repeat(601)}` }),
         eingabe({ name: "   " }),
       ]) {
-        expect(await annehmen(u.kunde, token, falsch, null, HEUTE)).toMatchObject({ ok: false, status: 400 });
+        expect(await annehmen(u.kunde, token, falsch, IP, HEUTE)).toMatchObject({ ok: false, status: 400 });
       }
       expect(await annahmen(versandId)).toEqual([]);
     });
@@ -239,14 +271,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       const { versandId, token } = await versandMitLink(u, { termine: [SPAET] });
       await u.sql`insert into kunde.buchung (datum, block, versand_id) values (${SPAET.datum}, ${SPAET.block}, ${andere.versandId})`;
       for (const termin of [SPAET, null]) {
-        expect(await annehmen(u.kunde, token, eingabe({ termin }), null, HEUTE)).toMatchObject({ ok: false, status: 409, termine: [] });
+        expect(await annehmen(u.kunde, token, eingabe({ termin }), IP, HEUTE)).toMatchObject({ ok: false, status: 409, termine: [] });
       }
       expect(await annahmen(versandId)).toEqual([]);
     });
 
     it("Termine erst nach der Annahme: ohne Termin angenommen, ohne Buchung", async () => {
       const { versandId, token } = await versandMitLink(u, { termine: [], termineSpaeter: true });
-      expect((await annehmen(u.kunde, token, eingabe({ termin: null }), null, HEUTE)).ok).toBe(true);
+      expect((await annehmen(u.kunde, token, eingabe({ termin: null }), IP, HEUTE)).ok).toBe(true);
       expect((await annahmen(versandId))[0]?.datum).toBeNull();
       expect(await buchungen(versandId)).toEqual([]);
     });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SOFORT_TEXT } from "../../lib/annahme.ts";
+import { pngBombe, pngDataUrl } from "../../lib/png-testdaten.ts";
 import { type NachweisDaten, nachweisEingaben, nachweisPdf, unterschriftBild } from "./nachweis.ts";
 
 /** Ein Pixel als PNG */
@@ -79,11 +80,27 @@ describe("Nachweis der Annahme", () => {
     expect(text(pdf)).toMatch(/\/Subtype\s*\/Image/);
   }, 30_000);
 
+  it("nachweisPdf: eine gespeicherte Dekompressionsbombe kommt nicht in Typst: Nachweis ohne Bild, kaum zusätzlicher Speicher", async () => {
+    const bombe = await pngBombe();
+    expect(unterschriftBild(bombe)).toBeNull();
+    const warnung = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const vorher = process.memoryUsage().rss;
+      const pdf = await nachweisPdf(daten({ unterschrift: bombe }));
+      expect(process.memoryUsage().rss - vorher).toBeLessThan(300 * 1024 * 1024);
+      expect(text(pdf.subarray(0, 4))).toBe("%PDF");
+      expect(text(pdf)).not.toMatch(/\/Subtype\s*\/Image/);
+    } finally {
+      warnung.mockRestore();
+    }
+  }, 60_000);
+
   it("nachweisPdf: kaputte Unterschrift → PDF ohne Bild und eine Warnung ohne Inhalt der Unterschrift", async () => {
     const warnung = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      // Kopf eines PNG, danach Unsinn: die Prüfung lässt es durch, Typst kann es nicht lesen
-      const kaputt = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("kaputt".repeat(20))]).toString("base64")}`;
+      // Signatur und IHDR eines passenden PNG, danach Unsinn: die Prüfung lässt es durch, Typst kann es nicht lesen
+      const kopf = Buffer.from(pngDataUrl().slice("data:image/png;base64,".length), "base64").subarray(0, 33);
+      const kaputt = `data:image/png;base64,${Buffer.concat([kopf, Buffer.from("kaputt".repeat(20))]).toString("base64")}`;
       for (const unterschrift of [kaputt, "data:image/png;base64,%%%"]) {
         warnung.mockClear();
         const pdf = await nachweisPdf(daten({ unterschrift }));

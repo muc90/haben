@@ -83,10 +83,17 @@ export function angebotStandFuerSeite(seitenAnfrage: Request, token: string, a: 
   return angebotStandAntwort(token, { ...a, ip: clientIpVon(seitenAnfrage) });
 }
 
+/** Ein Name ohne Steuerzeichen: Ein Zeilenumbruch schleuste sonst eigene Zeilen in die Mail an den Inhaber */
+const name = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^[^\p{Cc}]*$/u);
+
 const termin = z.object({ datum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), block: z.enum(["vormittag", "nachmittag"]) }).strict();
 const annahmeSchema = z
   .object({
-    name: z.string().max(200),
+    name: name(200),
     unterschrift: z.string().max(300_000).nullable(),
     sofortBeginnen: z.boolean().nullable(),
     optionen: z.array(z.number().int().positive()).max(100),
@@ -96,7 +103,7 @@ const annahmeSchema = z
 const meldungSchema = z
   .object({
     art: z.enum(["termin_passt_nicht", "neue_termine", "widerruf", "sofort_beginnen"]),
-    name: z.string().max(NAME_MAX).optional(),
+    name: name(NAME_MAX).optional(),
     text: z.string().max(TEXT_MAX).optional(),
     bestaetigt: z.boolean().optional(),
   })

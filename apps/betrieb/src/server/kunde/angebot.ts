@@ -178,6 +178,17 @@ async function pruefen(db: Db, v: GelesenerVersand, e: AnnahmeEingabe, heute: st
   return { ok: true, wert: eingabe };
 }
 
+const OHNE_IP = "Ihre Annahme konnte nicht gespeichert werden. Bitte versuchen Sie es noch einmal.";
+
+/** Grund, aus dem die Datenbank eine Annahme der Kundenrolle ablehnte (Trigger aus 0037, Code BE002, „annahme_kunde:<grund>“) */
+function annahmeAbgelehnt(error: unknown): string | null {
+  for (let e: unknown = error, i = 0; e && i < 5; e = (e as { cause?: unknown }).cause, i += 1) {
+    const f = e as { code?: string; message?: string };
+    if (f.code === "BE002") return /annahme_kunde:(\w+)/.exec(f.message ?? "")?.[1] ?? "";
+  }
+  return null;
+}
+
 /** Der Versand wurde zwischen Lesen und Annahme neu verschickt; nur innerhalb von `annehmen`, damit die Transaktion zurückrollt */
 class NeuVerschickt extends Error {}
 
@@ -195,6 +206,8 @@ export async function annehmen(
   const v = await versandFuer(db, token, heute);
   if (!v.ok) return v;
   if (v.wert.stand !== "offen") return fehler(409, STAND_MELDUNG[v.wert.stand]);
+  // Die IP steht im Nachweis, die Datenbank nimmt eine Annahme der Kundenrolle ohne sie nicht an (0037)
+  if (!ip) return fehler(400, OHNE_IP);
   const geprueft = await pruefen(db, v.wert, e, heute);
   if (!geprueft.ok) return geprueft;
   const eingabe = geprueft.wert;
@@ -219,6 +232,8 @@ export async function annehmen(
     // Der Inhaber hat den Versand eben storniert oder ersetzt (die Annahme wartete auf seine Sperre): nichts gespeichert
     const beendet = error instanceof NeuVerschickt ? "ersetzt" : versandBeendet(error);
     if (beendet) return fehler(409, STAND_MELDUNG[beendet]);
+    // Der Tag der Datenbank ist schon der nächste (kurz nach Mitternacht): abgelaufen
+    if (annahmeAbgelehnt(error) === "abgelaufen") return fehler(409, STAND_MELDUNG.abgelaufen);
     const schluessel = verletzterSchluessel(error);
     if (schluessel === "buchung_datum_block_pk") {
       const jetzt = await termineVon(db, versandId);

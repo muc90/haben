@@ -260,6 +260,13 @@
       "when": 1796976755143,
       "tag": "0036_curious_magma",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796990668702,
+      "tag": "0037_kunde_annahme_echt",
+      "breakpoints": true
     }
   ]
 }
