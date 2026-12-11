@@ -22,6 +22,8 @@ export type EingangFakten = {
   };
   besichtigung: null | { datum: string; block: "vormittag" | "nachmittag" };
   telefon: string | null;
+  /** E-Mail-Adresse des Kunden: Ohne sie entsteht ein Foto-Link nur zum Kopieren */
+  email: string | null;
   doppeltVon: null | { id: string; erstelltAm: Date };
   /** Tag der Wiedervorlage („2026-12-20“), null ohne */
   wiedervorlage: string | null;
@@ -176,20 +178,21 @@ function arbeitsStand(f: EingangFakten, jetzt: Date): Teil {
       schritt: null,
     };
   }
+  // Ohne E-Mail-Adresse geht nichts raus: Der Knopf erstellt nur den Link zum Kopieren
   if (link.stand === "abgelaufen") {
     const seit = link.gueltigBis ? `seit ${formatTagMonat(link.gueltigBis)}` : null;
     return {
       gruppe: "zutun",
       status: { wort: "Link abgelaufen", ton: "warn", stufe: "notice" },
       detail: punkt(seit, fotos.alle > 0 && fotosText(fotos.alle)),
-      schritt: seite("Link neu senden", "foto-link"),
+      schritt: seite(f.email ? "Link neu senden" : "Link neu erstellen", "foto-link"),
     };
   }
   return {
     gruppe: "zutun",
     status: { wort: "Ohne Fotos", ton: "neutral" },
     detail: link.stand === "gesperrt" ? "Link gesperrt" : "Foto-Link oder Besichtigung",
-    schritt: seite("Foto-Link senden", "foto-link"),
+    schritt: seite(f.email ? "Foto-Link senden" : "Foto-Link erstellen", "foto-link"),
   };
 }
 
@@ -201,6 +204,14 @@ export function eingangStand(f: EingangFakten, jetzt: Date): EingangStand {
   const zuletzt = spaetestes(f);
   const { kundeWartet = false, beginn = null, ...rest } = regel(f, jetzt, zuletzt);
   return { ...rest, kundeWartet, zuletzt, beginn };
+}
+
+/**
+ * Stand der Arbeit ohne Wiedervorlage, für die Seite der Anfrage: Dort ist man schon, „Anfrage öffnen“ hilft nicht weiter. Hauptknopf,
+ * „Als Nächstes“ und der Weg zeigen darum, wo die Arbeit steht; das Statuswort im Kopf bleibt das aus `eingangStand`.
+ */
+export function standOhneWiedervorlage(f: EingangFakten, jetzt: Date): EingangStand {
+  return eingangStand({ ...f, wiedervorlage: null }, jetzt);
 }
 
 // Phase 6/7 ergänzen hier die Regeln, die heute keine Daten haben (Reihenfolge nach „Angebot festgeschrieben“):

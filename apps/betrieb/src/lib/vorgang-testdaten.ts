@@ -42,6 +42,7 @@ export function vorgangFakten(teil: Partial<AnfrageDetail> = {}): AnfrageDetail 
       auftrag: null,
       besichtigung: null,
       telefon: null,
+      email: "maria@example.org",
       doppeltVon: null,
       wiedervorlage: null,
     },

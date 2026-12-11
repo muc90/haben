@@ -101,7 +101,7 @@ function Mitte(props: ReiterInhaltProps) {
  * Breite des Inhalts steht „Als Nächstes“ oben über zwei Spalten, am Handy alles in einer Spalte in der Reihenfolge Als Nächstes,
  * Inhalt, Kunde und Objekt (so steht es auch im Markup, für Screenreader und Tab-Folge).
  */
-export function Uebersicht(props: ReiterInhaltProps & { stand: EingangStand }) {
+export function Uebersicht(props: ReiterInhaltProps & { stand: EingangStand; arbeit: EingangStand }) {
   return (
     <div className="vorgang-uebersicht">
       <div className="vorgang-raster">
@@ -109,6 +109,7 @@ export function Uebersicht(props: ReiterInhaltProps & { stand: EingangStand }) {
           <NaechstesKarte
             a={props.a}
             stand={props.stand}
+            arbeit={props.arbeit}
             Verweis={props.Verweis}
             busy={props.busy}
             onWiedervorlageErledigt={props.seite.wiedervorlageErledigt}

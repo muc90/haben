@@ -22,16 +22,10 @@ export type HauptAktionen = {
 
 type KopfAnfrage = Pick<AnfrageDetail, "id" | "name" | "ort" | "leistungen" | "kanal" | "erstelltAm" | "angebot">;
 
-/** Der Schritt, der auf dieser Seite einen Hauptknopf hat; „Anfrage öffnen“ ist hier schon erledigt */
-export function hauptSchritt(stand: EingangStand): NaechsterSchritt | null {
-  const s = stand.schritt;
-  return s?.art === "seite" && s.ziel === "anfrage" ? null : s;
-}
-
 /**
- * Der eine Hauptknopf: der nächste Schritt aus `eingangStand`, wie im Eingang. Ohne Schritt (abgesagt, erledigt, Kunde ist dran)
- * gibt es keinen. Auf der Seite selbst führt er gleich zur Sache: Einplanen der Besichtigung mit dieser Anfrage als Kandidat,
- * „Foto-Link senden“ erstellt den Link.
+ * Der eine Hauptknopf: der nächste Schritt der Arbeit (`standOhneWiedervorlage`), wie im Eingang, nur ohne „Anfrage öffnen“ für eine
+ * fällige Wiedervorlage. Ohne Schritt (abgesagt, erledigt, Kunde ist dran) gibt es keinen. Auf der Seite selbst führt er gleich zur
+ * Sache: Einplanen der Besichtigung mit dieser Anfrage als Kandidat, „Foto-Link senden“ erstellt den Link.
  */
 export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: Pick<KopfAnfrage, "id" | "angebot">; aktionen: HauptAktionen }) {
   const { schritt, anfrage: a, aktionen } = props;
@@ -71,8 +65,9 @@ export function HauptKnopf(props: { schritt: NaechsterSchritt | null; anfrage: P
 }
 
 /**
- * Der Kopf klebt beim Rollen oben (`.page-head`); was darunter kleben soll („Als Nächstes“), braucht seine Höhe. Sie steht als
- * `--vorgang-kopf-hoehe` an `<main>` und folgt dem Kopf, wenn ein langer Name umbricht oder das Fenster schmaler wird.
+ * Der Kopf klebt am Desktop beim Rollen oben (`.page-head`, am Handy nicht: vorgang.css); was darunter kleben soll („Als Nächstes“),
+ * braucht seine Höhe. Sie steht als `--vorgang-kopf-hoehe` an `<main>` und folgt dem Kopf, wenn ein langer Name umbricht oder das
+ * Fenster schmaler wird.
  */
 function useKopfHoehe() {
   const kopf = useRef<HTMLElement>(null);
@@ -93,14 +88,16 @@ function useKopfHoehe() {
 }
 
 /**
- * Kopf der Anfrage (Entwurf „Anfrage als Vorgang“): Zurück zum Eingang, Name mit Status (Punkt und Wort aus `eingangStand`),
- * darunter Ort, Leistungen, Kanal und Eingang; rechts „Mehr …“ und der Hauptknopf. Am Handy steht der Hauptknopf in der
- * ActionBar und `.actions` ist ausgeblendet (anfragen.css); „Mehr …“ bleibt im Kopf.
+ * Kopf der Anfrage (Entwurf „Anfrage als Vorgang“): Zurück zum Eingang, Name mit Status (Punkt, Wort und Auskunft aus `eingangStand`),
+ * darunter Ort, Leistungen, Kanal und Eingang; rechts „Mehr …“ und der Hauptknopf aus dem Stand der Arbeit (`arbeit`). Am Handy steht
+ * der Hauptknopf in der ActionBar und `.actions` ist ausgeblendet (anfragen.css); „Mehr …“ steht dort rechts in der Zeile des Namens.
+ * Die Auskunft wiederholt die Unterzeile in keinem Stand: Die nennt Ort, Leistungen, Kanal und Eingang, die Auskunft Fotos, Termine,
+ * Fristen und das Datum des letzten Ereignisses.
  */
-export function VorgangKopf(props: { anfrage: KopfAnfrage; stand: EingangStand; aktionen: HauptAktionen; mehr: ReactNode }) {
+export function VorgangKopf(props: { anfrage: KopfAnfrage; stand: EingangStand; arbeit: EingangStand; aktionen: HauptAktionen; mehr: ReactNode }) {
   const { anfrage: a, stand, aktionen } = props;
   const { Verweis } = aktionen;
-  const schritt = hauptSchritt(stand);
+  const schritt = props.arbeit.schritt;
   const kopf = useKopfHoehe();
   return (
     <header ref={kopf} className="page-head vorgang-kopf">
@@ -110,7 +107,7 @@ export function VorgangKopf(props: { anfrage: KopfAnfrage; stand: EingangStand; 
         </Verweis>
         <div className="title-with-status">
           <h1 className="vorgang-name">{a.name}</h1>
-          {stand.status.wort ? <Status status={stand.status} /> : null}
+          {stand.status.wort ? <Status status={stand.status} detail={stand.detail} /> : null}
         </div>
         <p className="muted kopf-zeile">
           {a.ort} · {leistungenKurz(a.leistungen)} · {KANAL_TEXT[a.kanal] ?? a.kanal} · Eingang {formatDatumZeit(a.erstelltAm)}

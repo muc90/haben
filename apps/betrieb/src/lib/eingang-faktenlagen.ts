@@ -18,6 +18,7 @@ export const fakten = (teil: Partial<EingangFakten> = {}): EingangFakten => ({
   auftrag: null,
   besichtigung: null,
   telefon: null,
+  email: "maria@example.org",
   doppeltVon: null,
   wiedervorlage: null,
   ...teil,
@@ -45,6 +46,8 @@ export type Faktenlage = {
   schritt: SchrittKennung;
   /** Schritt „jetzt“ im Weg; null: keiner */
   weg: WegSchluessel | null;
+  /** Beschriftung des Schritts, wo sie von den Fakten abhängt (Foto-Link mit oder ohne E-Mail-Adresse) */
+  text?: string;
 };
 
 export const FAKTENLAGEN: Faktenlage[] = [
@@ -82,8 +85,22 @@ export const FAKTENLAGEN: Faktenlage[] = [
   },
   { name: "Fotos da (Inhaber)", fakten: fakten({ fotos: { alle: 4, inhaber: 1, zuletzt: null } }), schritt: "seite:angebot", weg: "angebot" },
   { name: "Link offen", fakten: fakten({ link: { stand: "offen", gueltigBis: tag("2026-12-20") } }), schritt: null, weg: "fotos" },
-  { name: "Link abgelaufen", fakten: fakten({ link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") } }), schritt: "seite:foto-link", weg: "fotos" },
-  { name: "ohne Link", fakten: fakten(), schritt: "seite:foto-link", weg: "fotos" },
+  {
+    name: "Link abgelaufen",
+    fakten: fakten({ link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") } }),
+    schritt: "seite:foto-link",
+    weg: "fotos",
+    text: "Link neu senden",
+  },
+  {
+    name: "Link abgelaufen, ohne E-Mail-Adresse",
+    fakten: fakten({ link: { stand: "abgelaufen", gueltigBis: tag("2026-12-05") }, email: null }),
+    schritt: "seite:foto-link",
+    weg: "fotos",
+    text: "Link neu erstellen",
+  },
+  { name: "ohne Link", fakten: fakten(), schritt: "seite:foto-link", weg: "fotos", text: "Foto-Link senden" },
+  { name: "ohne Link, ohne E-Mail-Adresse", fakten: fakten({ email: null }), schritt: "seite:foto-link", weg: "fotos", text: "Foto-Link erstellen" },
   { name: "Link gesperrt", fakten: fakten({ link: { stand: "gesperrt", gueltigBis: null } }), schritt: "seite:foto-link", weg: "fotos" },
   // Heute ist in beiden Tests der 10.12.2026
   { name: "Wiedervorlage heute, ohne Link", fakten: fakten({ wiedervorlage: "2026-12-10" }), schritt: "seite:anfrage", weg: "fotos" },

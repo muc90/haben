@@ -1,7 +1,7 @@
 // Der Weg eines Vorgangs in acht Schritten, von der Anfrage bis zur bezahlten Rechnung. Reine Funktion über die Fakten der Seite:
 // Welcher Schritt „jetzt“ dran ist, sagt der Eingang (`eingangStand`), damit Liste und Seite nie verschiedener Meinung sind.
 import type { AnfrageDetail } from "../server/anfragen/detail.ts";
-import { eingangStand } from "./eingang-stand.ts";
+import { standOhneWiedervorlage } from "./eingang-stand.ts";
 import { formatTagMonat } from "./datum.ts";
 import { centZuEuro } from "./geld.ts";
 import { fotosText } from "./fotoseite.ts";
@@ -48,7 +48,7 @@ function ersterOffener(f: AnfrageDetail): WegSchluessel | null {
  * fällige Wiedervorlage führt im Eingang auf die Anfrage selbst; der Weg übergeht sie und zeigt, wo die Arbeit steht.
  */
 function aktuell(f: AnfrageDetail, heute: string): WegSchluessel | null {
-  const stand = eingangStand({ ...f.eingang, wiedervorlage: null }, new Date(`${heute}T12:00:00Z`));
+  const stand = standOhneWiedervorlage(f.eingang, new Date(`${heute}T12:00:00Z`));
   if (stand.gruppe === "archiv") return null;
   const schritt = stand.schritt;
   if (schritt?.art !== "seite") return ersterOffener(f);
@@ -57,11 +57,13 @@ function aktuell(f: AnfrageDetail, heute: string): WegSchluessel | null {
   return ZIEL[schritt.ziel] ?? ersterOffener(f);
 }
 
-function fotosDetail(f: AnfrageDetail, jetzt: boolean): string {
+/** Wie die Fotos geklärt sind; ist der Schritt übersprungen (Angebot ohne Fotos), sagt er das, statt still abgehakt zu sein */
+function fotosDetail(f: AnfrageDetail, stand: WegSchritt["stand"]): string {
   const e = f.eingang;
   if (e.fotos.alle > 0 && fotosFertig(f)) return `${fotosText(e.fotos.alle)}${e.fotos.zuletzt ? `, ${formatTagMonat(e.fotos.zuletzt)}` : ""}`;
   if (e.besichtigung && fotosFertig(f)) return `Besichtigung am ${formatTagMonat(e.besichtigung.datum)}`;
-  return jetzt && e.link.stand in LINK_TEXT ? LINK_TEXT[e.link.stand as keyof typeof LINK_TEXT] : "";
+  if (stand === "fertig" && e.fotos.alle === 0) return "ohne Fotos";
+  return stand === "jetzt" && e.link.stand in LINK_TEXT ? LINK_TEXT[e.link.stand as keyof typeof LINK_TEXT] : "";
 }
 
 function angebotDetail(f: AnfrageDetail, fertig: boolean, jetzt: boolean): string {
@@ -86,7 +88,7 @@ export function vorgangWeg(f: AnfrageDetail, heute: string): WegSchritt[] {
       schluessel === "anfrage"
         ? formatTagMonat(f.erstelltAm)
         : schluessel === "fotos"
-          ? fotosDetail(f, stand === "jetzt")
+          ? fotosDetail(f, stand)
           : schluessel === "angebot"
             ? angebotDetail(f, stand === "fertig", stand === "jetzt")
             : "";

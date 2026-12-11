@@ -1,7 +1,7 @@
 import { type AnchorHTMLAttributes, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { type EingangFakten, eingangStand } from "../../lib/eingang-stand.ts";
+import { type EingangFakten, eingangStand, standOhneWiedervorlage } from "../../lib/eingang-stand.ts";
 import { mitEingang, tag } from "../../lib/vorgang-testdaten.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
 import { EinfacherVerweis } from "../verweis.tsx";
@@ -44,12 +44,19 @@ const uebersicht = (a: AnfrageDetail) =>
     createElement(Uebersicht, {
       a: vorgang(a),
       stand: eingangStand(a.eingang, jetzt),
+      arbeit: standOhneWiedervorlage(a.eingang, jetzt),
       seite,
       busy: false,
       run,
       Verweis: ReiterVerweis,
       SeitenVerweis: EinfacherVerweis,
     }),
+  );
+
+const aktionen: HauptAktionen = { Verweis: EinfacherVerweis, busy: false, onKalkulieren: nichts, onFotoLink: nichts, onZusammenfuehren: nichts };
+const kopfHtml = (a: AnfrageDetail) =>
+  renderToStaticMarkup(
+    createElement(VorgangKopf, { anfrage: a, stand: eingangStand(a.eingang, jetzt), arbeit: standOhneWiedervorlage(a.eingang, jetzt), aktionen, mehr: null }),
   );
 
 /** 80 Fotos des Kunden im Schritt „Fenster“ */
@@ -97,17 +104,21 @@ describe("Übersicht", () => {
 
   it("hat mit dem Kopf zusammen genau einen Hauptknopf", () => {
     const a = mitEingang(FOTOS_DA, { angebot: null });
-    const aktionen: HauptAktionen = { Verweis: EinfacherVerweis, busy: false, onKalkulieren: nichts, onFotoLink: nichts, onZusammenfuehren: nichts };
-    const kopf = renderToStaticMarkup(createElement(VorgangKopf, { anfrage: a, stand: eingangStand(a.eingang, jetzt), aktionen, mehr: null }));
-    const html = kopf + uebersicht(a);
+    const html = kopfHtml(a) + uebersicht(a);
     expect(html.match(/class="[^"]*\bbtn-primary\b/g)).toHaveLength(1);
   });
 
+  it("hat bei fälliger Wiedervorlage und Angebotsentwurf genau einen Hauptknopf „Weiterrechnen“", () => {
+    const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
+    const a = mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-08" }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } });
+    const html = kopfHtml(a) + uebersicht(a);
+    expect([...html.matchAll(/<(a|button)\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>(.*?)<\/\1>/g)].map((m) => m[2])).toEqual(["Weiterrechnen"]);
+  });
+
   it("hat bei „abgesagt“ auf der ganzen Seite keinen Hauptknopf", () => {
-    const a = mitEingang({ status: "abgesagt" });
-    const aktionen: HauptAktionen = { Verweis: EinfacherVerweis, busy: false, onKalkulieren: nichts, onFotoLink: nichts, onZusammenfuehren: nichts };
-    const kopf = renderToStaticMarkup(createElement(VorgangKopf, { anfrage: a, stand: eingangStand(a.eingang, jetzt), aktionen, mehr: null }));
-    expect(kopf + uebersicht(a)).not.toContain("btn-primary");
+    for (const a of [mitEingang({ status: "abgesagt" }), mitEingang({ status: "abgesagt", wiedervorlage: "2026-12-08" })]) {
+      expect(kopfHtml(a) + uebersicht(a)).not.toContain("btn-primary");
+    }
   });
 
   it("nennt frühere Anfragen des Kunden mit Datum und Leistungen im Link", () => {
@@ -127,7 +138,38 @@ describe("Übersicht", () => {
 });
 
 describe("NaechstesKarte", () => {
-  const karte = (a: AnfrageDetail) => renderToStaticMarkup(createElement(NaechstesKarte, { a, stand: eingangStand(a.eingang, jetzt), Verweis: ReiterVerweis }));
+  const karte = (a: AnfrageDetail) =>
+    renderToStaticMarkup(
+      createElement(NaechstesKarte, {
+        a,
+        stand: eingangStand(a.eingang, jetzt),
+        arbeit: standOhneWiedervorlage(a.eingang, jetzt),
+        Verweis: ReiterVerweis,
+        onWiedervorlageErledigt: nichts,
+      }),
+    );
+  const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
+
+  it("nennt eine fällige Wiedervorlage oben mit „Erledigt“, darunter den Schritt der Arbeit", () => {
+    const html = karte(mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-08" }));
+    expect(html).toMatch(
+      /Wiedervorlage: fällig seit 08\.12\.<\/span><button type="button" class="btn">Erledigt<\/button>.*<h2[^>]*>Als Nächstes: Angebot fertig rechnen<\/h2>/s,
+    );
+    expect(html).toContain("Der Entwurf wurde zuletzt am 06.12. geändert.");
+    expect(karte(mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-10" }))).toContain("Wiedervorlage: heute fällig");
+    expect(html).not.toContain("btn-primary");
+  });
+
+  it("nennt eine künftige Wiedervorlage unten mit ihrem Tag, nicht im Satz", () => {
+    const html = karte(mitEingang({ ...FOTOS_DA, wiedervorlage: "2026-12-20" }));
+    expect(html).toContain("5 Fotos und die Angaben des Kunden sind da.");
+    expect(html).toMatch(/<h2[^>]*>Als Nächstes: Angebot kalkulieren<\/h2>.*Wiedervorlage am 20\.12\./s);
+  });
+
+  it("nennt ohne E-Mail-Adresse „Foto-Link erstellen“", () => {
+    expect(karte(mitEingang({ email: null }, { email: null }))).toContain("Als Nächstes: Foto-Link erstellen");
+    expect(karte(mitEingang({}))).toContain("Als Nächstes: Foto-Link senden");
+  });
 
   it("nennt den Schritt aus eingangStand als eine Überschrift, ohne Hauptknopf", () => {
     const html = karte(mitEingang(FOTOS_DA));

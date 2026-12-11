@@ -1,4 +1,4 @@
-import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ActionBar } from "../../../components/ActionBar.tsx";
 import { FotoGalerie, type UploadErgebnis } from "../../../components/anfragen/FotoGalerie.tsx";
@@ -16,9 +16,9 @@ import { type ReiterId, reiterAus } from "../../../components/vorgang/reiter.ts"
 import type { ReiterInhaltProps, VorgangSeite } from "../../../components/vorgang/typen.ts";
 import { Uebersicht } from "../../../components/vorgang/Uebersicht.tsx";
 import { VerlaufReiter } from "../../../components/vorgang/VerlaufReiter.tsx";
-import { type HauptAktionen, HauptKnopf, VorgangKopf, hauptSchritt } from "../../../components/vorgang/VorgangKopf.tsx";
+import { type HauptAktionen, HauptKnopf, VorgangKopf } from "../../../components/vorgang/VorgangKopf.tsx";
 import { VorgangWeg } from "../../../components/vorgang/VorgangWeg.tsx";
-import { eingangStand } from "../../../lib/eingang-stand.ts";
+import { type EingangStand, eingangStand, standOhneWiedervorlage } from "../../../lib/eingang-stand.ts";
 import { heute } from "../../../lib/plan/datum.ts";
 import { type Meldung, useAktion } from "../../../lib/use-aktion.ts";
 import { nachrichtenListe } from "../../../lib/vorgang-nachrichten.ts";
@@ -40,12 +40,23 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type AnfrageSuche = { reiter?: ReiterId };
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Meldung für die Seite der Anfrage `id`: Nach dem Zusammenführen steht sie auf der Anfrage, in der die Quelle aufging */
+    anfrageMeldung?: { id: string; meldung: Meldung };
+  }
+}
+
 export const Route = createFileRoute("/_innen/anfragen/$id")({
   // `?reiter=fotos` wählt den Reiter; die Übersicht steht ohne Parameter in der Adresse, Unbekanntes (alte Lesezeichen) zeigt sie auch
   validateSearch: (search: Record<string, unknown>): AnfrageSuche => {
     const reiter = reiterAus(search.reiter);
     return reiter === "uebersicht" ? {} : { reiter };
   },
+  // Jede Anfrage bekommt frische Komponenten: Sonst stünden Notiz, eben erstellter Foto-Link und offene Dialoge von A noch auf B
+  remountDeps: ({ params }) => params.id,
+  // Der Reiter (`?reiter=`) wechselt nur die Ansicht: kein Neuladen; nach Aktionen lädt `router.invalidate()` neu
+  shouldReload: ({ cause }) => (cause === "stay" ? false : undefined),
   loader: async ({ params }) => {
     // Eine ID, die keine UUID ist, gibt es nicht; die Server Function nähme sie gar nicht an
     if (!UUID.test(params.id)) throw notFound();
@@ -149,12 +160,13 @@ function useSeitenAktionen(a: Anfrage, aktion: Aktion): VorgangSeite & WeitereAk
         await angebotEntwurfHolenFn({ data: a.id });
         await navigate({ to: "/anfragen/$id/angebot", params: { id: a.id } });
       }),
-    // Die Quelle wird gelöscht: weiter auf der Anfrage, in der sie aufgeht
+    // Die Quelle wird gelöscht: weiter auf der Anfrage, in der sie aufgeht; die Meldung reist im Zustand des Verlaufs mit
     zusammenfuehren: (ziel: { id: string; name: string }) =>
       void run(async () => {
         await anfrageZusammenfuehrenFn({ data: { quelleId: a.id, zielId: ziel.id } });
-        await navigate({ to: "/anfragen/$id", params: { id: ziel.id } });
-      }, `Mit der Anfrage von ${ziel.name} zusammengeführt.`),
+        const meldung: Meldung = { ton: "ok", text: `Mit der Anfrage von ${ziel.name} zusammengeführt.` };
+        await navigate({ to: "/anfragen/$id", params: { id: ziel.id }, state: { anfrageMeldung: { id: ziel.id, meldung } } });
+      }),
     hochgeladen: (e: UploadErgebnis) => {
       void router.invalidate();
       const fotos = e.hochgeladen === 1 ? "1 Foto" : `${e.hochgeladen} Fotos`;
@@ -170,8 +182,33 @@ function useSeitenAktionen(a: Anfrage, aktion: Aktion): VorgangSeite & WeitereAk
 }
 
 /**
- * Seite einer Anfrage als Vorgang (Entwurf „Anfrage als Vorgang“): Kopf mit Status und einem Hauptknopf aus `eingangStand`, „Mehr …“
- * mit Status, Zusammenführen und Absagen; darunter der Weg des Vorgangs und die Reiter. Am Handy steht der Hauptknopf unten (ActionBar).
+ * Die Meldung, die eine andere Seite für diese Anfrage mitgeschickt hat (`state.anfrageMeldung`), steht einmal auf ihr; danach
+ * verschwindet sie aus dem Eintrag im Verlauf, damit Neuladen oder Zurück sie nicht wiederholt. Die ID zählt: Während der Router
+ * die neue Anfrage lädt, zeigt er noch die alte Seite mit der neuen Adresse, und die soll die Meldung nicht verbrauchen.
+ */
+function useMitgebrachteMeldung(id: string, aktion: Aktion) {
+  const mitgebracht = useLocation({ select: (l) => l.state.anfrageMeldung });
+  const meldung = mitgebracht?.id === id ? mitgebracht.meldung : null;
+  const navigate = useNavigate({ from: "/anfragen/$id" });
+  const { setMeldung } = aktion;
+  useEffect(() => {
+    if (!meldung) return;
+    setMeldung(meldung);
+    void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
+  }, [meldung, setMeldung, navigate]);
+}
+
+/** Erst beim Anzeigen als gelesen markieren, nicht im Loader: Den ruft der Router schon beim Überfahren im Eingang auf */
+function useAlsGelesen(id: string, ungelesen: boolean) {
+  useEffect(() => {
+    if (ungelesen) void alsGelesenFn({ data: id }).catch(() => {});
+  }, [id, ungelesen]);
+}
+
+/**
+ * Seite einer Anfrage als Vorgang (Entwurf „Anfrage als Vorgang“): Kopf mit Status aus `eingangStand` und einem Hauptknopf aus dem
+ * Stand der Arbeit (`standOhneWiedervorlage`: eine fällige Wiedervorlage verdrängt ihn hier nicht), „Mehr …“ mit Status, Zusammenführen
+ * und Absagen; darunter der Weg des Vorgangs und die Reiter. Am Handy steht der Hauptknopf unten (ActionBar).
  */
 function AnfrageSeite() {
   const a = Route.useLoaderData();
@@ -179,18 +216,14 @@ function AnfrageSeite() {
   const navigate = useNavigate({ from: "/anfragen/$id" });
   const aktion = useAktion();
   const seite = useSeitenAktionen(a, aktion);
+  useMitgebrachteMeldung(a.id, aktion);
+  useAlsGelesen(a.id, a.gelesenAm === null);
   const [zusammen, setZusammen] = useState<{ vorschlagId: string | null } | null>(null);
-
-  // Erst beim Anzeigen als gelesen markieren, nicht im Loader: Den ruft der Router schon beim Überfahren im Eingang auf
-  const ungelesen = a.gelesenAm === null;
-  useEffect(() => {
-    if (ungelesen) void alsGelesenFn({ data: a.id }).catch(() => {});
-  }, [a.id, ungelesen]);
 
   // Die Zeit kommt mit den Daten vom Server: gleich beim Rendern auf Server und Browser, und `router.invalidate()` erneuert sie
   const jetzt = a.jetzt;
   const stand = eingangStand(a.eingang, jetzt);
-  const schritt = hauptSchritt(stand);
+  const arbeit = standOhneWiedervorlage(a.eingang, jetzt);
   const aktionen: HauptAktionen = {
     Verweis: RouterVerweis,
     busy: aktion.busy,
@@ -208,6 +241,7 @@ function AnfrageSeite() {
       <VorgangKopf
         anfrage={a}
         stand={stand}
+        arbeit={arbeit}
         aktionen={aktionen}
         mehr={
           <MehrMenue
@@ -237,6 +271,7 @@ function AnfrageSeite() {
           reiter={reiter}
           a={a}
           stand={stand}
+          arbeit={arbeit}
           seite={seite}
           busy={aktion.busy}
           run={aktion.run}
@@ -252,9 +287,9 @@ function AnfrageSeite() {
         onClose={() => setZusammen(null)}
       />
       <GespraechDialoge g={seite.gespraech} wiedervorlage={a.wiedervorlageAm} jetzt={jetzt} />
-      {schritt ? (
+      {arbeit.schritt ? (
         <ActionBar>
-          <HauptKnopf schritt={schritt} anfrage={a} aktionen={aktionen} />
+          <HauptKnopf schritt={arbeit.schritt} anfrage={a} aktionen={aktionen} />
         </ActionBar>
       ) : null}
     </>
@@ -262,7 +297,7 @@ function AnfrageSeite() {
 }
 
 type Seite = ReturnType<typeof useSeitenAktionen>;
-type InhaltProps = Omit<ReiterInhaltProps, "seite"> & { seite: Seite; stand: ReturnType<typeof eingangStand> };
+type InhaltProps = Omit<ReiterInhaltProps, "seite"> & { seite: Seite; stand: EingangStand; arbeit: EingangStand };
 
 function ReiterInhalt(props: InhaltProps & { reiter: ReiterId }) {
   switch (props.reiter) {

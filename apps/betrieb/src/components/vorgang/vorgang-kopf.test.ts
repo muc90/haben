@@ -3,7 +3,7 @@ import { type AnchorHTMLAttributes, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { tag } from "../../lib/eingang-faktenlagen.ts";
-import { type EingangFakten, eingangStand } from "../../lib/eingang-stand.ts";
+import { type EingangFakten, eingangStand, standOhneWiedervorlage } from "../../lib/eingang-stand.ts";
 import { mitEingang } from "../../lib/vorgang-testdaten.ts";
 import { vorgangWeg } from "../../lib/vorgang-weg.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
@@ -25,6 +25,7 @@ function kopf(a: AnfrageDetail) {
     createElement(VorgangKopf, {
       anfrage: a,
       stand: eingangStand(a.eingang, jetzt),
+      arbeit: standOhneWiedervorlage(a.eingang, jetzt),
       aktionen,
       mehr: createElement("span", null, "Menü"),
     }),
@@ -47,6 +48,27 @@ describe("VorgangKopf", () => {
     expect(primaer(html)).toEqual([]);
     expect(html).not.toContain("btn-primary");
     expect(html).toContain('<span class="status-text">Abgesagt</span>');
+  });
+
+  it("zeigt die Auskunft zum Status, die die Unterzeile nicht schon nennt", () => {
+    const html = kopf(mitEingang(FOTOS_DA));
+    expect(html).toMatch(/<span class="status-text">Fotos da<\/span><\/span><span class="status-detail" title="5 Fotos">5 Fotos<\/span>/);
+    const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
+    expect(kopf(mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-08" }))).toContain(">fällig seit 08.12.</span>");
+  });
+
+  it("behält bei fälliger Wiedervorlage den Hauptknopf der Arbeit, das Statuswort bleibt „Wiedervorlage“", () => {
+    const entwurf = { status: "entwurf" as const, geaendertAm: tag("2026-12-06"), festgeschriebenAm: null, bruttoCent: null };
+    const a = mitEingang({ angebot: entwurf, wiedervorlage: "2026-12-10" }, { angebot: { status: "entwurf", nummer: null, summeCent: 0, warnung: null } });
+    const html = kopf(a);
+    expect(primaer(html)).toEqual(["Weiterrechnen"]);
+    expect(html).toContain('<span class="status-text">Wiedervorlage</span>');
+    expect(primaer(kopf(mitEingang({ status: "abgesagt", wiedervorlage: "2026-12-08" })))).toEqual([]);
+  });
+
+  it("nennt den Hauptknopf ohne E-Mail-Adresse „Foto-Link erstellen“", () => {
+    expect(primaer(kopf(mitEingang({}, {})))).toEqual(["Foto-Link senden"]);
+    expect(primaer(kopf(mitEingang({ email: null }, { email: null })))).toEqual(["Foto-Link erstellen"]);
   });
 
   it("führt ein vorhandenes Angebot als Link, „Anrufen“ als tel:-Link", () => {

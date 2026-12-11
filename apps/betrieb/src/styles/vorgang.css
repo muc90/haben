@@ -7,6 +7,20 @@
 .vorgang-name { overflow-wrap: anywhere; hyphens: auto; }
 .kopf-zeile { overflow-wrap: anywhere; }
 .vorgang-kopf > .vorgang-mehr { align-self: flex-end; }
+/* Auskunft zum Status neben dem Wort statt darunter: der Abstand der Zeile (12 px) genügt, ohne den Einzug des Status-Bausteins */
+.vorgang-kopf .status-detail { padding-left: 0; }
+
+/* Handy und Tablet (≤ 860 px, wie die ActionBar): Der Kopf klebt nicht, er nähme sonst bis zu 40 % des Bildschirms. „Mehr …“ steht
+   rechts in der Zeile des Namens, so öffnet das Menü (`.rk-menue`, rechtsbündig) nach links ins Fenster. `.kopf-titel` gibt dafür seine
+   Kinder an das Raster des Kopfs ab; der Hauptknopf steht dort unten in der ActionBar. */
+@media (max-width: 860px) {
+  .page-head.vorgang-kopf { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: start; }
+  .page-head.vorgang-kopf > .kopf-titel { display: contents; }
+  .vorgang-kopf .zurueck { grid-column: 1 / -1; }
+  .vorgang-kopf .title-with-status { grid-column: 1; grid-row: 2; min-width: 0; }
+  .vorgang-kopf > .vorgang-mehr { grid-column: 2; grid-row: 2; align-self: start; }
+  .vorgang-kopf .kopf-zeile { grid-column: 1 / -1; }
+}
 
 /* Die Seite wird höchstens 1680 px breit (Entwurf `.seite`). Kopf und ActionBar reichen mit ihrer Fläche bis an den Rand (negativer
    Rand aus innen.css); der Kopf rückt seinen Inhalt dafür um die Hälfte dessen ein, was über 1680 px hinausgeht, und fluchtet so mit
@@ -88,8 +102,9 @@
 .objekt-hinweise { display: flex; flex-direction: column; gap: 4px; }
 .objekt-hinweise label { font-size: 13px; color: var(--ink-2); }
 
-/* Reiter Angebot: so breit wie die Hauptspalte im Entwurf; Positionen ohne eigenen Rahmen in der Karte, Betrag rechts; optionale grau */
-.vorgang-angebot { max-width: 960px; }
+/* Reiter Angebot, Nachrichten und Verlauf: so breit wie die Hauptspalte im Entwurf, sonst liefen die Zeilen am breiten Bildschirm über
+   190 Zeichen; Positionen ohne eigenen Rahmen in der Karte, Betrag rechts; optionale grau */
+.vorgang-angebot, .vorgang-lesebreite { max-width: 960px; }
 .vorgang-positionen { width: 100%; border-collapse: collapse; }
 .vorgang-positionen th { padding: 0 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; }
 .vorgang-positionen td { padding: 8px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; overflow-wrap: anywhere; }
@@ -105,8 +120,10 @@
 .vorgang-fassungen li { display: flex; flex-wrap: wrap; align-items: first baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .vorgang-fassungen li:first-child { padding-top: 0; border-top: 0; }
 
-/* Wiedervorlage in „Als Nächstes“: Tag links, „Erledigt“ rechts */
+/* Wiedervorlage in „Als Nächstes“: Tag links, „Erledigt“ rechts; künftig unten, fällig oben und im Ton der Warnung (wie ihr Status) */
 .vorgang-wiedervorlage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.vorgang-wiedervorlage.faellig { padding: 0 0 8px; border-top: 0; border-bottom: 1px solid var(--line); }
+.vorgang-wiedervorlage.faellig > span { color: var(--warn-ink); font-weight: 600; }
 .vorgang-naechstes .actions { margin-top: 4px; }
 
 /* Reiter Nachrichten (Entwurf `.liste`): Kanal als Marke vor dem Text, rechts Zeit und bei eigenen Notizen „Löschen“ */
@@ -138,7 +155,7 @@
 .vorgang-dialog-links { margin-right: auto; }
 @media (max-width: 640px) { .vorgang-dialog-links { margin-right: 0; } }
 
-/* Links als Ziel am Finger mindestens 44 px hoch */
+/* Links als Ziel am Finger mindestens 44 px hoch, auch „‹ Eingang“ im Kopf */
 @media (pointer: coarse) {
-  :is(.vorgang-karte-kopf, .vorgang-verweise, .vorgang-frueher, .anfrage-angebot-karte) a, .vorgang-naechstes-neben { display: inline-flex; align-items: center; min-height: 44px; }
+  :is(.vorgang-karte-kopf, .vorgang-verweise, .vorgang-frueher, .anfrage-angebot-karte) a, .vorgang-naechstes-neben, .vorgang-kopf .zurueck { display: inline-flex; align-items: center; min-height: 44px; }
 }

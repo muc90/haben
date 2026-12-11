@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FAKTENLAGEN, auftrag as auftragLage, entwurf, festgeschrieben, tag } from "./eingang-faktenlagen.ts";
-import { type EingangFakten, eingangStand } from "./eingang-stand.ts";
+import { type EingangFakten, standOhneWiedervorlage } from "./eingang-stand.ts";
 import { vorgangFakten } from "./vorgang-testdaten.ts";
 import { type WegSchritt, vorgangWeg } from "./vorgang-weg.ts";
 
@@ -108,7 +108,7 @@ describe("vorgangWeg", () => {
       const ZIEL: Record<string, string> = { "foto-link": "fotos", angebot: "angebot", besichtigung: "fotos", plantafel: "termin" };
       for (const l of FAKTENLAGEN) {
         // Der Weg übergeht die Wiedervorlage (eingang-faktenlagen.ts)
-        const s = eingangStand({ ...l.fakten, wiedervorlage: null }, jetzt).schritt;
+        const s = standOhneWiedervorlage(l.fakten, jetzt).schritt;
         if (s?.art !== "seite" || l.fakten.angebot?.status === "festgeschrieben") continue;
         expect(l.weg, l.name).toBe(ZIEL[s.ziel]);
       }
@@ -122,6 +122,16 @@ describe("vorgangWeg", () => {
     );
     expect(jetztSchritt(w)).toEqual(["angebot"]);
     expect(schritt(w, "angebot")?.detail).toBe("kalkulieren");
+  });
+
+  it("Angebot ohne Fotos: „Fotos“ ist erledigt, aber „ohne Fotos“", () => {
+    for (const angebot of [entwurf, festgeschrieben]) {
+      const w = vorgangWeg(lage({ angebot }), heute);
+      expect(schritt(w, "fotos"), angebot.status).toMatchObject({ stand: "fertig", detail: "ohne Fotos" });
+    }
+    // Mit Besichtigung nennt der Schritt sie, nicht das Fehlen der Fotos
+    const besichtigt = vorgangWeg(lage({ status: "besichtigung", besichtigung: { datum: "2026-12-14", block: "vormittag" } }), heute);
+    expect(schritt(besichtigt, "fotos")?.detail).toBe("Besichtigung am 14.12.");
   });
 
   it("Link abgelaufen oder gesperrt heißt nicht „Link verschickt“", () => {

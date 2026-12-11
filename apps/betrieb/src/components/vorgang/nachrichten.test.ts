@@ -1,7 +1,7 @@
 import { type AnchorHTMLAttributes, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { eingangStand } from "../../lib/eingang-stand.ts";
+import { eingangStand, standOhneWiedervorlage } from "../../lib/eingang-stand.ts";
 import type { Nachricht } from "../../lib/vorgang-nachrichten.ts";
 import { mitEingang, tag } from "../../lib/vorgang-testdaten.ts";
 import type { AnfrageDetail } from "../../server/anfragen/detail.ts";
@@ -89,14 +89,21 @@ describe("Wiedervorlage in „Als Nächstes“", () => {
   const jetzt = new Date("2026-12-10T09:00:00Z");
   const karte = (a: AnfrageDetail) =>
     renderToStaticMarkup(
-      createElement(NaechstesKarte, { a, stand: eingangStand(a.eingang, jetzt), Verweis: ReiterVerweis, busy: false, onWiedervorlageErledigt: nichts }),
+      createElement(NaechstesKarte, {
+        a,
+        stand: eingangStand(a.eingang, jetzt),
+        arbeit: standOhneWiedervorlage(a.eingang, jetzt),
+        Verweis: ReiterVerweis,
+        busy: false,
+        onWiedervorlageErledigt: nichts,
+      }),
     );
 
-  it("fällig: „Als Nächstes: Wiedervorlage“ mit Datum und einfachem Knopf „Erledigt“", () => {
+  it("fällig: oben „Wiedervorlage: fällig seit …“ mit einfachem Knopf „Erledigt“, der Schritt der Arbeit bleibt", () => {
     const html = karte(mitEingang({ wiedervorlage: "2026-12-09" }, { wiedervorlageAm: "2026-12-09" }));
-    expect(html).toContain("Als Nächstes: Wiedervorlage");
-    expect(html).toContain("09.12.");
+    expect(html).toContain('<div class="vorgang-wiedervorlage faellig"><span>Wiedervorlage: fällig seit 09.12.</span>');
     expect(html).toContain('<button type="button" class="btn">Erledigt</button>');
+    expect(html).toContain("Als Nächstes: Foto-Link senden");
   });
 
   it("künftig: der Schritt bleibt, darunter die Wiedervorlage mit „Erledigt“", () => {

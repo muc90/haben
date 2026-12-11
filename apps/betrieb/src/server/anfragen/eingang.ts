@@ -147,6 +147,7 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
         : null,
       besichtigung: besichtigungJe.get(a.id) ?? null,
       telefon: a.telefon,
+      email: a.email,
       doppeltVon: doppeltVon(a),
       wiedervorlage: a.wiedervorlageAm,
     };

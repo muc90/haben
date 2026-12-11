@@ -42,7 +42,7 @@ function Eintrag(props: { n: Nachricht; busy: boolean; onLoeschen: (n: Nachricht
 export function NachrichtenReiter(props: { nachrichten: Nachricht[]; busy: boolean; onNotiz: () => void; onLoeschen: (id: string) => void }) {
   const [frage, setFrage] = useState<Nachricht | null>(null);
   return (
-    <section className="card vorgang-karte" aria-labelledby="nachrichten-titel">
+    <section className="card vorgang-karte vorgang-lesebreite" aria-labelledby="nachrichten-titel">
       <div className="vorgang-karte-kopf">
         <h2 id="nachrichten-titel">Nachrichten</h2>
         <button type="button" className="btn btn-sm" disabled={props.busy} onClick={props.onNotiz}>
