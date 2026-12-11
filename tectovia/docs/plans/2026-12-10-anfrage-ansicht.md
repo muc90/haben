@@ -60,11 +60,11 @@
 - `wiedervorlageSetzen(db, anfrageId: string, am: string | null): Promise<void>`: `am` ist `YYYY-MM-DD`, heute oder später (Europe/Berlin); `null` löscht sie.
 - Server Functions `notizAnlegenFn`, `notizLoeschenFn`, `wiedervorlageSetzenFn`.
 
-- [ ] **Step 1:** Tests schreiben: `betrieb_kunde` kann `anfrage` weiterhin mit den Spalten des Formulars einfügen, aber nicht mit `wiedervorlage_am` (42501) und hat keinen Zugriff auf `innen.gespraechsnotiz`; `notizAnlegen` lehnt leeren Text und Text mit 2001 Zeichen ab („Die Notiz ist leer.“ / „Die Notiz ist zu lang.“) und unbekannte Anfrage („Diese Anfrage gibt es nicht.“); `notizenVon` liefert neueste zuerst; `wiedervorlageSetzen` lehnt gestern ab („Die Wiedervorlage liegt in der Vergangenheit.“), nimmt heute an, `null` löscht; Zusammenführen hängt die Notizen der Quelle ans Ziel und übernimmt die frühere der beiden Wiedervorlagen.
-- [ ] **Step 2:** Tests laufen lassen, erwartet: rot (Tabelle und Funktionen fehlen).
-- [ ] **Step 3:** Schema, Migration (`db:generate`), Funktionen, Server Functions.
-- [ ] **Step 4:** Tests grün; Migration in der Dev-DB einspielen.
-- [ ] **Step 5:** Commit `feat(betrieb): Gesprächsnotizen und Wiedervorlage an der Anfrage`.
+- [x] **Step 1:** Tests schreiben: `betrieb_kunde` kann `anfrage` weiterhin mit den Spalten des Formulars einfügen, aber nicht mit `wiedervorlage_am` (42501) und hat keinen Zugriff auf `innen.gespraechsnotiz`; `notizAnlegen` lehnt leeren Text und Text mit 2001 Zeichen ab („Die Notiz ist leer.“ / „Die Notiz ist zu lang.“) und unbekannte Anfrage („Diese Anfrage gibt es nicht.“); `notizenVon` liefert neueste zuerst; `wiedervorlageSetzen` lehnt gestern ab („Die Wiedervorlage liegt in der Vergangenheit.“), nimmt heute an, `null` löscht; Zusammenführen hängt die Notizen der Quelle ans Ziel und übernimmt die frühere der beiden Wiedervorlagen.
+- [x] **Step 2:** Tests laufen lassen, erwartet: rot (Tabelle und Funktionen fehlen).
+- [x] **Step 3:** Schema, Migration (`db:generate`), Funktionen, Server Functions.
+- [x] **Step 4:** Tests grün; Migration in der Dev-DB einspielen.
+- [x] **Step 5:** Commit `feat(betrieb): Gesprächsnotizen und Wiedervorlage an der Anfrage`.
 
 ---
 
@@ -93,14 +93,14 @@ export function vorgangVerlauf(f: VorgangFakten): VerlaufEintrag[];
 
 Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ / „12 Fotos, 03.12.“ / „Besichtigung am …“; Angebot „kalkulieren“ / „in Arbeit“ / „321,00 €, 10.12.“; die Schritte ab Annahme bleiben in diesem Plan „offen“ mit leerem Detail, außer es gibt schon einen Auftrag (dann Annahme „fertig“, Termin nach dem Stand des Auftrags).
 
-- [ ] **Step 1:** Tests schreiben:
+- [x] **Step 1:** Tests schreiben:
   - `vorgangWeg`: neue Anfrage ohne Fotos → Anfrage fertig, Fotos jetzt („Link verschickt“), Rest offen; Fotos da, kein Angebot → Angebot jetzt („kalkulieren“); Entwurf → Angebot jetzt („in Arbeit“); festgeschrieben → Angebot fertig, Annahme jetzt; Besichtigung statt Fotos → Fotos fertig („Besichtigung am 14.12.“); abgesagt → kein „jetzt“; immer genau acht Einträge in fester Reihenfolge.
   - **Gleichlauf mit dem Eingang:** für jede Faktenlage aus `eingang-stand.test.ts` ist der Schritt „jetzt“ derjenige, zu dem `eingangStand(...).schritt` führt (Tabelle im Test: Ziel `foto-link` → fotos, `angebot` → angebot, `besichtigung` → fotos, `plantafel` → termin).
   - `nachrichtenListe`: sortiert neueste zuerst; gescheiterte Mail trägt `fehler`; Gesprächsnotiz hat `richtung: "notiz"` und den Kanal „Telefon“; Anfrage über die Website erscheint als „vom_kunden“.
   - `vorgangVerlauf`: enthält Anfrage, Foto-Link, Fotos, Angebot angelegt, festgeschrieben, Besichtigung eingeplant, Notiz; `vomKunden` nur bei Anfrage und Fotos; 60 Nachrichten ergeben 60 Einträge in richtiger Reihenfolge.
   - `anfrageDetail`: liefert alle Mailarten, die Notizen, das Objekt des jüngsten Angebots, frühere Anfragen desselben Kontakts ohne die eigene.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Commit `feat(betrieb): Weg, Nachrichten und Verlauf eines Vorgangs aus den Fakten`.
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Commit `feat(betrieb): Weg, Nachrichten und Verlauf eines Vorgangs aus den Fakten`.
 
 ---
 
@@ -117,11 +117,11 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 - `MehrMenue` (Base UI Menu wie in `StatusAktionen`): „Telefonnotiz hinzufügen“, „Wiedervorlage setzen …“, „Besichtigung nötig“ / „Wieder öffnen“, „Zusammenführen …“, abgesetzt „Anfrage absagen …“ mit Rückfrage.
 - `VorgangWeg`: `<ol>` mit acht Einträgen aus `vorgangWeg`, der aktuelle mit `aria-current="step"`; am Handy waagrecht rollbar, der aktuelle Schritt im Bild.
 
-- [ ] **Step 1:** Bildschirmfotos „vorher“ (siehe Global Constraints).
-- [ ] **Step 2:** Tests schreiben: `reiterAus("quatsch")`, `reiterAus(undefined)` und `reiterAus("nachkalkulation")` ergeben `"uebersicht"`; der Kopf rendert für „Fotos da“ genau einen Knopf mit `btn-primary` und dem Text aus `eingangStand`; für „abgesagt“ keinen; der Weg rendert acht `<li>` und genau ein `aria-current="step"`; ein Name mit 80 Zeichen steht in einem Element mit `overflow-wrap`.
-- [ ] **Step 3:** rot. **Step 4:** umsetzen; die Seite zeigt vorerst unter jedem Reiter den bisherigen Inhalt weiter, damit nichts fehlt. **Step 5:** grün.
-- [ ] **Step 6:** Im Browser prüfen (390, 1180, 1568 px, hell und dunkel): ein Hauptknopf, Menü per Tastatur bedienbar, Reiter in der Adresse, Zurück-Taste wechselt den Reiter.
-- [ ] **Step 7:** Commit `feat(betrieb): Anfrage-Seite mit Kopf, Weg des Vorgangs und Reitern`.
+- [x] **Step 1:** Bildschirmfotos „vorher“ (siehe Global Constraints).
+- [x] **Step 2:** Tests schreiben: `reiterAus("quatsch")`, `reiterAus(undefined)` und `reiterAus("nachkalkulation")` ergeben `"uebersicht"`; der Kopf rendert für „Fotos da“ genau einen Knopf mit `btn-primary` und dem Text aus `eingangStand`; für „abgesagt“ keinen; der Weg rendert acht `<li>` und genau ein `aria-current="step"`; ein Name mit 80 Zeichen steht in einem Element mit `overflow-wrap`.
+- [x] **Step 3:** rot. **Step 4:** umsetzen; die Seite zeigt vorerst unter jedem Reiter den bisherigen Inhalt weiter, damit nichts fehlt. **Step 5:** grün.
+- [x] **Step 6:** Im Browser prüfen (390, 1180, 1568 px, hell und dunkel): ein Hauptknopf, Menü per Tastatur bedienbar, Reiter in der Adresse, Zurück-Taste wechselt den Reiter.
+- [x] **Step 7:** Commit `feat(betrieb): Anfrage-Seite mit Kopf, Weg des Vorgangs und Reitern`.
 
 ---
 
@@ -138,10 +138,10 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 - Reiter Fotos: die vorhandene `FotoGalerie` und `FotoLinkKarte`; ohne Fotos der Satz zum Foto-Link und die Aktionen mit „Foto-Link noch einmal senden“ als letztem Knopf.
 - Reiter Angebot: aktuelles Angebot mit Positionen (aus `angebotStand`), Status, Links „In Haben ansehen“ und zum Rechner; darunter „Frühere Fassungen“ aus `angebote`; ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
 
-- [ ] **Step 1:** Tests schreiben: Übersicht ohne Telefon, E-Mail und Nachricht rendert ohne leere Zeilen („keine Telefonnummer“ steht da, kein leeres `<dd>`); 80 Fotos → fünf Vorschauen und „Alle 80 ansehen“; abgesagt → kein Knopf „Angebot kalkulieren“ im Reiter Angebot; ohne Objekt der Satz „Das Objekt legst du beim Angebot fest.“; `objektHinweiseSetzen` lehnt 1001 Zeichen ab und speichert leer als `null`; die Übersicht enthält genau ein Element mit `btn-primary` (den Kopf-Knopf rendert der Test mit).
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Im Browser gegen den Entwurf prüfen (390, 1180, 1568 px, hell und dunkel), mit den Ständen „neu“, „Fotos da“, „Entwurf“, „festgeschrieben“, „abgesagt“; lange Namen und 80 Fotos mit Testdaten (`scripts/foto-testlink.ts rechner`), danach löschen.
-- [ ] **Step 6:** Commit `feat(betrieb): Übersicht, Fotos und Angebot als Reiter der Anfrage`.
+- [x] **Step 1:** Tests schreiben: Übersicht ohne Telefon, E-Mail und Nachricht rendert ohne leere Zeilen („keine Telefonnummer“ steht da, kein leeres `<dd>`); 80 Fotos → fünf Vorschauen und „Alle 80 ansehen“; abgesagt → kein Knopf „Angebot kalkulieren“ im Reiter Angebot; ohne Objekt der Satz „Das Objekt legst du beim Angebot fest.“; `objektHinweiseSetzen` lehnt 1001 Zeichen ab und speichert leer als `null`; die Übersicht enthält genau ein Element mit `btn-primary` (den Kopf-Knopf rendert der Test mit).
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Im Browser gegen den Entwurf prüfen (390, 1180, 1568 px, hell und dunkel), mit den Ständen „neu“, „Fotos da“, „Entwurf“, „festgeschrieben“, „abgesagt“; lange Namen und 80 Fotos mit Testdaten (`scripts/foto-testlink.ts rechner`), danach löschen.
+- [x] **Step 6:** Commit `feat(betrieb): Übersicht, Fotos und Angebot als Reiter der Anfrage`.
 
 ---
 
@@ -158,10 +158,10 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 - Reiter Verlauf: Zeitleiste, Einträge des Kunden hervorgehoben.
 - „Wiedervorlage setzen …“ im Menü: Dialog mit Datum (Vorschläge „morgen“, „in 3 Tagen“, „in einer Woche“) und „Entfernen“; `NaechstesKarte` zeigt eine gesetzte Wiedervorlage mit „Erledigt“.
 
-- [ ] **Step 1:** Tests schreiben: `eingangStand` mit Wiedervorlage heute → `zutun`, „Wiedervorlage“; **um 23:30 Uhr UTC des Vortags (00:30 Uhr in Berlin) schon fällig**; gestern → weiter fällig; morgen → Stand unverändert, Detail nennt das Datum; abgesagt mit Wiedervorlage → bleibt im Archiv; der Reiter Nachrichten rendert 60 Einträge, eine gescheiterte Mail mit ihrem Grund und ohne Nachrichten den Satz „Noch keine Nachrichten.“; der Filter „Zu tun“ zählt fällige Wiedervorlagen mit.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
-- [ ] **Step 5:** Im Browser: Notiz anlegen und löschen, Wiedervorlage auf heute setzen und im Eingang sehen, erledigen. Testdaten löschen.
-- [ ] **Step 6:** Commit `feat(betrieb): Nachrichten, Verlauf und Wiedervorlage`.
+- [x] **Step 1:** Tests schreiben: `eingangStand` mit Wiedervorlage heute → `zutun`, „Wiedervorlage“; **um 23:30 Uhr UTC des Vortags (00:30 Uhr in Berlin) schon fällig**; gestern → weiter fällig; morgen → Stand unverändert, Detail nennt das Datum; abgesagt mit Wiedervorlage → bleibt im Archiv; der Reiter Nachrichten rendert 60 Einträge, eine gescheiterte Mail mit ihrem Grund und ohne Nachrichten den Satz „Noch keine Nachrichten.“; der Filter „Zu tun“ zählt fällige Wiedervorlagen mit.
+- [x] **Step 2:** rot. **Step 3:** umsetzen. **Step 4:** grün.
+- [x] **Step 5:** Im Browser: Notiz anlegen und löschen, Wiedervorlage auf heute setzen und im Eingang sehen, erledigen. Testdaten löschen.
+- [x] **Step 6:** Commit `feat(betrieb): Nachrichten, Verlauf und Wiedervorlage`.
 
 ---
 
@@ -171,9 +171,9 @@ Texte des Wegs (Detailzeile): Anfrage „02.12.“; Fotos „Link verschickt“ 
 - Create: `tectovia/docs/plans/2026-12-10-anfrage-ansicht-offen.md`
 - Modify: `apps/betrieb/README.md` (Abschnitt „Eingang und Schnellsuche“ um die Seite der Anfrage ergänzen), `tectovia/docs/specs/2026-12-08-betrieb-v1-design.md` (Abschnitt 7, Zeile „Anfrage“), `tectovia/docs/plans/2026-12-10-betrieb-phase-6.md` (Task 8 und 9: Karte „Auftrag“ und Versand liegen in den Reitern Angebot, Termine, Dokumente; `REITER` erweitern)
 
-- [ ] **Step 1:** Doku nachziehen: kurz, für Menschen.
-- [ ] **Step 2:** `…-offen.md`: Abweichungen vom Entwurf, Zurückgestelltes, Aufgaben für den Inhaber.
-- [ ] **Step 3:** Ganze Vitest-Suite von `apps/betrieb` einmal, `lint`, `typecheck`, `build` für beide Teile; übersprungene Tests nennen.
+- [x] **Step 1:** Doku nachziehen: kurz, für Menschen.
+- [x] **Step 2:** `…-offen.md`: Abweichungen vom Entwurf, Zurückgestelltes, Aufgaben für den Inhaber.
+- [x] **Step 3:** Ganze Vitest-Suite von `apps/betrieb` einmal, `lint`, `typecheck`, `build` für beide Teile; übersprungene Tests nennen.
 - [ ] **Step 4:** Bildschirmfotos „nachher“ zu denen aus Task 3 (Skill `pr-screenshots`).
 - [ ] **Step 5:** Unabhängige Prüfungen durch getrennte Subagenten, parallel: `tdd-review`, `doku-pruefen`, und `design-pruefen` für die neue Oberfläche.
 - [ ] **Step 6:** Commit `docs(betrieb): Anfrage als Vorgang abgeschlossen`. Dem Inhaber melden: Ergebnis, offene Punkte, Frage nach dem Merge.

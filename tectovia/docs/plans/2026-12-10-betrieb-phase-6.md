@@ -293,6 +293,8 @@ Regeln für `meldungSenden`: `widerruf` nur, wenn `widerrufMoeglich`, mit vollem
 
 ### Task 8: Storno, neue Vorschläge, Terminänderung durch den Inhaber
 
+**Hinweis zur Anfrage-Seite (Stand „Anfrage als Vorgang“):** Die Karte „Auftrag“ (Storno, neue Vorschläge) und der Versand liegen in den Reitern der Seite, nicht mehr auf einer langen Seite: Angebot (Versand, Annahme), Termine, Dokumente. `REITER` in `src/components/vorgang/reiter.ts` wird dort um `termine` und `dokumente` erweitert (samt Text in `REITER_TEXT`). Neue Mailarten müssen in `MAIL_AN_KUNDE` (`src/lib/vorgang-nachrichten.ts`) eingetragen werden: Das ist eine Erlaubnisliste, ohne Eintrag erscheinen sie nicht unter Nachrichten.
+
 **Files:**
 - Create: `src/server/versand/storno.ts` + Test, `src/server/versand/neue-vorschlaege.ts` + Test, `src/components/anfragen/AuftragKarte.tsx`, `src/components/anfragen/StornoDialog.tsx`
 - Modify: `src/server/functions/versand.ts`, `src/server/functions/plan.ts` (Mail nach Verschieben), `src/server/plan/tag.ts` (`tagFaelltAus`), `src/routes/_innen/anfragen/$id.tsx`, `src/server/anfragen/detail.ts`, `src/server/mail/texte.ts`
@@ -314,6 +316,8 @@ Regeln: Storno nur bei Status `offen` oder `eingeplant`; ein erledigter Auftrag 
 ---
 
 ### Task 9: Eingang und Anfrage-Seite
+
+**Hinweis:** Die Anfrage-Seite hat Reiter (`?reiter=`); „Angebot verschickt“, Annahme und Termine gehören in die Reiter Angebot und Termine, `MAIL_AN_KUNDE` und `REITER` sind zu erweitern (siehe Task 8).
 
 **Files:**
 - Modify: `src/lib/eingang-stand.ts` + Test, `src/server/anfragen/eingang.ts` + Test, `src/lib/eingang-filter.ts` + Test, `src/components/anfragen/AngebotKarte.tsx`

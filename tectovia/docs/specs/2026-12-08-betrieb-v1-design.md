@@ -357,7 +357,7 @@ erscheint im Eingang mit dem Kanal „Stammkunde“.
 | Bildschirm | Inhalt |
 |---|---|
 | Eingang | Neue und offene Anfragen, wartend auf Fotos, Kalkulation offen, Angebot verschickt, abgelaufen; dazu Rückmeldungen von Kunden (Termin passt nicht, Mangel gerügt, neue Termine gewünscht). Umgebaut nach `docs/entwuerfe/phase-6-eingang.html` mit drei Gruppen nach „Wer ist dran?“: Zu tun, Wartet, Angenommen (noch einzuplanen); Abweichungen und offene Punkte in `docs/plans/2026-12-10-eingang-umbau-offen.md` |
-| Anfrage | Kontaktdaten, Wunschzeitraum, Fotos nach Schritten, Rechner, Knopf „Angebot erstellen“ |
+| Anfrage | Seite des Vorgangs: Kopf mit Status und einem Hauptknopf (nächster Schritt wie im Eingang), Weg in acht Schritten, Reiter Übersicht (Kunde, Wunsch, Objekt mit Hinweisen), Fotos nach Schritten, Angebot, Nachrichten (Mails, Eingänge des Kunden, Telefonnotizen), Verlauf; Wiedervorlage (fällig = „Zu tun“ im Eingang). Termine und Dokumente folgen in Phase 6, Nachkalkulation in Phase 7; Abweichungen in `docs/plans/2026-12-10-anfrage-ansicht-offen.md` |
 | Kunden | Liste mit Suche: Kunden mit mindestens einem Angebot oder Auftrag in Betrieb; die Suche findet zusätzlich alle Kunden aus Haben, um ein erstes Angebot anzulegen |
 | Kunde | „Neues Angebot“ (6.8); Daten aus Haben (nur lesend mit Link nach Haben), Objekte, Aufträge, Einsätze mit Berichten, Angebote und Rechnungen mit Status aus Haben |
 | Objekt | Adresse, Zugang und Hinweise, Fotos, letzte Kalkulation |
