@@ -43,6 +43,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Freie Termine und Vorschläge",
     expect(frei.at(-1)?.datum).toBe("2027-03-05");
   });
 
+  it("freieTermine mit abHeute (Zusage am Telefon): heute zählt mit, aber nur die Blöcke, die noch nicht vorbei sind", async () => {
+    const { angebotId } = await testAngebot(u, { minuten: 60 });
+    // 14 Uhr in Deutschland: der Vormittag ist vorbei
+    const mittag = new Date("2027-01-04T13:00:00Z");
+    const frei = await freieTermine(u.db, angebotId, "2027-01-04", "2027-01-05", mittag, { abHeute: true });
+    expect(frei.map(text)).toEqual(["2027-01-04 nachmittag", "2027-01-05 vormittag", "2027-01-05 nachmittag"]);
+    expect((await freieTermine(u.db, angebotId, "2027-01-04", "2027-01-04", mittag)).map(text)).toEqual([]);
+  });
+
   it("freieTermine: ein schon gebuchter Block eines anderen Versands fehlt", async () => {
     const { angebotId } = await testAngebot(u);
     const { angebotId: anderes } = await testAngebot(u);

@@ -1,7 +1,7 @@
 // Lesemodell der Karte „Versenden“ auf der Seite „Angebot in Haben“: Kundenart, Wunsch, Wochenausschnitt, Vorschau der Mail und,
 // nach dem Versand, dessen Stand. Haben nicht erreichbar ist kein Fehler der Seite: Sie zeigt es als Satz.
 import { and, desc, eq, gte } from "drizzle-orm";
-import { fruehesterTermin, type Kundenart, type Termin, type VersandStand, versandStand } from "../../lib/annahme.ts";
+import { type BlockZeiten, fruehesterTermin, type Kundenart, type Termin, type VersandStand, versandStand } from "../../lib/annahme.ts";
 import { heute as heuteVon, plusTage } from "../../lib/plan/datum.ts";
 import { montagVon } from "../../lib/plan/woche.ts";
 import { ersterMontag } from "../../lib/termin-auswahl.ts";
@@ -18,6 +18,7 @@ import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
 import { festesAngebot, KEINE_ARBEITSZEIT, versandZeilen } from "./schnappschuss.ts";
+import { type AnnahmeAnzeige, annahmeAnzeige } from "./seite-annahme.ts";
 import { type AusschnittTag, freieTermine, terminAusschnitt, VORAUS_TAGE } from "./vorschlaege.ts";
 
 export type VersandErfolgt = {
@@ -29,9 +30,17 @@ export type VersandErfolgt = {
   wunsch: "beruecksichtigt" | "nicht_moeglich" | null;
   gueltigBis: string;
   stand: VersandStand;
-  /** Der letzte Versuch der Mail nach dem Versand; null, wenn keiner protokolliert ist */
+  /** Der letzte Versuch der Mail nach dem Versand; null, wenn keiner protokolliert ist (auch: Versand bei einer Zusage von Hand) */
   mail: { ok: boolean; fehler: string | null; an: string } | null;
+  annahme: AnnahmeAnzeige | null;
+  /** Optionale Zeilen des Schnappschusses (für die Zusage von Hand) */
+  optionen: ZusageOption[];
 };
+
+export type ZusageOption = { nr: number; text: string; bruttoCent: number };
+
+/** Was der Dialog „Kunde hat zugesagt“ braucht; `termine`: freie Blöcke ab heute, 60 Tage voraus; `an`: Adresse der Bestätigung */
+export type ZusageDaten = { name: string; optionen: ZusageOption[]; termine: Termin[]; an: string | null; zeiten: BlockZeiten };
 
 export type VersandSeite = {
   angebotId: string;
@@ -39,6 +48,8 @@ export type VersandSeite = {
   heute: string;
   /** Erster Tag nach der Widerrufsfrist, wenn heute verschickt wird */
   fruehester: string;
+  gueltigBis: string;
+  abgelaufen: boolean;
   kundenart: Kundenart;
   /** Wunschzeitraum aus der Anfrage, wie der Kunde ihn schrieb */
   wunschText: string | null;
@@ -58,6 +69,7 @@ export type VersandSeite = {
   /** In den nächsten 60 Tagen ist kein Block frei */
   keinFreierTermin: boolean;
   versand: VersandErfolgt | null;
+  zusage: ZusageDaten;
 };
 
 async function versandLesen(db: Db, angebotId: string, anfrageId: string, heute: string): Promise<VersandErfolgt | null> {
@@ -82,6 +94,8 @@ async function versandLesen(db: Db, angebotId: string, anfrageId: string, heute:
   ]);
   return {
     id: v.v.id,
+    annahme: v.annahmeId ? await annahmeAnzeige(db, v.v.id) : null,
+    optionen: optionenAus(v.v.inhalt.zeilen),
     verschicktAm: v.v.verschicktAm,
     kundenart: v.v.kundenart ?? "privat",
     termine,
@@ -93,7 +107,10 @@ async function versandLesen(db: Db, angebotId: string, anfrageId: string, heute:
   };
 }
 
-type HabenStand = { email: string | null; name: string | null; habenFehler: string | null; angebotFehler: string | null };
+type HabenStand = { email: string | null; name: string | null; habenFehler: string | null; angebotFehler: string | null; optionen: ZusageOption[] };
+
+const optionenAus = (zeilen: { nr: number; text: string; bruttoCent: number; optional: boolean }[]): ZusageOption[] =>
+  zeilen.filter((z) => z.optional).map(({ nr, text, bruttoCent }) => ({ nr, text, bruttoCent }));
 
 /** E-Mail und Name des Kontakts und ob sich das Angebot so verschicken lässt; ein Fehler von Haben wird zum Satz für die Seite */
 async function habenLesen(kopf: Awaited<ReturnType<typeof festesAngebot>>): Promise<HabenStand> {
@@ -101,15 +118,16 @@ async function habenLesen(kopf: Awaited<ReturnType<typeof festesAngebot>>): Prom
   try {
     const [k, q] = await Promise.all([habenKontaktId ? habenClient().kontakte.lesen(habenKontaktId) : null, habenClient().angebote.lesen(habenAngebotId)]);
     let angebotFehler: string | null = q ? null : "Das Angebot gibt es in Haben nicht mehr.";
+    let optionen: ZusageOption[] = [];
     try {
-      if (q) versandZeilen(q, habenBruttoCent ?? q.gross);
+      if (q) optionen = optionenAus(versandZeilen(q, habenBruttoCent ?? q.gross));
     } catch (error) {
       if (!(error instanceof EingabeFehler)) throw error;
       angebotFehler = error.message;
     }
-    return { email: k?.email.trim() || null, name: k?.name.trim() || null, habenFehler: null, angebotFehler };
+    return { email: k?.email.trim() || null, name: k?.name.trim() || null, habenFehler: null, angebotFehler, optionen };
   } catch (error) {
-    return { email: null, name: null, habenFehler: habenFehlerText(error, "Angebote lesen"), angebotFehler: null };
+    return { email: null, name: null, habenFehler: habenFehlerText(error, "Angebote lesen"), angebotFehler: null, optionen: [] };
   }
 }
 
@@ -133,14 +151,16 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
   const kopf = await festesAngebot(db, angebotId);
   const { a } = kopf;
   const heute = heuteVon(jetzt);
-  const [kontakt, [f], minuten, planung, frei, erfolgt] = await Promise.all([
+  const [kontakt, [f], minuten, planung, abHeute, erfolgt] = await Promise.all([
     habenLesen(kopf),
-    db.select({ wunsch: anfrage.wunschzeitraum }).from(anfrage).where(eq(anfrage.id, a.anfrageId)),
+    db.select({ wunsch: anfrage.wunschzeitraum, email: anfrage.email }).from(anfrage).where(eq(anfrage.id, a.anfrageId)),
     kalkulationMinuten(db, a.id),
     planungLaden(db),
-    freieTermine(db, a.id, heute, plusTage(heute, VORAUS_TAGE), jetzt),
+    // Ab heute für die Zusage von Hand; Vorschläge per Mail gibt es erst ab morgen
+    freieTermine(db, a.id, heute, plusTage(heute, VORAUS_TAGE), jetzt, { abHeute: true }),
     versandLesen(db, a.id, a.anfrageId, heute),
   ]);
+  const frei = abHeute.filter((t) => t.datum > heute);
   const erste = ersterMontag(heute);
   // Ist in den ersten zwei Wochen nichts frei, beginnt der Ausschnitt mit der Woche des ersten freien Blocks
   const erster = frei[0]?.datum;
@@ -151,6 +171,8 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
     nummer: a.habenNummer,
     heute,
     fruehester: fruehesterTermin(heute),
+    gueltigBis: a.gueltigBis,
+    abgelaufen: a.gueltigBis < heute,
     kundenart: erfolgt?.kundenart ?? a.kundenart,
     wunschText: f?.wunsch?.trim() || null,
     dauerMinuten: minuten.gesamt + planung.abbauMinuten,
@@ -169,5 +191,13 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
     tage,
     keinFreierTermin: frei.length === 0,
     versand: erfolgt,
+    zusage: {
+      name: erfolgt?.annahme?.name ?? kontakt.name ?? kopf.anfrageName,
+      optionen: erfolgt ? erfolgt.optionen : kontakt.optionen,
+      termine: abHeute,
+      zeiten: { vormittagAb: planung.vormittagAb, nachmittagAb: planung.nachmittagAb, blockMinuten: planung.blockMinuten },
+      // Wie zusage.ts: die Adresse des Kontakts in Haben; ohne sie die, die der Lauf nähme (Angebot, sonst Anfrage)
+      an: kontakt.email ?? (erfolgt?.mail?.ok ? erfolgt.mail.an : null) ?? (f?.email?.trim() || null),
+    },
   };
 }

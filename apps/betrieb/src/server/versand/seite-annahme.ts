@@ -1,0 +1,91 @@
+// Stand einer Annahme für die Seite „Angebot in Haben“: wer wann auf welchem Weg zugesagt hat, Termin, ob Haben Bescheid weiß und wo
+// die Bestätigung steht. Welche Knöpfe die Karte dazu zeigt („Bestätigung drucken“, „Übergeben“, „Bestätigung erneut senden“),
+// folgt aus `bestaetigung.stand`.
+import { and, asc, desc, eq } from "drizzle-orm";
+import type { Termin } from "../../lib/annahme.ts";
+import type { Db } from "../db/index.ts";
+import { mailVersand } from "../db/schema.ts";
+import { auftrag, planeintrag } from "../db/schema-plan.ts";
+import { annahme, versand } from "../db/schema-versand.ts";
+import { bestaetigungLage } from "./lauf-regeln.ts";
+import { annahmeStand, bestaetigungArt } from "./lauf-stand.ts";
+
+/**
+ * - `zugestellt`: per Mail angekommen (`an`, `am`) oder vom Inhaber übergeben (`an` null)
+ * - `unterwegs`: der Lauf ist noch dran (vor dem Auftrag, oder nach einem Fehlschlag wartet er; `fehler` sagt warum)
+ * - `ohne_adresse`: keine E-Mail-Adresse, der Inhaber übergibt sie selbst
+ * - `aufgegeben`: 24 Stunden nach dem Hinweis „hängt“ versucht der Lauf es nicht mehr
+ */
+export type BestaetigungAnzeige = {
+  stand: "zugestellt" | "unterwegs" | "ohne_adresse" | "aufgegeben";
+  am: Date | null;
+  an: string | null;
+  fehler: string | null;
+};
+
+export type AnnahmeAnzeige = {
+  id: string;
+  name: string;
+  weg: "online" | "telefon" | "email" | "persoenlich";
+  angenommenAm: Date;
+  /** Der Einsatz auf der Plantafel; vor dem Anlegen des Auftrags der gewählte Termin; null: Termin folgt */
+  termin: Termin | null;
+  verarbeitet: boolean;
+  habenGemeldet: boolean;
+  bestaetigung: BestaetigungAnzeige;
+};
+
+async function einsatz(db: Db, angebotId: string): Promise<Termin | null> {
+  const [e] = await db
+    .select({ datum: planeintrag.datum, block: planeintrag.block })
+    .from(planeintrag)
+    .innerJoin(auftrag, eq(auftrag.id, planeintrag.auftragId))
+    .where(and(eq(auftrag.angebotId, angebotId), eq(planeintrag.art, "einsatz")))
+    .orderBy(asc(planeintrag.datum))
+    .limit(1);
+  return e ? { datum: e.datum, block: e.block ?? "vormittag" } : null;
+}
+
+/** Die letzte erfolgreiche Bestätigung im Protokoll (an wen, wann); null: übergeben oder nie per Mail */
+async function zugestellt(db: Db, anfrageId: string, art: ReturnType<typeof bestaetigungArt>) {
+  const [m] = await db
+    .select({ an: mailVersand.an, am: mailVersand.erstelltAm })
+    .from(mailVersand)
+    .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, art), eq(mailVersand.ok, true)))
+    .orderBy(desc(mailVersand.erstelltAm))
+    .limit(1);
+  return m ?? null;
+}
+
+/** Die Annahme zum Versand, falls es eine gibt */
+export async function annahmeAnzeige(db: Db, versandId: string): Promise<AnnahmeAnzeige | null> {
+  const [z] = await db
+    .select({ a: annahme, angebotId: versand.angebotId })
+    .from(annahme)
+    .innerJoin(versand, eq(versand.id, annahme.versandId))
+    .where(eq(annahme.versandId, versandId));
+  if (!z) return null;
+  const a = z.a;
+  const s = await annahmeStand(db, a);
+  const [plan, mail] = await Promise.all([einsatz(db, z.angebotId), a.bestaetigtAm ? zugestellt(db, s.anfrageId, bestaetigungArt(a.weg)) : null]);
+  return {
+    id: a.id,
+    name: a.name,
+    weg: a.weg,
+    angenommenAm: a.angenommenAm,
+    termin: plan ?? (!a.verarbeitetAm && a.datum && a.block ? { datum: a.datum, block: a.block } : null),
+    verarbeitet: a.verarbeitetAm !== null,
+    habenGemeldet: a.habenGemeldetAm !== null,
+    bestaetigung: bestaetigungAnzeige(s, mail),
+  };
+}
+
+function bestaetigungAnzeige(s: Awaited<ReturnType<typeof annahmeStand>>, mail: { an: string; am: Date } | null): BestaetigungAnzeige {
+  const a = s.annahme;
+  if (a.bestaetigtAm) return { stand: "zugestellt", am: mail?.am ?? a.bestaetigtAm, an: mail?.an ?? null, fehler: null };
+  const fehler = s.bestaetigung.letzterGrund;
+  if (!a.verarbeitetAm) return { stand: "unterwegs", am: null, an: null, fehler: null };
+  const lage = bestaetigungLage({ bestaetigung: s.bestaetigung, hinweis: s.inhaber["haengt:bestaetigung"], adresse: s.adresse !== "" }, s.jetzt);
+  if (lage === "ohne_adresse") return { stand: "ohne_adresse", am: null, an: null, fehler: null };
+  return { stand: lage === "eingestellt" ? "aufgegeben" : "unterwegs", am: s.bestaetigung.letzterFehler, an: s.adresse, fehler };
+}

@@ -1,6 +1,6 @@
 // Schritt 3 der Verarbeitung einer Annahme (verarbeiten.ts): Nachweis ablegen, Bestätigung an den Kunden mit dem angenommenen
-// Angebots-PDF und dem Nachweis, dann `bestaetigt_am`. Unter der Sperre der Annahme. Dazu, was auch die Mails an den Inhaber brauchen
-// (inhaber.ts): Versand, Anfrage und Auftrag, der Termin.
+// Angebots-PDF und dem Nachweis (bei einer Zusage von Hand mit eigenem Text), dann `bestaetigt_am`. Unter der Sperre der Annahme.
+// Dazu, was auch die Mails an den Inhaber brauchen (inhaber.ts): Versand, Anfrage und Auftrag, der Termin.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,19 +9,22 @@ import { type BlockZeiten, summeMitOptionen, type Termin, type VersandInhalt } f
 import { blockText, datumLang, terminText } from "../../lib/annahme-anzeige.ts";
 import { wochentag } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
-import { angebot } from "../db/schema.ts";
+import { angebot, link } from "../db/schema.ts";
 import { auftrag, planeintrag } from "../db/schema-plan.ts";
 import { annahme, versand } from "../db/schema-versand.ts";
 import { env } from "../env.ts";
-import { annahmeBestaetigungText, annahmeBetreff, type TerminLage } from "../mail/texte.ts";
-import { absenderName, fehlversuchProtokollieren, type MailTransport, mailSenden } from "../mail/versand.ts";
+import { angebotLinkTage, linkAdresse, linkErzeugen } from "../links.ts";
+import { annahmeBestaetigungText, annahmeBetreff, type TerminLage, zusageBestaetigungText } from "../mail/texte.ts";
+import { absenderName, fehlversuchProtokollieren, type MailAnhang, type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
 import type { Tx } from "../plan/sperre.ts";
 import { dateiname, VERSAND_PFAD } from "./ablage.ts";
 import { type NachweisDaten, nachweisPdf } from "./nachweis.ts";
-import type { AnnahmeStand, Annahme } from "./lauf-stand.ts";
+import { type Annahme, type AnnahmeStand, bestaetigungArt } from "./lauf-stand.ts";
 
 /** Grund im Mailprotokoll, wenn die abgelegte Angebotsdatei nicht mehr zur Prüfsumme des Versands passt */
 export const PRUEFSUMME_FALSCH = "Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme";
+/** Grund im Mailprotokoll, wenn die Angebotsdatei fehlt oder der Nachweis sich nicht bauen ließ */
+export const VORBEREITUNG_FEHLT = "Die Bestätigung ließ sich nicht vorbereiten (Angebotsdatei oder Nachweis)";
 const NACHWEIS_PFAD = /^nachweise\/[0-9a-f-]{36}\.pdf$/;
 const WOCHENTAG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
@@ -37,6 +40,8 @@ export async function kontextLaden(tx: Tx, a: Annahme) {
       pdfDatei: versand.pdfDatei,
       pdfSha256: versand.pdfSha256,
       beendet: versand.beendet,
+      linkId: versand.linkId,
+      gueltigBis: versand.gueltigBis,
       anfrageId: angebot.anfrageId,
       auftragId: auftrag.id,
       nachweisDatei: auftrag.nachweisDatei,
@@ -73,7 +78,7 @@ function nachweisDaten(a: Annahme, k: Kontext): NachweisDaten {
  * Der Nachweis: schon abgelegt, dann diese Datei (die der Kunde dann auch bekommt), sonst neu gebaut und unter
  * `nachweise/<Annahme-ID>.pdf` abgelegt (Pfad nur aus der ID; erst vorläufig, dann umbenannt).
  */
-async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag): Promise<Uint8Array> {
+export async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag): Promise<Uint8Array> {
   const ordner = env().dateien;
   if (k.nachweisDatei && NACHWEIS_PFAD.test(k.nachweisDatei)) {
     const vorhanden = await readFile(join(ordner, k.nachweisDatei)).catch(() => null);
@@ -132,43 +137,97 @@ async function angebotPdfLesen(k: Kontext): Promise<Uint8Array | null> {
   return createHash("sha256").update(pdf).digest("hex") === k.pdfSha256 ? pdf : null;
 }
 
+type Vorbereitet = { betreff: string; text: string; anhaenge: MailAnhang[]; link: { id: string; alt: string } | null };
+
 /**
- * Schritt 3, nur wenn `bestaetigungLage` „senden“ sagt (lauf-regeln.ts): Nachweis, dann die Bestätigung an `s.adresse`. Passt die
- * abgelegte Angebotsdatei nicht zur Prüfsumme, geht nichts hinaus; der Versuch steht mit Grund im Protokoll (er zählt wie ein
- * gescheiterter, nach dreien hört der Inhaber davon). Gelingt die Mail, `bestaetigt_am`.
+ * Bei einer Zusage von Hand an einen Privatkunden: ein neuer Link zur Seite „Ihr Auftrag“ für die Mail (in der Datenbank steht nur
+ * der Hash, den alten Link kennt Betrieb nicht mehr). Er gilt erst, wenn die Mail hinausging (`linkAbschliessen`); der alte, etwa aus der Mail mit dem Angebot, dann nicht mehr.
  */
-export async function annahmeBestaetigen(db: Db, tx: Tx, s: AnnahmeStand, belegt: boolean | undefined, transport?: MailTransport): Promise<void> {
-  const a = s.annahme;
-  const k = await kontextLaden(tx, a);
-  if (!k.auftragId) throw new Error("Auftrag zur verarbeiteten Annahme fehlt");
-  const mitAuftrag = { ...k, auftragId: k.auftragId };
-  const protokoll = { anfrageId: s.anfrageId, art: "annahme_bestaetigung" as const, an: s.adresse };
-  const angebotPdf = await angebotPdfLesen(k);
-  if (!angebotPdf) {
-    console.error("Versand-Lauf: Angebotsdatei passt nicht zur Prüfsumme", { annahmeId: a.id, versandId: a.versandId });
-    await fehlversuchProtokollieren(db, protokoll, PRUEFSUMME_FALSCH);
-    return;
-  }
-  const nachweis = await nachweisHolen(tx, a, mitAuftrag);
-  const termin = await terminLage(tx, a, k, belegt);
+async function auftragLink(tx: Tx, a: Annahme, k: Kontext) {
+  const neu = await linkErzeugen(tx as unknown as Db, {
+    anfrageId: k.anfrageId,
+    zweck: "angebot",
+    inhalt: { versandId: a.versandId },
+    gueltigTage: angebotLinkTage(k.gueltigBis),
+  });
+  return { adresse: linkAdresse(neu.token, "angebot"), link: { id: neu.id, alt: k.linkId } };
+}
+
+/** Der Text der Bestätigung: online wie bisher, bei einer Zusage von Hand mit dem Weg und, bei Privatkunden, Link und Widerruf */
+async function mailText(tx: Tx, a: Annahme, k: MitAuftrag, termin: TerminLage): Promise<{ text: string; link: Vorbereitet["link"] }> {
   const inhalt = k.inhalt;
-  const optionen = inhalt.zeilen.filter((z) => z.optional && a.optionen.includes(z.nr)).map((z) => z.text);
   const umgebung = env();
   const absender = umgebung.teil === "innen" && umgebung.mailAbsender ? absenderName(umgebung.mailAbsender) : "";
-  const text = annahmeBestaetigungText({
+  const basis = {
     anrede: inhalt.anrede,
     nummer: inhalt.nummer,
     summeCent: summeMitOptionen(inhalt, a.optionen),
-    optionen,
-    termin: termin.kunde,
+    optionen: inhalt.zeilen.filter((z) => z.optional && a.optionen.includes(z.nr)).map((z) => z.text),
+    termin,
     absender,
-  });
+  };
+  if (a.weg === "online") return { text: annahmeBestaetigungText(basis), link: null };
+  if (a.sofortBeginnen === null || !k.fruehestens) return { text: zusageBestaetigungText({ ...basis, weg: a.weg, privat: null }), link: null };
+  const { adresse, link } = await auftragLink(tx, a, k);
+  const privat = { adresse, fruehestens: k.fruehestens, widerruf: inhalt.rechtstexte.widerruf };
+  return { text: zusageBestaetigungText({ ...basis, weg: a.weg, privat }), link };
+}
+
+/** Anhänge und Text; null, wenn die abgelegte Angebotsdatei nicht zur Prüfsumme passt. Wirft, wenn Datei oder Nachweis fehlen */
+async function vorbereiten(tx: Tx, a: Annahme, belegt: boolean | undefined): Promise<Vorbereitet | null> {
+  const k = await kontextLaden(tx, a);
+  if (!k.auftragId) throw new Error("Auftrag zur verarbeiteten Annahme fehlt");
+  const mitAuftrag = { ...k, auftragId: k.auftragId };
+  const angebotPdf = await angebotPdfLesen(k);
+  if (!angebotPdf) return null;
+  const nachweis = await nachweisHolen(tx, a, mitAuftrag);
+  const termin = await terminLage(tx, a, k, belegt);
+  const { text, link: neuerLink } = await mailText(tx, a, mitAuftrag, termin.kunde);
   const anhaenge = [
-    { name: dateiname(inhalt.nummer), inhalt: angebotPdf, typ: "application/pdf" as const },
-    { name: dateiname(inhalt.nummer, "Nachweis"), inhalt: nachweis, typ: "application/pdf" as const },
+    { name: dateiname(k.inhalt.nummer), inhalt: angebotPdf, typ: "application/pdf" as const },
+    { name: dateiname(k.inhalt.nummer, "Nachweis"), inhalt: nachweis, typ: "application/pdf" as const },
   ];
-  const r = await mailSenden(db, { ...protokoll, betreff: annahmeBetreff(inhalt.nummer), text, anhaenge }, transport);
+  return { betreff: annahmeBetreff(k.inhalt.nummer), text, anhaenge, link: neuerLink };
+}
+
+/** Nach der Mail: der neue Link gilt (der alte nicht mehr), oder, wenn sie scheiterte, wird er wieder gelöscht */
+async function linkAbschliessen(tx: Tx, versandId: string, l: { id: string; alt: string }, ok: boolean): Promise<void> {
+  if (!ok) {
+    await tx.delete(link).where(eq(link.id, l.id));
+    return;
+  }
+  await tx.update(versand).set({ linkId: l.id }).where(eq(versand.id, versandId));
+  // Erst nach dem Umhängen: Der Versand hängt mit „on delete cascade“ am Link
+  await tx.delete(link).where(eq(link.id, l.alt));
+}
+
+/**
+ * Schritt 3, wenn `bestaetigungLage` „senden“ sagt (lauf-regeln.ts) oder der Inhaber „Bestätigung erneut senden“ drückt: Nachweis,
+ * dann die Bestätigung an `s.adresse`. Passt die abgelegte Angebotsdatei nicht zur Prüfsumme, fehlt sie oder lässt sich der
+ * Nachweis nicht bauen, geht nichts hinaus; der Versuch steht mit Grund im Protokoll (er zählt wie ein gescheiterter, nach dreien hört
+ * der Inhaber davon). Gelingt die Mail, `bestaetigt_am`.
+ */
+export async function annahmeBestaetigen(db: Db, tx: Tx, s: AnnahmeStand, belegt: boolean | undefined, transport?: MailTransport): Promise<MailErgebnis> {
+  const a = s.annahme;
+  const protokoll = { anfrageId: s.anfrageId, art: bestaetigungArt(a.weg), an: s.adresse };
+  let mail: Vorbereitet | null;
+  try {
+    mail = await vorbereiten(tx, a, belegt);
+  } catch (error) {
+    // Nur Kennung und Art des Fehlers: Pfade und Meldungen von Typst können Daten des Kunden enthalten
+    console.error("Versand-Lauf: Bestätigung ließ sich nicht vorbereiten", { annahmeId: a.id, fehler: error instanceof Error ? error.name : typeof error });
+    await fehlversuchProtokollieren(db, protokoll, VORBEREITUNG_FEHLT);
+    return { ok: false, grund: VORBEREITUNG_FEHLT };
+  }
+  if (!mail) {
+    console.error("Versand-Lauf: Angebotsdatei passt nicht zur Prüfsumme", { annahmeId: a.id, versandId: a.versandId });
+    await fehlversuchProtokollieren(db, protokoll, PRUEFSUMME_FALSCH);
+    return { ok: false, grund: PRUEFSUMME_FALSCH };
+  }
+  const r = await mailSenden(db, { ...protokoll, betreff: mail.betreff, text: mail.text, anhaenge: mail.anhaenge }, transport);
+  if (mail.link) await linkAbschliessen(tx, a.versandId, mail.link, r.ok);
   if (r.ok) await annahmeBestaetigt(tx, a.id);
+  return r;
 }
 
 export async function annahmeBestaetigt(tx: Tx, annahmeId: string): Promise<void> {

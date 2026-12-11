@@ -6,8 +6,10 @@ import { db } from "../db/index.ts";
 import { pruefe } from "../einstellungen/schema.ts";
 import { fehlerMiddleware, inhaberMiddleware } from "../middleware.ts";
 import { versandSeite } from "../versand/seite.ts";
+import { bestaetigungErneutSenden, bestaetigungZugestellt } from "../versand/bestaetigung-hand.ts";
 import { angebotVersenden, versandEingabe } from "../versand/versenden.ts";
 import { terminAusschnitt } from "../versand/vorschlaege.ts";
+import { zusageEingabe, zusageEintragen } from "../versand/zusage.ts";
 
 const MIDDLEWARE = [inhaberMiddleware, fehlerMiddleware];
 
@@ -34,3 +36,21 @@ export const angebotVersendenFn = createServerFn({ method: "POST" })
   .middleware(MIDDLEWARE)
   .validator((eingabe: unknown) => pruefe(versandEingabe, eingabe))
   .handler(async ({ data }) => angebotVersenden(db, data));
+
+/** Der Kunde hat am Telefon, per E-Mail oder persönlich zugesagt: Annahme eintragen und verarbeiten (Auftrag, Haben, Bestätigung) */
+export const zusageEintragenFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator((eingabe: unknown) => pruefe(zusageEingabe, eingabe))
+  .handler(async ({ data }) => zusageEintragen(db, data));
+
+/** „Übergeben“: Die Bestätigung hat der Inhaber dem Kunden auf Papier gegeben */
+export const bestaetigungZugestelltFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => bestaetigungZugestellt(db, data));
+
+/** „Bestätigung erneut senden“: ein neuer Versuch, auch nachdem der Lauf aufgegeben hat; eine gescheiterte Mail ist `ok: false` */
+export const bestaetigungErneutFn = createServerFn({ method: "POST" })
+  .middleware(MIDDLEWARE)
+  .validator(id)
+  .handler(async ({ data }) => bestaetigungErneutSenden(db, data));

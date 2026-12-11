@@ -61,35 +61,45 @@ async function gebuchteBloecke(db: Db, von: string, bis: string): Promise<Set<st
 }
 
 /**
- * Freie Blöcke auf einer schon geladenen Tafel: ab morgen (ein Vorschlag für heute erreicht den Kunden nicht rechtzeitig), nicht
- * gebucht, höchstens `grenze`
+ * Freie Blöcke auf einer schon geladenen Tafel: ab morgen (ein Vorschlag für heute erreicht den Kunden nicht rechtzeitig), mit
+ * `abHeute` auch heute (die Blöcke, die noch nicht vorbei sind), nicht gebucht, höchstens `grenze`
  */
-function freiAuf(stand: PlanStand, b: Bedarf, gebucht: Set<string>, jetzt: Date, grenze: string): Termin[] {
+function freiAuf(stand: PlanStand, b: Bedarf, gebucht: Set<string>, jetzt: Date, grenze: string, abHeute = false): Termin[] {
   const planung = alsPlanung(stand.planung);
   const dauer = b.zeitMinuten + planung.abbauMinuten;
   const heute = heuteVon(jetzt);
-  const tage: TagErgebnis[] = stand.tage.filter((t) => t.datum > heute && t.datum <= grenze);
+  const tage: TagErgebnis[] = stand.tage.filter((t) => (abHeute ? t.datum >= heute : t.datum > heute) && t.datum <= grenze);
   return freieBloecke(tage, dauer, b.ort, geschaetzt, { ...jetztHier(jetzt), planung }).filter((t) => !gebucht.has(schluessel(t)));
 }
 
-/** Zeitraum ab morgen bis höchstens 60 Tage voraus; null, wenn nichts übrig bleibt */
-function zeitraum(von: string, bis: string, jetzt: Date): { von: string; bis: string; grenze: string } | null {
+/** Zeitraum ab morgen (mit `abHeute` ab heute) bis höchstens 60 Tage voraus; null, wenn nichts übrig bleibt */
+function zeitraum(von: string, bis: string, jetzt: Date, abHeute = false): { von: string; bis: string; grenze: string } | null {
   if (!DATUM.test(von) || !DATUM.test(bis)) throw new EingabeFehler("Das Datum ist ungültig");
   const heute = heuteVon(jetzt);
   const grenze = plusTage(heute, VORAUS_TAGE);
-  const morgen = plusTage(heute, 1);
-  const a = von < morgen ? morgen : von;
+  const erster = abHeute ? heute : plusTage(heute, 1);
+  const a = von < erster ? erster : von;
   const e = bis > grenze ? grenze : bis;
   return a <= e ? { von: a, bis: e, grenze } : null;
 }
 
-/** Freie Blöcke für die Dauer des Angebots plus Abbau am Einsatzort (mit Anfahrt), von … bis …, ab morgen, höchstens 60 Tage voraus */
-export async function freieTermine(db: Db, angebotId: string, von: string, bis: string, jetzt: Date = new Date()): Promise<Termin[]> {
+/**
+ * Freie Blöcke für die Dauer des Angebots plus Abbau am Einsatzort (mit Anfahrt), von … bis …, ab morgen, höchstens 60 Tage voraus.
+ * `abHeute`: auch heute, für eine Zusage, die der Inhaber selbst einträgt (die Regel für Vorschläge per Mail bleibt „ab morgen“).
+ */
+export async function freieTermine(
+  db: Db,
+  angebotId: string,
+  von: string,
+  bis: string,
+  jetzt: Date = new Date(),
+  o: { abHeute?: boolean } = {},
+): Promise<Termin[]> {
   const b = await bedarfLaden(db, angebotId);
-  const z = zeitraum(von, bis, jetzt);
+  const z = zeitraum(von, bis, jetzt, o.abHeute);
   if (!z) return [];
   const [stand, gebucht] = await Promise.all([planStand(db, z.von, z.bis), gebuchteBloecke(db, z.von, z.bis)]);
-  return freiAuf(stand, b, gebucht, jetzt, z.grenze);
+  return freiAuf(stand, b, gebucht, jetzt, z.grenze, o.abHeute);
 }
 
 const SPERRE: Record<NonNullable<TagErgebnis["gesperrt"]>, string> = { feiertag: "Feiertag", abwesenheit: "Abwesend", ausfall: "Fällt aus" };

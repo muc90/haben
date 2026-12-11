@@ -65,4 +65,15 @@ describe("Das geht raus", () => {
     expect(h).toContain("unbekannt, Haben antwortet nicht");
     expect(h).not.toContain("btn-primary");
   });
+
+  it("„Kunde hat zugesagt …“ steht vor „Angebot senden“; ohne Adresse ist es die Hauptaktion", () => {
+    const mit = (teil: Partial<VersandSeite>) =>
+      renderToStaticMarkup(
+        createElement(DasGehtRaus, { s: s(teil), mitTerminen: true, busy: false, erneut: false, onAbbrechen: null, onSenden: () => {}, onZusage: () => {} }),
+      );
+    expect(mit({})).toMatch(/class="btn"[^>]*>Kunde hat zugesagt …<\/button><button[^>]*btn-primary[^>]*>Angebot senden/);
+    const ohne = mit({ email: null });
+    expect(ohne.match(/btn-primary/g)).toHaveLength(1);
+    expect(ohne).toMatch(/btn btn-primary[^>]*>Kunde hat zugesagt …<\/button>/);
+  });
 });

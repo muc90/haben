@@ -18,6 +18,8 @@ const versand = (teil: Partial<VersandErfolgt> = {}): VersandErfolgt => ({
   gueltigBis: "2027-01-10",
   stand: "offen",
   mail: { ok: true, fehler: null, an: "maria@example.org" },
+  annahme: null,
+  optionen: [],
   ...teil,
 });
 const html = (v: VersandErfolgt, ergebnis: MailErgebnis | null = null) =>
@@ -35,6 +37,7 @@ const html = (v: VersandErfolgt, ergebnis: MailErgebnis | null = null) =>
       ergebnis,
       onErgebnis: () => {},
       onErneut: () => {},
+      onZusage: () => {},
     }),
   );
 
@@ -50,7 +53,8 @@ describe("VersandStand", () => {
     const h = html(versand({ stand: "abgelaufen" }));
     expect(h).toContain("Das Angebot ist abgelaufen.");
     expect(h).not.toContain("Erneut senden");
-    expect(h).not.toMatch(/<button/);
+    // Nur die Zusage von Hand zum alten Preis bleibt
+    expect(h.match(/<button[^>]*>[^<]*<\/button>/g)).toEqual([expect.stringContaining(">Kunde hat zugesagt …<")]);
   });
 
   it("zeigt das Ergebnis, das das Senden gerade zurückgab, vor dem Protokoll", () => {
@@ -59,5 +63,48 @@ describe("VersandStand", () => {
     expect(h).toContain("Mail nicht angekommen");
     expect(h).toMatch(/btn-primary[^>]*>Erneut senden<\/button>/);
     expect(html(versand(), { ok: true })).toContain("Das Angebot ist an maria@example.org verschickt.");
+  });
+
+  it("offen: „Kunde hat zugesagt …“ ist die Hauptaktion; mit gescheiterter Mail ist es „Erneut senden“", () => {
+    expect(html(versand())).toMatch(/btn btn-primary[^>]*>Kunde hat zugesagt …<\/button>/);
+    const h = html(versand(), { ok: false, grund: "x" });
+    expect(h.match(/btn-primary/g)).toHaveLength(1);
+    expect(h).toMatch(/class="btn"[^>]*>Kunde hat zugesagt …<\/button>/);
+  });
+
+  it("abgelaufen: Zusage zum alten Preis bleibt möglich, als Nebenknopf", () => {
+    const h = html(versand({ stand: "abgelaufen" }));
+    expect(h).toMatch(/class="btn"[^>]*>Kunde hat zugesagt …<\/button>/);
+    expect(h).not.toContain("btn-primary");
+  });
+
+  it("angenommen: keine Zusage; ein Versand ohne Mail (Zusage von Hand) heißt „Angelegt, ohne Mail“", () => {
+    const h = html(versand({ stand: "angenommen", mail: null }));
+    expect(h).not.toContain("Kunde hat zugesagt");
+    expect(h).toMatch(/<dt>Angelegt<\/dt><dd>[^<]*, ohne Mail<\/dd>/);
+  });
+
+  it("ohne Möglichkeit zur Zusage von Hand: der Grund statt des Knopfs", () => {
+    const h = renderToStaticMarkup(
+      createElement(VersandStand, {
+        s: {
+          angebotId: "a1",
+          email: "maria@example.org",
+          angebotFehler: "Die Kalkulation hat keine Arbeitszeit.",
+          habenFehler: null,
+          vorschau: { anhaenge: ["A.pdf", "B.pdf"] },
+          versand: versand(),
+        } as unknown as VersandSeite,
+        busy: false,
+        run: async () => true,
+        onGeaendert: async () => {},
+        ergebnis: null,
+        onErgebnis: () => {},
+        onErneut: () => {},
+        onZusage: null,
+      }),
+    );
+    expect(h).not.toContain("Kunde hat zugesagt");
+    expect(h).toContain("Eine Zusage von Hand geht gerade nicht: Die Kalkulation hat keine Arbeitszeit.");
   });
 });

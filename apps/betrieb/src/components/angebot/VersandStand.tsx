@@ -1,6 +1,7 @@
 // Karte „Versand“ nach dem Versenden (Entwurf: „Verschickt, wartet auf Kunde“): wann an wen, Kundenart, Vorschläge, gültig bis,
 // Anhänge (die abgelegten Dateien) und der Stand. Ist die Mail nicht angekommen, steht der Grund da und „Erneut senden“ schickt sie
-// mit denselben Angaben. Abgelaufen, angenommen, ersetzt oder storniert: kein erneutes Senden.
+// mit denselben Angaben. Abgelaufen, angenommen, ersetzt oder storniert: kein erneutes Senden. Offen oder abgelaufen: „Kunde hat
+// zugesagt …“ für eine Zusage von Hand.
 import { useId, useState } from "react";
 import type { VersandStand as Stand } from "../../lib/annahme.ts";
 import { formatDatum, formatDatumZeit } from "../../lib/datum.ts";
@@ -28,6 +29,8 @@ type Props = VersendenProps & {
   ergebnis: MailErgebnis | null;
   onErgebnis: (r: MailErgebnis) => void;
   onErneut: () => void;
+  /** Öffnet „Kunde hat zugesagt“; null, wenn eine Zusage von Hand gerade nicht geht */
+  onZusage: (() => void) | null;
 };
 
 export function VersandStand(p: Props) {
@@ -40,6 +43,8 @@ export function VersandStand(p: Props) {
   const mail = p.ergebnis ? (p.ergebnis.ok ? { ok: true, fehler: null, an } : { ok: false, fehler: p.ergebnis.grund, an }) : v.mail;
   const gescheitert = mail !== null && !mail.ok;
   const offen = v.stand === "offen";
+  // Auch abgelaufen: Der Kunde kann am Telefon noch zum alten Preis zusagen (der Dialog fragt danach)
+  const zusage = (offen || v.stand === "abgelaufen") && p.onZusage;
   const nochmal = () =>
     void p.run(async () => {
       setSendeFehler(null);
@@ -74,10 +79,11 @@ export function VersandStand(p: Props) {
         </p>
       ) : null}
       <dl className="vs-fakten">
-        <dt>{gescheitert ? "Versucht" : "Verschickt"}</dt>
+        {/* Ohne Mail im Protokoll: angelegt bei einer Zusage von Hand */}
+        <dt>{mail ? (gescheitert ? "Versucht" : "Verschickt") : "Angelegt"}</dt>
         <dd>
           {formatDatumZeit(v.verschicktAm)}
-          {mail?.ok ? ` an ${mail.an}` : ""}
+          {mail?.ok ? ` an ${mail.an}` : mail ? "" : ", ohne Mail"}
         </dd>
         <dt>Kunde</dt>
         <dd>{v.kundenart === "firma" ? "Firmenkunde" : "Privatkunde"}</dd>
@@ -96,16 +102,32 @@ export function VersandStand(p: Props) {
           <Anhaenge namen={s.vorschau.anhaenge} basis={`/dateien/versand/${v.id}`} />
         </dd>
       </dl>
-      {v.stand === "abgelaufen" ? <p className="small muted">Das Angebot ist abgelaufen. Ein neues legst du unten mit „Neues Angebot daraus“ an.</p> : null}
+      {v.stand === "abgelaufen" ? (
+        <p className="small muted">
+          Das Angebot ist abgelaufen. Ein neues legst du unten mit „Neues Angebot daraus“ an. Sagt der Kunde trotzdem zum alten Preis zu, trage es mit „Kunde
+          hat zugesagt …“ ein.
+        </p>
+      ) : null}
       {offen && !gescheitert ? (
         <p className="small muted">„Erneut senden …“ schickt eine neue Mail mit neuem Link und fragt vorher nach. Der alte Link gilt danach nicht mehr.</p>
       ) : null}
+      {(offen || v.stand === "abgelaufen") && !p.onZusage ? (
+        <p className="small muted">Eine Zusage von Hand geht gerade nicht: {s.angebotFehler ?? s.habenFehler}</p>
+      ) : null}
       {offen ? <SendeFehler text={sendeFehler} /> : null}
-      {offen ? (
+      {offen || zusage ? (
         <div className="actions vs-knoepfe">
-          <button type="button" className="btn" disabled={p.busy} onClick={p.onErneut}>
-            {gescheitert ? "Ändern und erneut senden …" : "Erneut senden …"}
-          </button>
+          {offen ? (
+            <button type="button" className="btn" disabled={p.busy} onClick={p.onErneut}>
+              {gescheitert ? "Ändern und erneut senden …" : "Erneut senden …"}
+            </button>
+          ) : null}
+          {zusage ? (
+            // Hauptaktion, solange das Angebot offen ist und keine gescheiterte Mail wartet (Entwurf: „Verschickt, wartet auf Kunde“)
+            <button type="button" className={offen && !gescheitert ? "btn btn-primary" : "btn"} disabled={p.busy} onClick={zusage}>
+              Kunde hat zugesagt …
+            </button>
+          ) : null}
           {gescheitert && s.email ? (
             <button type="button" className="btn btn-primary" disabled={p.busy} onClick={nochmal}>
               {p.busy ? "Wird gesendet …" : "Erneut senden"}

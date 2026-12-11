@@ -58,6 +58,11 @@ describe("nachrichtenListe", () => {
     expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Bestätigung der Annahme mit Nachweis" });
   });
 
+  it("die Bestätigung einer Zusage von Hand ist eine Mail an den Kunden", () => {
+    const l = nachrichtenListe(vorgangFakten({ mails: [mail("m1", "2026-12-02", { art: "zusage_bestaetigung" })] }));
+    expect(l[0]).toMatchObject({ id: "m1", richtung: "an_kunde", kanal: "E-Mail an Kunde", text: "Bestätigung der Zusage mit Angebot" });
+  });
+
   it("Benachrichtigungen an den Inhaber sind keine Nachrichten", () => {
     const l = nachrichtenListe(
       vorgangFakten({

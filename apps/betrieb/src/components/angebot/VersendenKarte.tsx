@@ -10,12 +10,15 @@ import { fehlerText } from "../../lib/anfrage-seite.ts";
 import { angebotVersendenFn, freieTermineFn } from "../../server/functions/versand.ts";
 import type { MailErgebnis } from "../../server/mail/versand.ts";
 import type { VersandSeite } from "../../server/versand/seite.ts";
+import type { ZusageErgebnis } from "../../server/versand/zusage.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Icon } from "../Icon.tsx";
 import { Segmented } from "../Segmented.tsx";
 import { DasGehtRaus } from "./DasGehtRaus.tsx";
+import { AnnahmeKarte } from "./AnnahmeKarte.tsx";
 import { TerminWahl } from "./TerminWahl.tsx";
 import { VersandStand } from "./VersandStand.tsx";
+import { ZusageDialog } from "./ZusageDialog.tsx";
 
 export type VersendenProps = {
   s: VersandSeite;
@@ -57,14 +60,20 @@ function useAusschnitt(s: VersandSeite) {
   return { ...ausschnitt, laedt, fehler, zurueck, weiter };
 }
 
+type FormularProps = VersendenProps & {
+  erneut: boolean;
+  onFertig: (r: MailErgebnis) => void;
+  onAbbrechen: (() => void) | null;
+  onZusage: (() => void) | null;
+};
+
 /** Das Formular: Kundenart, Wunsch, Wochenausschnitt, Auswahl; rechts die Mail */
-function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: (r: MailErgebnis) => void; onAbbrechen: (() => void) | null }) {
+function VersendenFormular(p: FormularProps) {
   const { s } = p;
-  const vorher = s.versand;
   const [art, setArt] = useState<Kundenart>(s.kundenart);
-  const [wunsch, setWunsch] = useState<Wunsch | null>(vorher?.wunsch ?? null);
-  const [auswahl, setAuswahl] = useState<Termin[]>(vorher?.termine ?? []);
-  const [spaeter, setSpaeter] = useState(vorher?.termineSpaeter ?? s.keinFreierTermin);
+  const [wunsch, setWunsch] = useState<Wunsch | null>(s.versand?.wunsch ?? null);
+  const [auswahl, setAuswahl] = useState<Termin[]>(s.versand?.termine ?? []);
+  const [spaeter, setSpaeter] = useState(s.versand?.termineSpaeter ?? s.keinFreierTermin);
   const [voll, setVoll] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [frage, setFrage] = useState(false);
@@ -210,6 +219,7 @@ function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: (r: 
         onSenden={pruefen}
         fehlerId={fehler ? fehlerId : undefined}
         sendeFehler={sendeFehler}
+        onZusage={p.onZusage}
       />
       <ConfirmDialog open={frage} title="Angebot erneut senden?" confirmLabel="Erneut senden" onConfirm={senden} onClose={() => setFrage(false)}>
         <p>Der Kunde bekommt eine neue Mail mit neuem Link. Der Link aus der früheren Mail gilt danach nicht mehr, und die Vorschläge werden ersetzt.</p>
@@ -218,15 +228,43 @@ function VersendenFormular(p: VersendenProps & { erneut: boolean; onFertig: (r: 
   );
 }
 
-/** Vor dem Versand das Formular, danach der Stand; „Erneut senden …“ öffnet das Formular mit den bisherigen Angaben */
+/**
+ * Vor dem Versand das Formular, danach der Stand; „Erneut senden …“ öffnet das Formular mit den bisherigen Angaben. „Kunde hat
+ * zugesagt …“ öffnet den Dialog der Zusage von Hand; nach einer Annahme steht über dem Versand die Karte „Annahme“.
+ */
 export function VersendenKarte(p: VersendenProps) {
   const [neu, setNeu] = useState(false);
   // Das Ergebnis des letzten Sendens auf dieser Seite, so wie der Server es meldete
   const [ergebnis, setErgebnis] = useState<MailErgebnis | null>(null);
+  const [zusage, setZusage] = useState(false);
+  const [frisch, setFrisch] = useState<ZusageErgebnis | null>(null);
+  const { s } = p;
   const fertig = (r: MailErgebnis) => {
     setErgebnis(r);
     setNeu(false);
   };
-  if (p.s.versand && !neu) return <VersandStand {...p} ergebnis={ergebnis} onErgebnis={setErgebnis} onErneut={() => setNeu(true)} />;
-  return <VersendenFormular {...p} erneut={Boolean(p.s.versand)} onFertig={fertig} onAbbrechen={p.s.versand ? () => setNeu(false) : null} />;
+  const zugesagt = async (r: ZusageErgebnis) => {
+    await p.onGeaendert();
+    setFrisch(r);
+    setNeu(false);
+    setZusage(false);
+  };
+  // Ohne Schnappschuss aus Haben geht keine Zusage: Das Angebot lässt sich so nicht verschicken, oder Haben antwortet nicht
+  const onZusage = s.angebotFehler || s.habenFehler ? null : () => setZusage(true);
+  const annahme = s.versand?.annahme;
+  const inhalt =
+    s.versand && !neu ? (
+      <>
+        {annahme ? <AnnahmeKarte a={annahme} zeiten={s.zusage.zeiten} onGeaendert={p.onGeaendert} frisch={frisch} /> : null}
+        <VersandStand {...p} ergebnis={ergebnis} onErgebnis={setErgebnis} onErneut={() => setNeu(true)} onZusage={onZusage} />
+      </>
+    ) : (
+      <VersendenFormular {...p} erneut={Boolean(s.versand)} onFertig={fertig} onAbbrechen={s.versand ? () => setNeu(false) : null} onZusage={onZusage} />
+    );
+  return (
+    <>
+      {inhalt}
+      <ZusageDialog s={s} offen={zusage} onClose={() => setZusage(false)} onFertig={zugesagt} />
+    </>
+  );
 }

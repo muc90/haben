@@ -2,7 +2,7 @@
 // Uhr der Datenbank und der Stand der Mails im Protokoll. Mails an den Inhaber finden sich über ihre Kennung, die Bestätigung über
 // Anfrage, Art und Zeit nach `verarbeitet_am` (sie geht erst nach Schritt 1 hinaus; ihre Fehler sieht der Inhaber in der Liste der
 // Nachrichten, darum ohne Kennung).
-import { and, desc, eq, gte, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { anfrage, angebot, mailVersand } from "../db/schema.ts";
 import { type annahme, versand } from "../db/schema-versand.ts";
@@ -22,6 +22,9 @@ import {
 export type Annahme = typeof annahme.$inferSelect;
 type Lesend = Db | Tx;
 
+/** Art der Bestätigung im Mailprotokoll: online angenommen oder vom Inhaber eingetragen (Zusage von Hand) */
+export const bestaetigungArt = (weg: Annahme["weg"]) => (weg === "online" ? ("annahme_bestaetigung" as const) : ("zusage_bestaetigung" as const));
+
 export type InhaberMail = "angenommen" | "haengt:auftrag" | "haengt:bestaetigung";
 
 /** „annahme:<id>:angenommen“: ohne Daten des Kunden, steht im Protokoll (mailSenden mit `kennung`) */
@@ -38,7 +41,7 @@ export type AnnahmeStand = {
   inhaber: Record<InhaberMail, MailStand>;
 };
 
-async function mailStand(db: Lesend, anfrageId: string, art: "annahme_bestaetigung" | "kunde_meldung", bedingung: SQL | undefined) {
+async function mailStand(db: Lesend, anfrageId: string, art: "annahme_bestaetigung" | "zusage_bestaetigung" | "kunde_meldung", bedingung: SQL | undefined) {
   const erstellt = (filter: SQL) => sql`${filter}`.mapWith(mailVersand.erstelltAm);
   const [z] = await db
     .select({
@@ -56,12 +59,17 @@ async function mailStand(db: Lesend, anfrageId: string, art: "annahme_bestaetigu
   return { jetzt: jetzt ?? new Date(), stand: { ...stand, ok: stand.ok === true } as MailStand };
 }
 
-/** Die Adresse, an die das Angebot ging; ohne solche Mail die der Anfrage; leer, wenn es keine gibt */
+/**
+ * Die Adresse, an die das Angebot ging, oder die, an die der erste Versuch der Bestätigung einer Zusage von Hand ging (die Adresse des
+ * Kontakts in Haben, zusage.ts), je nachdem, was zuletzt kam; ohne solche Mail die der Anfrage; leer, wenn es keine gibt
+ */
 async function kundenAdresse(db: Lesend, anfrageId: string, email: string | null): Promise<string> {
   const [m] = await db
     .select({ an: mailVersand.an })
     .from(mailVersand)
-    .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, "angebot"), eq(mailVersand.ok, true)))
+    .where(
+      and(eq(mailVersand.anfrageId, anfrageId), or(and(eq(mailVersand.art, "angebot"), eq(mailVersand.ok, true)), eq(mailVersand.art, "zusage_bestaetigung"))),
+    )
     .orderBy(desc(mailVersand.erstelltAm))
     .limit(1);
   return (m?.an ?? email ?? "").trim();
@@ -79,7 +87,7 @@ export async function annahmeStand(db: Lesend, a: Annahme): Promise<AnnahmeStand
   const inhaber = (was: InhaberMail) => mailStand(db, k.anfrageId, "kunde_meldung", kennungTreffer(kennung(a.id, was)));
   const [adresse, bestaetigung, angenommen, haengtAuftrag, haengtBestaetigung] = await Promise.all([
     kundenAdresse(db, k.anfrageId, k.email),
-    a.verarbeitetAm ? mailStand(db, k.anfrageId, "annahme_bestaetigung", gte(mailVersand.erstelltAm, a.verarbeitetAm)) : null,
+    a.verarbeitetAm ? mailStand(db, k.anfrageId, bestaetigungArt(a.weg), gte(mailVersand.erstelltAm, a.verarbeitetAm)) : null,
     inhaber("angenommen"),
     inhaber("haengt:auftrag"),
     inhaber("haengt:bestaetigung"),
@@ -115,7 +123,8 @@ export function wasIstDran(s: AnnahmeStand, jetzt: Date, o: { mail: boolean; inh
   return {
     auftrag: !a.verarbeitetAm && versuchFaellig("auftrag", a.id, jetzt),
     haengtAuftrag: anInhaber && haengtAuftragFaellig({ ...a, hinweis: s.inhaber["haengt:auftrag"] }, s.jetzt),
-    inhaber: anInhaber && a.verarbeitetAm !== null && !s.inhaber.angenommen.ok && wiederFaellig(s.inhaber.angenommen, s.jetzt),
+    // Eine Zusage von Hand hat der Inhaber selbst eingetragen: keine Mail „Angebot angenommen“ an ihn
+    inhaber: anInhaber && a.weg === "online" && a.verarbeitetAm !== null && !s.inhaber.angenommen.ok && wiederFaellig(s.inhaber.angenommen, s.jetzt),
     haben: a.verarbeitetAm !== null && !a.habenGemeldetAm && versuchFaellig("haben", a.id, jetzt),
     bestaetigung: lage === "markieren" || (lage === "senden" && o.mail) ? lage : null,
     haengtBestaetigung: anInhaber && offen && haengtBestaetigungFaellig({ bestaetigung: s.bestaetigung, hinweis: s.inhaber["haengt:bestaetigung"] }, s.jetzt),

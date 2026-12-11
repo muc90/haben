@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
@@ -248,6 +248,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("annahmeVerarbeiten", () => {
       expect(hinweis).toHaveLength(1);
       expect(hinweis[0]?.text).toContain("Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme");
       expect(JSON.stringify(fehler.mock.calls)).not.toMatch(/Maria|maria@/);
+    } finally {
+      fehler.mockRestore();
+    }
+  });
+
+  it("gespeichertes Angebots-PDF fehlt: kein Abbruch, Fehlversuch mit Grund; nach 3 der Hinweis an den Inhaber", async () => {
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const t = await testAnnahme(u);
+      const [v] = await u.sql`select pdf_datei from kunde.versand where id = ${t.versandId}`;
+      await rm(join(DATEIEN, v?.pdf_datei as string));
+      const p = postfach();
+      for (let i = 0; i < 3; i += 1) {
+        await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+        await fehlversucheAltern();
+      }
+      expect(p.anKunde()).toHaveLength(0);
+      const versuche = await u.sql`select fehler from innen.mail_versand where art = 'annahme_bestaetigung'`;
+      expect(versuche.map((z) => z.fehler)).toEqual(Array(3).fill("Die Bestätigung ließ sich nicht vorbereiten (Angebotsdatei oder Nachweis)"));
+      const hinweis = p.anInhaber().filter((m) => m.subject.startsWith("Eine Annahme hängt"));
+      expect(hinweis).toHaveLength(1);
+      expect(hinweis[0]?.text).toContain("ließ sich nicht vorbereiten");
     } finally {
       fehler.mockRestore();
     }

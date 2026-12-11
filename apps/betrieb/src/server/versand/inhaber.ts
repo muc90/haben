@@ -7,7 +7,7 @@ import type { Db } from "../db/index.ts";
 import { annahmeInhaberBetreff, annahmeInhaberText, haengtBetreff, haengtText } from "../mail/texte.ts";
 import { type MailTransport, mailSenden } from "../mail/versand.ts";
 import type { Tx } from "../plan/sperre.ts";
-import { kontextLaden, PRUEFSUMME_FALSCH, sofortText, terminLage } from "./bestaetigung.ts";
+import { kontextLaden, PRUEFSUMME_FALSCH, sofortText, terminLage, VORBEREITUNG_FEHLT } from "./bestaetigung.ts";
 import { type AnnahmeStand, type InhaberMail, kennung } from "./lauf-stand.ts";
 
 async function angenommenText(tx: Tx, s: AnnahmeStand, belegt: boolean | undefined) {
@@ -34,7 +34,8 @@ async function angenommenText(tx: Tx, s: AnnahmeStand, belegt: boolean | undefin
 
 async function haengtMail(tx: Tx, s: AnnahmeStand, schritt: "auftrag" | "bestaetigung") {
   const k = await kontextLaden(tx, s.annahme);
-  const grund = schritt === "bestaetigung" && s.bestaetigung.letzterGrund === PRUEFSUMME_FALSCH ? "pruefsumme" : null;
+  const letzter = schritt === "bestaetigung" ? s.bestaetigung.letzterGrund : null;
+  const grund = letzter === PRUEFSUMME_FALSCH ? "pruefsumme" : letzter === VORBEREITUNG_FEHLT ? "vorbereitung" : null;
   return {
     betreff: haengtBetreff(k.inhalt.nummer),
     text: haengtText({ nummer: k.inhalt.nummer, name: s.annahme.name, schritt, grund, adresseInnen: adresseInnen(s.anfrageId) }),

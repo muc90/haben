@@ -1,7 +1,7 @@
 // Der Versand-Lauf des Innenteils, jede Minute (Plugin hintergrund.ts): offene Annahmen verarbeiten und Terminvorschläge mit der
 // Plantafel abgleichen. Läuft unabhängig von BETRIEB_ANFRAGEN_LAUF; zwei Läufe zugleich (auch in zwei Prozessen) schaden nicht, die
 // Sperren je Annahme und Schritt halten sie auseinander (verarbeiten.ts).
-import { asc, desc, isNull, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { inhaberAdresse } from "../anfragen/hintergrund.ts";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
@@ -17,7 +17,7 @@ const GRENZE = 20;
 export type VersandLaufErgebnis = { annahmen: number; meldungen: number; vorschlaege: number };
 
 /**
- * Annahmen, bei denen noch etwas fehlt: eine Marke oder die Mail „Angebot angenommen“ an den Inhaber. Die ohne Auftrag zuerst, dann
+ * Annahmen, bei denen noch etwas fehlt: eine Marke oder (nur online) die Mail „Angebot angenommen“ an den Inhaber. Die ohne Auftrag zuerst, dann
  * die älteste. Was davon jetzt dran ist, entscheidet `wasIstDran`: Wer nur auf etwas wartet, das jetzt nicht geht (Wartezeit nach einem
  * Fehlschlag, keine Adresse, kein E-Mail-Zugang, Bestätigung eingestellt), nimmt keinem anderen den Platz.
  */
@@ -31,7 +31,15 @@ async function dran(db: Db, jetzt: Date): Promise<string[]> {
   const kandidaten = await db
     .select()
     .from(annahme)
-    .where(or(isNull(annahme.verarbeitetAm), isNull(annahme.habenGemeldetAm), isNull(annahme.bestaetigtAm), ohneInhaberMail))
+    .where(
+      or(
+        isNull(annahme.verarbeitetAm),
+        isNull(annahme.habenGemeldetAm),
+        isNull(annahme.bestaetigtAm),
+        // Zusagen von Hand bekommen keine Mail „Angebot angenommen“ an den Inhaber (lauf-stand.ts)
+        and(eq(annahme.weg, "online"), ohneInhaberMail),
+      ),
+    )
     .orderBy(desc(sql`${annahme.verarbeitetAm} is null`), asc(annahme.angenommenAm), asc(annahme.id));
   const mail = mailEingerichtet();
   const o = { mail, inhaber: mail && (await inhaberAdresse(db)) !== undefined };

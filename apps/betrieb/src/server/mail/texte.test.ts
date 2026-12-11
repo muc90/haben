@@ -12,6 +12,7 @@ import {
   fotoLinkText,
   fotosDaText,
   neueAnfrageText,
+  zusageBestaetigungText,
 } from "./texte.ts";
 
 const DU = /\b(du|dein|deine|deinen|deinem|dir|dich)\b/i;
@@ -182,5 +183,45 @@ describe("Mailtexte", () => {
     expect(mail).toContain("24 Stunden");
     const datei = haengtText({ ...basis, schritt: "bestaetigung", grund: "pruefsumme" });
     expect(datei).toContain("Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme");
+  });
+  it("Bestätigung einer Zusage, Privatkunde: Weg, Festpreis, Termin, Link zu „Ihr Auftrag“ mit dem Knopf, frühester Beginn, Widerrufsbelehrung; Sie-Form", () => {
+    const text = zusageBestaetigungText({
+      anrede: "Guten Tag Maria Huber",
+      nummer: "AN-2027-0001",
+      weg: "telefon",
+      summeCent: 35900,
+      optionen: ["Dachrinne leeren"],
+      termin: { art: "eingeplant", text: "Dienstag, 19. Januar 2027, 8–12 Uhr" },
+      privat: { adresse: "https://kunde.example.org/k/a/abc", fruehestens: "2027-01-19", widerruf: "Sie haben das Recht, binnen vierzehn Tagen …" },
+      absender: "Tectovia",
+    });
+    expect(text.startsWith("Guten Tag Maria Huber,\n\n")).toBe(true);
+    expect(text).toContain("vielen Dank für Ihre Zusage am Telefon");
+    expect(text).toMatch(/Festpreis: 359,00\s€/);
+    expect(text).toContain("Zusätzlich gewählt: Dachrinne leeren");
+    expect(text).toContain("Ihr Termin: Dienstag, 19. Januar 2027, 8–12 Uhr");
+    expect(text).toContain("https://kunde.example.org/k/a/abc");
+    expect(text).toContain("„Bitte schon vor Ablauf der 14 Tage beginnen“");
+    expect(text).toContain("frühestens am 19. Januar 2027");
+    expect(text).toContain("Widerrufsbelehrung\n\nSie haben das Recht, binnen vierzehn Tagen …");
+    expect(text).toContain("das Angebot und den Nachweis Ihrer Zusage");
+    expect(text).not.toMatch(DU);
+    expect(text.indexOf("Freundliche Grüße")).toBeLessThan(text.indexOf("Widerrufsbelehrung"));
+  });
+
+  it("Bestätigung einer Zusage, Firmenkunde: ohne Link, ohne Widerruf; die Wege per E-Mail und persönlich", () => {
+    const basis = { anrede: "Guten Tag", nummer: "AN-1", summeCent: 100, optionen: [], termin: { art: "folgt" as const }, privat: null, absender: "T" };
+    const mail = zusageBestaetigungText({ ...basis, weg: "email" });
+    expect(mail).toContain("Ihre Zusage per E-Mail");
+    expect(mail).not.toContain("Widerruf");
+    expect(mail).not.toContain("http");
+    expect(mail).toContain("Einen Termin schlage ich Ihnen in den nächsten Tagen vor.");
+    expect(mail.trimEnd().endsWith("Freundliche Grüße\nT")).toBe(true);
+    expect(zusageBestaetigungText({ ...basis, weg: "persoenlich" })).toContain("Ihre persönliche Zusage");
+  });
+
+  it("Eine Annahme hängt, weil sich die Bestätigung nicht vorbereiten ließ", () => {
+    const text = haengtText({ nummer: "AN-1", name: "M", adresseInnen: "x", schritt: "bestaetigung", grund: "vorbereitung" });
+    expect(text).toContain("ließ sich nicht vorbereiten");
   });
 });

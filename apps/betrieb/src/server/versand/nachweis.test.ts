@@ -40,6 +40,12 @@ describe("Nachweis der Annahme", () => {
     expect(e.termin).toBe("Dienstag, 19. Januar 2027, vormittags");
   });
 
+  it("nachweisEingaben: Zusage von Hand nennt den Weg und dass der Betrieb sie eingetragen hat", () => {
+    expect(nachweisEingaben(daten({ weg: "telefon", ip: null })).weg).toBe("Zusage am Telefon, vom Betrieb eingetragen");
+    expect(nachweisEingaben(daten({ weg: "email" })).weg).toContain("per E-Mail");
+    expect(nachweisEingaben(daten({ weg: "persoenlich" })).weg).toContain("persönlich");
+  });
+
   it("nachweisEingaben: sofort verlangt mit dem bestätigten Satz; Firmenkunde ohne Zeile; ohne Termin, IP und Optionen", () => {
     expect(nachweisEingaben(daten({ sofortBeginnen: true })).widerruf).toContain(SOFORT_TEXT);
     const firma = nachweisEingaben(daten({ sofortBeginnen: null, termin: null, ip: null, optionen: [] }));

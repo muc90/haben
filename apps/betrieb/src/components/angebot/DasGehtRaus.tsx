@@ -1,5 +1,6 @@
 // Rechte Spalte der Karte „Versenden“: was der Kunde bekommt (An, Betreff, Mailtext nur zum Lesen, Anhänge) und „Angebot senden“
-// als letzter Knopf. Ohne E-Mail-Adresse oder wenn Haben nicht antwortet, fehlt der Knopf, und ein Satz sagt, warum.
+// als letzter Knopf, davor „Kunde hat zugesagt …“. Ohne E-Mail-Adresse oder wenn Haben nicht antwortet, fehlt „Angebot senden“, und
+// ein Satz sagt, warum.
 import { useEffect, useId, useRef } from "react";
 import type { VersandSeite } from "../../server/versand/seite.ts";
 
@@ -15,6 +16,8 @@ type Props = {
   fehlerId?: string;
   /** Warum das Senden scheiterte; steht direkt über dem Knopf */
   sendeFehler?: string | null;
+  /** Öffnet „Kunde hat zugesagt“; null, wenn eine Zusage von Hand nicht geht (Angebot so nicht zu verschicken, Haben antwortet nicht) */
+  onZusage?: (() => void) | null;
 };
 
 /** Fehler beim Senden direkt über den Knöpfen; rollt am Handy dorthin, wenn er erscheint */
@@ -89,6 +92,12 @@ export function DasGehtRaus(p: Props) {
           {p.onAbbrechen ? (
             <button type="button" className="btn" disabled={p.busy} onClick={p.onAbbrechen}>
               Abbrechen
+            </button>
+          ) : null}
+          {p.onZusage ? (
+            // Ohne Adresse gibt es kein Senden: Dann ist die Zusage von Hand die Hauptaktion
+            <button type="button" className={s.email ? "btn" : "btn btn-primary"} disabled={p.busy} onClick={p.onZusage}>
+              Kunde hat zugesagt …
             </button>
           ) : null}
           {s.email && !s.angebotFehler ? (

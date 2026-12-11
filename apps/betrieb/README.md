@@ -198,7 +198,12 @@ der Kunde bekommt die Bestätigung mit dem angenommenen Angebots-PDF und dem Nac
 `BETRIEB_DATEIEN/nachweise/`), der Inhaber gleich nach dem Anlegen des Auftrags eine Mail. Kommt eine Annahme nicht weiter (kein Auftrag
 nach 10 Minuten, Bestätigung dreimal gescheitert), schreibt der Lauf dem Inhaber „Eine Annahme hängt“; die Bestätigung versucht er
 danach stündlich, nach 24 Stunden nicht mehr. Ohne E-Mail-Zugang oder ohne Adresse des Kunden wartet die Bestätigung. Ein Angebot,
-dessen Kalkulation keine Arbeitszeit hat, lässt sich nicht verschicken. Die Plugins müssen in `vite.config.ts`
+dessen Kalkulation keine Arbeitszeit hat, lässt sich nicht verschicken. Hat der Kunde am Telefon, per E-Mail oder persönlich zugesagt,
+trägt der Inhaber das unter „Kunde hat zugesagt …“ ein (`src/server/versand/zusage.ts`): Fehlt der Versand, legt Betrieb ihn ohne Mail
+an; den Rest erledigt derselbe Weg wie bei einer Annahme im Netz, ohne Mail an den Inhaber. Die Bestätigung hat einen eigenen Text, bei
+Privatkunden mit Link zu „Ihr Auftrag“ und Widerrufsbelehrung; ihr Termin liegt nach der Widerrufsfrist. Kommt sie nicht per Mail an,
+druckt der Inhaber den Nachweis (`/dateien/annahme/<id>/nachweis`) und trägt „Übergeben“ ein, oder er sendet sie erneut, auch nachdem
+der Lauf aufgegeben hat. Die Plugins müssen in `vite.config.ts`
 unter `nitro.plugins` stehen (Test `plugins.test.ts`).
 
 **Testdaten** (nur Entwicklung; legt Testkunden mit Angebot, Auftrag und zwei Besichtigungs-Anfragen an, `loeschen` entfernt nur sie):

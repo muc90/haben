@@ -27,12 +27,12 @@ export type NachweisDaten = {
   unterschrift: string | null;
 };
 
-/** Weitere Wege (Telefon, E-Mail, persönlich) kommen mit der Zusage von Hand dazu */
+/** Online nimmt der Kunde selbst an; die anderen Wege trägt der Betrieb ein (Zusage von Hand, ohne Unterschrift und IP) */
 const WEG: Record<AnnahmeWeg, string> = {
   online: "online über den persönlichen Link",
-  telefon: "am Telefon",
-  email: "per E-Mail",
-  persoenlich: "persönlich",
+  telefon: "Zusage am Telefon, vom Betrieb eingetragen",
+  email: "Zusage per E-Mail, vom Betrieb eingetragen",
+  persoenlich: "Zusage persönlich, vom Betrieb eingetragen",
 };
 const WOCHENTAG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 const PNG_KOPF = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

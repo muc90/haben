@@ -5,7 +5,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Kundenart, Termin } from "../../lib/annahme.ts";
+import type { Kundenart, Termin, VersandInhalt } from "../../lib/annahme.ts";
 import { heute as heuteVon } from "../../lib/plan/datum.ts";
 import { MAX_VORSCHLAEGE, terminText } from "../../lib/termin-auswahl.ts";
 import { angebotPdf } from "../angebote/festschreiben.ts";
@@ -22,7 +22,7 @@ import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { angebotBetreff, angebotMailText } from "../mail/texte.ts";
 import { absenderName, type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
 import { anlagePdf } from "./anlage.ts";
-import { ausHaben, festesAngebot, KEINE_ARBEITSZEIT, schnappschussAus } from "./schnappschuss.ts";
+import { ausHaben, type FestesAngebot, festesAngebot, KEINE_ARBEITSZEIT, schnappschussAus } from "./schnappschuss.ts";
 import { freieTermine } from "./vorschlaege.ts";
 
 export type VersandEingabe = {
@@ -61,8 +61,8 @@ async function termineFrei(db: Db, e: VersandEingabe, jetzt: Date): Promise<void
   if (belegt) throw new EingabeFehler(`${terminText(belegt)} ist nicht mehr frei. Wähle einen anderen Termin.`);
 }
 
-/** Der Versand des Angebots, falls es ihn gibt, mit „angenommen“ */
-async function bisherigerVersand(db: Db, angebotId: string) {
+/** Der Versand des Angebots, falls es ihn gibt; wirft, wenn er angenommen oder storniert ist */
+export async function bisherigerVersand(db: Db, angebotId: string) {
   const [v] = await db
     .select({ id: versand.id, linkId: versand.linkId, beendet: versand.beendet, annahmeId: annahme.id })
     .from(versand)
@@ -103,7 +103,12 @@ async function dateienAblegen(versandId: string, pdf: Uint8Array, anlage: Uint8A
   };
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** Sperrt das Angebot für den Rest der Transaktion: Versenden und Zusage von Hand laufen so nacheinander */
+export async function angebotSperren(tx: Tx, angebotId: string): Promise<void> {
+  await tx.select({ id: angebot.id }).from(angebot).where(eq(angebot.id, angebotId)).for("update");
+}
 
 /**
  * Link, Versand und Vorschläge in einer Transaktion unter der Sperre des Angebots. Gibt es den Versand schon (erneut senden), bekommt
@@ -115,7 +120,7 @@ async function versandSchreiben(
   werte: Omit<typeof versand.$inferInsert, "id" | "angebotId" | "linkId"> & { kundenart: Kundenart },
   termine: Termin[],
 ): Promise<string> {
-  await tx.select({ id: angebot.id }).from(angebot).where(eq(angebot.id, k.angebotId)).for("update");
+  await angebotSperren(tx, k.angebotId);
   // Unter der Sperre noch einmal: angenommen oder storniert inzwischen? Hat ein zweiter Klick den Versand gerade angelegt oder
   // schon neu verschickt (dann ist der Link ein anderer als vorhin gelesen)?
   const jetzt = await bisherigerVersand(tx as unknown as Db, k.angebotId);
@@ -143,50 +148,69 @@ async function versandSchreiben(
   return neu.token;
 }
 
-/**
- * Verschickt ein festgeschriebenes Angebot an die E-Mail des Kontakts in Haben. Reihenfolge: Termine prüfen, PDF aus Haben holen und
- * ablegen (mit SHA-256), Anlage bauen und daneben legen, dann Link, Versand und Vorschläge in einer Transaktion, zuletzt die Mail mit
- * beiden PDFs. Scheitert die Mail, bleibt der Versand stehen (`ok: false` mit Grund); erneutes Senden erneuert den Link.
- */
-export async function angebotVersenden(db: Db, eingabe: VersandEingabe, transport?: MailTransport, jetzt: Date = new Date()): Promise<MailErgebnis> {
-  const e = pruefe(versandEingabe, eingabe);
-  const kopf = await festesAngebot(db, e.angebotId);
-  const { a } = kopf;
-  if (a.gueltigBis < heuteVon(jetzt)) throw new EingabeFehler("Das Angebot ist abgelaufen. Lege ein neues Angebot daraus an.");
-  if ((await kalkulationMinuten(db, a.id)).gesamt <= 0) throw new EingabeFehler(KEINE_ARBEITSZEIT);
-  const bisher = await bisherigerVersand(db, a.id);
+/** Angebot und Kontakt aus Haben; ohne Angebot dort ein Fehler für den Inhaber */
+export async function habenLesen(a: { habenAngebotId: string; habenKontaktId: string | null }) {
   const habenKontaktId = a.habenKontaktId;
   const [q, kontakt] = await ausHaben(() =>
     Promise.all([habenClient().angebote.lesen(a.habenAngebotId), habenKontaktId ? habenClient().kontakte.lesen(habenKontaktId) : null]),
   );
-  const an = kontakt?.email.trim();
-  if (!an) throw new EingabeFehler(OHNE_EMAIL);
   if (!q) throw new EingabeFehler("Das Angebot gibt es in Haben nicht mehr.");
-  await termineFrei(db, e, jetzt);
+  return { q, kontakt };
+}
 
-  const inhalt = await schnappschussAus(db, kopf, q, kontakt);
+export type VersandAnlage = Omit<VersandEingabe, "angebotId">;
+
+/**
+ * Der gemeinsame Schreibweg von „Angebot senden“ und der Zusage von Hand (zusage.ts): Schnappschuss, PDF aus Haben und Anlage ablegen
+ * (mit SHA-256), dann Link, Versand und Vorschläge in einer Transaktion unter der Sperre des Angebots. `danach` läuft in derselben
+ * Transaktion (die Zusage legt dort die Annahme an); wirft es, bleibt nichts stehen, auch keine Datei.
+ */
+export async function versandAnlegen<T>(
+  db: Db,
+  k: { kopf: FestesAngebot; haben: Awaited<ReturnType<typeof habenLesen>>; bisher: { id: string; linkId: string } | null; e: VersandAnlage },
+  danach: (tx: Tx, versandId: string, inhalt: VersandInhalt) => Promise<T>,
+) {
+  const { a } = k.kopf;
+  const inhalt = await schnappschussAus(db, k.kopf, k.haben.q, k.haben.kontakt);
   const pdf = (await angebotPdf(db, a.id)).bytes;
   const anlage = await anlagePdf(db, a.id);
-  const versandId = bisher?.id ?? randomUUID();
+  const versandId = k.bisher?.id ?? randomUUID();
   const dateien = await dateienAblegen(versandId, pdf, anlage);
-  const werte = {
-    kundenart: e.kundenart,
-    inhalt,
-    ...dateien.werte,
-    gueltigBis: a.gueltigBis,
-    termineSpaeter: e.termineSpaeter,
-    wunsch: e.wunsch,
-    beendet: null,
-  };
-  const k = { anfrageId: a.anfrageId, angebotId: a.id, versandId, bisher: bisher && { id: bisher.id, linkId: bisher.linkId }, gueltigBis: a.gueltigBis };
-  let token: string;
+  const { termine, ...angaben } = k.e;
+  const werte = { ...angaben, inhalt, ...dateien.werte, gueltigBis: a.gueltigBis, beendet: null };
+  const schluessel = { anfrageId: a.anfrageId, angebotId: a.id, versandId, bisher: k.bisher, gueltigBis: a.gueltigBis };
+  let ergebnis: { token: string; danach: T };
   try {
-    token = await db.transaction((tx) => versandSchreiben(tx, k, werte, e.termine));
+    ergebnis = await db.transaction(async (tx) => {
+      const token = await versandSchreiben(tx, schluessel, werte, termine);
+      return { token, danach: await danach(tx, versandId, inhalt) };
+    });
   } catch (error) {
     await dateien.verwerfen();
     throw error;
   }
   await dateien.uebernehmen();
+  return { ...ergebnis, inhalt, pdf, anlage, versandId };
+}
+
+/**
+ * Verschickt ein festgeschriebenes Angebot an die E-Mail des Kontakts in Haben. Reihenfolge: Termine prüfen, Versand anlegen
+ * (`versandAnlegen`), zuletzt die Mail mit beiden PDFs. Scheitert die Mail, bleibt der Versand stehen (`ok: false` mit Grund);
+ * erneutes Senden erneuert den Link.
+ */
+export async function angebotVersenden(db: Db, eingabe: VersandEingabe, transport?: MailTransport, jetzt: Date = new Date()): Promise<MailErgebnis> {
+  const { angebotId, ...e } = pruefe(versandEingabe, eingabe);
+  const kopf = await festesAngebot(db, angebotId);
+  const { a } = kopf;
+  if (a.gueltigBis < heuteVon(jetzt)) throw new EingabeFehler("Das Angebot ist abgelaufen. Lege ein neues Angebot daraus an.");
+  if ((await kalkulationMinuten(db, a.id)).gesamt <= 0) throw new EingabeFehler(KEINE_ARBEITSZEIT);
+  const bisher = await bisherigerVersand(db, a.id);
+  const haben = await habenLesen(a);
+  const an = haben.kontakt?.email.trim();
+  if (!an) throw new EingabeFehler(OHNE_EMAIL);
+  await termineFrei(db, { angebotId, ...e }, jetzt);
+  const neu = await versandAnlegen(db, { kopf, haben, bisher: bisher && { id: bisher.id, linkId: bisher.linkId }, e }, async () => undefined);
+  const { inhalt, pdf, anlage, token } = neu;
 
   const umgebung = env();
   const absender = umgebung.teil === "innen" && umgebung.mailAbsender ? absenderName(umgebung.mailAbsender) : "";

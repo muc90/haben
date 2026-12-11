@@ -21,6 +21,7 @@ const MAIL_AN_KUNDE: Record<string, string> = {
   foto_link: "Link zum Hochladen der Fotos",
   angebot: "Angebot mit Link zur Annahme",
   annahme_bestaetigung: "Bestätigung der Annahme mit Nachweis",
+  zusage_bestaetigung: "Bestätigung der Zusage mit Angebot",
 };
 
 /** Kanal einer Gesprächsnotiz: „Telefon“, „Persönlich“, „Notiz“ */

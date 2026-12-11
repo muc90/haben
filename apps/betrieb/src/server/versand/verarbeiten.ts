@@ -30,7 +30,7 @@ export const fehlerLog = (schritt: string, annahmeId: string, error: unknown) =>
  * Ein Schritt in eigener Transaktion: die Annahme gesperrt und frisch gelesen (READ COMMITTED: mit den Marken eines Laufs, der eben
  * fertig wurde). Hält ein anderer Lauf sie gerade, null: Der macht weiter, dieser hört auf.
  */
-function schritt<T>(db: Db, id: string, arbeit: (tx: Tx, a: Annahme) => Promise<T>): Promise<T | null> {
+export function schritt<T>(db: Db, id: string, arbeit: (tx: Tx, a: Annahme) => Promise<T>): Promise<T | null> {
   return db.transaction(async (tx) => {
     const [a] = await tx.select().from(annahme).where(eq(annahme.id, id)).for("update", { skipLocked: true });
     return a ? arbeit(tx, a) : null;
@@ -39,11 +39,17 @@ function schritt<T>(db: Db, id: string, arbeit: (tx: Tx, a: Annahme) => Promise<
 
 /**
  * Trägt den gewählten Termin ein wie das Ziehen aus „Noch einzuplanen“ (`einsatzAnlegen` unter der Tagsperre), wenn der Block für
- * diesen Auftrag noch frei ist; die eigene Buchung ist schon gelöscht. Sonst bleibt der Auftrag offen (false).
+ * diesen Auftrag noch frei ist; die eigene Buchung ist schon gelöscht. Sonst bleibt der Auftrag offen (false). `abHeute`: Eine Zusage
+ * von Hand darf heute sein (zusage.ts).
  */
-async function terminEintragen(tx: Tx, a: { auftragId: string; angebotId: string; annahmeId: string }, t: Termin, jetzt: Date): Promise<boolean> {
+async function terminEintragen(
+  tx: Tx,
+  a: { auftragId: string; angebotId: string; annahmeId: string; abHeute: boolean },
+  t: Termin,
+  jetzt: Date,
+): Promise<boolean> {
   await tagSperren(tx, t.datum);
-  const frei = await freieTermine(tx as unknown as Db, a.angebotId, t.datum, t.datum, jetzt);
+  const frei = await freieTermine(tx as unknown as Db, a.angebotId, t.datum, t.datum, jetzt, { abHeute: a.abHeute });
   if (!frei.some((f) => f.block === t.block)) {
     console.info("Versand-Lauf: gewählter Termin nicht mehr frei, Auftrag bleibt offen", { annahmeId: a.annahmeId });
     return false;
@@ -66,7 +72,12 @@ async function auftragAusAnnahme(tx: Tx, a: Annahme, jetzt: Date): Promise<boole
   await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
   const belegt =
     a.datum && a.block
-      ? !(await terminEintragen(tx, { auftragId, angebotId: v.angebotId, annahmeId: a.id }, { datum: a.datum, block: a.block }, jetzt))
+      ? !(await terminEintragen(
+          tx,
+          { auftragId, angebotId: v.angebotId, annahmeId: a.id, abHeute: a.weg !== "online" },
+          { datum: a.datum, block: a.block },
+          jetzt,
+        ))
       : false;
   await tx.update(annahme).set({ verarbeitetAm: sql`now()` }).where(eq(annahme.id, a.id));
   return belegt;
@@ -94,7 +105,7 @@ async function habenMelden(tx: Tx, a: Annahme): Promise<void> {
   await tx.update(annahme).set({ habenGemeldetAm: sql`now()` }).where(eq(annahme.id, a.id));
 }
 
-type Umgebung = { db: Db; id: string; jetzt: Date; transport?: MailTransport; an: string | undefined; mail: boolean };
+type Umgebung = { db: Db; id: string; jetzt: Date; transport?: MailTransport; an: string | undefined; mail: boolean; adresse?: string };
 
 /** Eine Mail an den Inhaber, wenn sie dran ist (unter der Sperre entschieden); null, wenn ein anderer Lauf die Annahme hält */
 function inhaberSchritt(u: Umgebung, was: InhaberMail, belegt?: boolean): Promise<boolean | null> {
@@ -146,10 +157,17 @@ async function schrittHaben(u: Umgebung): Promise<boolean | null> {
  * Verarbeitet eine Annahme so weit wie möglich. Kommt Schritt 1 nicht durch, hört der Inhaber nach 10 Minuten davon; scheitert Haben,
  * kommt die Bestätigung trotzdem, und ein späterer Lauf meldet nach. Eine Mail kann bei einem Absturz zwischen Versand und Protokoll
  * ein zweites Mal hinausgehen; doppelt anlegen oder eintragen kann nichts. `jetzt`: Uhr für Terminprüfung und Versuche im Speicher.
+ * `o.adresse`: Adresse für die Bestätigung statt der aus der Datenbank (Zusage von Hand: die des Kontakts in Haben, "" = keine).
  */
-export async function annahmeVerarbeiten(db: Db, annahmeId: string, transport?: MailTransport, jetzt: Date = new Date()): Promise<void> {
+export async function annahmeVerarbeiten(
+  db: Db,
+  annahmeId: string,
+  transport?: MailTransport,
+  jetzt: Date = new Date(),
+  o: { adresse?: string } = {},
+): Promise<void> {
   const mail = mailEingerichtet();
-  const u: Umgebung = { db, id: annahmeId, jetzt, transport, mail, an: mail ? await inhaberAdresse(db) : undefined };
+  const u: Umgebung = { db, id: annahmeId, jetzt, transport, mail, an: mail ? await inhaberAdresse(db) : undefined, adresse: o.adresse };
   const eins = await schrittEins(u);
   if (!eins) return;
   if (!eins.verarbeitet) {
@@ -159,7 +177,8 @@ export async function annahmeVerarbeiten(db: Db, annahmeId: string, transport?: 
   if (!(await inhaberSchritt(u, "angenommen", eins.belegt))) return;
   if (!(await schrittHaben(u))) return;
   const drei = await schritt(db, annahmeId, async (tx, a) => {
-    const s = await annahmeStand(tx, a);
+    const stand = await annahmeStand(tx, a);
+    const s = u.adresse === undefined ? stand : { ...stand, adresse: u.adresse };
     const lage = wasIstDran(s, jetzt, { mail, inhaber: u.an !== undefined }).bestaetigung;
     if (lage === "markieren") await annahmeBestaetigt(tx, a.id);
     else if (lage === "senden") await annahmeBestaetigen(db, tx, s, eins.belegt, transport);

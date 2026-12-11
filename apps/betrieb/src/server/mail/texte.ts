@@ -156,6 +156,66 @@ export function annahmeBestaetigungText(a: {
   ].join("\n");
 }
 
+const ZUSAGE: Record<"telefon" | "email" | "persoenlich", string> = {
+  telefon: "Ihre Zusage am Telefon",
+  email: "Ihre Zusage per E-Mail",
+  persoenlich: "Ihre persönliche Zusage",
+};
+
+/**
+ * Bestätigung an den Kunden, wenn der Inhaber die Zusage selbst eingetragen hat (Telefon, E-Mail, persönlich), Sie-Form, Inhaber in
+ * Ich-Form. Anhänge: das Angebot und der Nachweis. `privat` nur bei Privatkunden: der Link zur Seite „Ihr Auftrag“ mit dem Knopf für
+ * den früheren Beginn, der erste Tag nach der Widerrufsfrist („2027-01-19“) und die Widerrufsbelehrung aus dem Schnappschuss, die als
+ * letzter Teil unter dem Gruß steht.
+ */
+export function zusageBestaetigungText(a: {
+  anrede: string;
+  nummer: string;
+  weg: keyof typeof ZUSAGE;
+  summeCent: number;
+  optionen: string[];
+  termin: TerminLage;
+  privat: { adresse: string; fruehestens: string; widerruf: string } | null;
+  absender: string;
+}): string {
+  const termin =
+    a.termin.art === "eingeplant"
+      ? `Ihr Termin: ${a.termin.text}`
+      : a.termin.art === "folgt"
+        ? "Einen Termin schlage ich Ihnen in den nächsten Tagen vor."
+        : `Der vereinbarte Termin (${a.termin.text}) ist leider doch schon vergeben. Ich melde mich in Kürze mit neuen Terminen.`;
+  const p = a.privat;
+  const auftrag = p
+    ? [
+        "",
+        "Ihren Auftrag mit Termin finden Sie jederzeit hier:",
+        "",
+        p.adresse,
+        "",
+        `Ich beginne frühestens am ${datumLang(new Date(`${p.fruehestens}T12:00:00Z`))}, nach Ablauf Ihrer Widerrufsfrist von 14 Tagen. Soll ich schon früher kommen, drücken Sie dort „Bitte schon vor Ablauf der 14 Tage beginnen“.`,
+      ]
+    : [];
+  const widerruf = p?.widerruf.trim() ? ["", "", "Widerrufsbelehrung", "", p.widerruf.trim()] : [];
+  return [
+    `${a.anrede},`,
+    "",
+    `vielen Dank für ${ZUSAGE[a.weg]}. Hiermit bestätige ich Ihren Auftrag zum Angebot ${a.nummer}.`,
+    "",
+    `Festpreis: ${euroText(a.summeCent)}`,
+    ...(a.optionen.length > 0 ? [`Zusätzlich gewählt: ${a.optionen.join(", ")}`] : []),
+    termin,
+    ...auftrag,
+    "",
+    "Im Anhang finden Sie das Angebot und den Nachweis Ihrer Zusage.",
+    "",
+    "Bei Fragen antworten Sie einfach auf diese Mail.",
+    "",
+    "Freundliche Grüße",
+    a.absender,
+    ...widerruf,
+  ].join("\n");
+}
+
 export const annahmeInhaberBetreff = (nummer: string): string => `Angebot ${nummer} angenommen`;
 
 const WEG: Record<"online" | "telefon" | "email" | "persoenlich", string> = {
@@ -209,9 +269,16 @@ export const haengtBetreff = (nummer: string): string => `Eine Annahme hängt: A
 
 /**
  * Hinweis an den Inhaber, dass eine Annahme nicht weiterkommt: der Auftrag lässt sich seit über 10 Minuten nicht anlegen, oder die
- * Bestätigung an den Kunden scheiterte dreimal (`grund: "pruefsumme"`: die gespeicherte Angebotsdatei passt nicht zur Prüfsumme).
+ * Bestätigung an den Kunden scheiterte dreimal (`grund: "pruefsumme"`: die gespeicherte Angebotsdatei passt nicht zur Prüfsumme,
+ * „vorbereitung“: Datei oder Nachweis fehlten beim Vorbereiten).
  */
-export function haengtText(a: { nummer: string; name: string; schritt: "auftrag" | "bestaetigung"; grund: "pruefsumme" | null; adresseInnen: string }): string {
+export function haengtText(a: {
+  nummer: string;
+  name: string;
+  schritt: "auftrag" | "bestaetigung";
+  grund: "pruefsumme" | "vorbereitung" | null;
+  adresseInnen: string;
+}): string {
   const was =
     a.schritt === "auftrag"
       ? [
@@ -224,7 +291,9 @@ export function haengtText(a: { nummer: string; name: string; schritt: "auftrag"
           "",
           a.grund === "pruefsumme"
             ? "Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme; so geht die Bestätigung nicht hinaus."
-            : "Die Bestätigung an den Kunden kam nicht an; prüfe die E-Mail-Adresse.",
+            : a.grund === "vorbereitung"
+              ? "Die Bestätigung ließ sich nicht vorbereiten: Die gespeicherte Angebotsdatei fehlt, oder der Nachweis ließ sich nicht erstellen. Näheres steht im Protokoll des Servers."
+              : "Die Bestätigung an den Kunden kam nicht an; prüfe die E-Mail-Adresse.",
           "Der Lauf versucht es noch 24 Stunden lang stündlich. Auftrag und Nachweis sind angelegt.",
         ];
   return [...was, "", `Anfrage öffnen: ${a.adresseInnen}`].join("\n");

@@ -45,6 +45,8 @@ export async function festesAngebot(db: Db, angebotId: string) {
   return { ...kopf, a: { ...a, habenAngebotId: a.habenAngebotId, habenNummer: a.habenNummer, gueltigBis: a.gueltigBis } };
 }
 
+export type FestesAngebot = Awaited<ReturnType<typeof festesAngebot>>;
+
 /** Was der Kunde auf seiner Seite sieht, muss das PDF aus Haben sein: Arten, die Betrieb nicht darstellt, gehen nicht raus */
 function unpassend(l: HabenAngebot["lines"][number]): string | null {
   if (l.kind === "alternative") return "Alternative";
