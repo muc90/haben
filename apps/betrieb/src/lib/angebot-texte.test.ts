@@ -8,6 +8,7 @@ describe("angebotTexte", () => {
     // Haben setzt vor die Einleitung eines Angebots keine Anrede (nur bei Mahnungen): die Vorgabe bringt sie mit
     expect(t.einleitung.startsWith("Guten Tag,\n\nvielen Dank für Ihre Anfrage.")).toBe(true);
     expect(t.schluss).toContain("um mehr als 10 % ab");
+    expect(t.schluss).toContain("Die genaue Aufstellung der Mengen und Maße finden Sie in der Anlage.");
     expect(t.schluss).toContain("\n\nDen Termin stimmen wir nach Wetterlage mit Ihnen ab.");
   });
   it("gespeicherte Texte gelten, auch leer", () => {
