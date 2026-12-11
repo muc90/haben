@@ -17,6 +17,7 @@ import { schritt } from "./verarbeiten.ts";
 
 export const NOCH_OHNE_AUFTRAG = "Der Auftrag zu dieser Annahme ist noch nicht angelegt.";
 export const KEINE_ANNAHME = "Zu diesem Angebot gibt es keine Annahme.";
+const STORNIERT = "Der Auftrag ist storniert.";
 const GESPERRT = "Die Annahme wird gerade verarbeitet. Versuch es gleich noch einmal.";
 
 async function annahmeZumAngebot(db: Db, angebotId: string): Promise<string> {
@@ -75,8 +76,10 @@ export async function bestaetigungErneutSenden(db: Db, angebotId: string, transp
   const id = await annahmeZumAngebot(db, angebotId);
   const r = await schritt(db, id, async (tx, a): Promise<MailErgebnis> => {
     if (!a.verarbeitetAm) throw new EingabeFehler(NOCH_OHNE_AUFTRAG);
-    if (a.bestaetigtAm) return { ok: true };
     const s = await annahmeStand(tx, a);
+    // Nach dem Storno bestätigt niemand mehr einen Auftrag, den es nicht mehr gibt (wie der Lauf, lauf-stand.ts)
+    if (s.beendet === "storniert") throw new EingabeFehler(STORNIERT);
+    if (a.bestaetigtAm) return { ok: true };
     if (!s.adresse) throw new EingabeFehler("Der Kunde hat keine E-Mail-Adresse. Drucke die Bestätigung und übergib sie.");
     return annahmeBestaetigen(db, tx, s, transport);
   });

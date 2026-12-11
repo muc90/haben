@@ -1,8 +1,9 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
 import { bestaetigungErneutSenden, bestaetigungZugestellt, nachweisAntwort, nachweisFuerAnnahme } from "./bestaetigung-hand.ts";
+import { auftragStornieren } from "./storno.ts";
 import { annahmeVerarbeiten } from "./verarbeiten.ts";
 import { DATEIEN, JETZT, testAngebot, testAnnahme, versandTestumgebung } from "./versand-testumgebung.ts";
 import { zusageEintragen } from "./zusage.ts";
@@ -41,6 +42,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bestätigung von Hand", () => {
     const [a] = await u.sql`select nachweis_datei from innen.auftrag where angebot_id = ${angebotId}`;
     expect(Buffer.from(await readFile(join(DATEIEN, a?.nachweis_datei as string)))).toEqual(Buffer.from(erst.bytes));
     expect(Buffer.from((await nachweisFuerAnnahme(u.db, annahmeId)).bytes)).toEqual(Buffer.from(erst.bytes));
+  });
+
+  it("der abgelegte Nachweis fehlt auf der Platte: neu gebaut, mit einer Logzeile, die Annahme und Auftrag nennt", async () => {
+    const { angebotId, annahmeId } = await ohneAdresse();
+    await nachweisFuerAnnahme(u.db, annahmeId);
+    const [a] = await u.sql`select id, nachweis_datei from innen.auftrag where angebot_id = ${angebotId}`;
+    await rm(join(DATEIEN, a?.nachweis_datei as string));
+    const warnung = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const neu = await nachweisFuerAnnahme(u.db, annahmeId);
+      expect(Buffer.from(neu.bytes).subarray(0, 4).toString()).toBe("%PDF");
+      expect(warnung).toHaveBeenCalledWith("Nachweis fehlte auf der Platte, wird neu gebaut", { annahmeId, auftragId: a?.id });
+    } finally {
+      warnung.mockRestore();
+    }
   });
 
   it("Privatkunde ohne Adresse: der gedruckte Nachweis bekommt einmal einen eigenen Link zu „Ihr Auftrag“, auch beim zweiten Druck nur diesen", async () => {
@@ -110,6 +126,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Bestätigung von Hand", () => {
     await annahmeVerarbeiten(u.db, t.annahmeId, postfach({ kundeKaputt: true }).transport, JETZT);
     const r = await bestaetigungErneutSenden(u.db, t.angebotId, postfach({ kundeKaputt: true }).transport);
     expect(r.ok).toBe(false);
+    expect(await marke(t.annahmeId)).toBeNull();
+  });
+
+  it("Erneut senden nach dem Storno: abgelehnt, keine Mail mit der Bestätigung des stornierten Auftrags", async () => {
+    const t = await testAnnahme(u);
+    await annahmeVerarbeiten(u.db, t.annahmeId, postfach({ kundeKaputt: true }).transport, JETZT);
+    const [a] = await u.sql`select id from innen.auftrag where angebot_id = ${t.angebotId}`;
+    await auftragStornieren(u.db, { auftragId: a?.id, grund: "absage_kunde" }, postfach({ kundeKaputt: true }).transport, JETZT);
+    const p = postfach();
+    await expect(bestaetigungErneutSenden(u.db, t.angebotId, p.transport)).rejects.toThrow("Der Auftrag ist storniert.");
+    expect(p.mails).toHaveLength(0);
     expect(await marke(t.annahmeId)).toBeNull();
   });
 

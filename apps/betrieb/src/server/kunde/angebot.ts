@@ -178,6 +178,9 @@ async function pruefen(db: Db, v: GelesenerVersand, e: AnnahmeEingabe, heute: st
   return { ok: true, wert: eingabe };
 }
 
+/** Der Versand wurde zwischen Lesen und Annahme neu verschickt; nur innerhalb von `annehmen`, damit die Transaktion zurückrollt */
+class NeuVerschickt extends Error {}
+
 /**
  * Nimmt das Angebot an: in einer Transaktion erst die Buchung des Termins, dann die Annahme. Wer den Block zuerst einträgt, hat
  * ihn; der andere bekommt 409 mit den noch offenen Terminen und nichts ist gespeichert.
@@ -205,12 +208,16 @@ export async function annehmen(
           ${JSON.stringify(eingabe.optionen)}::jsonb, ${eingabe.termin?.datum ?? null}, ${eingabe.termin?.block ?? null})
         returning angenommen_am`)) as unknown as { angenommen_am: Date }[];
       if (!neu) throw new Error("Die Annahme wurde nicht gespeichert");
+      // Hat der Inhaber eben erneut gesendet (neuer Link, neues PDF), gilt die Annahme dem alten Angebot nicht mehr: Der Trigger wartete
+      // auf sein Commit, diese Abfrage sieht es (READ COMMITTED)
+      const [jetzt] = await tx.select({ linkId: versand.linkId }).from(versand).where(eq(versand.id, versandId));
+      if (jetzt?.linkId !== v.wert.linkId) throw new NeuVerschickt();
       return new Date(neu.angenommen_am);
     });
     return { ok: true, wert: { angenommenAm } };
   } catch (error) {
     // Der Inhaber hat den Versand eben storniert oder ersetzt (die Annahme wartete auf seine Sperre): nichts gespeichert
-    const beendet = versandBeendet(error);
+    const beendet = error instanceof NeuVerschickt ? "ersetzt" : versandBeendet(error);
     if (beendet) return fehler(409, STAND_MELDUNG[beendet]);
     const schluessel = verletzterSchluessel(error);
     if (schluessel === "buchung_datum_block_pk") {

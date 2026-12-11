@@ -31,6 +31,13 @@ export function wiederFaellig(s: { ersterFehler: Date | null; letzterFehler: Dat
   return ms(jetzt, s.letzterFehler) >= (ms(jetzt, s.ersterFehler) < STUNDE_MS ? KURZ_MS : STUNDE_MS);
 }
 
+/** Eine Mail an den Inhaber, die immer wieder scheitert: 24 Stunden nach dem ersten Fehlschlag nicht mehr, vorher mit dem Abstand oben */
+export function inhaberMailFaellig(s: MailStand, jetzt: Date): boolean {
+  if (s.ok) return false;
+  if (s.ersterFehler && ms(jetzt, s.ersterFehler) >= TAG_MS) return false;
+  return wiederFaellig(s, jetzt);
+}
+
 export type BestaetigungsLage = "senden" | "markieren" | "warten" | "ohne_adresse" | "eingestellt";
 
 /**

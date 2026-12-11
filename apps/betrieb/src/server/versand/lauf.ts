@@ -6,7 +6,7 @@ import { and, asc, desc, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { inhaberAdresse } from "../anfragen/hintergrund.ts";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
-import { annahme } from "../db/schema-versand.ts";
+import { annahme, versand } from "../db/schema-versand.ts";
 import { kennungTreffer, type MailTransport, mailEingerichtet } from "../mail/versand.ts";
 import { annahmeStand, etwasDran, wasIstDran } from "./lauf-stand.ts";
 import { meldungenVerarbeiten } from "./meldungen.ts";
@@ -22,16 +22,30 @@ const GRENZE = 20;
 export type VersandLaufErgebnis = { annahmen: number; meldungen: number; vorschlaege: number; stornos: number };
 
 /**
- * Annahmen, bei denen noch etwas fehlt: eine Marke oder (online, von Hand nur bei belegtem Block) die Mail „Angebot angenommen“ an den Inhaber. Die ohne Auftrag zuerst, dann
+ * Annahmen, bei denen noch etwas fehlt: eine Marke oder (online, von Hand nur bei belegtem Block) die Mail „Angebot angenommen“ an den
+ * Inhaber, solange sie dran sein kann (`inhaberMailFaellig`; nicht nach einem Storno). Die ohne Auftrag zuerst, dann
  * die älteste. Was davon jetzt dran ist, entscheidet `wasIstDran`: Wer nur auf etwas wartet, das jetzt nicht geht (Wartezeit nach einem
  * Fehlschlag, keine Adresse, kein E-Mail-Zugang, Bestätigung eingestellt), nimmt keinem anderen den Platz.
  */
-async function dran(db: Db, jetzt: Date): Promise<string[]> {
-  const ohneInhaberMail = notExists(
-    db
-      .select({ x: sql`1` })
-      .from(mailVersand)
-      .where(sql`${mailVersand.art} = 'kunde_meldung' and ${mailVersand.ok} and ${kennungTreffer(sql`'annahme:' || ${annahme.id} || ':angenommen'`)}`),
+export async function annahmenDran(db: Db, jetzt: Date): Promise<string[]> {
+  const angenommen = kennungTreffer(sql`'annahme:' || ${annahme.id} || ':angenommen'`);
+  // Die Mail „angenommen“ ist noch dran: nicht angekommen, der erste Fehlschlag keine 24 Stunden her, der Versand nicht storniert
+  const inhaberMailOffen = and(
+    notExists(db.select({ x: sql`1` }).from(mailVersand).where(sql`${mailVersand.art} = 'kunde_meldung' and ${mailVersand.ok} and ${angenommen}`)),
+    notExists(
+      db
+        .select({ x: sql`1` })
+        .from(mailVersand)
+        .where(
+          sql`${mailVersand.art} = 'kunde_meldung' and not ${mailVersand.ok} and ${angenommen} and ${mailVersand.erstelltAm} <= now() - interval '24 hours'`,
+        ),
+    ),
+    notExists(
+      db
+        .select({ x: sql`1` })
+        .from(versand)
+        .where(and(eq(versand.id, annahme.versandId), eq(versand.beendet, "storniert"))),
+    ),
   );
   const kandidaten = await db
     .select()
@@ -42,7 +56,7 @@ async function dran(db: Db, jetzt: Date): Promise<string[]> {
         isNull(annahme.habenGemeldetAm),
         isNull(annahme.bestaetigtAm),
         // Zusagen von Hand bekommen die Mail „Angebot angenommen“ an den Inhaber nur bei belegtem Block (lauf-stand.ts)
-        and(or(eq(annahme.weg, "online"), eq(annahme.terminBelegt, true)), ohneInhaberMail),
+        and(or(eq(annahme.weg, "online"), eq(annahme.terminBelegt, true)), inhaberMailOffen),
       ),
     )
     .orderBy(desc(sql`${annahme.verarbeitetAm} is null`), asc(annahme.angenommenAm), asc(annahme.id));
@@ -64,7 +78,7 @@ async function dran(db: Db, jetzt: Date): Promise<string[]> {
 export async function versandLauf(db: Db, jetzt: Date, transport?: MailTransport): Promise<VersandLaufErgebnis> {
   let annahmen = 0;
   // Scheitert schon das Sammeln, laufen Meldungen und Abgleich trotzdem
-  const ids = await dran(db, jetzt).catch((error: unknown) => {
+  const ids = await annahmenDran(db, jetzt).catch((error: unknown) => {
     console.error("Versand-Lauf: Annahmen nicht gesammelt", { fehler: error instanceof Error ? error.name : typeof error });
     return [] as string[];
   });

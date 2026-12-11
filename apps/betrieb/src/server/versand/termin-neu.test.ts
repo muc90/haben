@@ -1,17 +1,23 @@
 import { describe, expect, it } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
-import { einplanen } from "../plan/eintraege.ts";
+import { einplanen, verschieben } from "../plan/eintraege.ts";
 import { DI, MI, MO, testAuftrag } from "../plan/plan-testumgebung.ts";
 import { versandLauf } from "./lauf.ts";
 import { JETZT, testAngebot, testAnnahme, versandTestumgebung, versandZeile } from "./versand-testumgebung.ts";
 
-function postfach() {
+/** `kundeKaputt`: Mails an die Kundin scheitern, die an den Inhaber kommen an */
+function postfach(o: { kundeKaputt?: boolean } = {}) {
   const mails: MailNachricht[] = [];
   return {
     mails,
     anKunde: () => mails.filter((m) => m.to === "maria@example.org"),
     anInhaber: () => mails.filter((m) => m.to === "chef@tectovia.de"),
-    transport: { sendMail: async (m: MailNachricht) => void mails.push(m) },
+    transport: {
+      sendMail: async (m: MailNachricht) => {
+        if (o.kundeKaputt && m.to === "maria@example.org") throw new Error("Empfänger abgelehnt");
+        mails.push(m);
+      },
+    },
   };
 }
 
@@ -69,6 +75,67 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Lauf: ein später gewählter Te
     const [kunde] = p.anKunde();
     expect(kunde?.subject).toBe("Ihr gewählter Termin ist nicht mehr frei: Angebot AN-2027-0001");
     expect(kunde?.text).toContain("Ich melde mich mit neuen Terminen bei Ihnen.");
+  });
+
+  it("eingetragen, „Ihr Termin“ scheitert, der Inhaber verschiebt: Buchung schon weg, keine Meldung „nicht eingetragen“, keine Mail zum alten Termin", async () => {
+    const t = await verarbeitet();
+    await vorschlag(t.versandId, MO, "vormittag");
+    await buchen(t.versandId, MO, "vormittag");
+    await versandLauf(u.db, JETZT, postfach({ kundeKaputt: true }).transport);
+    expect(await einsaetze(t.auftragId)).toEqual([{ datum: MO, block: "vormittag" }]);
+    // Der alte Block ist nicht mehr durch die Buchung belegt
+    expect(await u.sql`select 1 from kunde.buchung where versand_id = ${t.versandId}`).toHaveLength(0);
+    const [e] = await u.sql`select id from innen.planeintrag where auftrag_id = ${t.auftragId}`;
+    await verschieben(u.db, { eintragId: e?.id, datum: MI, block: "nachmittag" });
+    await u.sql`update innen.mail_versand set erstellt_am = erstellt_am - interval '6 minutes' where not ok`;
+    const p = postfach();
+    await versandLauf(u.db, JETZT, p.transport);
+    await versandLauf(u.db, JETZT, p.transport);
+    expect(p.anInhaber()).toHaveLength(0);
+    expect(p.anKunde()).toHaveLength(0);
+    expect(await einsaetze(t.auftragId)).toEqual([{ datum: MI, block: "nachmittag" }]);
+  });
+
+  it("eingetragen, „Ihr Termin“ scheitert: der nächste Lauf nach fünf Minuten schickt sie genau einmal, ohne Buchung", async () => {
+    const t = await verarbeitet();
+    await vorschlag(t.versandId, MO, "vormittag");
+    await buchen(t.versandId, MO, "vormittag");
+    await versandLauf(u.db, JETZT, postfach({ kundeKaputt: true }).transport);
+    const p = postfach();
+    // Noch keine fünf Minuten: kein Versuch
+    await versandLauf(u.db, JETZT, p.transport);
+    expect(p.anKunde()).toHaveLength(0);
+    await u.sql`update innen.mail_versand set erstellt_am = erstellt_am - interval '6 minutes' where not ok`;
+    await versandLauf(u.db, JETZT, p.transport);
+    await versandLauf(u.db, JETZT, p.transport);
+    expect(p.anKunde().map((m) => m.subject)).toEqual(["Ihr Termin zum Angebot AN-2027-0001"]);
+    expect(p.anKunde()[0]?.text).toContain("Montag, 11. Januar 2027, 8–12 Uhr");
+  });
+
+  it("21 gescheiterte „Ihr Termin“, die gerade warten, nehmen einer fälligen den Platz nicht", async () => {
+    const t = await verarbeitet();
+    await vorschlag(t.versandId, MO, "vormittag");
+    await buchen(t.versandId, MO, "vormittag");
+    await versandLauf(u.db, JETZT, postfach({ kundeKaputt: true }).transport);
+    await u.sql`update innen.mail_versand set erstellt_am = erstellt_am - interval '6 minutes' where not ok`;
+    for (let i = 0; i < 21; i += 1) {
+      await u.sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler, kennung)
+        values (${t.anfrageId}, 'termin_neu', 'x@example.org', false, 'Empfänger abgelehnt', ${`termin:${crypto.randomUUID()}:${MO}:vormittag`})`;
+    }
+    const p = postfach();
+    await versandLauf(u.db, JETZT, p.transport);
+    expect(p.anKunde().map((m) => m.subject)).toEqual(["Ihr Termin zum Angebot AN-2027-0001"]);
+  });
+
+  it("„Ihr Termin“ scheitert über 24 Stunden lang: kein weiterer Versuch", async () => {
+    const t = await verarbeitet();
+    await vorschlag(t.versandId, MO, "vormittag");
+    await buchen(t.versandId, MO, "vormittag");
+    await versandLauf(u.db, JETZT, postfach({ kundeKaputt: true }).transport);
+    await u.sql`update innen.mail_versand set erstellt_am = erstellt_am - interval '25 hours' where not ok`;
+    const p = postfach();
+    await versandLauf(u.db, JETZT, p.transport);
+    expect(p.anKunde()).toHaveLength(0);
   });
 
   it("gewählt aus Vorschlägen, die der Inhaber inzwischen ersetzt hat: nicht eingetragen, der Kunde soll neu wählen", async () => {

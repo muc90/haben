@@ -3,6 +3,7 @@ import {
   bestaetigungLage,
   haengtAuftragFaellig,
   haengtBestaetigungFaellig,
+  inhaberMailFaellig,
   type MailStand,
   OHNE_MAIL,
   versuchFaellig,
@@ -29,6 +30,15 @@ describe("Regeln des Versand-Laufs", () => {
     expect(wiederFaellig(fehler(0, 0, 1), min(5))).toBe(true);
     expect(wiederFaellig(fehler(0, 61, 12), min(70))).toBe(false);
     expect(wiederFaellig(fehler(0, 61, 12), min(121))).toBe(true);
+  });
+
+  it("Mail an den Inhaber: wie wiederFaellig, angekommen nie mehr, 24 Stunden nach dem ersten Fehlschlag auch nicht", () => {
+    expect(inhaberMailFaellig(OHNE_MAIL, T0)).toBe(true);
+    expect(inhaberMailFaellig(gesendet(0), min(10))).toBe(false);
+    expect(inhaberMailFaellig(fehler(0, 0, 1), min(5))).toBe(true);
+    expect(inhaberMailFaellig(fehler(0, 1380, 20), min(1439))).toBe(false);
+    expect(inhaberMailFaellig(fehler(0, 1380, 20), min(1440))).toBe(false);
+    expect(inhaberMailFaellig(fehler(0, 1320, 20), min(1439))).toBe(true);
   });
 
   it("Bestätigung: gesendet → nur markieren; ohne Adresse wartet sie auf den Inhaber; sonst 5 Minuten Abstand", () => {

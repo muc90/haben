@@ -121,6 +121,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Annahme im Kundenteil", { timeo
       expect(await annahmen(versandId)).toHaveLength(1);
     });
 
+    it("der Inhaber hat eben erneut gesendet (neuer Link am Versand): die Annahme über den alten Link scheitert mit 409, nichts gespeichert", async () => {
+      const { versandId, token } = await versandMitLink(u);
+      const erneut = async () => {
+        const [a] = await u.sql`select v.angebot_id, g.anfrage_id from kunde.versand v join innen.angebot g on g.id = v.angebot_id where v.id = ${versandId}`;
+        const [l] = await u.sql`insert into kunde.link (token_hash, zweck, gueltig_bis, anfrage_id, inhalt)
+          values (${crypto.randomUUID()}, 'angebot', now() + interval '1 day', ${a?.anfrage_id}, ${JSON.stringify({ versandId })}::jsonb) returning id`;
+        await u.sql`update kunde.versand set link_id = ${l?.id}, pdf_sha256 = 'neu' where id = ${versandId}`;
+      };
+      const r = await annehmen(mitSchranke(u.kunde, erneut), token, eingabe(), "198.51.100.7", HEUTE);
+      expect(r).toEqual({
+        ok: false,
+        status: 409,
+        meldung: "Dieses Angebot wurde durch ein neues ersetzt. Bitte nutzen Sie den Link aus meiner letzten E-Mail.",
+      });
+      expect(await annahmen(versandId)).toHaveLength(0);
+      expect(await buchungen(versandId)).toHaveLength(0);
+    });
+
     it("Erfolg schreibt Annahme mit IP und Unterschrift und die Buchung; doppelte Optionen einmal", async () => {
       const { versandId, token } = await versandMitLink(u);
       const r = await annehmen(u.kunde, token, eingabe({ optionen: [3, 3], name: "  Maria Huber " }), "198.51.100.7", HEUTE);

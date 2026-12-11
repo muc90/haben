@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { KundenLeistung } from "../lib/katalog.ts";
+import { heute as heuteVon } from "../lib/plan/datum.ts";
 import type { Db } from "./db/index.ts";
 import { link } from "./db/schema.ts";
 import { env } from "./env.ts";
@@ -31,9 +32,9 @@ export const GUELTIGKEIT_FOTOS_TAGE = 30;
 /** Die Seite „Ihr Auftrag“ muss nach der Annahme erreichbar bleiben; ob angenommen werden darf, entscheidet `gueltig_bis` des Versands */
 export const NACHLAUF_ANGEBOT_TAGE = 400;
 
-/** Gültigkeit des Angebots-Links in Tagen ab `heute`: bis `gueltig_bis` des Angebots (YYYY-MM-DD) plus Nachlauf */
-export function angebotLinkTage(gueltigBis: string, heute: Date = new Date()): number {
-  const tage = Math.ceil((Date.parse(`${gueltigBis}T00:00:00Z`) - Date.UTC(heute.getUTCFullYear(), heute.getUTCMonth(), heute.getUTCDate())) / 86_400_000);
+/** Gültigkeit des Angebots-Links in Tagen ab dem Tag in Deutschland: bis `gueltig_bis` des Angebots (YYYY-MM-DD) plus Nachlauf */
+export function angebotLinkTage(gueltigBis: string, jetzt: Date = new Date()): number {
+  const tage = Math.ceil((Date.parse(`${gueltigBis}T00:00:00Z`) - Date.parse(`${heuteVon(jetzt)}T00:00:00Z`)) / 86_400_000);
   return Math.max(tage, 0) + NACHLAUF_ANGEBOT_TAGE;
 }
 

@@ -143,7 +143,10 @@ async function versandSchreiben(
   termine: Termin[],
 ): Promise<string> {
   await angebotSperren(tx, k.angebotId);
-  // Unter der Sperre noch einmal: angenommen oder storniert inzwischen? Hat ein zweiter Klick den Versand gerade angelegt oder
+  // Die Zeile des Versands vor dem Prüfen sperren: Eine Annahme, die gerade (noch nicht committet) entsteht, hält sie FOR SHARE
+  // (Trigger aus 0034). So wartet das Senden auf ihren Commit und sieht sie danach, statt den angenommenen Versand zu überschreiben.
+  if (k.bisher) await tx.select({ id: versand.id }).from(versand).where(eq(versand.id, k.bisher.id)).for("no key update");
+  // Unter den Sperren noch einmal: angenommen oder storniert inzwischen? Hat ein zweiter Klick den Versand gerade angelegt oder
   // schon neu verschickt (dann ist der Link ein anderer als vorhin gelesen)?
   const jetzt = await bisherigerVersand(tx as unknown as Db, k.angebotId);
   if ((jetzt?.id ?? null) !== (k.bisher?.id ?? null) || (jetzt && jetzt.linkId !== k.bisher?.linkId)) throw new EingabeFehler(GERADE_VERSCHICKT);

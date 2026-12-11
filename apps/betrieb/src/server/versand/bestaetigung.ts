@@ -102,6 +102,8 @@ export async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag, link?: ()
   if (k.nachweisDatei && NACHWEIS_PFAD.test(k.nachweisDatei) && k.nachweisDatei === nachweisDatei(a.id)) {
     const vorhanden = await readFile(join(ordner, k.nachweisDatei)).catch(() => null);
     if (vorhanden) return new Uint8Array(vorhanden);
+    // Der Nachweis ist der Beleg der Annahme: Fehlt er (Sicherung zurückgespielt, Platte gewechselt), soll es jemand merken
+    console.warn("Nachweis fehlte auf der Platte, wird neu gebaut", { annahmeId: a.id, auftragId: k.auftragId });
   }
   const pdf = await nachweisPdf(nachweisDaten(a, k, link ? await link() : null));
   const datei = nachweisDatei(a.id);

@@ -13,10 +13,10 @@ import {
   bestaetigungLage,
   haengtAuftragFaellig,
   haengtBestaetigungFaellig,
+  inhaberMailFaellig,
   type MailStand,
   OHNE_MAIL,
   versuchFaellig,
-  wiederFaellig,
 } from "./lauf-regeln.ts";
 
 export type Annahme = typeof annahme.$inferSelect;
@@ -156,12 +156,7 @@ export function wasIstDran(s: AnnahmeStand, jetzt: Date, o: { mail: boolean; inh
     haengtAuftrag: anInhaber && haengtAuftragFaellig({ ...a, hinweis: s.inhaber["haengt:auftrag"] }, s.jetzt),
     // Eine Zusage von Hand hat der Inhaber selbst eingetragen: keine Mail „Angebot angenommen“ an ihn, außer ihr Block war belegt
     // (dann mit der Bitte um neue Termine, bis sie einmal ankam)
-    inhaber:
-      anInhaber &&
-      (a.weg === "online" || a.terminBelegt === true) &&
-      a.verarbeitetAm !== null &&
-      !s.inhaber.angenommen.ok &&
-      wiederFaellig(s.inhaber.angenommen, s.jetzt),
+    inhaber: anInhaber && (a.weg === "online" || a.terminBelegt === true) && a.verarbeitetAm !== null && inhaberMailFaellig(s.inhaber.angenommen, s.jetzt),
     haben: a.verarbeitetAm !== null && !a.habenGemeldetAm && versuchFaellig("haben", a.id, jetzt),
     bestaetigung: lage === "markieren" || (lage === "senden" && o.mail) ? lage : null,
     haengtBestaetigung: anInhaber && offen && haengtBestaetigungFaellig({ bestaetigung: s.bestaetigung, hinweis: s.inhaber["haengt:bestaetigung"] }, s.jetzt),

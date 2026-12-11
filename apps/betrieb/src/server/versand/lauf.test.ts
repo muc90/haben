@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
 import { MO } from "../plan/plan-testumgebung.ts";
-import { versandLauf } from "./lauf.ts";
+import { annahmenDran, versandLauf } from "./lauf.ts";
+import { auftragStornieren } from "./storno.ts";
 import { JETZT, testAngebot, testAnnahme, versandTestumgebung, versandZeile } from "./versand-testumgebung.ts";
 
 /** `kundeKaputt`: Mails an die Kundin scheitern, die an den Inhaber kommen an */
@@ -19,6 +20,12 @@ function postfach(o: { kundeKaputt?: boolean } = {}) {
     },
   };
 }
+/** Mails an den Inhaber scheitern, die an die Kundin kommen an */
+const inhaberKaputt = {
+  sendMail: async (m: MailNachricht) => {
+    if (m.to === "chef@tectovia.de") throw new Error("Postfach voll");
+  },
+};
 const kaputt = {
   sendMail: async () => {
     throw new Error("Verbindung abgelehnt");
@@ -161,6 +168,33 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandLauf", () => {
     expect(await versuche()).toBe(4);
     expect(p.haengt()).toHaveLength(1);
     expect((await marken(t.annahmeId)).bestaetigt_am).toBeNull();
+  });
+
+  const angenommenVersuche = async (annahmeId: string) =>
+    (await u.sql`select count(*)::int as n from innen.mail_versand where kennung = ${`annahme:${annahmeId}:angenommen`}`)[0]?.n;
+
+  it("Mail „angenommen“ an den Inhaber scheitert: 24 Stunden nach dem ersten Fehlschlag kein Versuch mehr, nicht mehr ausgewählt", async () => {
+    const t = await testAnnahme(u);
+    await versandLauf(u.db, JETZT, inhaberKaputt);
+    expect(await angenommenVersuche(t.annahmeId)).toBe(1);
+    await protokollAltern(6);
+    await versandLauf(u.db, JETZT, inhaberKaputt);
+    expect(await angenommenVersuche(t.annahmeId)).toBe(2);
+    await protokollAltern(25 * 60);
+    expect(await annahmenDran(u.db, JETZT)).not.toContain(t.annahmeId);
+    await versandLauf(u.db, JETZT, postfach().transport);
+    expect(await angenommenVersuche(t.annahmeId)).toBe(2);
+  });
+
+  it("Mail „angenommen“ an den Inhaber offen, dann storniert: kein Versuch mehr, nicht mehr ausgewählt", async () => {
+    const t = await testAnnahme(u);
+    await versandLauf(u.db, JETZT, inhaberKaputt);
+    const [a] = await u.sql`select id from innen.auftrag where angebot_id = ${t.angebotId}`;
+    await auftragStornieren(u.db, { auftragId: a?.id, grund: "absage_kunde" }, postfach().transport, JETZT);
+    await protokollAltern(6);
+    expect(await annahmenDran(u.db, JETZT)).not.toContain(t.annahmeId);
+    await versandLauf(u.db, JETZT, postfach().transport);
+    expect(await angenommenVersuche(t.annahmeId)).toBe(1);
   });
 
   it("ohne E-Mail-Adresse wartet die Bestätigung auf den Inhaber: die Annahme wird nicht mehr ausgewählt", async () => {

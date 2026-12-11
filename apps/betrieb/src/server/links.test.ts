@@ -117,6 +117,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
     expect(links.angebotLinkTage("2027-01-10", heute)).toBe(400);
   });
 
+  it("Gültigkeit des Angebots-Links zählt ab dem Tag in Deutschland: um 0:30 Uhr am 1. Februar ist der 1. Februar heute", () => {
+    const nachMitternacht = new Date("2027-01-31T23:30:00Z");
+    expect(links.angebotLinkTage("2027-02-01", nachMitternacht)).toBe(400);
+  });
+
   it("liefert einen erledigten Link mit erledigtAm", async () => {
     const { token } = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "fotos", inhalt });
     await testDb.sql("eigentuemer")`update kunde.link set erledigt_am = now()`;
