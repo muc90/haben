@@ -14,6 +14,7 @@ eingebunden werden müssen. Bei Konflikten nach einem Update aus dem Original-Pr
 | `compose.override.yml` (Phase 3) | Dienst `mailpit` (Oberfläche `127.0.0.1:8025`), Volume `betrieb_dateien` unter `/daten` für beide Teile, SMTP- und Mail-Umgebung am Innenteil, am Kundenteil die leere `tectovia/leere.env` über `apps/betrieb/.env` | Mails und Fotos in der Entwicklung; der Kundenteil darf die Geheimnisse des Innenteils nie laden | 2026-12-08 |
 | `bun.lock` | Eintrag für den neuen Workspace `apps/betrieb` | Neuer Workspace; Konflikte löst `bun install` | 2026-12-08 |
 | `bun.lock` (Phase 3) | Abhängigkeiten `sharp` (Fotos verkleinern), `nodemailer` und `@speicherstadt/mail` (E-Mail) für `apps/betrieb` | Foto-Upload und Benachrichtigungen; Konflikte löst `bun install` | 2026-12-08 |
+| `bun.lock` (Phase 6) | Abhängigkeiten `@myriaddreamin/typst-ts-node-compiler` (dieselbe Version wie `packages/dokumente`, nur der Eintrag für `apps/betrieb` kommt dazu) und `signature_pad` (neu im Lockfile) in `apps/betrieb/package.json` | Anlage und Nachweis der Annahme als PDF, Unterschrift auf der Annahmeseite; Konflikte löst `bun install` | 2026-12-11 |
 
 ## Eigene Dateien (ohne Konfliktgefahr)
 

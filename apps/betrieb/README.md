@@ -133,7 +133,7 @@ stehen Rechenergebnis, neuer Wert und Zeitpunkt in der Datenbank).
   (`kalkulation.fest_haupt_leistung_id`), auch wenn man die Hauptleistung später ändert.
 - **Bereichsvorschläge:** Die fünf festen Leistungen haben eigene Vorschläge (z. B. Dachrinne: Nordseite, Südseite …). Selbst angelegte
   Leistungen bekommen Vorschläge nach ihrem Startbereich.
-- **Noch offen:** Anlage und Versand (Plan 3 / Phase 6). Siehe `tectovia/docs/plans/2026-12-10-angebotsblatt-offen.md` und
+- **Anlage und Versand:** Abschnitt „Versand und Annahme“. Offene Punkte: `tectovia/docs/plans/2026-12-10-angebotsblatt-offen.md` und
   `tectovia/docs/plans/2026-12-10-leistungen-offen.md`.
 
 - **Bruttopreise:** Alle Preise sind Bruttopreise, inklusive 19 % USt, wie auf der Website. Die Felder heißen „€ inkl. USt“. Das Angebot in Haben
@@ -191,20 +191,9 @@ Der Startort ist der Text `startort` unter Einstellungen › Anfahrt; er wird ge
   Fällt der Dienst aus, fehlt das Wetter, und die Tafel funktioniert weiter.
 
 **Hintergrundlauf** (Nitro-Plugin `src/server/plugins/hintergrund.ts`, nur im Innenteil, nie unter vitest): stündlich der Wetterlauf; jede
-Minute Benachrichtigungen, Foto-Erinnerungen an Kunden und das Erneuern der Foto-Links, aber nur mit `BETRIEB_ANFRAGEN_LAUF=an` (ab Werk aus). Immer
-jede Minute der Versand-Lauf (`src/server/versand/lauf.ts`): Aus einer Annahme wird ein Auftrag (mit gewähltem Termin gleich auf der
-Plantafel, ist der Block inzwischen belegt, bleibt er unter „Noch einzuplanen“), Haben erfährt „angenommen“ mit den gewählten Optionen,
-der Kunde bekommt die Bestätigung mit dem angenommenen Angebots-PDF und dem Nachweis der Annahme (abgelegt unter
-`BETRIEB_DATEIEN/nachweise/`), der Inhaber gleich nach dem Anlegen des Auftrags eine Mail. Kommt eine Annahme nicht weiter (kein Auftrag
-nach 10 Minuten, Bestätigung dreimal gescheitert), schreibt der Lauf dem Inhaber „Eine Annahme hängt“; die Bestätigung versucht er
-danach stündlich, nach 24 Stunden nicht mehr. Ohne E-Mail-Zugang oder ohne Adresse des Kunden wartet die Bestätigung. Ein Angebot,
-dessen Kalkulation keine Arbeitszeit hat, lässt sich nicht verschicken. Hat der Kunde am Telefon, per E-Mail oder persönlich zugesagt,
-trägt der Inhaber das unter „Kunde hat zugesagt …“ ein (`src/server/versand/zusage.ts`): Fehlt der Versand, legt Betrieb ihn ohne Mail
-an; den Rest erledigt derselbe Weg wie bei einer Annahme im Netz, ohne Mail an den Inhaber. Die Bestätigung hat einen eigenen Text, bei
-Privatkunden mit Link zu „Ihr Auftrag“ und Widerrufsbelehrung; ihr Termin liegt nach der Widerrufsfrist. Kommt sie nicht per Mail an,
-druckt der Inhaber den Nachweis (`/dateien/annahme/<id>/nachweis`) und trägt „Übergeben“ ein, oder er sendet sie erneut, auch nachdem
-der Lauf aufgegeben hat. Die Plugins müssen in `vite.config.ts`
-unter `nitro.plugins` stehen (Test `plugins.test.ts`).
+Minute Benachrichtigungen, Foto-Erinnerungen an Kunden und das Erneuern der Foto-Links, aber nur mit `BETRIEB_ANFRAGEN_LAUF=an` (ab Werk aus);
+immer jede Minute der Versand-Lauf (Abschnitt „Versand und Annahme“). Die Plugins müssen in `vite.config.ts` unter `nitro.plugins` stehen
+(Test `plugins.test.ts`).
 
 **Testdaten** (nur Entwicklung; legt Testkunden mit Angebot, Auftrag und zwei Besichtigungs-Anfragen an, `loeschen` entfernt nur sie):
 
@@ -214,6 +203,71 @@ docker compose exec -T -u bun -w /app/apps/betrieb betrieb-innen bun scripts/pla
 ```
 
 Abweichungen, Aufgaben und offene Punkte: `tectovia/docs/plans/2026-12-09-plantafel-offen.md` (dort auch die Warnung vor dem ersten Start des Hintergrundlaufs in Produktion).
+
+## Versand und Annahme
+
+Ein festgeschriebenes Angebot verschickt der Inhaber auf „Angebot in Haben“ (`/anfragen/<id>/angebot/haben`).
+
+- **Versenden:** Kundenart (im Zweifel Privatkunde), bis zu drei Terminvorschläge aus den freien Blöcken des Wochenausschnitts (ab morgen,
+  höchstens 60 Tage voraus) oder „Termine erst nach der Annahme schicken“, dazu der Wunschzeitraum des Kunden mit „berücksichtigt“ oder
+  „nicht möglich“. Rechts steht, was rausgeht: Mail, Angebot als PDF aus Haben und die Anlage (Mengen und Maße ohne Preise). Bei
+  Privatkunden steht unter der Auswahl, wie viele Vorschläge in der Widerrufsfrist liegen; die kann der Kunde nur mit „Sofort beginnen“
+  wählen. Ohne Arbeitszeit in der Kalkulation, ohne Bruttopreise in Haben oder ohne E-Mail-Adresse des Kontakts geht nichts raus, die
+  Seite nennt den Grund. Kommt die Mail nicht an, stehen „Mail nicht angekommen“, der Grund und „Erneut senden“; erneut senden macht den
+  alten Link ungültig.
+- **Annahmeseite** (`/k/a/<token>`, ein Link je Versand): das Angebot, optionale Positionen zum Ankreuzen, der Festpreis mit
+  Umsatzsteuer, Termin, Unterschrift, Name und der Knopf „Zahlungspflichtig beauftragen“ (Firmenkunden: „Verbindlich annehmen“, ohne
+  Widerruf). AGB, Widerrufsbelehrung und Datenschutz kommen aus Einstellungen › Rechtstexte und tragen „Entwurf“, bis dort „Vom Anwalt
+  geprüft“ gesetzt ist. Wählen zwei Kunden denselben Block, bekommt ihn einer; der andere sieht die noch freien.
+- **Zusage ohne Annahmeseite:** „Kunde hat zugesagt …“ für Telefon, E-Mail oder persönlich, mit Kundenart, Optionen und Termin oder
+  „Termin später“. Bei Privatkunden geht der Termin erst ab dem Tag nach der Widerrufsfrist; früher nur, wenn der Kunde es auf „Ihr
+  Auftrag“ verlangt. Ohne E-Mail-Adresse druckt der Inhaber die Bestätigung (der Nachweis, mit dem Link zu „Ihr Auftrag“) und trägt
+  „Übergeben“ ein.
+- **Ihr Auftrag:** Nach der Annahme zeigt derselbe Link den Auftrag; die Bestätigung einer Zusage bringt einen eigenen Link mit. Der
+  Kunde sieht den Termin, wie er auf der Plantafel steht, und seine Unterlagen (Angebot, Anlage, Nachweis). Er kann melden, dass der Termin
+  nicht passt, als Privatkunde in der Frist den Vertrag widerrufen und den Beginn vor Ablauf der 14 Tage verlangen. Neue Vorschläge wählt
+  er dort, oder er meldet „Keiner passt“.
+- **Widerrufsfrist:** 14 Tage ab dem Tag der Annahme. Endet sie an einem Samstag, Sonntag oder Feiertag in Bayern (Ort des Betriebs),
+  endet sie am nächsten Werktag (§ 193 BGB). Ohne „Sofort beginnen“ ist der erste mögliche Termin der Tag danach.
+- **Widerruf:** Betrieb weist ihn nie ab. Der Kunde bekommt sofort eine Eingangsbestätigung, der Inhaber eine Mail, und im Eingang steht
+  „Widerruf“ ganz oben. Im Reiter Termine gibt es „Widerruf bestätigen und stornieren …“ oder „Erledigt, Auftrag bleibt …“ (etwa wenn der
+  Kunde ihn zurücknimmt; keine Mail, der Kunde kann erneut widerrufen). Ein Widerruf nach Ablauf der Frist wird aufgenommen, nur sein
+  Eingang bestätigt und dem Inhaber als „nach Ablauf“ gemeldet; er entscheidet.
+- **Storno:** „Auftrag stornieren …“ mit Grund (Widerruf, Absage des Kunden, Absage von mir). Der Termin wird frei, der Kunde bekommt eine
+  Mail, Haben führt das Angebot als „abgelehnt“. Ein erledigter Auftrag lässt sich nicht stornieren. Danach zeigt der Link „storniert“
+  und nimmt nichts mehr an; „Neues Angebot daraus“ geht wieder.
+- **Neue Terminvorschläge:** „Neue Terminvorschläge schicken …“ mit ein bis drei freien Blöcken ab morgen (bei Privatkunden ohne „Sofort
+  beginnen“ nach der Frist). Der bisherige Termin geht zurück nach „Noch einzuplanen“. Wählt der Kunde, trägt der Lauf den Termin ein und
+  schickt „Ihr Termin“. Ein Vorschlag für heute ist nicht mehr wählbar, auch nicht im Eingang und auf der Karte.
+- **Plantafel:** Verschiebt der Inhaber den Einsatz eines angenommenen Auftrags oder plant ihn ein, fragt die Tafel „Kunde über den neuen
+  Termin informieren?“; „Informieren“ schickt „Ihr neuer Termin“. „Ihr Auftrag“ zeigt den neuen Termin in jedem Fall.
+- **Reiter der Anfrage:** Termine mit der Karte „Auftrag“ (Stand, Termin, Meldungen des Kunden mit „Erledigt“, Storno, neue Vorschläge) und
+  Dokumente: je Angebot, auch für frühere, ersetzte oder stornierte, das Angebot und die Anlage wie verschickt und der Nachweis der
+  Annahme. „Frühere Fassungen“ im Reiter Angebot verlinkt dieselben Dateien; der Verlauf nennt Versand, Annahme und Storno jedes Angebots.
+- **Eingang:** Angebot verschickt, läuft ab (in höchstens drei Tagen), abgelaufen, Mail nicht angekommen, Auftrag wird angelegt,
+  Bestätigung offen, Vorschläge verschickt, eingeplant. Unter „Kunde wartet auf Antwort“: Widerruf, Termin passt nicht, neue Termine
+  gewünscht, Termin ausgefallen, Termin belegt. Stornierte Aufträge stehen im Archiv. Ob die Mail mit dem Angebot ankam, beurteilen Eingang
+  und „Angebot in Haben“ gleich: angekommen, sobald eine Mail seit dem letzten Senden ankam.
+
+**Versand-Lauf** (`src/server/versand/lauf.ts`): im Innenteil jede Minute, immer an. Er legt aus einer Annahme den Auftrag an (mit dem
+gewählten Termin gleich auf der Plantafel; ist der Block inzwischen belegt, bleibt der Auftrag unter „Noch einzuplanen“, und der Inhaber
+erfährt es), meldet „angenommen“ mit den gewählten Optionen an Haben, schickt dem Kunden die Bestätigung mit Angebot und Nachweis und
+dem Inhaber eine Mail. Dazu kommen die Eingangsbestätigung eines Widerrufs, die Mails zu Meldungen des Kunden, das Eintragen eines neu
+gewählten Termins und das Nachmelden eines Stornos an Haben. Kommt eine Annahme nicht weiter (kein Auftrag nach 10 Minuten, Bestätigung
+dreimal gescheitert), schreibt er dem Inhaber „Eine Annahme hängt“. Die Bestätigung versucht er danach stündlich, nach 24 Stunden nicht
+mehr (dann „Erneut senden“ oder drucken und „Übergeben“); Haben fragt er mit wachsendem Abstand ohne Ende.
+
+**Dateien:** Unter `BETRIEB_DATEIEN` liegen `angebote/<Versand-ID>.pdf` (das Angebot, wie es rausging; sein SHA-256 steht im Nachweis),
+`angebote/<Versand-ID>-anlage.pdf` und `nachweise/<Annahme-ID>.pdf`. Sie belegen die Annahme: zusammen mit der Datenbank sichern und nie
+einzeln löschen. Eine Annahme lässt sich nicht löschen, das verhindert die Datenbank.
+
+**PDF und Unterschrift:** Anlage und Nachweis setzt Typst (`@myriaddreamin/typst-ts-node-compiler`, ein natives Modul). Wo der Innenteil
+läuft, muss das Paket mit dem Teil für die Plattform installiert sein (linux-x64); der Build bündelt es nicht (`vite.config.ts`). Die
+Unterschrift zeichnet `signature_pad` im Browser.
+
+**Ausrollen:** Die Migrationen 0029 bis 0036 (Tabellen für Versand, Vorschläge, Buchung, Annahme, Meldung und Rechtstexte, Spalten an
+`auftrag` und `mail_versand`, Rechte der Kundenrolle, Trigger) gehen mit dem Code zusammen raus: Der Kundenteil schreibt genau die
+freigegebenen Spalten, und die Trigger lassen ihn nur Foto-Links anlegen und nur einen offenen Versand annehmen.
 
 ## Token-Rechte in Haben
 
@@ -227,7 +281,8 @@ Unter Einstellungen › API-Token in Haben ein Token anlegen und in `apps/betrie
 - `artikel:lesen`
 - `artikel:schreiben` (Betrieb legt für neue Leistungen den Artikel „L-<Kürzel>“ und einmal „L-MAT“ für Material an)
 
-Bewusst nicht dabei: `rechnungen:festschreiben`. Rechnungen schreibt der Inhaber in Haben selbst fest.
+Bewusst nicht dabei: `rechnungen:festschreiben`. Rechnungen schreibt der Inhaber in Haben selbst fest. Versand und Annahme brauchen keine weiteren Rechte
+(`angebote:antwort` meldet „angenommen“ und „abgelehnt“).
 
 ## Einbindung in Haben als „Eigene Seite“
 
@@ -251,13 +306,13 @@ Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_ve
 | `BETRIEB_DATABASE_URL` | beide | Datenbank `betrieb`, mit der Rolle des Teils |
 | `BETRIEB_MIGRATION_DATABASE_URL` | nur Migrationen | Eigentümer der Datenbank |
 | `BETRIEB_AUTH_URL` | beide | Öffentliche Adresse des Teils |
-| `BETRIEB_AUTH_SECRET` | nur innen | mindestens 32 Zeichen |
+| `BETRIEB_AUTH_SECRET` | nur innen | mindestens 32 Zeichen; daraus entsteht auch der Link zu „Ihr Auftrag“ in der Bestätigung einer Zusage (nach einem Wechsel bekommt die nächste Bestätigung einen neuen Link, alte gelten weiter) |
 | `HABEN_API_URL` | nur innen | Adresse der Haben-API |
 | `HABEN_OEFFENTLICHE_URL` | nur innen, optional | Adresse von Haben im Browser (http oder https); ohne sie zeigt Betrieb keinen Link „Zu Haben“ |
 | `HABEN_API_TOKEN` | nur innen | API-Token aus Haben |
 | `BETRIEB_SETUP_CODE` | nur innen, optional | Code für die Ersteinrichtung (mindestens 12 Zeichen); ohne ihn erzeugt der Innenteil einen und schreibt ihn ins Log |
-| `BETRIEB_DATEIEN` | beide | Ordner für Fotos der Kunden (in Compose das Volume `betrieb_dateien` unter `/daten`) |
-| `BETRIEB_KUNDE_URL` | nur innen | Öffentliche Adresse des Kundenteils (http oder https), für persönliche Links |
+| `BETRIEB_DATEIEN` | beide | Ordner für Fotos der Kunden, verschickte Angebote mit Anlage und Nachweise der Annahme (in Compose das Volume `betrieb_dateien` unter `/daten`) |
+| `BETRIEB_KUNDE_URL` | nur innen | Öffentliche Adresse des Kundenteils (http oder https), für persönliche Links in Mails und im Nachweis (Foto-Link, Angebot, „Ihr Auftrag“) |
 | `BETRIEB_SMTP_HOST`, `BETRIEB_SMTP_PORT` | nur innen, optional | Mailserver; ohne Host verschickt Betrieb nichts und sagt das auf der Seite. Port ohne Angabe: 465 (`tls`), 587 (`starttls`) |
 | `BETRIEB_SMTP_SICHERHEIT` | nur innen, optional | `tls` (Standard), `starttls` oder `keine`; `keine` nur bei den Hosts `mailpit` und `localhost` |
 | `BETRIEB_SMTP_BENUTZER`, `BETRIEB_SMTP_PASSWORT` | nur innen, optional | Zugangsdaten, nur zusammen |
@@ -267,7 +322,7 @@ Versuch, auch ein gescheiterter, steht zusätzlich in der Tabelle `innen.mail_ve
 | `ORS_API_KEY` | nur innen, optional | Schlüssel für openrouteservice (Orte, Fahrzeiten, km-Vorschlag der Plantafel); ohne ihn oder bei Ausfall schätzt Betrieb aus der Luftlinie (× 1,3 bei 50 km/h, „geschätzt“). Die Adressen der Kunden gehen dabei an openrouteservice. Geschätzte Fahrten werden nicht gespeichert |
 | `BETRIEB_FORMULAR_HERKUNFT` | nur kunde, optional | Erlaubte Origin des Website-Formulars (z. B. `https://tectovia.de`, ohne Pfad); ohne Angabe ist `/api/kunde/anfrage` aus (404) |
 | `BETRIEB_TURNSTILE_SECRET` | nur kunde | Cloudflare-Turnstile-Secret; Pflicht, sobald `BETRIEB_FORMULAR_HERKUNFT` gesetzt ist |
-| `BETRIEB_TELEFON` | nur kunde, optional | Telefonnummer für „Rufen Sie mich an“ auf den Kundenseiten (z. B. `08151 123456`); ohne sie verweisen die Seiten auf die E-Mail |
+| `BETRIEB_TELEFON` | nur kunde, optional | Telefonnummer für „Rufen Sie mich an“ auf Annahmeseite, „Ihr Auftrag“ und „Link ungültig“ (z. B. `08151 123456`); ohne sie verweisen die Seiten auf die E-Mail |
 | `BETRIEB_PORT` | nur Entwicklung | Port des Dev-Servers (Innenteil 3100, Kundenteil 3101) |
 
 Im Kundenteil sind `HABEN_API_TOKEN`, `BETRIEB_AUTH_SECRET`, `ORS_API_KEY`, `BETRIEB_ANFRAGEN_LAUF` und alle `BETRIEB_SMTP_*` verboten; sind sie gesetzt, bricht er beim Start mit einer
@@ -335,4 +390,8 @@ Checkliste für den Host, der den Kundenteil aus dem Internet erreichbar macht:
 - [ ] `BETRIEB_DATEIEN` ist für den Benutzer der App beschreibbar und im Backup.
 - [ ] `BETRIEB_TURNSTILE_SECRET` ist gesetzt (Pflicht mit `BETRIEB_FORMULAR_HERKUNFT`).
 - [ ] Kein SMTP (`BETRIEB_SMTP_*`), kein `HABEN_API_TOKEN` und kein `BETRIEB_AUTH_SECRET` im Kundenteil; er startet sonst nicht. Auch keine `.env` neben der App; die Umgebung kommt von außen.
-- [ ] Rechte je Tabelle: Die Rolle `betrieb_kunde` hat in `kunde` nur die ausdrücklich vergebenen Rechte (`INSERT` auf `anfrage` nur für die Spalten des Formulars (Migration 0019), `SELECT`/`INSERT` auf `link` mit `UPDATE` nur der Spalten `erledigt_am` und `zuletzt_benutzt_am`, `SELECT`/`INSERT`/`UPDATE` auf `angabe`, `SELECT`/`INSERT`/`DELETE` auf `foto`) und nichts im Schema `innen`. Jede neue Tabelle braucht eine eigene Freigabe und einen Test in `rechte.test.ts`.
+- [ ] Rechte je Tabelle: Die Rolle `betrieb_kunde` hat in `kunde` nur die ausdrücklich vergebenen Rechte (`INSERT` auf `anfrage` nur für die Spalten des Formulars (Migration 0019), `SELECT`/`INSERT` auf `link` mit `UPDATE` nur der Spalten `erledigt_am` und `zuletzt_benutzt_am`, `SELECT`/`INSERT`/`UPDATE` auf `angabe`, `SELECT`/`INSERT`/`DELETE` auf `foto`; lesen auf `versand`, `terminvorschlag` und `buchung`, dazu `INSERT` auf `buchung`; auf `annahme` und `meldung` nur
+  die Spalten der Kundenseite lesen und schreiben, ohne Unterschrift, IP und Text beim Lesen) und nichts im Schema `innen`. Jede neue
+  Tabelle braucht eine eigene Freigabe und einen Test in `rechte.test.ts`.
+- [ ] Die Pfade bleiben dieselben, auch für Annahme und „Ihr Auftrag“: `/k/a/<token>` und `/api/kunde/angebot/<token>/…` liegen unter
+  `/k` und `/api/kunde`.

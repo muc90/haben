@@ -7,8 +7,8 @@ Was an der Seite einer Anfrage vom Entwurf (`docs/entwuerfe/anfrage-ansicht.html
 - Der Hauptknopf kommt aus dem Stand der Arbeit (`eingang-stand.ts`): Bei „Foto-Link offen“, einer eingeplanten Besichtigung oder wenn der Kunde dran ist, gibt es keinen. Ohne E-Mail-Adresse heißt er „Foto-Link erstellen“ statt „senden“.
 - „Als Nächstes“ nutzt die Sätze aus `eingangStand` statt der Demo-Texte; als Nebenaktion gibt es höchstens einen Link auf einen Reiter.
 - Der Weg ist in Betrieb-Farben gebaut (Betrieb hat kein Grün): erledigt gedämpft in der Akzentfarbe mit Haken und „(erledigt)“ für Screenreader, aktuell in der Akzentfarbe.
-- Reiter umbrechen statt zu rollen. Termine, Dokumente und Nachkalkulation fehlen, bis es ihre Daten gibt (Phase 6 und 7).
-- Im Reiter Angebot fehlen Versand, Annahme, „geöffnet am“, „Neues Angebot daraus“ und „ansehen“ an früheren Fassungen.
+- Reiter umbrechen statt zu rollen. Termine und Dokumente kamen mit Phase 6; die Nachkalkulation fehlt bis Phase 7.
+- Im Reiter Angebot fehlen „geöffnet am“ und „Neues Angebot daraus“ (das steht auf „Angebot in Haben“). Seit Phase 6 zeigt er den Stand beim Kunden (verschickt, Mail nicht angekommen, angenommen mit Weg) mit dem Link zum Versand, und frühere Fassungen verlinken Angebot, Anlage und Nachweis ihres Versands.
 - Positionen im Reiter Angebot ohne den Text der Haben-Artikel; der Titel ist Leistungsname und Menge.
 - Der Kontakt hat keine Zeile „In Haben“; darunter stehen Treffer, Vormerkung oder Fehler (`KundeHinweis`).
 - Die Verlaufstexte kommen aus `vorgangVerlauf` („Telefon: …“ statt „Telefonnotiz hinzugefügt“).
@@ -18,13 +18,13 @@ Was an der Seite einer Anfrage vom Entwurf (`docs/entwuerfe/anfrage-ansicht.html
 - Die Summe im Reiter Angebot kommt aus Haben, die Positionen rechnet Betrieb neu. Weichen beide ab, steht ein Hinweis darunter.
 
 ## Aufgaben für den Inhaber
-- Foto-Link bei einer abgesagten Anfrage: Heute lässt er sich noch senden. Soll das gesperrt sein? (offen aus der Schlussprüfung)
+- Erledigt mit Phase 6 (Entscheidung des Inhabers vom 11.12.2026): Eine abgesagte Anfrage bekommt keinen Foto-Link; der Server lehnt ihn ab, die Seite bietet ihn nicht an.
 - Mit „Zusammenführen“ gibt es weiter kein Rückgängig; die Quelle wird gelöscht.
 - Die Wiedervorlage fragt nicht nach, wenn sie bei einer abgesagten Anfrage steht; sie wirkt dort nicht und bleibt im Archiv.
 
 ## Zurückgestellt
 - Die Detailseite lädt alle Anfragen, um Doppelte zu finden (`mitGleicherNummer`). Bei wenigen Anfragen kein Problem; bei vielen in SQL nach der Telefonnummer suchen.
-- `MAIL_AN_KUNDE` (`src/lib/vorgang-nachrichten.ts`) ist eine Erlaubnisliste: Neue Mailarten aus Phase 6 (Angebot, Termine, Storno) müssen dort eingetragen werden, sonst fehlen sie unter Nachrichten.
+- `MAIL_AN_KUNDE` (`src/lib/vorgang-nachrichten.ts`) ist eine Erlaubnisliste: Die Mailarten aus Phase 6 stehen drin; neue müssen dort eingetragen werden, sonst fehlen sie unter Nachrichten.
 - `notizLoeschen` löscht nur nach ID; die Oberfläche darf einen Erfolg nicht als „Notiz existierte“ deuten. Die Längenprüfung zählt UTF-16-Einheiten.
 - Die Pfeiltasten in der Reiterleiste ersetzen den Verlaufseintrag; ein Klick legt weiter einen an.
 - Die Menüeinträge von „Mehr …“ haben keinen eigenen Test; ihre Dialoge schon. Ein Klick außerhalb schließt die Dialoge ohnehin nicht, Esc ist während des Speicherns gesperrt.
@@ -35,4 +35,4 @@ Was an der Seite einer Anfrage vom Entwurf (`docs/entwuerfe/anfrage-ansicht.html
 - Am Handy schneidet der Kopf eine lange Auskunft zum Status ab (der volle Text steht im Tooltip).
 
 ## Tests
-- Die Vitest-Suite von `apps/betrieb` scheitert zufällig, wenn die Dateien in einem Container parallel laufen. Mit `--no-file-parallelism` ist alles grün. Ursache: `testDb.sql()` öffnet bei jedem Aufruf einen neuen Pool. Ein gemeinsamer Client je Datei, wie in `eingang.test.ts`, räumt das auf.
+- Erledigt mit Phase 6: `testDb.sql()` gibt je Rolle denselben Pool zurück; die Suite lief danach dreimal parallel grün.
