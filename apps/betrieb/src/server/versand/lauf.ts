@@ -1,10 +1,13 @@
 // Der Versand-Lauf des Innenteils, jede Minute (Plugin hintergrund.ts): offene Annahmen verarbeiten und Terminvorschläge mit der
 // Plantafel abgleichen. Läuft unabhängig von BETRIEB_ANFRAGEN_LAUF; zwei Läufe zugleich (auch in zwei Prozessen) schaden nicht, die
 // Sperren je Annahme und Schritt halten sie auseinander (verarbeiten.ts).
-import { asc, isNull, or } from "drizzle-orm";
+import { asc, desc, isNull, notExists, or, sql } from "drizzle-orm";
+import { inhaberAdresse } from "../anfragen/hintergrund.ts";
 import type { Db } from "../db/index.ts";
+import { mailVersand } from "../db/schema.ts";
 import { annahme } from "../db/schema-versand.ts";
-import type { MailTransport } from "../mail/versand.ts";
+import { kennungTreffer, type MailTransport, mailEingerichtet } from "../mail/versand.ts";
+import { annahmeStand, etwasDran, wasIstDran } from "./lauf-stand.ts";
 import { annahmeVerarbeiten, fehlerLog } from "./verarbeiten.ts";
 import { vorschlaegeAbgleichen } from "./vorschlaege.ts";
 
@@ -14,18 +17,39 @@ const GRENZE = 20;
 export type VersandLaufErgebnis = { annahmen: number; meldungen: number; vorschlaege: number };
 
 /**
- * Ein Durchgang: Annahmen mit einer offenen Marke, die älteste zuerst; ein Fehler bei einer hält die anderen nicht auf.
- * `annahmen` zählt die ohne Fehler durchgelaufenen. `meldungen` (Meldungen der Kunden) kommt später dazu.
+ * Annahmen, bei denen noch etwas fehlt: eine Marke oder die Mail „Angebot angenommen“ an den Inhaber. Die ohne Auftrag zuerst, dann
+ * die älteste. Was davon jetzt dran ist, entscheidet `wasIstDran`: Wer nur auf etwas wartet, das jetzt nicht geht (Wartezeit nach einem
+ * Fehlschlag, keine Adresse, kein E-Mail-Zugang, Bestätigung eingestellt), nimmt keinem anderen den Platz.
+ */
+async function dran(db: Db, jetzt: Date): Promise<string[]> {
+  const ohneInhaberMail = notExists(
+    db
+      .select({ x: sql`1` })
+      .from(mailVersand)
+      .where(sql`${mailVersand.art} = 'kunde_meldung' and ${mailVersand.ok} and ${kennungTreffer(sql`'annahme:' || ${annahme.id} || ':angenommen'`)}`),
+  );
+  const kandidaten = await db
+    .select()
+    .from(annahme)
+    .where(or(isNull(annahme.verarbeitetAm), isNull(annahme.habenGemeldetAm), isNull(annahme.bestaetigtAm), ohneInhaberMail))
+    .orderBy(desc(sql`${annahme.verarbeitetAm} is null`), asc(annahme.angenommenAm), asc(annahme.id));
+  const mail = mailEingerichtet();
+  const o = { mail, inhaber: mail && (await inhaberAdresse(db)) !== undefined };
+  const ids: string[] = [];
+  for (const a of kandidaten) {
+    if (ids.length >= GRENZE) break;
+    if (etwasDran(wasIstDran(await annahmeStand(db, a), jetzt, o))) ids.push(a.id);
+  }
+  return ids;
+}
+
+/**
+ * Ein Durchgang: die Annahmen, bei denen etwas dran ist, höchstens 20; ein Fehler bei einer hält die anderen nicht auf. `annahmen`
+ * zählt die ohne Fehler durchgelaufenen. `meldungen` (Meldungen der Kunden) kommt später dazu.
  */
 export async function versandLauf(db: Db, jetzt: Date, transport?: MailTransport): Promise<VersandLaufErgebnis> {
-  const offen = await db
-    .select({ id: annahme.id })
-    .from(annahme)
-    .where(or(isNull(annahme.verarbeitetAm), isNull(annahme.habenGemeldetAm), isNull(annahme.bestaetigtAm)))
-    .orderBy(asc(annahme.angenommenAm), asc(annahme.id))
-    .limit(GRENZE);
   let annahmen = 0;
-  for (const { id } of offen) {
+  for (const id of await dran(db, jetzt)) {
     try {
       await annahmeVerarbeiten(db, id, transport, jetzt);
       annahmen += 1;

@@ -32,7 +32,7 @@
   ..zeile("Beginn vor Ablauf der Widerrufsfrist", d.widerruf),
   ..zeile("Gewählte Zusatzleistungen", d.optionen),
   ..zeile("Festpreis", d.festpreis),
-  ..zeile("Termin", d.termin),
+  ..zeile("Gewählter Termin", d.termin),
   ..zeile("SHA-256 des Angebots-PDF", text(size: 8.5pt, font: "Figtree")[#d.sha256]),
 )
 

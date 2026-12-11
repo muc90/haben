@@ -1,7 +1,8 @@
-// Aus einer Annahme (Kundenteil) wird im Innenteil ein Auftrag: (1) Auftrag und, mit Termin, Einsatz auf der Plantafel, (2) Antwort
-// an Haben, (3) Nachweis und Bestätigung an den Kunden samt Mail an den Inhaber (bestaetigung.ts). Jeder Schritt ist eine eigene
-// Transaktion unter der Sperre der Annahme (FOR UPDATE SKIP LOCKED) und an seiner Marke erkennbar: Ein Schritt mit Marke wird
-// übersprungen, eine gesperrte Annahme bearbeitet gerade ein anderer Lauf.
+// Aus einer Annahme (Kundenteil) wird im Innenteil ein Auftrag: (1) Auftrag und, mit Termin, Einsatz auf der Plantafel, dann die Mail
+// „Angebot angenommen“ an den Inhaber (inhaber.ts), (2) Antwort an Haben, (3) Nachweis und Bestätigung an den Kunden (bestaetigung.ts),
+// dazu „Eine Annahme hängt“, wenn (1) oder (3) nicht weiterkommen. Jeder Schritt ist eine eigene Transaktion unter der Sperre der
+// Annahme (FOR UPDATE SKIP LOCKED) und an seiner Marke oder seiner Zeile im Mailprotokoll erkennbar; wann er (wieder) dran ist, sagt
+// lauf-regeln.ts. Eine gesperrte Annahme bearbeitet gerade ein anderer Lauf.
 import { eq, sql } from "drizzle-orm";
 import { fruehesterTermin, type Termin } from "../../lib/annahme.ts";
 import { heute } from "../../lib/plan/datum.ts";
@@ -10,32 +11,29 @@ import { angebot } from "../db/schema.ts";
 import { annahme, buchung, versand } from "../db/schema-versand.ts";
 import { habenClient } from "../haben/client.ts";
 import { HabenApiError } from "../haben/fehler.ts";
+import { inhaberAdresse } from "../anfragen/hintergrund.ts";
+import { schrittFehler } from "../lauf-fehler.ts";
+import { type MailTransport, mailEingerichtet } from "../mail/versand.ts";
 import { auftragAnlegen, auftragOffen } from "../plan/auftraege.ts";
 import { einsatzAnlegen } from "../plan/eintraege.ts";
 import { tagSperren, type Tx } from "../plan/sperre.ts";
-import type { MailTransport } from "../mail/versand.ts";
-import { annahmeBestaetigen } from "./bestaetigung.ts";
+import { annahmeBestaetigen, annahmeBestaetigt } from "./bestaetigung.ts";
+import { inhaberMailSenden } from "./inhaber.ts";
+import { versuchFaellig, versuchMerken, versuchVergessen } from "./lauf-regeln.ts";
+import { type Annahme, annahmeStand, type InhaberMail, wasIstDran } from "./lauf-stand.ts";
 import { freieTermine } from "./vorschlaege.ts";
 
-export type Annahme = typeof annahme.$inferSelect;
-
 /** Fehler im Log nur mit Kennung und Art, nie mit Namen, Adressen oder Unterschriften */
-export function fehlerLog(schritt: string, annahmeId: string, error: unknown): void {
-  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
-  const status = error instanceof HabenApiError ? error.status : undefined;
-  console.error("Versand-Lauf: Schritt fehlgeschlagen", { schritt, annahmeId, fehler: error instanceof Error ? error.name : typeof error, code, status });
-}
+export const fehlerLog = (schritt: string, annahmeId: string, error: unknown) => schrittFehler("Versand-Lauf", schritt, { annahmeId }, error);
 
 /**
  * Ein Schritt in eigener Transaktion: die Annahme gesperrt und frisch gelesen (READ COMMITTED: mit den Marken eines Laufs, der eben
- * fertig wurde). Hält ein anderer Lauf sie gerade, false: Der macht weiter, dieser hört auf.
+ * fertig wurde). Hält ein anderer Lauf sie gerade, null: Der macht weiter, dieser hört auf.
  */
-function schritt(db: Db, id: string, arbeit: (tx: Tx, a: Annahme) => Promise<void>): Promise<boolean> {
+function schritt<T>(db: Db, id: string, arbeit: (tx: Tx, a: Annahme) => Promise<T>): Promise<T | null> {
   return db.transaction(async (tx) => {
     const [a] = await tx.select().from(annahme).where(eq(annahme.id, id)).for("update", { skipLocked: true });
-    if (!a) return false;
-    await arbeit(tx, a);
-    return true;
+    return a ? arbeit(tx, a) : null;
   });
 }
 
@@ -55,17 +53,23 @@ async function terminEintragen(tx: Tx, a: { auftragId: string; angebotId: string
   return true;
 }
 
-/** Schritt 1, atomar: Auftrag, Einsatz (bei Termin), Buchung gelöscht, `verarbeitet_am` */
-async function auftragAusAnnahme(tx: Tx, a: Annahme, jetzt: Date): Promise<void> {
+/** Schritt 1, atomar: Auftrag, Einsatz (bei Termin), Buchung gelöscht, `verarbeitet_am`. true: gewählter Block war belegt */
+async function auftragAusAnnahme(tx: Tx, a: Annahme, jetzt: Date): Promise<boolean> {
   const [v] = await tx.select({ angebotId: versand.angebotId, beendet: versand.beendet }).from(versand).where(eq(versand.id, a.versandId));
   if (!v) throw new Error("Versand zur Annahme fehlt");
   // Die Annahme gilt; die Kundenseite nimmt für beendete Versände keine neuen an, hier kann es nur ein Wettlauf sein
   if (v.beendet) console.info("Versand-Lauf: Annahme zu beendetem Versand", { annahmeId: a.id, beendet: v.beendet });
+  // Die Seite prüfte die Termine mit dem Tag der Anfrage, `angenommen_am` ist die Uhr der Datenbank einen Augenblick später: Kurz vor
+  // Mitternacht kann das der nächste Tag sein und `fruehestens` einen Tag später liegen als auf der Seite; Termine prüft das nicht nach.
   const fruehestens = a.sofortBeginnen === false ? fruehesterTermin(heute(a.angenommenAm)) : null;
   const auftragId = await auftragAnlegen(tx, v.angebotId, { sofortBeginnen: a.sofortBeginnen, fruehestens });
   await tx.delete(buchung).where(eq(buchung.versandId, a.versandId));
-  if (a.datum && a.block) await terminEintragen(tx, { auftragId, angebotId: v.angebotId, annahmeId: a.id }, { datum: a.datum, block: a.block }, jetzt);
+  const belegt =
+    a.datum && a.block
+      ? !(await terminEintragen(tx, { auftragId, angebotId: v.angebotId, annahmeId: a.id }, { datum: a.datum, block: a.block }, jetzt))
+      : false;
   await tx.update(annahme).set({ verarbeitetAm: sql`now()` }).where(eq(annahme.id, a.id));
+  return belegt;
 }
 
 /** Haben lehnt eine Wiederholung ab (409, etwa schon abgerechnet), führt das Angebot aber als angenommen: Die Antwort ist angekommen */
@@ -90,25 +94,76 @@ async function habenMelden(tx: Tx, a: Annahme): Promise<void> {
   await tx.update(annahme).set({ habenGemeldetAm: sql`now()` }).where(eq(annahme.id, a.id));
 }
 
+type Umgebung = { db: Db; id: string; jetzt: Date; transport?: MailTransport; an: string | undefined; mail: boolean };
+
+/** Eine Mail an den Inhaber, wenn sie dran ist (unter der Sperre entschieden); null, wenn ein anderer Lauf die Annahme hält */
+function inhaberSchritt(u: Umgebung, was: InhaberMail, belegt?: boolean): Promise<boolean | null> {
+  return schritt(u.db, u.id, async (tx, a) => {
+    const an = u.an;
+    if (!an) return true;
+    const s = await annahmeStand(tx, a);
+    const dran = wasIstDran(s, u.jetzt, { mail: u.mail, inhaber: true });
+    const ja = was === "angenommen" ? dran.inhaber : was === "haengt:auftrag" ? dran.haengtAuftrag : dran.haengtBestaetigung;
+    if (ja) await inhaberMailSenden(u.db, tx, s, { was, an, belegt }, u.transport);
+    return true;
+  });
+}
+
+/** Schritt 1 mit seinen Versuchen; null: gesperrt, false: (noch) nicht verarbeitet, sonst ob der Block belegt war (undefined: früher) */
+async function schrittEins(u: Umgebung): Promise<{ verarbeitet: boolean; belegt?: boolean } | null> {
+  try {
+    const r = await schritt(u.db, u.id, async (tx, a) => {
+      if (a.verarbeitetAm) return { verarbeitet: true };
+      if (!versuchFaellig("auftrag", a.id, u.jetzt)) return { verarbeitet: false };
+      return { verarbeitet: true, belegt: await auftragAusAnnahme(tx, a, u.jetzt) };
+    });
+    if (r?.verarbeitet) versuchVergessen("auftrag", u.id);
+    return r;
+  } catch (error) {
+    versuchMerken("auftrag", u.id, u.jetzt);
+    fehlerLog("auftrag", u.id, error);
+    return { verarbeitet: false };
+  }
+}
+
+/** Schritt 2 mit Abstand nach einem Fehlschlag (5 Minuten, nach einer Stunde stündlich); null: gesperrt */
+async function schrittHaben(u: Umgebung): Promise<boolean | null> {
+  try {
+    return await schritt(u.db, u.id, async (tx, a) => {
+      if (a.habenGemeldetAm || !versuchFaellig("haben", a.id, u.jetzt)) return true;
+      await habenMelden(tx, a);
+      versuchVergessen("haben", a.id);
+      return true;
+    });
+  } catch (error) {
+    versuchMerken("haben", u.id, u.jetzt);
+    fehlerLog("haben", u.id, error);
+    return true;
+  }
+}
+
 /**
- * Verarbeitet eine Annahme so weit wie möglich. Schritt 1 wirft bei einem Fehler (der Lauf versucht es wieder); scheitert Haben in
- * Schritt 2, kommt die Bestätigung trotzdem, und der nächste Lauf meldet nach. Eine Mail kann bei einem Absturz zwischen Versand und
- * Marke ein zweites Mal hinausgehen; doppelt anlegen oder eintragen kann nichts.
+ * Verarbeitet eine Annahme so weit wie möglich. Kommt Schritt 1 nicht durch, hört der Inhaber nach 10 Minuten davon; scheitert Haben,
+ * kommt die Bestätigung trotzdem, und ein späterer Lauf meldet nach. Eine Mail kann bei einem Absturz zwischen Versand und Protokoll
+ * ein zweites Mal hinausgehen; doppelt anlegen oder eintragen kann nichts. `jetzt`: Uhr für Terminprüfung und Versuche im Speicher.
  */
 export async function annahmeVerarbeiten(db: Db, annahmeId: string, transport?: MailTransport, jetzt: Date = new Date()): Promise<void> {
-  const weiter = await schritt(db, annahmeId, async (tx, a) => {
-    if (!a.verarbeitetAm) await auftragAusAnnahme(tx, a, jetzt);
-  });
-  if (!weiter) return;
-  try {
-    const nochDran = await schritt(db, annahmeId, async (tx, a) => {
-      if (!a.habenGemeldetAm) await habenMelden(tx, a);
-    });
-    if (!nochDran) return;
-  } catch (error) {
-    fehlerLog("haben", annahmeId, error);
+  const mail = mailEingerichtet();
+  const u: Umgebung = { db, id: annahmeId, jetzt, transport, mail, an: mail ? await inhaberAdresse(db) : undefined };
+  const eins = await schrittEins(u);
+  if (!eins) return;
+  if (!eins.verarbeitet) {
+    await inhaberSchritt(u, "haengt:auftrag");
+    return;
   }
-  await schritt(db, annahmeId, async (tx, a) => {
-    if (a.verarbeitetAm && !a.bestaetigtAm) await annahmeBestaetigen(db, tx, a, transport);
+  if (!(await inhaberSchritt(u, "angenommen", eins.belegt))) return;
+  if (!(await schrittHaben(u))) return;
+  const drei = await schritt(db, annahmeId, async (tx, a) => {
+    const s = await annahmeStand(tx, a);
+    const lage = wasIstDran(s, jetzt, { mail, inhaber: u.an !== undefined }).bestaetigung;
+    if (lage === "markieren") await annahmeBestaetigt(tx, a.id);
+    else if (lage === "senden") await annahmeBestaetigen(db, tx, s, eins.belegt, transport);
+    return true;
   });
+  if (drei) await inhaberSchritt(u, "haengt:bestaetigung");
 }

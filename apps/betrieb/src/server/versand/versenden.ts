@@ -18,10 +18,11 @@ import { env } from "../env.ts";
 import { istUuid } from "../fotos/ablage.ts";
 import { habenClient } from "../haben/client.ts";
 import { angebotLinkTage, linkAdresse, linkErzeugen } from "../links.ts";
+import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { angebotBetreff, angebotMailText } from "../mail/texte.ts";
 import { absenderName, type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
 import { anlagePdf } from "./anlage.ts";
-import { ausHaben, festesAngebot, schnappschussAus } from "./schnappschuss.ts";
+import { ausHaben, festesAngebot, KEINE_ARBEITSZEIT, schnappschussAus } from "./schnappschuss.ts";
 import { freieTermine } from "./vorschlaege.ts";
 
 export type VersandEingabe = {
@@ -152,6 +153,7 @@ export async function angebotVersenden(db: Db, eingabe: VersandEingabe, transpor
   const kopf = await festesAngebot(db, e.angebotId);
   const { a } = kopf;
   if (a.gueltigBis < heuteVon(jetzt)) throw new EingabeFehler("Das Angebot ist abgelaufen. Lege ein neues Angebot daraus an.");
+  if ((await kalkulationMinuten(db, a.id)).gesamt <= 0) throw new EingabeFehler(KEINE_ARBEITSZEIT);
   const bisher = await bisherigerVersand(db, a.id);
   const habenKontaktId = a.habenKontaktId;
   const [q, kontakt] = await ausHaben(() =>

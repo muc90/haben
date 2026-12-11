@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { MailNachricht } from "../mail/versand.ts";
@@ -9,13 +9,19 @@ import { DATEIEN, JETZT, testAnnahme, versandTestumgebung } from "./versand-test
 
 type Gesendet = MailNachricht & { attachments?: { filename: string; content: Uint8Array; contentType: string }[] };
 
-function postfach() {
+/** `kundeKaputt`: Mails an die Kundin scheitern (Adresse abgelehnt), die an den Inhaber kommen an */
+function postfach(o: { kundeKaputt?: boolean } = {}) {
   const mails: Gesendet[] = [];
   return {
     mails,
     anKunde: () => mails.filter((m) => m.to === "maria@example.org"),
     anInhaber: () => mails.filter((m) => m.to === "chef@tectovia.de"),
-    transport: { sendMail: async (m: MailNachricht) => void mails.push(m as Gesendet) },
+    transport: {
+      sendMail: async (m: MailNachricht) => {
+        if (o.kundeKaputt && m.to === "maria@example.org") throw new Error("Empfänger abgelehnt");
+        mails.push(m as Gesendet);
+      },
+    },
   };
 }
 
@@ -171,5 +177,79 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("annahmeVerarbeiten", () => {
     await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
     expect(await auftraege(t.angebotId)).toHaveLength(1);
     expect(p.anInhaber()[0]?.text).toContain("ersetzt");
+  });
+
+  /** Gescheiterte Versuche älter machen (mit `verarbeitet_am`, ab dem sie zählen): der nächste Aufruf darf es dann wieder versuchen */
+  const fehlversucheAltern = async (minuten = 6) => {
+    await u.sql`update innen.mail_versand set erstellt_am = erstellt_am - make_interval(mins => ${minuten}) where not ok`;
+    await u.sql`update kunde.annahme set verarbeitet_am = verarbeitet_am - make_interval(mins => ${minuten})`;
+  };
+
+  it("die Mail an den Inhaber kommt, auch wenn die Bestätigung an die Kundin scheitert", async () => {
+    const t = await testAnnahme(u, { termin: VORMITTAG });
+    const p = postfach({ kundeKaputt: true });
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    expect((await annahme(t.annahmeId)).bestaetigt_am).toBeNull();
+    expect(p.anInhaber().map((m) => m.subject)).toEqual(["Angebot AN-2027-0001 angenommen"]);
+    // Ein weiterer Aufruf (auch nach der Wartezeit) schickt sie nicht noch einmal
+    await fehlversucheAltern();
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    expect(p.anInhaber()).toHaveLength(1);
+  });
+
+  it("Bestätigung schon erfolgreich im Protokoll (Absturz vor der Marke): nur die Marke, keine zweite Mail", async () => {
+    const t = await testAnnahme(u);
+    const p = postfach({ kundeKaputt: true });
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    await u.sql`insert into innen.mail_versand (anfrage_id, art, an, ok) values (${t.anfrageId}, 'annahme_bestaetigung', 'maria@example.org', true)`;
+    const zweites = postfach();
+    await annahmeVerarbeiten(u.db, t.annahmeId, zweites.transport, JETZT);
+    expect((await annahme(t.annahmeId)).bestaetigt_am).not.toBeNull();
+    expect(zweites.anKunde()).toHaveLength(0);
+  });
+
+  it("belegter Block, Bestätigung erst bei einer Wiederholung: kein „vergeben“ ohne sicheres Wissen, der Termin folgt", async () => {
+    const t = await testAnnahme(u, { termin: VORMITTAG });
+    await einplanen(u.db, { auftragId: await testAuftrag(u, "Andere Kundin", 230), datum: MO, block: "vormittag" });
+    await annahmeVerarbeiten(u.db, t.annahmeId, postfach({ kundeKaputt: true }).transport, JETZT);
+    await fehlversucheAltern();
+    const p = postfach();
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    expect(p.anKunde()[0]?.text).not.toContain("vergeben");
+    expect(p.anKunde()[0]?.text).toContain("Einen Termin schlage ich Ihnen in den nächsten Tagen vor.");
+  });
+
+  it("ohne E-Mail-Adresse der Kundin: kein Versuch, kein Fehler im Protokoll; der Inhaber erfährt es", async () => {
+    const t = await testAnnahme(u);
+    await u.sql`delete from innen.mail_versand where anfrage_id = ${t.anfrageId}`;
+    const p = postfach();
+    await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+    expect(p.anKunde()).toHaveLength(0);
+    expect(await u.sql`select 1 from innen.mail_versand where art = 'annahme_bestaetigung'`).toHaveLength(0);
+    expect((await annahme(t.annahmeId)).bestaetigt_am).toBeNull();
+    expect(p.anInhaber()[0]?.text).toContain("Der Kunde hat keine E-Mail-Adresse");
+  });
+
+  it("gespeichertes Angebots-PDF passt nicht zur Prüfsumme: keine Bestätigung, Fehlversuch mit Grund; nach 3 der Hinweis an den Inhaber", async () => {
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const t = await testAnnahme(u);
+      const [v] = await u.sql`select pdf_datei from kunde.versand where id = ${t.versandId}`;
+      await writeFile(join(DATEIEN, v?.pdf_datei as string), "verändert");
+      const p = postfach();
+      for (let i = 0; i < 3; i += 1) {
+        await annahmeVerarbeiten(u.db, t.annahmeId, p.transport, JETZT);
+        await fehlversucheAltern();
+      }
+      expect(p.anKunde()).toHaveLength(0);
+      const versuche = await u.sql`select fehler from innen.mail_versand where art = 'annahme_bestaetigung'`;
+      expect(versuche.map((z) => z.fehler)).toEqual(Array(3).fill("Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme"));
+      const hinweis = p.anInhaber().filter((m) => m.subject.startsWith("Eine Annahme hängt"));
+      expect(hinweis).toHaveLength(1);
+      expect(hinweis[0]?.text).toContain("Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme");
+      expect(JSON.stringify(fehler.mock.calls)).not.toMatch(/Maria|maria@/);
+    } finally {
+      fehler.mockRestore();
+    }
   });
 });

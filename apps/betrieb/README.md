@@ -195,7 +195,10 @@ Minute Benachrichtigungen, Foto-Erinnerungen an Kunden und das Erneuern der Foto
 jede Minute der Versand-Lauf (`src/server/versand/lauf.ts`): Aus einer Annahme wird ein Auftrag (mit gewähltem Termin gleich auf der
 Plantafel, ist der Block inzwischen belegt, bleibt er unter „Noch einzuplanen“), Haben erfährt „angenommen“ mit den gewählten Optionen,
 der Kunde bekommt die Bestätigung mit dem angenommenen Angebots-PDF und dem Nachweis der Annahme (abgelegt unter
-`BETRIEB_DATEIEN/nachweise/`), der Inhaber eine Mail. Ohne E-Mail-Zugang wartet die Bestätigung. Die Plugins müssen in `vite.config.ts`
+`BETRIEB_DATEIEN/nachweise/`), der Inhaber gleich nach dem Anlegen des Auftrags eine Mail. Kommt eine Annahme nicht weiter (kein Auftrag
+nach 10 Minuten, Bestätigung dreimal gescheitert), schreibt der Lauf dem Inhaber „Eine Annahme hängt“; die Bestätigung versucht er
+danach stündlich, nach 24 Stunden nicht mehr. Ohne E-Mail-Zugang oder ohne Adresse des Kunden wartet die Bestätigung. Ein Angebot,
+dessen Kalkulation keine Arbeitszeit hat, lässt sich nicht verschicken. Die Plugins müssen in `vite.config.ts`
 unter `nitro.plugins` stehen (Test `plugins.test.ts`).
 
 **Testdaten** (nur Entwicklung; legt Testkunden mit Angebot, Auftrag und zwei Besichtigungs-Anfragen an, `loeschen` entfernt nur sie):

@@ -1,4 +1,5 @@
 import { smtpOptions } from "@speicherstadt/mail/smtp";
+import { type SQL, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import type { Db } from "../db/index.ts";
 import { mailVersand } from "../db/schema.ts";
@@ -70,10 +71,25 @@ export function transportBauen(smtp: SmtpEinstellung): MailTransport {
   return nodemailer.createTransport(smtpOptions({ ...zugang, security: smtp.sicherheit }, grenzen));
 }
 
+type Protokoll = { anfrageId?: string; art: MailArt; an: string; kennung?: string };
+
+/**
+ * Spalte `fehler` im Protokoll. Mit `kennung` (nur Mails an den Inhaber, nie mit Daten von Kunden, etwa „annahme:<id>:angenommen“)
+ * steht sie vorn: allein bei Erfolg, „<kennung>: <grund>“ bei einem Fehler. So lässt sich ohne eigene Spalte finden, ob genau diese
+ * Mail schon hinausging (`kennungTreffer`).
+ */
+function fehlerSpalte(kennung: string | undefined, ergebnis: MailErgebnis): string | null {
+  if (!kennung) return ergebnis.ok ? null : ergebnis.grund;
+  return ergebnis.ok ? kennung : `${kennung}: ${ergebnis.grund}`;
+}
+
+/** Bedingung „Zeile gehört zu dieser Kennung“ für Abfragen auf innen.mail_versand */
+export const kennungTreffer = (kennung: string | SQL) => sql`(${mailVersand.fehler} = ${kennung} or ${mailVersand.fehler} like ${kennung} || ': %')`;
+
 /** Ein gescheitertes Protokoll darf das Ergebnis nicht ändern: Die Mail ist dann schon raus */
-async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an: string }, ergebnis: MailErgebnis): Promise<void> {
+async function protokollieren(db: Db, m: Protokoll, ergebnis: MailErgebnis): Promise<void> {
   try {
-    await db.insert(mailVersand).values({ anfrageId: m.anfrageId ?? null, art: m.art, an: m.an, ok: ergebnis.ok, fehler: ergebnis.ok ? null : ergebnis.grund });
+    await db.insert(mailVersand).values({ anfrageId: m.anfrageId ?? null, art: m.art, an: m.an, ok: ergebnis.ok, fehler: fehlerSpalte(m.kennung, ergebnis) });
   } catch (error) {
     // Nur Metadaten: Ein Datenbankfehler kann Empfänger und Betreff als Parameter enthalten
     const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
@@ -86,10 +102,15 @@ async function protokollieren(db: Db, m: { anfrageId?: string; art: MailArt; an:
   }
 }
 
+/** Ein Versuch, der gar nicht erst zum Versand kam (etwa weil ein Anhang nicht stimmt), steht wie ein gescheiterter im Protokoll */
+export async function fehlversuchProtokollieren(db: Db, m: Protokoll, grund: string): Promise<void> {
+  await protokollieren(db, m, { ok: false, grund });
+}
+
 /** Verschickt eine Mail und protokolliert jeden Versuch in innen.mail_versand. Wirft nicht bei Mailfehlern. */
 export async function mailSenden(
   db: Db,
-  mail: { anfrageId?: string; art: MailArt; an: string; betreff: string; text: string; anhaenge?: MailAnhang[] },
+  mail: { anfrageId?: string; art: MailArt; an: string; betreff: string; text: string; anhaenge?: MailAnhang[]; kennung?: string },
   transport?: MailTransport,
 ): Promise<MailErgebnis> {
   const e = innenEnv();

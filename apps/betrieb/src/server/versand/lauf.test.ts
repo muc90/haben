@@ -4,12 +4,19 @@ import { MO } from "../plan/plan-testumgebung.ts";
 import { versandLauf } from "./lauf.ts";
 import { JETZT, testAngebot, testAnnahme, versandTestumgebung, versandZeile } from "./versand-testumgebung.ts";
 
-function postfach() {
+/** `kundeKaputt`: Mails an die Kundin scheitern, die an den Inhaber kommen an */
+function postfach(o: { kundeKaputt?: boolean } = {}) {
   const mails: MailNachricht[] = [];
   return {
     mails,
     anKunde: () => mails.filter((m) => m.to === "maria@example.org"),
-    transport: { sendMail: async (m: MailNachricht) => void mails.push(m) },
+    haengt: () => mails.filter((m) => m.subject.startsWith("Eine Annahme hängt")),
+    transport: {
+      sendMail: async (m: MailNachricht) => {
+        if (o.kundeKaputt && m.to === "maria@example.org") throw new Error("Empfänger abgelehnt");
+        mails.push(m);
+      },
+    },
   };
 }
 const kaputt = {
@@ -17,15 +24,21 @@ const kaputt = {
     throw new Error("Verbindung abgelehnt");
   },
 };
+const spaeter = (minuten: number) => new Date(JETZT.getTime() + minuten * 60_000);
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("versandLauf", () => {
   const u = versandTestumgebung();
 
   const marken = async (id: string) =>
     (await u.sql`select verarbeitet_am, haben_gemeldet_am, bestaetigt_am from kunde.annahme where id = ${id}`)[0] as Record<string, Date | null>;
-  /** Gescheiterte Versuche älter machen: der nächste Lauf darf es dann wieder versuchen */
-  const fehlversucheAltern = () =>
-    u.sql`update innen.mail_versand set erstellt_am = erstellt_am - interval '6 minutes' where art = 'annahme_bestaetigung' and not ok`;
+  /** Mails im Protokoll älter machen (Uhr der Datenbank; mit `verarbeitet_am`, ab dem sie zählen): Wartezeiten sind dann vorbei */
+  const protokollAltern = async (minuten: number, nurFehler = true) => {
+    await u.sql`update innen.mail_versand set erstellt_am = erstellt_am - make_interval(mins => ${minuten}) where ${nurFehler ? u.sql`not ok` : u.sql`true`}`;
+    await u.sql`update kunde.annahme set verarbeitet_am = verarbeitet_am - make_interval(mins => ${minuten})`;
+  };
+  const ohneMinuten = (angebotId: string) =>
+    u.sql`update innen.kalkulation set ergebnis = jsonb_set(ergebnis, '{minuten}', '0') where angebot_id = ${angebotId}`;
+  const auftragVon = async (angebotId: string) => (await u.sql`select status from innen.auftrag where angebot_id = ${angebotId}`)[0];
 
   it("ohne Annahmen: nichts zu tun; Vorschläge auf belegten Blöcken werden abgeglichen", async () => {
     expect(await versandLauf(u.db, JETZT, postfach().transport)).toEqual({ annahmen: 0, meldungen: 0, vorschlaege: 0 });
@@ -46,7 +59,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandLauf", () => {
     expect(p.anKunde()).toHaveLength(2);
   });
 
-  it("Haben wirft: haben_gemeldet_am bleibt leer, die Bestätigung geht trotzdem, der nächste Lauf meldet nach", async () => {
+  it("21 hängende Annahmen (Kalkulation ohne Zeit) verdrängen eine neue nicht: sie bekommt ihren Auftrag im selben Lauf", async () => {
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const haengend = [];
+      for (let i = 0; i < 21; i += 1) haengend.push(await testAnnahme(u, { angenommenAm: `2027-01-03T08:${String(i).padStart(2, "0")}:00Z` }));
+      for (const h of haengend) await ohneMinuten(h.angebotId);
+      await versandLauf(u.db, JETZT, postfach().transport);
+      const neu = await testAnnahme(u);
+      await versandLauf(u.db, spaeter(1), postfach().transport);
+      expect(await auftragVon(neu.angebotId)).toMatchObject({ status: "offen" });
+      expect((await marken(neu.annahmeId)).verarbeitet_am).not.toBeNull();
+    } finally {
+      fehler.mockRestore();
+    }
+  }, 120_000);
+
+  it("Annahme ohne Auftrag seit über 10 Minuten: ein Hinweis „hängt“ an den Inhaber, nicht bei jedem Lauf", async () => {
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const t = await testAnnahme(u);
+      await ohneMinuten(t.angebotId);
+      const p = postfach();
+      await versandLauf(u.db, JETZT, p.transport);
+      expect(p.haengt()).toHaveLength(0);
+      await u.sql`update kunde.annahme set angenommen_am = now() - interval '11 minutes' where id = ${t.annahmeId}`;
+      await versandLauf(u.db, spaeter(6), p.transport);
+      await versandLauf(u.db, spaeter(12), p.transport);
+      expect(p.haengt()).toHaveLength(1);
+      expect(p.haengt()[0]?.text).toContain("die Kalkulation hat keine Arbeitszeit");
+      expect((await marken(t.annahmeId)).verarbeitet_am).toBeNull();
+    } finally {
+      fehler.mockRestore();
+    }
+  });
+
+  it("Haben wirft: haben_gemeldet_am bleibt leer, die Bestätigung geht trotzdem; nach 5 Minuten meldet ein Lauf nach, vorher nicht", async () => {
     const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const t = await testAnnahme(u);
@@ -56,14 +104,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandLauf", () => {
       expect((await marken(t.annahmeId)).haben_gemeldet_am).toBeNull();
       expect((await marken(t.annahmeId)).bestaetigt_am).not.toBeNull();
       expect(p.anKunde()).toHaveLength(1);
-      expect(p.mails.find((m) => m.to === "chef@tectovia.de")?.text).toContain("Haben ist noch nicht informiert");
       // Im Protokoll nur Kennungen: kein Name, keine Adresse
       const protokoll = JSON.stringify(fehler.mock.calls);
       expect(protokoll).toContain(t.annahmeId);
       expect(protokoll).not.toMatch(/Maria|maria@|chef@/);
 
       u.haben.kaputt = false;
-      await versandLauf(u.db, JETZT, p.transport);
+      const antworten = () => u.haben.aufrufe.filter((a) => a === "antwort").length;
+      await versandLauf(u.db, spaeter(1), p.transport);
+      expect(antworten()).toBe(1);
+      await versandLauf(u.db, spaeter(6), p.transport);
       expect((await marken(t.annahmeId)).haben_gemeldet_am).not.toBeNull();
       expect(u.haben.antworten).toHaveLength(1);
       expect(p.anKunde()).toHaveLength(1);
@@ -80,11 +130,43 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandLauf", () => {
     const p = postfach();
     await versandLauf(u.db, JETZT, p.transport);
     expect(p.mails).toHaveLength(0);
-    await fehlversucheAltern();
+    await protokollAltern(6);
     await versandLauf(u.db, JETZT, p.transport);
     expect(p.anKunde()).toHaveLength(1);
     expect((await marken(t.annahmeId)).bestaetigt_am).not.toBeNull();
     await versandLauf(u.db, JETZT, p.transport);
     expect(p.anKunde()).toHaveLength(1);
+  });
+
+  it("Bestätigung scheitert dreimal: ein Hinweis „hängt“, danach stündlich, nach 24 Stunden eingestellt und nicht mehr ausgewählt", async () => {
+    const t = await testAnnahme(u);
+    const p = postfach({ kundeKaputt: true });
+    const versuche = async () => (await u.sql`select count(*)::int as n from innen.mail_versand where art = 'annahme_bestaetigung'`)[0]?.n;
+    for (let i = 0; i < 3; i += 1) {
+      await versandLauf(u.db, JETZT, p.transport);
+      await protokollAltern(6);
+    }
+    expect(await versuche()).toBe(3);
+    expect(p.haengt()).toHaveLength(1);
+    expect(p.haengt()[0]?.text).toContain("prüfe die E-Mail-Adresse");
+    // Nach dem Hinweis erst nach einer Stunde wieder
+    await versandLauf(u.db, JETZT, p.transport);
+    expect(await versuche()).toBe(3);
+    await protokollAltern(61, false);
+    await versandLauf(u.db, JETZT, p.transport);
+    expect(await versuche()).toBe(4);
+    // 24 Stunden nach dem Hinweis: eingestellt
+    await protokollAltern(24 * 60, false);
+    expect(await versandLauf(u.db, JETZT, p.transport)).toMatchObject({ annahmen: 0 });
+    expect(await versuche()).toBe(4);
+    expect(p.haengt()).toHaveLength(1);
+    expect((await marken(t.annahmeId)).bestaetigt_am).toBeNull();
+  });
+
+  it("ohne E-Mail-Adresse wartet die Bestätigung auf den Inhaber: die Annahme wird nicht mehr ausgewählt", async () => {
+    const t = await testAnnahme(u);
+    await u.sql`delete from innen.mail_versand where anfrage_id = ${t.anfrageId}`;
+    expect(await versandLauf(u.db, JETZT, postfach().transport)).toMatchObject({ annahmen: 1 });
+    expect(await versandLauf(u.db, JETZT, postfach().transport)).toMatchObject({ annahmen: 0 });
   });
 });

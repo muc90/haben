@@ -1,6 +1,6 @@
 // Aufträge für die Plantafel: Anlegen aus einem Angebot (Testdaten-Skript, ab Phase 6 die Annahme), Anzeige-Daten (Kunde, Ort,
 // Leistungen, Aufteilung Aufbau/Putzen aus der Kalkulation) und „noch einzuplanen“ (ohne Einsatz oder mit fehlendem Teil).
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Regeln } from "../../lib/kalkulation.ts";
 import { objektKurz } from "../../lib/objekt-adresse.ts";
 import type { Db } from "../db/index.ts";
@@ -40,8 +40,9 @@ export async function kalkulationMinuten(db: Lesend, angebotId: string): Promise
 }
 
 /**
- * Legt den Auftrag zu einem Angebot an (Dauer aus der Kalkulation, ohne Abbau); gibt es ihn schon, dessen Id (unverändert). `o` aus
- * der Annahme: „Sofort beginnen“ (null bei Firmenkunden) und der früheste Tag der Arbeit.
+ * Legt den Auftrag zu einem Angebot an (Dauer aus der Kalkulation, ohne Abbau); gibt es ihn schon, dessen Id. `o` aus der Annahme:
+ * „Sofort beginnen“ (null bei Firmenkunden) und der früheste Tag der Arbeit; bei einem vorhandenen Auftrag füllen sie nur, was dort
+ * noch leer ist.
  */
 export async function auftragAnlegen(db: Lesend, angebotId: string, o?: { sofortBeginnen: boolean | null; fruehestens: string | null }): Promise<string> {
   const [a] = await db.select().from(angebot).where(eq(angebot.id, angebotId));
@@ -56,6 +57,15 @@ export async function auftragAnlegen(db: Lesend, angebotId: string, o?: { sofort
   if (neu) return neu.id;
   const [alt] = await db.select({ id: auftrag.id }).from(auftrag).where(eq(auftrag.angebotId, angebotId));
   if (!alt) throw new Error("Auftrag weder angelegt noch gefunden");
+  console.info("Auftrag zum Angebot gab es schon", { auftragId: alt.id });
+  if (o)
+    await db
+      .update(auftrag)
+      .set({
+        sofortBeginnen: sql`coalesce(${auftrag.sofortBeginnen}, ${o.sofortBeginnen})`,
+        fruehestens: sql`coalesce(${auftrag.fruehestens}, ${o.fruehestens}::date)`,
+      })
+      .where(eq(auftrag.id, alt.id));
   return alt.id;
 }
 

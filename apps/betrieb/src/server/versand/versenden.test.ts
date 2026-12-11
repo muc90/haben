@@ -56,6 +56,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("angebotVersenden", () => {
     expect(p.mails).toHaveLength(0);
   });
 
+  it("Kalkulation ohne Arbeitszeit: abgelehnt, nichts geschrieben", async () => {
+    const { angebotId } = await testAngebot(u, { minuten: 0 });
+    const p = postfach();
+    await expect(angebotVersenden(u.db, eingabe(angebotId, { termine: [], termineSpaeter: true }), p.transport, JETZT)).rejects.toThrow(
+      "Die Kalkulation hat keine Arbeitszeit. Trage im Rechner die Zeiten ein, bevor du das Angebot verschickst.",
+    );
+    expect(await versand(angebotId)).toBeUndefined();
+    expect(p.mails).toHaveLength(0);
+  });
+
   it("ohne E-Mail-Adresse in Haben: abgelehnt mit Hinweis auf die Zusage von Hand", async () => {
     const { angebotId } = await testAngebot(u);
     u.haben.email = "";

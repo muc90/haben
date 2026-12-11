@@ -34,6 +34,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandSeite", () => {
     expect(s.tage[0]?.datum).toBe("2027-01-04");
   });
 
+  it("Kalkulation ohne Arbeitszeit: die Karte sagt es, statt das Senden anzubieten", async () => {
+    const { angebotId } = await testAngebot(u, { minuten: 0 });
+    const s = await versandSeite(u.db, angebotId, JETZT);
+    expect(s.angebotFehler).toBe("Die Kalkulation hat keine Arbeitszeit. Trage im Rechner die Zeiten ein, bevor du das Angebot verschickst.");
+  });
+
   it("Haben nicht erreichbar: die Seite steht, ohne Adresse, mit dem Grund", async () => {
     const { angebotId } = await testAngebot(u);
     u.haben.kaputt = true;

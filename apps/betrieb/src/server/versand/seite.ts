@@ -17,7 +17,7 @@ import { absenderName } from "../mail/versand.ts";
 import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { planungLaden } from "../einstellungen/planung.ts";
 import { EingabeFehler } from "../einstellungen/schema.ts";
-import { festesAngebot, versandZeilen } from "./schnappschuss.ts";
+import { festesAngebot, KEINE_ARBEITSZEIT, versandZeilen } from "./schnappschuss.ts";
 import { type AusschnittTag, freieTermine, terminAusschnitt, VORAUS_TAGE } from "./vorschlaege.ts";
 
 export type VersandErfolgt = {
@@ -156,7 +156,7 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
     dauerMinuten: minuten.gesamt + planung.abbauMinuten,
     email: kontakt.email,
     habenFehler: kontakt.habenFehler,
-    angebotFehler: kontakt.angebotFehler,
+    angebotFehler: kontakt.angebotFehler ?? (minuten.gesamt <= 0 ? KEINE_ARBEITSZEIT : null),
     vorschau: vorschau({
       nummer: a.habenNummer,
       summeCent: a.habenBruttoCent ?? 0,

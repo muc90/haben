@@ -167,7 +167,8 @@ const WEG: Record<"online" | "telefon" | "email" | "persoenlich", string> = {
 
 /**
  * Benachrichtigung an den Inhaber: wer welches Angebot wann angenommen hat, Preis, Termin (eingetragen, folgt oder belegt mit der
- * Bitte um neue Vorschläge), bei Privatkunden „Sofort beginnen“, ob Haben schon Bescheid weiß und ob der Versand inzwischen beendet war.
+ * Bitte um neue Vorschläge), bei Privatkunden „Sofort beginnen“, ob die Bestätigung mangels Adresse an ihm hängt und ob der Versand
+ * inzwischen beendet war. Geht gleich nach dem Anlegen des Auftrags hinaus, unabhängig von der Bestätigung an den Kunden.
  */
 export function annahmeInhaberText(a: {
   name: string;
@@ -179,7 +180,8 @@ export function annahmeInhaberText(a: {
   termin: TerminLage;
   /** Null bei Firmenkunden */
   sofort: string | null;
-  habenGemeldet: boolean;
+  /** Der Kunde hat keine E-Mail-Adresse: Die Bestätigung muss der Inhaber selbst übergeben */
+  ohneAdresse: boolean;
   beendet: "storniert" | "ersetzt" | null;
   adresseInnen: string;
 }): string {
@@ -196,9 +198,34 @@ export function annahmeInhaberText(a: {
     ...(a.optionen.length > 0 ? [`Zusätzlich gewählt: ${a.optionen.join(", ")}`] : []),
     termin,
     ...(a.sofort ? [`Sofort beginnen: ${a.sofort}`] : []),
-    ...(a.habenGemeldet ? [] : ["", "Haben ist noch nicht informiert; der Lauf versucht es jede Minute wieder."]),
+    ...(a.ohneAdresse ? ["", "Der Kunde hat keine E-Mail-Adresse; die Bestätigung mit dem Nachweis musst du ihm selbst geben."] : []),
     ...(a.beendet ? ["", `Achtung: Dieser Versand war beim Verarbeiten schon ${a.beendet}. Die Annahme gilt trotzdem; bitte prüfen.`] : []),
     "",
     `Anfrage öffnen: ${a.adresseInnen}`,
   ].join("\n");
+}
+
+export const haengtBetreff = (nummer: string): string => `Eine Annahme hängt: Angebot ${nummer}`;
+
+/**
+ * Hinweis an den Inhaber, dass eine Annahme nicht weiterkommt: der Auftrag lässt sich seit über 10 Minuten nicht anlegen, oder die
+ * Bestätigung an den Kunden scheiterte dreimal (`grund: "pruefsumme"`: die gespeicherte Angebotsdatei passt nicht zur Prüfsumme).
+ */
+export function haengtText(a: { nummer: string; name: string; schritt: "auftrag" | "bestaetigung"; grund: "pruefsumme" | null; adresseInnen: string }): string {
+  const was =
+    a.schritt === "auftrag"
+      ? [
+          `Die Annahme des Angebots ${a.nummer} (${a.name}) kommt seit über 10 Minuten nicht weiter: Der Auftrag lässt sich nicht anlegen.`,
+          "",
+          "Öffne die Anfrage; die Kalkulation hat keine Arbeitszeit oder der Auftrag lässt sich nicht anlegen. Der Lauf versucht es weiter.",
+        ]
+      : [
+          `Die Bestätigung der Annahme des Angebots ${a.nummer} (${a.name}) ist dreimal gescheitert.`,
+          "",
+          a.grund === "pruefsumme"
+            ? "Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme; so geht die Bestätigung nicht hinaus."
+            : "Die Bestätigung an den Kunden kam nicht an; prüfe die E-Mail-Adresse.",
+          "Der Lauf versucht es noch 24 Stunden lang stündlich. Auftrag und Nachweis sind angelegt.",
+        ];
+  return [...was, "", `Anfrage öffnen: ${a.adresseInnen}`].join("\n");
 }

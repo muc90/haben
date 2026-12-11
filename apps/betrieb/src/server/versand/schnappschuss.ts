@@ -17,6 +17,8 @@ import { anlageDaten } from "./anlage.ts";
 
 const angebotsId = uuid("Die Angebots-ID ist ungültig");
 export const NICHT_FEST = "Das Angebot ist noch nicht festgeschrieben.";
+/** Ohne Arbeitszeit ließe sich aus der Annahme kein Auftrag anlegen (`auftragAnlegen` braucht die Minuten der Kalkulation) */
+export const KEINE_ARBEITSZEIT = "Die Kalkulation hat keine Arbeitszeit. Trage im Rechner die Zeiten ein, bevor du das Angebot verschickst.";
 
 /** Liest aus Haben; jeder Fehler wird zur Meldung für den Inhaber („Haben ist gerade nicht erreichbar.“ …) */
 export async function ausHaben<T>(arbeit: () => Promise<T>): Promise<T> {

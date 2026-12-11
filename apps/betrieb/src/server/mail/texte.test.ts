@@ -6,6 +6,8 @@ import {
   annahmeBetreff,
   annahmeInhaberBetreff,
   annahmeInhaberText,
+  haengtBetreff,
+  haengtText,
   fotoLinkNachfassText,
   fotoLinkText,
   fotosDaText,
@@ -127,7 +129,7 @@ describe("Mailtexte", () => {
     expect(belegt).not.toMatch(DU);
   });
 
-  it("Mail an den Inhaber: wer, welches Angebot, wann, Termin oder Kollision, Haben-Stand, Link; Du-Form", () => {
+  it("Mail an den Inhaber: wer, welches Angebot, wann, Termin oder Kollision, ohne Adresse, Link; Du-Form", () => {
     const basis = {
       name: "Maria Huber",
       nummer: "AN-2027-0001",
@@ -136,7 +138,7 @@ describe("Mailtexte", () => {
       summeCent: 35900,
       optionen: ["Dachrinne leeren"],
       sofort: "Nein, frühestens ab 19.01.2027",
-      habenGemeldet: true,
+      ohneAdresse: false,
       beendet: null,
       adresseInnen: "http://i/anfragen/1",
     };
@@ -153,16 +155,32 @@ describe("Mailtexte", () => {
     const belegt = annahmeInhaberText({
       ...basis,
       sofort: null,
-      habenGemeldet: false,
+      ohneAdresse: true,
       beendet: "ersetzt",
       termin: { art: "belegt", text: "Mo 11.01., vormittags" },
     });
     expect(belegt).toContain("Der gewählte Termin (Mo 11.01., vormittags) war nicht mehr frei");
     expect(belegt).toContain("bitte neue Terminvorschläge schicken");
     expect(belegt).not.toContain("Sofort beginnen");
-    expect(belegt).toContain("Haben ist noch nicht informiert");
+    expect(belegt).not.toContain("Haben");
+    expect(belegt).toContain("Der Kunde hat keine E-Mail-Adresse");
     expect(belegt).toContain("ersetzt");
     const folgt = annahmeInhaberText({ ...basis, termin: { art: "folgt" } });
     expect(folgt).toContain("Termin: keiner gewählt");
+  });
+
+  it("Eine Annahme hängt: welches Angebot, welcher Schritt, was zu tun ist; Du-Form ohne Kundendaten im Betreff", () => {
+    const basis = { nummer: "AN-2027-0001", name: "Maria Huber", adresseInnen: "http://i/anfragen/1" };
+    expect(haengtBetreff("AN-2027-0001")).toBe("Eine Annahme hängt: Angebot AN-2027-0001");
+    const auftrag = haengtText({ ...basis, schritt: "auftrag", grund: null });
+    expect(auftrag).toContain("Maria Huber");
+    expect(auftrag).toContain("AN-2027-0001");
+    expect(auftrag).toContain("Öffne die Anfrage; die Kalkulation hat keine Arbeitszeit oder der Auftrag lässt sich nicht anlegen.");
+    expect(auftrag).toContain("Anfrage öffnen: http://i/anfragen/1");
+    const mail = haengtText({ ...basis, schritt: "bestaetigung", grund: null });
+    expect(mail).toContain("Die Bestätigung an den Kunden kam nicht an; prüfe die E-Mail-Adresse.");
+    expect(mail).toContain("24 Stunden");
+    const datei = haengtText({ ...basis, schritt: "bestaetigung", grund: "pruefsumme" });
+    expect(datei).toContain("Die gespeicherte Angebotsdatei passt nicht zur Prüfsumme");
   });
 });

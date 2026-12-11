@@ -53,35 +53,9 @@ export type FakeHaben = {
 
 const LINIE = { itemNumber: "", heading: "", subtotalAfter: false, hidePrice: false, taxRate: 1900, net: 0 };
 
-export function fakeHaben(): FakeHaben {
-  const f: FakeHaben = {
-    client: {} as HabenClient,
-    email: "maria@example.org",
-    aufrufe: [],
-    kaputt: false,
-    quote: {} as HabenAngebot,
-    pdfSperre: null,
-    pdfZahl: 0,
-    antworten: [],
-    schonAngenommen: false,
-  };
-  const pruefen = (art: string) => {
-    f.aufrufe.push(art);
-    if (f.kaputt) throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar (Zeitüberschreitung)");
-  };
-  const kontakt = (): HabenKontakt => ({
-    id: K1,
-    kundennummer: "K-1",
-    name: "Maria Huber",
-    strasse: "Seestraße 12",
-    plz: "82319",
-    ort: "Starnberg",
-    email: f.email,
-    telefon: "",
-    archived: false,
-    url: "http://haben.test/kontakte/k1",
-  });
-  f.quote = {
+/** Das festgeschriebene Angebot, wie Haben es liefert: zwei Positionen und eine optionale */
+const testQuote = (): HabenAngebot =>
+  ({
     id: Q1,
     status: "final",
     number: NUMMER,
@@ -113,7 +87,37 @@ export function fakeHaben(): FakeHaben {
         kind: "optional",
       },
     ],
-  } as unknown as HabenAngebot;
+  }) as unknown as HabenAngebot;
+
+export function fakeHaben(): FakeHaben {
+  const f: FakeHaben = {
+    client: {} as HabenClient,
+    email: "maria@example.org",
+    aufrufe: [],
+    kaputt: false,
+    quote: {} as HabenAngebot,
+    pdfSperre: null,
+    pdfZahl: 0,
+    antworten: [],
+    schonAngenommen: false,
+  };
+  const pruefen = (art: string) => {
+    f.aufrufe.push(art);
+    if (f.kaputt) throw new HabenApiError(0, "nicht_erreichbar", "Haben ist nicht erreichbar (Zeitüberschreitung)");
+  };
+  const kontakt = (): HabenKontakt => ({
+    id: K1,
+    kundennummer: "K-1",
+    name: "Maria Huber",
+    strasse: "Seestraße 12",
+    plz: "82319",
+    ort: "Starnberg",
+    email: f.email,
+    telefon: "",
+    archived: false,
+    url: "http://haben.test/kontakte/k1",
+  });
+  f.quote = testQuote();
   const nicht = () => Promise.reject(new Error("nicht vorgesehen"));
   f.client = {
     pruefen: async () => ({ ok: true }),
