@@ -218,6 +218,20 @@
       "when": 1796957325630,
       "tag": "0030_rechte_versand",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796957889165,
+      "tag": "0031_powerful_valeria_richards",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796957890285,
+      "tag": "0032_rechte_versand_knapp",
+      "breakpoints": true
     }
   ]
 }

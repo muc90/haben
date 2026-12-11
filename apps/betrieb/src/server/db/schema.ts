@@ -74,7 +74,8 @@ export const link = kunde.table(
     gesperrtAm: timestamp("gesperrt_am", { withTimezone: true }),
     zuletztBenutztAm: timestamp("zuletzt_benutzt_am", { withTimezone: true }),
   },
-  (t) => [unique("link_anfrage_zweck").on(t.anfrageId, t.zweck)],
+  // Eindeutig je Anfrage nur für Foto-Links (der Link wird erneuert); jeder Versand eines Angebots hat einen eigenen Link
+  (t) => [uniqueIndex("link_anfrage_fotos").on(t.anfrageId).where(sql`${t.zweck} = 'fotos'`)],
 );
 
 /** Vom Kunden genannte Menge oder Text, z. B. fenster.normal, solar.module, hinweise */

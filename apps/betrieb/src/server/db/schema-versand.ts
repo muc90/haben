@@ -84,7 +84,9 @@ export const annahme = kunde.table(
     versandId: uuid("versand_id")
       .notNull()
       .unique()
-      .references(() => versand.id, { onDelete: "cascade" }),
+      // Ein angenommener Versand lässt sich nicht löschen, auch nicht über Angebot, Link oder Anfrage: Die Annahme ist der Nachweis.
+      // "no action" statt "restrict": sperrt ebenso, meldet aber 23503 (foreign_key_violation) statt 23001.
+      .references(() => versand.id, { onDelete: "no action" }),
     weg: text("weg").$type<"online" | "telefon" | "email" | "persoenlich">().notNull(),
     name: text("name").notNull(),
     /** PNG als Data-URL */

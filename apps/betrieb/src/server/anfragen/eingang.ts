@@ -105,7 +105,7 @@ async function faktenBauen(db: Db, kontext: AnfrageZeileDb[], jetzt: Date) {
       .orderBy(asc(planeintrag.datum)),
   ]);
 
-  // Je Anfrage und Zweck gibt es höchstens einen Link (link_anfrage_zweck); die Abfrage nimmt nur den Zweck „fotos“
+  // Je Anfrage gibt es höchstens einen Foto-Link (link_anfrage_fotos); die Abfrage nimmt nur den Zweck „fotos“
   const linkJe = new Map(links.map((l) => [l.anfrageId, l]));
   const fotosJe = fotosSummieren(fotos);
   // Aufsteigend nach erstelltAm sortiert: das jeweils letzte (jüngste) gewinnt

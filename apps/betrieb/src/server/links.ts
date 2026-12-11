@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { KundenLeistung } from "../lib/katalog.ts";
 import type { Db } from "./db/index.ts";
 import { link } from "./db/schema.ts";
@@ -57,7 +57,7 @@ function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
 }
 
 /**
- * Gibt es den Link für Anfrage und Zweck schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt.
+ * Für „fotos“ gilt: Gibt es den Link der Anfrage schon, ersetzt das den Hash: Der alte Link ist danach ungültig, eine Sperre entfällt.
  * Ein erneuerter Link beginnt ganz von vorn: Neben Hash, Gültigkeit und Sperre werden auch `erledigt_am`, `zuletzt_benutzt_am`,
  * `inhalt` und `erstellt_am` neu gesetzt. So kann der Kunde nach einem neuen Link weiter hochladen und erneut abschicken; Fotos
  * und Angaben hängen an der Anfrage und bleiben. Der Hintergrundlauf meldet ein erneutes Abschicken wieder („Fotos da“, weil
@@ -66,13 +66,22 @@ function neueWerte(inhalt: LinkInhalt, gueltigTage: number) {
 export async function linkErzeugen(
   db: Db,
   { anfrageId, zweck, inhalt, gueltigTage = GUELTIGKEIT_FOTOS_TAGE }: LinkOptionen,
-): Promise<{ token: string; gueltigBis: Date }> {
+): Promise<{ id: string; token: string; gueltigBis: Date }> {
   const { token, gueltigBis, werte } = neueWerte(inhalt, gueltigTage);
-  await db
+  // Angebots-Links sind je Versand eigen: immer eine neue Zeile, der Link eines früheren Versands bleibt gültig
+  if (zweck !== "fotos") {
+    const [neu] = await db
+      .insert(link)
+      .values({ anfrageId, zweck, ...werte })
+      .returning({ id: link.id });
+    return { id: String(neu?.id), token, gueltigBis };
+  }
+  const [zeile] = await db
     .insert(link)
     .values({ anfrageId, zweck, ...werte })
-    .onConflictDoUpdate({ target: [link.anfrageId, link.zweck], set: werte });
-  return { token, gueltigBis };
+    .onConflictDoUpdate({ target: link.anfrageId, targetWhere: sql`${link.zweck} = 'fotos'`, set: werte })
+    .returning({ id: link.id });
+  return { id: String(zeile?.id), token, gueltigBis };
 }
 
 /**

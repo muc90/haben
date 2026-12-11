@@ -91,6 +91,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("persönliche Links", () => {
     expect(await zeilen()).toHaveLength(1);
   });
 
+  it("Angebots-Links derselben Anfrage bestehen nebeneinander, jeder mit eigenem versandId", async () => {
+    const eins = "22222222-2222-4222-8222-222222222221";
+    const zwei = "22222222-2222-4222-8222-222222222222";
+    const a = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "angebot", inhalt: { versandId: eins }, gueltigTage: 450 });
+    const b = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "angebot", inhalt: { versandId: zwei }, gueltigTage: 450 });
+    expect(a.id).not.toBe(b.id);
+    expect(a.token).not.toBe(b.token);
+    expect(await zeilen()).toHaveLength(2);
+    expect((await links.linkLesen(db, a.token, "angebot"))?.inhalt).toEqual({ versandId: eins });
+    expect((await links.linkLesen(db, b.token, "angebot"))?.inhalt).toEqual({ versandId: zwei });
+  });
+
+  it("ein zweiter Foto-Link derselben Anfrage ersetzt den ersten und behält seine Zeile", async () => {
+    const alt = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "fotos", inhalt });
+    const neu = await links.linkErzeugen(db, { anfrageId: ANFRAGE, zweck: "fotos", inhalt });
+    expect(neu.id).toBe(alt.id);
+    expect(await zeilen()).toHaveLength(1);
+    expect(await links.linkLesen(db, alt.token, "fotos")).toBeNull();
+  });
+
   it("Gültigkeit des Angebots-Links: bis gueltig_bis des Angebots plus 400 Tage", () => {
     const heute = new Date("2027-01-10T10:00:00Z");
     expect(links.angebotLinkTage("2027-01-31", heute)).toBe(21 + 400);
