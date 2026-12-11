@@ -1,7 +1,7 @@
 // „Angebot senden“: PDF aus Haben und Anlage ablegen, Schnappschuss, Link und Vorschläge in `kunde` schreiben, dann die Mail.
 // Der Kundenteil liest nur, was hier entsteht; er kennt weder Haben noch SMTP.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -21,6 +21,7 @@ import { angebotLinkTage, linkAdresse, linkErzeugen } from "../links.ts";
 import { kalkulationMinuten } from "../plan/auftraege.ts";
 import { angebotBetreff, angebotMailText } from "../mail/texte.ts";
 import { absenderName, type MailErgebnis, type MailTransport, mailSenden } from "../mail/versand.ts";
+import { versandDatei } from "./ablage.ts";
 import { anlagePdf } from "./anlage.ts";
 import { ausHaben, type FestesAngebot, festesAngebot, KEINE_ARBEITSZEIT, schnappschussAus } from "./schnappschuss.ts";
 import { freieTermine } from "./vorschlaege.ts";
@@ -75,6 +76,26 @@ export async function bisherigerVersand(db: Db, angebotId: string) {
 
 export const GERADE_VERSCHICKT = "Das Angebot wird gerade verschickt.";
 
+/** So alt muss eine Zwischendatei sein, bevor sie als liegengeblieben gilt: Ein Senden, das gerade läuft, behält seine */
+const ZWISCHENDATEI_ALT_MS = 15 * 60_000;
+
+/**
+ * Stürzt der Prozess zwischen Commit und Umbenennen ab, bleiben `<Datei>.<UUID>.neu` liegen. Das nächste Senden desselben Versands
+ * löscht sie, sobald sie älter als eine Viertelstunde sind; Dateien anderer Versände bleiben unberührt.
+ */
+async function liegengebliebeneWeg(ordner: string, versandId: string): Promise<void> {
+  const muster = new RegExp(`^${versandId}(-anlage)?\\.pdf\\.[0-9a-f-]{36}\\.neu$`);
+  const namen = await readdir(ordner).catch(() => [] as string[]);
+  for (const name of namen.filter((n) => muster.test(n))) {
+    const pfad = join(ordner, name);
+    const alter = await stat(pfad).then(
+      (s) => Date.now() - s.mtimeMs,
+      () => 0,
+    );
+    if (alter > ZWISCHENDATEI_ALT_MS) await rm(pfad, { force: true });
+  }
+}
+
 /**
  * Angebot und Anlage unter BETRIEB_DATEIEN/angebote/ (Pfade nur aus der Versand-ID, einer UUID). Erst unter vorläufigem Namen;
  * `uebernehmen` benennt sie nach der Transaktion um, `verwerfen` löscht sie, wenn sie scheitert. So passt die Datei auf der Platte
@@ -83,8 +104,9 @@ export const GERADE_VERSCHICKT = "Das Angebot wird gerade verschickt.";
 async function dateienAblegen(versandId: string, pdf: Uint8Array, anlage: Uint8Array) {
   if (!istUuid(versandId)) throw new Error("Versand-Pfad nur aus einer UUID");
   const ordner = env().dateien;
-  const pdfDatei = `angebote/${versandId}.pdf`;
-  const anlageDatei = `angebote/${versandId}-anlage.pdf`;
+  await liegengebliebeneWeg(join(ordner, "angebote"), versandId);
+  const pdfDatei = versandDatei(versandId, "angebot");
+  const anlageDatei = versandDatei(versandId, "anlage");
   const vorlaeufig = `.${randomUUID()}.neu`;
   const paare = [
     [join(ordner, pdfDatei + vorlaeufig), join(ordner, pdfDatei), pdf],

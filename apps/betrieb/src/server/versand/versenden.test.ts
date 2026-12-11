@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { neuesAngebotDaraus } from "../angebote/festschreiben.ts";
@@ -168,6 +168,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("angebotVersenden", () => {
     const datei = await readFile(join(DATEIEN, v?.pdf_datei));
     expect(createHash("sha256").update(datei).digest("hex")).toBe(v?.pdf_sha256);
     expect((await readdir(join(DATEIEN, "angebote"))).sort()).toEqual([`${v?.id}-anlage.pdf`, `${v?.id}.pdf`]);
+  });
+
+  it("erneutes Senden räumt liegengebliebene Zwischendateien dieses Versands weg (Absturz zwischen Commit und Umbenennen)", async () => {
+    const { angebotId } = await testAngebot(u);
+    await angebotVersenden(u.db, eingabe(angebotId), postfach().transport, JETZT);
+    const id = (await versand(angebotId))?.id as string;
+    const ordner = join(DATEIEN, "angebote");
+    // Die Uhr der Platte, nicht die der Tests (JETZT)
+    const alt = new Date(Date.now() - 60 * 60_000);
+    const datei = async (name: string, mtime: Date) => {
+      await writeFile(join(ordner, name), "x");
+      await utimes(join(ordner, name), mtime, mtime);
+      return name;
+    };
+    await datei(`${id}.pdf.${randomUUID()}.neu`, alt);
+    await datei(`${id}-anlage.pdf.${randomUUID()}.neu`, alt);
+    // Gerade geschrieben (ein Senden, das noch läuft) und die eines anderen Versands bleiben
+    const frisch = await datei(`${id}.pdf.${randomUUID()}.neu`, new Date());
+    const fremd = await datei(`${randomUUID()}.pdf.${randomUUID()}.neu`, alt);
+    await angebotVersenden(u.db, eingabe(angebotId), postfach().transport, JETZT);
+    expect((await readdir(ordner)).sort()).toEqual([`${id}-anlage.pdf`, `${id}.pdf`, frisch, fremd].sort());
+    for (const name of [frisch, fremd]) await rm(join(ordner, name));
   });
 
   it("schon angenommen: erneutes Senden abgelehnt", async () => {

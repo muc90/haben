@@ -82,4 +82,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("versandSeite", () => {
       mail: { ok: false, fehler: "Verbindung abgelehnt", an: "maria@example.org" },
     });
   });
+
+  describe("ob die Mail ankam: dieselbe Regel wie der Eingang", () => {
+    const termine = [{ datum: MO, block: "vormittag" as const }];
+    const gut = { sendMail: async () => {} };
+    async function verschickt() {
+      const t = await testAngebot(u);
+      await angebotVersenden(u.db, { angebotId: t.angebotId, kundenart: "privat", termine, termineSpaeter: false, wunsch: null }, gut, JETZT);
+      return t;
+    }
+
+    it("erste Mail kam an, das erneute Senden scheiterte: nicht gescheitert, mit dem Grund des letzten Versuchs", async () => {
+      const { angebotId, anfrageId } = await verschickt();
+      await u.sql`insert into innen.mail_versand (anfrage_id, art, an, ok, fehler, erstellt_am)
+        values (${anfrageId}, 'angebot', 'maria@example.org', false, 'Postfach voll', now() + interval '1 minute')`;
+      const v = (await versandSeite(u.db, angebotId, JETZT)).versand;
+      expect(v).toMatchObject({ mailGescheitert: false, angekommenAn: "maria@example.org", mail: { ok: false, fehler: "Postfach voll" } });
+    });
+
+    it("gar keine Mail im Protokoll (Absturz zwischen Versand und Mail): gescheitert, wie im Eingang", async () => {
+      const { angebotId, anfrageId } = await verschickt();
+      await u.sql`delete from innen.mail_versand where anfrage_id = ${anfrageId}`;
+      const v = (await versandSeite(u.db, angebotId, new Date(Date.now() + 5 * 60_000))).versand;
+      expect(v).toMatchObject({ mailGescheitert: true, angekommenAn: null, mail: null, stand: "offen" });
+    });
+
+    it("Zusage von Hand ohne Mail: angenommen, nicht gescheitert", async () => {
+      const { angebotId, anfrageId } = await verschickt();
+      await u.sql`delete from innen.mail_versand where anfrage_id = ${anfrageId}`;
+      await u.sql`insert into kunde.annahme (versand_id, weg, name) select id, 'telefon', 'Maria Huber' from kunde.versand where angebot_id = ${angebotId}`;
+      const v = (await versandSeite(u.db, angebotId, new Date(Date.now() + 5 * 60_000))).versand;
+      expect(v).toMatchObject({ mailGescheitert: false, mail: null, stand: "angenommen" });
+    });
+  });
 });

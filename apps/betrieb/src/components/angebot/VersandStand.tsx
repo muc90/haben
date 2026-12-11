@@ -40,8 +40,11 @@ export function VersandStand(p: Props) {
   const [sendeFehler, setSendeFehler] = useState<string | null>(null);
   if (!v) return null;
   const an = v.mail?.an ?? s.email ?? "";
+  // Was das Senden eben zurückgab, gilt vor dem Protokoll: Es setzte den Versand neu, ältere Mails zählen nicht mehr
   const mail = p.ergebnis ? (p.ergebnis.ok ? { ok: true, fehler: null, an } : { ok: false, fehler: p.ergebnis.grund, an }) : v.mail;
-  const gescheitert = mail !== null && !mail.ok;
+  const gescheitert = p.ergebnis ? !p.ergebnis.ok : v.mailGescheitert;
+  // Eine Mail kam an, ein späterer Versuch scheiterte: nicht gescheitert, aber gesagt
+  const wiederholtGescheitert = !gescheitert && mail !== null && !mail.ok && v.angekommenAn !== null;
   const offen = v.stand === "offen";
   // Auch abgelaufen: Der Kunde kann am Telefon noch zum alten Preis zusagen (der Dialog fragt danach)
   const zusage = (offen || v.stand === "abgelaufen") && p.onZusage;
@@ -78,7 +81,14 @@ export function VersandStand(p: Props) {
       </div>
       {gescheitert ? (
         <p className="banner banner-danger" role="alert">
-          Die Mail an {mail.an} ist nicht angekommen: {mail.fehler ?? "unbekannter Fehler"}. Der Kunde hat das Angebot noch nicht.
+          {mail
+            ? `Die Mail an ${mail.an} ist nicht angekommen: ${mail.fehler ?? "unbekannter Fehler"}.`
+            : "Die Mail mit dem Angebot ging nicht hinaus, es ist kein Versuch protokolliert."}{" "}
+          Der Kunde hat das Angebot noch nicht.
+        </p>
+      ) : wiederholtGescheitert ? (
+        <p className="banner banner-warn" role="status">
+          Das erneute Senden an {mail?.an} ist gescheitert ({mail?.fehler ?? "unbekannter Fehler"}), die erste Mail an {v.angekommenAn} kam an.
         </p>
       ) : p.ergebnis?.ok ? (
         <p className="banner banner-ok" role="status">
@@ -86,11 +96,11 @@ export function VersandStand(p: Props) {
         </p>
       ) : null}
       <dl className="vs-fakten">
-        {/* Ohne Mail im Protokoll: angelegt bei einer Zusage von Hand */}
-        <dt>{mail ? (gescheitert ? "Versucht" : "Verschickt") : "Angelegt"}</dt>
+        {/* Ohne Mail im Protokoll: angelegt bei einer Zusage von Hand, sonst noch unterwegs oder gescheitert */}
+        <dt>{gescheitert ? "Versucht" : mail || !v.annahme ? "Verschickt" : "Angelegt"}</dt>
         <dd>
           {formatDatumZeit(v.verschicktAm)}
-          {mail?.ok ? ` an ${mail.an}` : mail ? "" : ", ohne Mail"}
+          {v.angekommenAn && !gescheitert ? ` an ${v.angekommenAn}` : mail || gescheitert ? "" : v.annahme ? ", ohne Mail" : ", die Mail ist unterwegs"}
         </dd>
         <dt>Kunde</dt>
         <dd>{v.kundenart === "firma" ? "Firmenkunde" : "Privatkunde"}</dd>

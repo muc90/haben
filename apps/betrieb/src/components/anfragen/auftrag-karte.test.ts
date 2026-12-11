@@ -181,22 +181,37 @@ describe("StornoDialog", () => {
 });
 
 describe("Reiter Dokumente und Meldungen nach einer Aktion", () => {
-  it("Angebot und Anlage wie verschickt, Nachweis der Annahme; jedes einmal", async () => {
+  it("je Angebot Angebot und Anlage wie verschickt und der Nachweis der Annahme, auch für ein früheres, storniertes Angebot", async () => {
     const { dokumenteVon } = await import("../vorgang/DokumenteReiter.tsx");
     const { vorgangFakten } = await import("../../lib/vorgang-testdaten.ts");
-    const a = {
-      ...vorgangFakten({ auftrag: daten({ anlage: true }) }),
-      angebot: {
-        status: "festgeschrieben",
+    const am = (t: string) => new Date(`${t}T10:00:00Z`);
+    const versaende = [
+      { angebotId: "g2", versandId: "v2", nummer: "AN-2027-0002", verschicktAm: am("2027-01-12"), anlage: true, ersetzt: false, annahme: null, storno: null },
+      {
+        angebotId: "g1",
+        versandId: "v1",
         nummer: "AN-2027-0001",
-        summeCent: 34900,
-        warnung: null,
-        versand: { id: "v1", am: new Date(), anlage: true },
+        verschicktAm: am("2027-01-02"),
+        anlage: true,
+        ersetzt: true,
+        annahme: { id: "n1", am: am("2027-01-04"), weg: "online" as const, nachweis: true },
+        storno: { am: am("2027-01-10"), grund: "widerruf" as const },
       },
-      mailEingerichtet: true,
-    };
-    expect(dokumenteVon(a).map((d) => d.href)).toEqual(["/dateien/versand/v1/pdf", "/dateien/versand/v1/anlage", "/dateien/annahme/n1/nachweis"]);
-    expect(dokumenteVon({ ...vorgangFakten(), mailEingerichtet: true })).toEqual([]);
+    ];
+    const gruppen = dokumenteVon({ versaende });
+    expect(gruppen.map((g) => [g.nummer, g.stand])).toEqual([
+      ["AN-2027-0002", "verschickt am 12.01.2027"],
+      ["AN-2027-0001", "storniert am 10.01.2027, ersetzt"],
+    ]);
+    expect(gruppen.flatMap((g) => g.dokumente.map((d) => d.href))).toEqual([
+      "/dateien/versand/v2/pdf",
+      "/dateien/versand/v2/anlage",
+      "/dateien/versand/v1/pdf",
+      "/dateien/versand/v1/anlage",
+      "/dateien/annahme/n1/nachweis",
+    ]);
+    expect(gruppen[1]?.dokumente[2]?.neben).toBe("angenommen am 04.01.2027 (online)");
+    expect(dokumenteVon(vorgangFakten())).toEqual([]);
   });
 
   it("Storno und neue Vorschläge: was beim Inhaber liegt", async () => {

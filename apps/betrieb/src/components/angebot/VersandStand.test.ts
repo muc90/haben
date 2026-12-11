@@ -18,6 +18,8 @@ const versand = (teil: Partial<VersandErfolgt> = {}): VersandErfolgt => ({
   gueltigBis: "2027-01-10",
   stand: "offen",
   mail: { ok: true, fehler: null, an: "maria@example.org" },
+  mailGescheitert: false,
+  angekommenAn: "maria@example.org",
   annahme: null,
   optionen: [],
   ...teil,
@@ -78,8 +80,24 @@ describe("VersandStand", () => {
     expect(h).not.toContain("btn-primary");
   });
 
+  it("gescheitert nach der Regel des Eingangs, auch ganz ohne Versuch im Protokoll", () => {
+    const h = html(versand({ mail: null, mailGescheitert: true, angekommenAn: null }));
+    expect(h).toContain("Mail nicht angekommen");
+    expect(h).toContain("es ist kein Versuch protokolliert");
+    expect(h).toMatch(/btn-primary[^>]*>Erneut senden<\/button>/);
+    // In den ersten zwei Minuten ist sie unterwegs
+    expect(html(versand({ mail: null, angekommenAn: null }))).toMatch(/<dt>Verschickt<\/dt><dd>[^<]*, die Mail ist unterwegs<\/dd>/);
+  });
+
+  it("erste Mail kam an, das erneute Senden scheiterte: nicht gescheitert, aber gesagt", () => {
+    const h = html(versand({ mail: { ok: false, fehler: "Postfach voll", an: "maria@example.org" } }));
+    expect(h).not.toContain("Mail nicht angekommen");
+    expect(h).toContain("Das erneute Senden an maria@example.org ist gescheitert (Postfach voll), die erste Mail an maria@example.org kam an.");
+    expect(h).not.toMatch(/>Erneut senden<\/button>/);
+  });
+
   it("angenommen: keine Zusage; ein Versand ohne Mail (Zusage von Hand) heißt „Angelegt, ohne Mail“", () => {
-    const h = html(versand({ stand: "angenommen", mail: null }));
+    const h = html(versand({ stand: "angenommen", mail: null, angekommenAn: null, annahme: {} as VersandErfolgt["annahme"] }));
     expect(h).not.toContain("Kunde hat zugesagt");
     expect(h).toMatch(/<dt>Angelegt<\/dt><dd>[^<]*, ohne Mail<\/dd>/);
   });

@@ -192,3 +192,11 @@
 .vorgang-dokumente li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .vorgang-dokumente li:first-child { border-top: 0; padding-top: 0; }
 @media (pointer: coarse) { .vorgang-dokumente a, .vorgang-auftrag dd a { display: inline-flex; align-items: center; min-height: 44px; } }
+/* Je Angebot eine Gruppe mit Nummer und Stand (auch frühere, ersetzte oder stornierte) */
+.vorgang-dokumente-gruppe + .vorgang-dokumente-gruppe { margin-top: 20px; }
+.vorgang-dokumente-gruppe h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 16px 0 0; font-size: 14px; font-weight: 600; }
+.vorgang-dokumente-gruppe .vorgang-dokumente { margin-top: 8px; }
+/* Frühere Fassungen: die Dateien des Versands unter der Zeile */
+.vorgang-fassungen .vorgang-fassung-dateien { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.vorgang-fassungen .vorgang-fassung-dateien li { padding: 0; border-top: 0; }
+@media (pointer: coarse) { .vorgang-fassung-dateien a { display: inline-flex; align-items: center; min-height: 44px; } }

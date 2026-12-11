@@ -9,6 +9,7 @@ import { asc, desc, eq, inArray } from "drizzle-orm";
 import { type AuftragKunde, fruehesterTermin, type Kundenart, type Termin, widerrufBis } from "../../lib/annahme.ts";
 import { gleicherTermin } from "../../lib/annahme-anzeige.ts";
 import { deutscherTag } from "../../lib/datum.ts";
+import { plusTage } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
 import { buchung, meldung, terminvorschlag } from "../db/schema-versand.ts";
 
@@ -41,16 +42,21 @@ export type AnnahmeFuerAuftrag = {
 };
 
 /**
- * Erster Tag, an dem ein neuer Termin wählbar ist: heute, bei Privatkunden ohne „Sofort beginnen“ (auch nicht später verlangt) erst der
- * erste Tag nach der Widerrufsfrist, gerechnet ab dem Tag der Annahme. Auch für die Vorschläge des Inhabers (versand/neue-vorschlaege.ts)
- * und die Mail „nicht mehr frei“ (versand/termin-neu.ts): Was die Seite nicht anbietet, zählt dort nicht.
+ * Erster Tag, an dem ein neuer Termin wählbar ist: morgen (für heute bleibt keine Vorlaufzeit), bei Privatkunden ohne „Sofort beginnen“
+ * (auch nicht später verlangt) frühestens der erste Tag nach der Widerrufsfrist, gerechnet ab dem Tag der Annahme. Die eine Regel für
+ * die Seite des Kunden, den Eingang (anfragen/eingang-versand.ts), die Karte „Auftrag“ (versand/auftrag-karte.ts), die Vorschläge des
+ * Inhabers (versand/neue-vorschlaege.ts) und die Mail „nicht mehr frei“ (versand/termin-neu.ts).
  */
 export function neueTermineAb(a: { art: Kundenart; angenommenAm: string; sofort: boolean }, heute: string): string {
-  const frist = a.art === "privat" && !a.sofort ? fruehesterTermin(deutscherTag(new Date(a.angenommenAm))) : heute;
-  return frist > heute ? frist : heute;
+  const morgen = plusTage(heute, 1);
+  if (a.art === "firma" || a.sofort) return morgen;
+  const frist = fruehesterTermin(deutscherTag(new Date(a.angenommenAm)));
+  // Datumstexte (YYYY-MM-DD) vergleichen sich wie Daten; Math.max ginge hier nicht
+  if (frist <= morgen) return morgen;
+  return frist;
 }
 
-/** Neue Vorschläge, die der Kunde wählen kann: nicht gebucht (von wem auch immer), ab `neueTermineAb` */
+/** Neue Vorschläge, die der Kunde wählen kann: nicht gebucht (von wem auch immer), ab `neueTermineAb` (also nach heute) */
 export function neueWaehlbar(
   t: { vorschlaege: Termin[]; gebucht: Termin[] },
   a: Pick<AnnahmeFuerAuftrag, "art" | "angenommenAm"> & { sofort: boolean },

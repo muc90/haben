@@ -18,6 +18,7 @@ import {
   mitGleicherNummer,
   objektDesAngebots,
 } from "./detail-vorgang.ts";
+import { type AngebotVersand, versaendeDerAnfrage } from "./detail-versaende.ts";
 import { type LinkStand, eingangFakten, linkStandAus } from "./eingang.ts";
 import { type AuftragKarteDaten, auftragKarte } from "../versand/auftrag-karte.ts";
 import { type Notiz, notizenVon } from "./notizen.ts";
@@ -82,6 +83,8 @@ export type AnfrageDetail = {
   frueher: FruehereAnfrage[];
   /** Alle Fassungen des Angebots, neueste zuerst */
   angebote: AngebotFassung[];
+  /** Jeder Versand, auch früherer Angebote, jüngster zuerst (Reiter Dokumente, frühere Fassungen, Verlauf) */
+  versaende: AngebotVersand[];
   /** Das Angebot zur Anfrage (Entwurf zuerst, sonst das jüngste); null, solange keins kalkuliert wird */
   angebot: {
     status: string;
@@ -178,11 +181,12 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
       .limit(1),
   ]);
 
-  const [notizen, objekt, frueher, angebote] = await Promise.all([
+  const [notizen, objekt, frueher, angebote, versaende] = await Promise.all([
     notizenVon(db, id),
     objektDesAngebots(db, id),
     fruehereAnfragen(db, a),
     angebotFassungen(db, id),
+    versaendeDerAnfrage(db, id),
   ]);
   const leistungen = a.leistungen as KundenLeistung[];
   // Alle Fenstertypen: Es erscheinen ohnehin nur ausgefüllte Mengen, auch die eines inzwischen abgeschalteten Typs
@@ -219,6 +223,7 @@ export async function anfrageDetail(db: Db, id: string, jetzt: Date = new Date()
     objekt,
     frueher,
     angebote,
+    versaende,
     angebot: ang ? await angebotKurz(db, ang) : null,
     besichtigung: await besichtigungTermin(db, id),
     auftrag: await auftragKarte(db, id, jetzt),

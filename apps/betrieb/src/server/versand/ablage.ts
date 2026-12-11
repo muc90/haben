@@ -2,6 +2,8 @@
 
 /** Nur Pfade, wie versenden.ts sie anlegt (aus der Versand-ID, relativ zu BETRIEB_DATEIEN) */
 export const VERSAND_PFAD = /^angebote\/[0-9a-f-]{36}(-anlage)?\.pdf$/;
+/** Angebot bzw. Anlage eines Versands: nur aus seiner ID */
+export const versandDatei = (versandId: string, art: "angebot" | "anlage"): string => `angebote/${versandId}${art === "anlage" ? "-anlage" : ""}.pdf`;
 
 /** Der Nachweis einer Annahme: nur aus ihrer ID (bestaetigung.ts legt ihn ab, der Kundenteil liefert ihn aus) */
 export const NACHWEIS_PFAD = /^nachweise\/[0-9a-f-]{36}\.pdf$/;

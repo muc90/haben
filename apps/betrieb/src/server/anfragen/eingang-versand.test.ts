@@ -214,6 +214,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Eingang ab dem Versand", () => 
     expect((await stand())?.kennung).toBe("termin_ausgefallen");
   });
 
+  it("ein neuer Vorschlag für heute zählt nicht mehr, einer für morgen schon (Tagesgrenze in Berlin); die Karte nimmt dieselbe Regel", async () => {
+    const a = await angenommen("Tagesgrenze");
+    await eig`update innen.auftrag set ausgefallen_am = '2026-12-08' where id = ${a.auftragId}`;
+    await eig`insert into kunde.terminvorschlag (versand_id, datum, block) values (${a.versandId}, '2026-12-10', 'nachmittag')`;
+    // 23:30 Uhr in Berlin, in UTC noch derselbe Tag
+    const spaet = new Date("2026-12-10T22:30:00Z");
+    const stand = async () => zeile(await eingang.eingangLaden(db, spaet), a.anfrageId);
+    expect((await stand())?.kennung).toBe("termin_ausgefallen");
+    await eig`insert into kunde.terminvorschlag (versand_id, datum, block) values (${a.versandId}, '2026-12-11', 'vormittag')`;
+    expect(await stand()).toMatchObject({ kennung: "vorschlaege_verschickt", detail: "1 Termin zur Wahl" });
+    await eig`update kunde.versand set inhalt = ${eig.json({ nummer: "AN-1", zeilen: [], summeCent: 32100 })} where id = ${a.versandId}`;
+    const { auftragKarte } = await import("../versand/auftrag-karte.ts");
+    expect((await auftragKarte(db, a.anfrageId, spaet))?.vorschlaegeAb).toBe("2026-12-11");
+  });
+
   it("ohne gelungene Mail mit dem Angebot ist es nicht verschickt (nach zwei Minuten); eine Zusage von Hand ohne Mail ist angenommen", async () => {
     const alt = await verschickt("Absturz nach dem Versand", { mail: false });
     const eben = await verschickt("Mail unterwegs", { mail: false, verschickt: "2026-12-10T09:59:30Z" });

@@ -232,6 +232,29 @@ describe("Reiter Angebot", () => {
     expect(html).toMatch(/<a href="\/anfragen\/a1\/angebot\/haben"[^>]*>In Haben ansehen<\/a>/);
   });
 
+  it("frühere Fassungen nennen den Stand ihres Versands und verlinken Angebot und Nachweis, wie der Kunde sie bekam", () => {
+    const angebote = [
+      { id: "n2", status: "entwurf", nummer: null, summeCent: 34900, erstelltAm: tag("2026-12-08") },
+      { id: "n1", status: "ersetzt", nummer: "AN-2026-0147", summeCent: 29800, erstelltAm: tag("2026-12-04") },
+    ];
+    const versaende = [
+      {
+        angebotId: "n1",
+        versandId: "v1",
+        nummer: "AN-2026-0147",
+        verschicktAm: tag("2026-12-04"),
+        anlage: false,
+        ersetzt: true,
+        annahme: { id: "x1", am: tag("2026-12-05"), weg: "telefon" as const, nachweis: true },
+        storno: { am: tag("2026-12-07"), grund: "absage_kunde" as const },
+      },
+    ];
+    const html = reiter(mitEingang({}, { angebot: { status: "entwurf", nummer: null, summeCent: 34900, warnung: null, versand: null }, angebote, versaende }));
+    expect(html).toContain("storniert am 07.12.2026, ersetzt");
+    expect(html).toMatch(/<a href="\/dateien\/versand\/v1\/pdf"[^>]*>Angebot, wie verschickt \(PDF\)<\/a>/);
+    expect(html).toMatch(/<a href="\/dateien\/annahme\/x1\/nachweis"[^>]*>Nachweis der Annahme \(PDF\)<\/a>/);
+  });
+
   it("festgeschrieben: eine Zeile zum Versand mit Stand und Link zur Seite, kein Hauptknopf", () => {
     const fest = { status: "festgeschrieben", nummer: "AN-1", summeCent: 32100, warnung: null };
     const offen = reiter(mitEingang({}, { angebot: { ...fest, versand: null } }));

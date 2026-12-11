@@ -124,9 +124,12 @@ function imVersand(k: "festgeschrieben" | "abgelaufen" | "versand_gescheitert" |
   }
 }
 
-/** Vor dem Angebot: neu, Besichtigung, Fotos, Foto-Link */
-function vorDemAngebot(stand: EingangStand, a: Fakten): Naechstes | null {
-  switch (stand.kennung) {
+/** Die Stände vor dem Angebot */
+type VorDemAngebot = "entwurf" | "neu" | "neu_doppelt" | "besichtigung" | "besichtigung_noetig" | "fotos_da" | "link_offen" | "link_abgelaufen" | "ohne_fotos";
+
+/** Vor dem Angebot: anrufen, Fotos, Besichtigung, rechnen; jede Kennung mit eigenem Satz (die Prüfung mit `never` meldet eine vergessene) */
+function vorDemAngebot(k: VorDemAngebot, stand: EingangStand, a: Fakten): Naechstes {
+  switch (k) {
     case "neu":
       return stand.schritt
         ? { titel: "Anrufen", text: "Die Anfrage ist neu. Kläre am Telefon, was der Kunde braucht, und ob Fotos reichen oder eine Besichtigung nötig ist." }
@@ -152,8 +155,10 @@ function vorDemAngebot(stand: EingangStand, a: Fakten): Naechstes | null {
     case "link_abgelaufen":
     case "ohne_fotos":
       return fotoLinkSenden(a);
-    default:
-      return null;
+    default: {
+      const vergessen: never = k;
+      return vergessen;
+    }
   }
 }
 
@@ -204,7 +209,7 @@ export function naechstesAus(stand: EingangStand, a: Fakten): Naechstes {
     case "link_offen":
     case "link_abgelaufen":
     case "ohne_fotos":
-      return vorDemAngebot(stand, a) ?? { titel: NICHTS, text: "" };
+      return vorDemAngebot(k, stand, a);
     default: {
       const vergessen: never = k;
       return vergessen;

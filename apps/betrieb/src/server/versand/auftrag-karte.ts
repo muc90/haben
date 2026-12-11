@@ -4,7 +4,7 @@
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { type BlockZeiten, type Kundenart, type MeldungArt, summeMitOptionen, type Termin, widerrufBis } from "../../lib/annahme.ts";
 import type { StornoGrund } from "../../lib/auftrag-stand.ts";
-import { heute as heuteVon, plusTage } from "../../lib/plan/datum.ts";
+import { heute as heuteVon } from "../../lib/plan/datum.ts";
 import type { Db } from "../db/index.ts";
 import { angebot, mailVersand } from "../db/schema.ts";
 import { auftrag } from "../db/schema-plan.ts";
@@ -55,7 +55,7 @@ export type AuftragKarteDaten = {
   kundeMail: string | null;
   /** Die letzte Mail zum Storno */
   stornoMail: { ok: boolean; fehler: string | null; an: string; am: Date } | null;
-  /** Erster Tag, den neue Vorschläge haben dürfen (ab morgen, bei Privatkunden ohne „sofort“ nach der Frist) */
+  /** Erster Tag, den neue Vorschläge haben dürfen (`neueTermineAb`: nach heute, bei Privatkunden ohne „sofort“ nach der Frist) */
   vorschlaegeAb: string;
   /** Nach dem Storno: Haben weiß es noch nicht, weil es nicht erreichbar ist oder die Änderung ablehnt (storno.ts) */
   habenFehler: HabenFehler | null;
@@ -111,9 +111,7 @@ export async function auftragKarte(db: Db, anfrageId: string, jetzt: Date = new 
   const [termin, s, stornoMail] = await Promise.all([auftragTermin(db as unknown as Tx, o.id, jetzt), annahmeStand(db, a), stornoMailVon(db, anfrageId, v.id)]);
   const kundenart = v.kundenart ?? "privat";
   const sofort = a.sofortBeginnen === true || meldungen.some((m) => m.art === "sofort_beginnen");
-  const morgen = plusTage(heuteVon(jetzt), 1);
-  const frist = neueTermineAb({ art: kundenart, angenommenAm: a.angenommenAm.toISOString(), sofort }, heuteVon(jetzt));
-  const ab = [frist, morgen].sort()[1] ?? morgen;
+  const ab = neueTermineAb({ art: kundenart, angenommenAm: a.angenommenAm.toISOString(), sofort }, heuteVon(jetzt));
   return {
     id: o.id,
     angebotId: o.angebotId,

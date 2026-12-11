@@ -98,7 +98,8 @@ export async function auftragLinkNeu(db: Db, a: Annahme, k: Kontext): Promise<st
  */
 export async function nachweisHolen(tx: Tx, a: Annahme, k: MitAuftrag, link?: () => Promise<string | null>): Promise<Uint8Array> {
   const ordner = env().dateien;
-  if (k.nachweisDatei && NACHWEIS_PFAD.test(k.nachweisDatei)) {
+  // Nur der Pfad aus der ID der Annahme wird gelesen (wie er unten entsteht)
+  if (k.nachweisDatei && NACHWEIS_PFAD.test(k.nachweisDatei) && k.nachweisDatei === nachweisDatei(a.id)) {
     const vorhanden = await readFile(join(ordner, k.nachweisDatei)).catch(() => null);
     if (vorhanden) return new Uint8Array(vorhanden);
   }

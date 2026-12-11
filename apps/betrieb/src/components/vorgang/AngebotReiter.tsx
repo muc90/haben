@@ -6,6 +6,7 @@ import { type AngebotPosition, angebotBeimKunden, angebotPositionen, summenHinwe
 import type { AngebotFassung } from "../../server/anfragen/detail-vorgang.ts";
 import { angebotStandFn } from "../../server/functions/angebote.ts";
 import { Status } from "../StatusAnzeige.tsx";
+import { dokumenteDesVersands, versandStandText } from "./DokumenteReiter.tsx";
 import type { VerweisKomponente } from "../verweis.tsx";
 import type { VorgangAnfrage, VorgangSeite } from "./typen.ts";
 
@@ -114,7 +115,7 @@ function Positionen({ anfrageId, summeCent, status }: { anfrageId: string; summe
 
 /**
  * Reiter „Angebot“: das aktuelle Angebot mit Status, Positionen und Summe, festgeschrieben dazu der Stand des Versands, Links in den
- * Rechner und zum Angebot in Haben; darunter die früheren Fassungen. Ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
+ * Rechner und zum Angebot in Haben; darunter die früheren Fassungen mit den Dateien ihres Versands. Ohne Angebot der leere Zustand mit „Angebot kalkulieren“ (bei „abgesagt“ ohne Knopf).
  */
 export function AngebotReiter(props: Props) {
   const { a, Verweis } = props;
@@ -151,15 +152,31 @@ export function AngebotReiter(props: Props) {
         <section className="card" aria-labelledby="angebot-frueher-titel">
           <h2 id="angebot-frueher-titel">Frühere Fassungen</h2>
           <ul className="vorgang-fassungen">
-            {frueher.map((f) => (
-              <li key={f.id}>
-                <span>
-                  {[f.nummer, `vom ${formatDatum(f.erstelltAm)}`].filter(Boolean).join(" ")}
-                  <span className="muted"> · {euroText(f.summeCent)}</span>
-                </span>
-                <Status status={statusVon(f.status)} />
-              </li>
-            ))}
+            {frueher.map((f) => {
+              // Der Versand dieser Fassung: Stand beim Kunden und die Dateien, wie er sie bekam (auch der Nachweis einer Annahme)
+              const v = a.versaende.find((x) => x.angebotId === f.id);
+              return (
+                <li key={f.id}>
+                  <span>
+                    {[f.nummer, `vom ${formatDatum(f.erstelltAm)}`].filter(Boolean).join(" ")}
+                    <span className="muted"> · {euroText(f.summeCent)}</span>
+                    {v ? <span className="muted"> · {versandStandText(v)}</span> : null}
+                  </span>
+                  <Status status={statusVon(f.status)} />
+                  {v ? (
+                    <ul className="vorgang-fassung-dateien" aria-label={`Dokumente zu ${v.nummer}`}>
+                      {dokumenteDesVersands(v).map((d) => (
+                        <li key={d.href}>
+                          <a href={d.href} target="_blank" rel="noopener noreferrer">
+                            {d.text}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}

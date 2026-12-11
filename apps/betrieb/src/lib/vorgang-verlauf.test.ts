@@ -63,6 +63,50 @@ describe("vorgangVerlauf", () => {
     expect(v[0]).toEqual({ am: tag("2026-12-09"), text: "Auftrag angenommen", vomKunden: false });
   });
 
+  it("Versand, Annahme mit Weg und Storno jedes Angebots, auch eines früheren", () => {
+    const mail = (id: string, ok: boolean, am: string) => ({
+      id,
+      art: "angebot",
+      an: "maria@example.org",
+      ok,
+      fehler: ok ? null : "kaputt",
+      erstelltAm: tag(am),
+    });
+    const v = vorgangVerlauf(
+      vorgangFakten({
+        angebote: [
+          { id: "g2", status: "festgeschrieben", nummer: "AN-2", summeCent: 30000, erstelltAm: tag("2026-12-11") },
+          { id: "g1", status: "ersetzt", nummer: "AN-1", summeCent: 32100, erstelltAm: tag("2026-12-02") },
+        ],
+        mails: [mail("m3", true, "2026-12-12"), mail("m2", true, "2026-12-03"), mail("m1", false, "2026-12-03")],
+        versaende: [
+          { angebotId: "g2", versandId: "v2", nummer: "AN-2", verschicktAm: tag("2026-12-12"), anlage: true, ersetzt: false, annahme: null, storno: null },
+          {
+            angebotId: "g1",
+            versandId: "v1",
+            nummer: "AN-1",
+            verschicktAm: tag("2026-12-03"),
+            anlage: true,
+            ersetzt: true,
+            annahme: { id: "n1", am: tag("2026-12-04"), weg: "online", nachweis: true },
+            storno: { am: tag("2026-12-08"), grund: "widerruf" },
+          },
+        ],
+        angebot: { status: "festgeschrieben", nummer: "AN-2", summeCent: 30000, warnung: null, versand: { id: "v2", am: tag("2026-12-12"), anlage: true } },
+      }),
+    );
+    const texte = v.map((e) => e.text);
+    expect(texte).toContain("Angebot AN-2 per E-Mail an maria@example.org geschickt");
+    expect(texte).toContain("Angebot AN-1 per E-Mail an maria@example.org geschickt");
+    expect(texte).toContain("Angebot AN-1 an maria@example.org nicht gesendet");
+    expect(v.find((e) => e.text === "Angebot AN-1 angenommen (online)")).toEqual({
+      am: tag("2026-12-04"),
+      text: "Angebot AN-1 angenommen (online)",
+      vomKunden: true,
+    });
+    expect(texte).toContain("Auftrag zu AN-1 storniert: Widerruf des Kunden");
+  });
+
   it("60 Notizen ergeben 60 Einträge, neueste zuerst", () => {
     const notizen = Array.from({ length: 60 }, (_, i) => ({
       id: `n${i}`,

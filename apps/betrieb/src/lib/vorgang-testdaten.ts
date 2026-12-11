@@ -36,6 +36,7 @@ export function vorgangFakten(teil: Partial<AnfrageDetail> = {}): AnfrageDetail 
     objekt: null,
     frueher: [],
     angebote: [],
+    versaende: [],
     angebot: null,
     besichtigung: null,
     auftrag: null,

@@ -102,14 +102,16 @@ function bestaetigung(v: VersandZeile, mails: MailZeile[], email: string | null,
 }
 
 /**
- * Kam die Mail mit dem Angebot nicht an? Gezählt wird nur seit diesem Versand (ältere gehören zu früheren Angeboten). Ohne gelungene
- * Mail ist es gescheitert, auch ganz ohne Versuch im Protokoll (Absturz zwischen Versand und Mail), außer in den ersten zwei Minuten:
- * Dann ist die Mail noch unterwegs. Eine Zusage von Hand legt einen Versand ohne Mail an; sie ist angenommen und nie „verschickt“.
+ * Kam die Mail mit dem Angebot nicht an? Die eine Regel für Eingang, Seite der Anfrage und die Seite „Angebot in Haben“ (versand/seite.ts).
+ * Gezählt wird nur seit diesem Versand (ältere gehören zu früheren Angeboten oder zum Link vor dem erneuten Senden). Kam eine an, ist es
+ * nicht gescheitert, auch wenn ein späterer Versuch scheiterte. Ohne gelungene Mail ist es gescheitert, auch ganz ohne Versuch im
+ * Protokoll (Absturz zwischen Versand und Mail), außer in den ersten zwei Minuten: Dann ist die Mail noch unterwegs. Eine Zusage von
+ * Hand legt einen Versand ohne Mail an; sie ist angenommen und nie „verschickt“ (das prüft, wer fragt).
  */
-function mailGescheitert(v: VersandZeile, mails: MailZeile[], jetzt: Date): boolean {
-  const seit = mails.filter((m) => m.art === "angebot" && m.erstelltAm >= v.verschicktAm);
+export function angebotMailGescheitert(verschicktAm: Date, mails: Pick<MailZeile, "art" | "ok" | "erstelltAm">[], jetzt: Date): boolean {
+  const seit = mails.filter((m) => m.art === "angebot" && m.erstelltAm >= verschicktAm);
   if (seit.some((m) => m.ok)) return false;
-  return seit.length > 0 || jetzt.getTime() - v.verschicktAm.getTime() > MAIL_UNTERWEGS_MS;
+  return seit.length > 0 || jetzt.getTime() - verschicktAm.getTime() > MAIL_UNTERWEGS_MS;
 }
 
 /** Neue Vorschläge, die der Kunde jetzt noch wählen kann: dieselbe Regel wie seine Seite (`neueWaehlbar`) */
@@ -127,7 +129,7 @@ function versandFakten(v: VersandZeile, mails: MailZeile[], email: string | null
     verschicktAm: v.verschicktAm,
     gueltigBis: v.gueltigBis,
     termineOffen: zurWahl(v, jetzt),
-    gescheitert: mailGescheitert(v, mails, jetzt),
+    gescheitert: angebotMailGescheitert(v.verschicktAm, mails, jetzt),
     annahme: a
       ? {
           am: a.angenommenAm,

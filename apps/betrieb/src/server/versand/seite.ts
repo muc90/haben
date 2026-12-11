@@ -1,10 +1,11 @@
 // Lesemodell der Karte „Versenden“ auf der Seite „Angebot in Haben“: Kundenart, Wunsch, Wochenausschnitt, Vorschau der Mail und,
 // nach dem Versand, dessen Stand. Haben nicht erreichbar ist kein Fehler der Seite: Sie zeigt es als Satz.
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { type BlockZeiten, fruehesterTermin, type Kundenart, type Termin, type VersandStand, versandStand } from "../../lib/annahme.ts";
 import { heute as heuteVon, plusTage } from "../../lib/plan/datum.ts";
 import { montagVon } from "../../lib/plan/woche.ts";
 import { ersterMontag } from "../../lib/termin-auswahl.ts";
+import { angebotMailGescheitert } from "../anfragen/eingang-versand.ts";
 import { habenFehlerText } from "../angebote/kunde.ts";
 import { dateiname } from "../angebote/pdf-antwort.ts";
 import type { Db } from "../db/index.ts";
@@ -31,8 +32,12 @@ export type VersandErfolgt = {
   wunsch: "beruecksichtigt" | "nicht_moeglich" | null;
   gueltigBis: string;
   stand: VersandStand;
-  /** Der letzte Versuch der Mail nach dem Versand; null, wenn keiner protokolliert ist (auch: Versand bei einer Zusage von Hand) */
+  /** Der letzte Versuch der Mail nach dem Versand, für Grund und Adresse; null, wenn keiner protokolliert ist (auch: Zusage von Hand) */
   mail: { ok: boolean; fehler: string | null; an: string } | null;
+  /** Kam die Mail nicht an? Dieselbe Regel wie der Eingang (`angebotMailGescheitert`); nach einer Annahme nie */
+  mailGescheitert: boolean;
+  /** Wohin die Mail mit dem Angebot ankam (die erste gelungene seit dem Versand, wie `angebotMailAn`); null ohne */
+  angekommenAn: string | null;
   annahme: AnnahmeAnzeige | null;
   /** Optionale Zeilen des Schnappschusses (für die Zusage von Hand) */
   optionen: ZusageOption[];
@@ -73,26 +78,26 @@ export type VersandSeite = {
   zusage: ZusageDaten;
 };
 
-async function versandLesen(db: Db, angebotId: string, anfrageId: string, heute: string): Promise<VersandErfolgt | null> {
+async function versandLesen(db: Db, angebotId: string, anfrageId: string, jetzt: Date): Promise<VersandErfolgt | null> {
   const [v] = await db
     .select({ v: versand, annahmeId: annahme.id })
     .from(versand)
     .leftJoin(annahme, eq(annahme.versandId, versand.id))
     .where(eq(versand.angebotId, angebotId));
   if (!v) return null;
-  const [termine, [mail]] = await Promise.all([
+  const [termine, mails] = await Promise.all([
     db
       .select({ datum: terminvorschlag.datum, block: terminvorschlag.block })
       .from(terminvorschlag)
       .where(eq(terminvorschlag.versandId, v.v.id))
       .orderBy(terminvorschlag.datum, desc(terminvorschlag.block)),
     db
-      .select({ ok: mailVersand.ok, fehler: mailVersand.fehler, an: mailVersand.an })
+      .select({ art: mailVersand.art, ok: mailVersand.ok, fehler: mailVersand.fehler, an: mailVersand.an, erstelltAm: mailVersand.erstelltAm })
       .from(mailVersand)
       .where(and(eq(mailVersand.anfrageId, anfrageId), eq(mailVersand.art, "angebot"), gte(mailVersand.erstelltAm, v.v.verschicktAm)))
-      .orderBy(desc(mailVersand.erstelltAm))
-      .limit(1),
+      .orderBy(asc(mailVersand.erstelltAm), asc(mailVersand.id)),
   ]);
+  const letzte = mails.at(-1);
   return {
     id: v.v.id,
     annahme: v.annahmeId ? await annahmeAnzeige(db, v.v.id) : null,
@@ -103,8 +108,10 @@ async function versandLesen(db: Db, angebotId: string, anfrageId: string, heute:
     termineSpaeter: v.v.termineSpaeter,
     wunsch: v.v.wunsch ?? null,
     gueltigBis: v.v.gueltigBis,
-    stand: versandStand({ gueltigBis: v.v.gueltigBis, beendet: v.v.beendet ?? null, angenommen: Boolean(v.annahmeId) }, heute),
-    mail: mail ?? null,
+    stand: versandStand({ gueltigBis: v.v.gueltigBis, beendet: v.v.beendet ?? null, angenommen: Boolean(v.annahmeId) }, heuteVon(jetzt)),
+    mail: letzte ? { ok: letzte.ok, fehler: letzte.fehler, an: letzte.an } : null,
+    mailGescheitert: !v.annahmeId && angebotMailGescheitert(v.v.verschicktAm, mails, jetzt),
+    angekommenAn: mails.find((m) => m.ok)?.an ?? null,
   };
 }
 
@@ -159,7 +166,7 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
     planungLaden(db),
     // Ab heute für die Zusage von Hand; Vorschläge per Mail gibt es erst ab morgen
     freieTermine(db, a.id, heute, plusTage(heute, VORAUS_TAGE), jetzt, { abHeute: true }),
-    versandLesen(db, a.id, a.anfrageId, heute),
+    versandLesen(db, a.id, a.anfrageId, jetzt),
   ]);
   const frei = abHeute.filter((t) => t.datum > heute);
   const erste = ersterMontag(heute);
@@ -198,7 +205,7 @@ export async function versandSeite(db: Db, angebotId: string, jetzt: Date = new 
       termine: abHeute,
       zeiten: { vormittagAb: planung.vormittagAb, nachmittagAb: planung.nachmittagAb, blockMinuten: planung.blockMinuten },
       // Dieselbe Wahl wie für die Bestätigung selbst (lauf-stand.ts)
-      an: bestaetigungAn({ kontakt: kontakt.email, angebot: erfolgt?.mail?.ok ? erfolgt.mail.an : null, anfrage: f?.email }) || null,
+      an: bestaetigungAn({ kontakt: kontakt.email, angebot: erfolgt?.angekommenAn, anfrage: f?.email }) || null,
     },
   };
 }
